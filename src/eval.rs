@@ -11,6 +11,8 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
 use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Deepest call nesting allowed; deeper recursion is an error, not a stack overflow.
 pub const MAX_DEPTH: usize = 10_000;
@@ -28,7 +30,9 @@ pub struct GroupTrace {
     pub func: String,
     /// The function that owns the group; its return type is the type of `value`.
     pub func_id: FuncId,
-    /// Nesting depth of the call (0 for the function called by the user).
+    pub args: Arc<[Value]>,
+    pub count: usize,
+    /// Shallowest depth of these calls (0 for the function called by the user).
     pub depth: usize,
     /// Cites of the rules whose condition was true, before `beats`. The `else` rule is listed when it was used.
     pub applicable: Vec<String>,
@@ -98,6 +102,7 @@ pub struct Evaluator<'p> {
     program: &'p Program,
     consts: Vec<ConstState>,
     trace: Trace,
+    trace_slots: HashMap<(FuncId, Arc<[Value]>), usize>,
     depth: usize,
     comptime: bool,
 }
@@ -125,13 +130,21 @@ enum Flow {
 
 impl<'p> Evaluator<'p> {
     pub fn new(program: &'p Program) -> Evaluator<'p> {
-        Evaluator { program, consts: vec![ConstState::Todo; program.consts.len()], trace: Trace::default(), depth: 0, comptime: false }
+        Evaluator {
+            program,
+            consts: vec![ConstState::Todo; program.consts.len()],
+            trace: Trace::default(),
+            trace_slots: HashMap::new(),
+            depth: 0,
+            comptime: false,
+        }
     }
 
     /// Run `func` with `args` and return its value and the trace of this call.
     pub fn call(&mut self, func: FuncId, args: Vec<Value>) -> Result<(Value, Trace), EvalError> {
         self.on_big_stack(|ev| {
             ev.trace = Trace::default();
+            ev.trace_slots.clear();
             ev.depth = 0;
             let f = ev.program.func(func);
             if args.len() != f.params.len() {
@@ -276,15 +289,26 @@ impl<'p> Evaluator<'p> {
         };
         let func = self.program.func(func_id);
         let rules = &group.rules;
-        let slot = self.trace.groups.len();
-        self.trace.groups.push(GroupTrace {
-            func: func.qualified.clone(),
-            func_id,
-            depth: self.depth.saturating_sub(1),
-            applicable: vec![],
-            winners: vec![],
-            value: Value::Unit,
+        let args: Arc<[Value]> = func.params.iter().filter_map(|p| frame.locals[p.0 as usize].clone()).collect();
+        let depth = self.depth.saturating_sub(1);
+        // Deduplicate only the trace, never the evaluation (nested calls count too).
+        let slot = *self.trace_slots.entry((func_id, args.clone())).or_insert_with(|| {
+            let slot = self.trace.groups.len();
+            self.trace.groups.push(GroupTrace {
+                func: func.qualified.clone(),
+                func_id,
+                args,
+                count: 0,
+                depth,
+                applicable: vec![],
+                winners: vec![],
+                value: Value::Unit,
+            });
+            slot
         });
+        let entry = &mut self.trace.groups[slot];
+        entry.count += 1;
+        entry.depth = entry.depth.min(depth);
 
         let mut applicable = Vec::new();
         for (i, rule) in rules.iter().enumerate() {
@@ -712,8 +736,20 @@ pub fn render_trace(program: &Program, trace: &Trace) -> String {
     let mut out = String::new();
     for g in &trace.groups {
         let pad = "  ".repeat(g.depth);
-        let ty = &program.func(g.func_id).ret;
-        out.push_str(&format!("{pad}{} = {}\n", g.func, value::format_value(program, ty, &g.value)));
+        let f = program.func(g.func_id);
+        let args = f.params.iter().zip(g.args.iter()).map(|(id, v)| {
+            let param = f.local(*id);
+            let mut shown = value::format_value(program, &param.ty, v);
+            if let Some((end, _)) = shown.char_indices().nth(96) {
+                let close = shown.chars().last().filter(|ch| matches!(ch, ')' | ']' | '}' | '"'));
+                shown.truncate(end);
+                shown.push('…');
+                shown.extend(close);
+            }
+            format!("{}={shown}", param.name)
+        }).collect::<Vec<_>>().join(", ");
+        let count = if g.count > 1 { format!(" ({} calls)", g.count) } else { String::new() };
+        out.push_str(&format!("{pad}{}({args}) = {}{count}\n", g.func, value::format_value(program, &f.ret, &g.value)));
         let applicable: Vec<String> = g.applicable.iter().map(|c| format!("{c:?}")).collect();
         out.push_str(&format!("{pad}  applicable: {}\n", applicable.join(", ")));
         for (cite, quote) in &g.winners {
@@ -726,16 +762,22 @@ pub fn render_trace(program: &Program, trace: &Trace) -> String {
     out
 }
 
-/// The trace as JSON: an array of `{func, depth, applicable, winners: [{cite, quote}], value}`.
+/// The trace as JSON, with unabridged arguments.
 pub fn trace_to_json(program: &Program, trace: &Trace) -> serde_json::Value {
     let groups = trace.groups.iter().map(|g| {
-        let ty = &program.func(g.func_id).ret;
+        let f = program.func(g.func_id);
+        let args = f.params.iter().zip(g.args.iter()).map(|(id, v)| {
+            let param = f.local(*id);
+            (param.name.clone(), value::to_json(program, &param.ty, v))
+        }).collect::<serde_json::Map<_, _>>();
         serde_json::json!({
             "func": g.func,
+            "args": args,
+            "count": g.count,
             "depth": g.depth,
             "applicable": g.applicable,
             "winners": g.winners.iter().map(|(cite, quote)| serde_json::json!({ "cite": cite, "quote": quote })).collect::<Vec<_>>(),
-            "value": value::to_json(program, ty, &g.value),
+            "value": value::to_json(program, &f.ret, &g.value),
         })
     });
     serde_json::Value::Array(groups.collect())

@@ -251,13 +251,13 @@ fn ires_rate_with_beats_and_quotes() {
     let bank = serde_json::json!({ "c": { "net_income": 1000000.5, "financial_intermediary": true } });
     insta::assert_snapshot!(p.run(ires, plain), @r#"
     "240000"
-      test.ires_rate = 24%
+      test.ires_rate(c=Company(net_income=1000000, financial_intermediary=False)) = 24%
         applicable: "77.1"
         by "77.1": "con l'aliquota del 24 per cento"
     "#);
     insta::assert_snapshot!(p.run(ires, bank.clone()), @r#"
     "275000.1375"
-      test.ires_rate = 27.5%
+      test.ires_rate(c=Company(net_income=1000000.5, financial_intermediary=True)) = 27.5%
         applicable: "77.1", "L. 208/2015, 1.65"
         by "L. 208/2015, 1.65"
     "#);
@@ -270,6 +270,13 @@ fn ires_rate_with_beats_and_quotes() {
           "77.1",
           "L. 208/2015, 1.65"
         ],
+        "args": {
+          "c": {
+            "financial_intermediary": true,
+            "net_income": "1000000.5"
+          }
+        },
+        "count": 1,
         "depth": 0,
         "func": "test.ires_rate",
         "value": "27.5%",
@@ -308,20 +315,20 @@ fn rule_group_outcomes() {
     x = -1: error[gap]: no rule of `classify` applies
       = rules considered: "low", "overlap", "mid", "high", "huge"
     x = 3: 1
-    test.classify = 1
+    test.classify(x=3) = 1
       applicable: "low"
       by "low"
     x = 7: 1
-    test.classify = 1
+    test.classify(x=7) = 1
       applicable: "low", "overlap"
       by "low"
       by "overlap"
     x = 20: 2
-    test.classify = 2
+    test.classify(x=20) = 2
       applicable: "mid"
       by "mid"
     x = 60: 3
-    test.classify = 3
+    test.classify(x=60) = 3
       applicable: "mid", "high"
       by "high"
     x = 2000: error[conflict]: rules of `classify` give different values: "high" gives 3, "huge" gives 4
@@ -354,11 +361,11 @@ fn else_rule_and_beats_cycle() {
     let out = [p.run(rate, serde_json::json!({ "x": 1 })), p.run(rate, serde_json::json!({ "x": 2 })), p.run(cycle, serde_json::json!({ "x": 0 }))];
     insta::assert_snapshot!(out.join("\n"), @r#"
     "10%"
-    test.rate = 10%
+    test.rate(x=1) = 10%
       applicable: "special"
       by "special"
     "5%"
-    test.rate = 5%
+    test.rate(x=2) = 5%
       applicable: "default"
       by "default"
     error[conflict]: every applicable rule of `cycle` is beaten by another
@@ -612,16 +619,16 @@ fn recursion_on_previous_year() {
     );
     insta::assert_snapshot!(p.run(amount, serde_json::json!({ "year": 2023 })), @r#"
     "1030.301"
-    test.amount = 1030.301
+    test.amount(year=2023) = 1030.301
       applicable: "growth"
       by "growth"
-      test.amount = 1020.1
+      test.amount(year=2022) = 1020.1
         applicable: "growth"
         by "growth"
-        test.amount = 1010
+        test.amount(year=2021) = 1010
           applicable: "growth"
           by "growth"
-          test.amount = 1000
+          test.amount(year=2020) = 1000
             applicable: "base"
             by "base"
     "#);
@@ -667,7 +674,7 @@ fn constants_are_memoized() {
     let (v, trace) = ev.call(f, vec![]).unwrap();
     insta::assert_snapshot!(format!("{}\n{}", value::format_value(&p.0, &Type::Money, &v), eval::render_trace(&p.0, &trace)), @r#"
     96
-      test.base = 100
+      test.base() = 100
         applicable: "base"
         by "base"
     "#);

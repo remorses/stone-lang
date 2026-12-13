@@ -4,7 +4,7 @@ use crate::ir::{self, EnumId, RecordId};
 use num_bigint::BigInt;
 use num_rational::BigRational;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Value {
     Bool(bool),
     Int(BigInt),
@@ -24,7 +24,7 @@ pub enum Value {
     Unit,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NormKind {
     Must,
     May,
@@ -32,7 +32,7 @@ pub enum NormKind {
 }
 
 /// A duty, permission or prohibition produced by running a law.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct NormValue {
     pub kind: NormKind,
     pub who: Value,

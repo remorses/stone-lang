@@ -2,6 +2,7 @@
 //!
 //!   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
 //!   stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+//!   stone test [file.stone...] [--root dir] [--filter text]
 
 use stone::{analysis, eval, value};
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ const USAGE: &str = "\
 usage:
   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
   stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+  stone test [file.stone...] [--root dir] [--filter text]
 
 --root     directory that module paths start from (default: current directory)
 --input    JSON object mapping each parameter name to its value
@@ -20,6 +22,7 @@ usage:
 --dump-smt write the SMT-LIB queries to this directory
 --at       date of application: `today()` and the versions in force (run: default today;
            check: default any day of 1900-2200)
+--filter   run only tests whose name contains this text
 ";
 
 struct Args {
@@ -32,10 +35,11 @@ struct Args {
     trace: bool,
     /// `--at`: days since 1970.
     at: Option<i64>,
+    filter: Option<String>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
-    let mut args = Args { positional: vec![], input: None, root: None, timeout_ms: None, rlimit: None, dump_smt: None, trace: false, at: None };
+    let mut args = Args { positional: vec![], input: None, root: None, timeout_ms: None, rlimit: None, dump_smt: None, trace: false, at: None, filter: None };
     let mut it = raw.iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
@@ -56,6 +60,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 let v = value("--at")?;
                 args.at = Some(stone::value::parse_date(&v).ok_or(format!("--at: not a date like 2026-12-08: {v}"))?);
             }
+            "--filter" => args.filter = Some(value("--filter")?),
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => args.positional.push(a.clone()),
@@ -94,6 +99,7 @@ fn main() -> ExitCode {
     match command.as_str() {
         "run" => run(&args),
         "check" => check(&args),
+        "test" => test(&args),
         _ => {
             eprintln!("error: unknown command {command}");
             eprint!("{USAGE}");
@@ -249,4 +255,44 @@ fn check(args: &Args) -> ExitCode {
     let summary = if explored > 0 { format!(", {explored} explored") } else { String::new() };
     println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown{summary}", findings.len());
     if diags.iter().any(|d| d.is_error()) { ExitCode::from(1) } else { ExitCode::SUCCESS }
+}
+
+fn test(args: &Args) -> ExitCode {
+    let root = root_of(args);
+    let entries = if args.positional.is_empty() { stone::law_files(&root) } else { entry_paths(args, &args.positional) };
+    if entries.is_empty() {
+        println!("0 passed, 0 failed");
+        return ExitCode::SUCCESS;
+    }
+    let compiled = stone::compile_files(&root, &entries);
+    if compiled.has_errors() {
+        eprint!("{}", compiled.sources.render(&compiled.diagnostics));
+        return ExitCode::from(1);
+    }
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    for t in &compiled.program.tests {
+        let selected = entries.iter().any(|entry| entry == Path::new(&compiled.sources.get(t.file).path));
+        if !selected {
+            continue;
+        }
+        if let Some(filter) = &args.filter
+            && !t.name.contains(filter.as_str())
+        {
+            continue;
+        }
+        match eval::run_test(&compiled.program, t) {
+            Ok(()) => {
+                println!("PASS {} {:?}", t.module, t.name);
+                passed += 1;
+            }
+            Err(e) => {
+                println!("FAIL {} {:?}", t.module, t.name);
+                print!("{}", compiled.sources.render(std::slice::from_ref(e.diagnostic())));
+                failed += 1;
+            }
+        }
+    }
+    println!("{passed} passed, {failed} failed");
+    if failed > 0 { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }

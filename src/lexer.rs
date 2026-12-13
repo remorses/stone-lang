@@ -67,6 +67,7 @@ pub enum TokenKind {
     For,
     In,
     Is,
+    Lambda,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +120,7 @@ fn keyword(text: &str) -> Option<TokenKind> {
         "for" => T::For,
         "in" => T::In,
         "is" => T::Is,
+        "lambda" => T::Lambda,
         _ => return None,
     })
 }

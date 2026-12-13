@@ -256,8 +256,11 @@ impl Parser<'_> {
             T::From => self.import().map(Item::Import),
             T::Class => self.class(),
             T::At | T::Def => self.func().map(Item::Func),
+            _ if self.at_name() && self.text(self.tok().span) == "test" && !matches!(self.nth(1), T::Assign | T::Colon) => {
+                self.test_def().map(Item::Test)
+            }
             _ if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) => self.constant().map(Item::Const),
-            _ => Err(self.expected("`from`, `class`, `def`, a decorator or `NAME = value`")),
+            _ => Err(self.expected("`from`, `class`, `def`, `test`, a decorator or `NAME = value`")),
         }
     }
 
@@ -326,13 +329,14 @@ impl Parser<'_> {
                 if p.at(T::Assume) {
                     let start = p.bump().span;
                     let cond = p.expr()?;
+                    let message = if p.eat(T::Comma) { Some(p.expr()?) } else { None };
                     let span = p.span_from(start);
                     if is_enum {
                         p.error_at(span, "an enum cannot have invariants");
                     }
                     let text = p.text(cond.span).to_string();
                     p.expect_line_end()?;
-                    invariants.push(Invariant { cond, text, span });
+                    invariants.push(Invariant { cond, message, text, span });
                     return Ok(());
                 }
                 if is_enum {
@@ -398,6 +402,21 @@ impl Parser<'_> {
         let (doc, body) = self.suite(true)?;
         let span = self.span_from(start);
         Ok(FuncDef { decorators, name, params, ret, doc: doc.map(|d| d.value), body, span })
+    }
+
+    fn test_def(&mut self) -> PResult<TestDef> {
+        let start = self.bump().span;
+        let name = self.strlit("a test name string, like `test \"case\":`")?;
+        let at = if self.at_name() && self.text(self.tok().span) == "at" {
+            self.bump();
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        self.expect(T::Colon, "`:`")?;
+        let (doc, body) = self.suite(true)?;
+        let span = self.span_from(start);
+        Ok(TestDef { name, at, doc: doc.map(|d| d.value), body, span })
     }
 
     fn type_expr(&mut self) -> PResult<TypeExpr> {
@@ -494,9 +513,10 @@ impl Parser<'_> {
             T::Assert | T::Assume => {
                 let is_assert = self.bump().kind == T::Assert;
                 let cond = self.expr()?;
+                let message = if self.eat(T::Comma) { Some(self.expr()?) } else { None };
                 let span = self.span_from(start);
                 self.expect_line_end()?;
-                Ok(if is_assert { Stmt::Assert { cond, span } } else { Stmt::Assume { cond, span } })
+                Ok(if is_assert { Stmt::Assert { cond, message, span } } else { Stmt::Assume { cond, message, span } })
             }
             T::Pass => {
                 self.bump();
@@ -631,8 +651,21 @@ impl Parser<'_> {
         self.at_name()
             || matches!(
                 self.kind(),
-                T::Int | T::Number | T::Percent | T::Money | T::String | T::True | T::False | T::None | T::LParen | T::LBracket | T::LBrace | T::Minus | T::Not
-        )
+                T::Int
+                    | T::Number
+                    | T::Percent
+                    | T::Money
+                    | T::String
+                    | T::True
+                    | T::False
+                    | T::None
+                    | T::LParen
+                    | T::LBracket
+                    | T::LBrace
+                    | T::Minus
+                    | T::Not
+                    | T::Lambda
+            )
     }
 
     fn expr(&mut self) -> PResult<Expr> {
@@ -642,6 +675,9 @@ impl Parser<'_> {
     /// Pratt loop: parse operators that bind tighter than `min`.
     fn expr_bp(&mut self, min: Prec) -> PResult<Expr> {
         self.nested(|p| {
+            if min == Prec::Lowest && p.at(T::Lambda) {
+                return p.lambda_expr();
+            }
             let mut lhs = p.prefix()?;
             loop {
                 let prec = match p.kind() {
@@ -784,15 +820,34 @@ impl Parser<'_> {
         Ok(args)
     }
 
-    /// At `for`: `elem for var in iter [if cond]`.
+    /// `lambda x[, y...]: expr`
+    fn lambda_expr(&mut self) -> PResult<Expr> {
+        let start = self.bump().span;
+        let mut params = Vec::new();
+        if !self.at(T::Colon) {
+            params.push(self.ident("a parameter name")?);
+            while self.eat(T::Comma) {
+                params.push(self.ident("a parameter name")?);
+            }
+        }
+        self.expect(T::Colon, "`:`")?;
+        let body = self.expr()?;
+        let span = self.span_from(start);
+        Ok(Expr { kind: ExprKind::Lambda { params, body: Box::new(body) }, span })
+    }
+
+    /// At `for`: `elem for var[, var2...] in iter [if cond]`.
     fn generator(&mut self, elem: Expr) -> PResult<Expr> {
         self.bump();
-        let var = self.ident("a loop variable name")?;
+        let mut vars = vec![self.ident("a loop variable name")?];
+        while self.eat(T::Comma) {
+            vars.push(self.ident("a loop variable name")?);
+        }
         self.expect(T::In, "`in`")?;
         let iter = self.expr_bp(Prec::IfElse)?;
         let cond = if self.eat(T::If) { Some(Box::new(self.expr_bp(Prec::IfElse)?)) } else { None };
         let span = self.span_from(elem.span);
-        Ok(Expr { kind: ExprKind::Generator { elem: Box::new(elem), var, iter: Box::new(iter), cond }, span })
+        Ok(Expr { kind: ExprKind::Generator { elem: Box::new(elem), vars, iter: Box::new(iter), cond }, span })
     }
 
     fn atom(&mut self) -> PResult<Expr> {
@@ -818,6 +873,12 @@ impl Parser<'_> {
             T::LParen => {
                 self.bump();
                 let mut inner = self.expr()?;
+                if self.at(T::For) {
+                    let mut generator = self.generator(inner)?;
+                    self.expect(T::RParen, "`)`")?;
+                    generator.span = self.span_from(t.span);
+                    return Ok(generator);
+                }
                 if self.at(T::Comma) {
                     return Err(self.error_here("tuples are not supported"));
                 }
@@ -937,7 +998,10 @@ fn dump_item(out: &mut String, item: &Item) {
                 line(out, 1, format!("{}: {}", f.name.name, ty(&f.ty)));
             }
             for inv in &r.invariants {
-                line(out, 1, format!("assume {}", expr(&inv.cond)));
+                match &inv.message {
+                    Some(m) => line(out, 1, format!("assume {}, {}", expr(&inv.cond), expr(m))),
+                    None => line(out, 1, format!("assume {}", expr(&inv.cond))),
+                }
             }
         }
         Item::Const(c) => {
@@ -959,6 +1023,14 @@ fn dump_item(out: &mut String, item: &Item) {
                 line(out, 1, format!("doc {doc:?}"));
             }
             dump_stmts(out, 1, &f.body);
+        }
+        Item::Test(t) => {
+            let at = t.at.as_ref().map_or(String::new(), |e| format!(" at {}", expr(e)));
+            line(out, 0, format!("test {:?}{at}", t.name.value));
+            if let Some(doc) = &t.doc {
+                line(out, 1, format!("doc {doc:?}"));
+            }
+            dump_stmts(out, 1, &t.body);
         }
     }
 }
@@ -1008,8 +1080,10 @@ fn dump_stmts(out: &mut String, depth: usize, stmts: &[Stmt]) {
                 }
                 dump_stmts(out, depth + 1, &r.body);
             }
-            Stmt::Assert { cond, .. } => line(out, depth, format!("assert {}", expr(cond))),
-            Stmt::Assume { cond, .. } => line(out, depth, format!("assume {}", expr(cond))),
+            Stmt::Assert { cond, message: Some(m), .. } => line(out, depth, format!("assert {}, {}", expr(cond), expr(m))),
+            Stmt::Assert { cond, message: None, .. } => line(out, depth, format!("assert {}", expr(cond))),
+            Stmt::Assume { cond, message: Some(m), .. } => line(out, depth, format!("assume {}, {}", expr(cond), expr(m))),
+            Stmt::Assume { cond, message: None, .. } => line(out, depth, format!("assume {}", expr(cond))),
             Stmt::Pass { .. } => line(out, depth, "pass".into()),
         }
     }
@@ -1107,9 +1181,11 @@ fn expr(e: &Expr) -> String {
         ExprKind::Dict(pairs) => {
             format!("(dict{})", pairs.iter().map(|(k, v)| format!(" {}: {}", expr(k), expr(v))).collect::<String>())
         }
-        ExprKind::Generator { elem, var, iter, cond } => {
+        ExprKind::Generator { elem, vars, iter, cond } => {
             let cond = cond.as_ref().map_or(String::new(), |c| format!(" if {}", expr(c)));
-            format!("(gen {} for {} in {}{})", expr(elem), var.name, expr(iter), cond)
+            let vars = names(vars);
+            format!("(gen {} for {vars} in {}{})", expr(elem), expr(iter), cond)
         }
+        ExprKind::Lambda { params, body } => format!("(lambda ({}) {})", names(params), expr(body)),
     }
 }

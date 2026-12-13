@@ -7,7 +7,7 @@ of a lease. Every caller of `security_due`, `late_fee`, ... gets the law. An ame
 rent cap and just cause amendments drop out and Lease §6 and §8 apply as written.
 """
 
-from contracts.ca_lease.lease import Lease, MAX_INCREASE, RETURN_DAYS, security, security_demanded, security_due, cleaning_fee_kept, pet_fee_kept, late_fee, lease_max_rent, max_new_rent, notice_valid, return_deadline, deduction
+from contracts.ca_lease.lease import Lease, MAX_INCREASE, RETURN_DAYS, security, security_demanded, security_due, cleaning_fee_kept, pet_fee_kept, late_fee, max_new_rent, notice_valid, return_deadline, deduction
 from us.ca.civ.s1950_5 import Deduction, advance_payment, max_security, nonrefundable_allowed, allowed_deduction, deposit_deadline
 from us.ca.civ.s1947_12 import Increase, CpiTable, AB1482_FROM, SB567_OPERATIVE, SUNSET, max_rent, limit, increase_cap, overcharge_damages
 from us.ca.civ.s1946_2 import Termination, AB1482_OPERATIVE, termination_notice_valid
@@ -41,11 +41,9 @@ def late_fee_void(l: Lease, days_late: Int) -> Money:
 @in_force(since=AB1482_FROM, until=SUNSET)
 @amends(max_new_rent)
 def rent_cap(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
-    # An amendment holds only rules, so `max_rent` runs twice (condition and body); the trace
-    # shows it once with "(2 calls)".
-    rule "Civ. Code §1947.12(a), (l)" if max_rent(l.unit, inc, cpi) is not None, beats "Lease §6":
+    rule "Civ. Code §1947.12(a), (l)", beats "Lease §6":
         "Any waiver of the rights under this section shall be void as contrary to public policy."
-        return limit(max_rent(l.unit, inc, cpi), lease_max_rent(l, inc))
+        return limit(max_rent(l.unit, inc, cpi), prior)
 
 
 @in_force(since=AB1482_OPERATIVE, until=SUNSET)

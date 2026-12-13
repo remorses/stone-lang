@@ -25,7 +25,7 @@
 //! approximation excluded.
 
 use crate::diag::Span;
-use crate::ir::{Agg, BinOp, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
+use crate::ir::{Agg, BinOp, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Iter, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
 use crate::value;
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -33,7 +33,7 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
-use std::rc::Rc;
+use std::sync::Arc;
 
 // ---------------------------------------------------------------------------------------------
 // Terms: a hash-consed DAG with smart constructors that fold constants (Cedar `factory.rs`)
@@ -84,6 +84,9 @@ enum Node {
     Uf(u32, Vec<TermId>),
     App(Op, Vec<TermId>),
 }
+
+/// Most constant leaves of an `ite` a product is distributed over.
+const MAX_DISTRIBUTED: usize = 16;
 
 #[derive(Default)]
 pub struct Terms {
@@ -315,6 +318,19 @@ impl Terms {
                 }
             }
         }
+        // A literal against an `ite` of literals: compare each branch.
+        for (x, y) in [(a, b), (b, a)] {
+            if literal(self.node(x))
+                && let Node::App(Op::Ite, xs) = self.node(y)
+                && literal(self.node(xs[1]))
+                && literal(self.node(xs[2]))
+            {
+                let (c, p, q) = (xs[0], xs[1], xs[2]);
+                let l = self.eq(x, p);
+                let r = self.eq(x, q);
+                return self.ite(c, l, r);
+            }
+        }
         let (a, b) = if a < b { (a, b) } else { (b, a) };
         self.app(Op::Eq, vec![a, b], Sort::Bool)
     }
@@ -399,78 +415,53 @@ impl Terms {
         }
     }
 
-    const MAX_CONST_ITE_LEAVES: usize = 32;
-
     pub fn mul(&mut self, a: TermId, b: TermId) -> TermId {
         let (a, b) = self.promote(a, b);
-        if let Some(folded) = self.fold_mul(a, b) {
-            return folded;
-        }
-        // Push multiplication into small constant-leaf `ite` trees (e.g. rate tables) so
-        // piecewise-linear arithmetic stays linear instead of triggering Z3's nonlinear solver.
-        let a_ite = self.const_ite_leaves(a, Self::MAX_CONST_ITE_LEAVES, false);
-        let b_ite = self.const_ite_leaves(b, Self::MAX_CONST_ITE_LEAVES, false);
-        match (a_ite, b_ite) {
-            (Some(na), Some(nb)) if na * nb <= Self::MAX_CONST_ITE_LEAVES => self.distribute_mul(a, b, true),
-            (Some(na), Some(nb)) if na <= nb => self.distribute_mul(a, b, false),
-            (Some(_), Some(_)) => self.distribute_mul(b, a, false),
-            (Some(_), None) => self.distribute_mul(a, b, false),
-            (None, Some(_)) => self.distribute_mul(b, a, false),
-            (None, None) => {
-                let sort = self.sort(a);
+        let sort = self.sort(a);
+        match (self.as_num(a), self.as_num(b)) {
+            (Some(x), Some(y)) => self.num(sort, x * y),
+            (Some(x), _) | (_, Some(x)) if x.is_zero() => self.zero(sort),
+            (Some(x), _) if x.is_one() => b,
+            (_, Some(y)) if y.is_one() => a,
+            _ => {
+                // A factor picked from constants (a rate from a table) keeps the product linear
+                // in each branch: `ite(c, 15%, 20%) * x` is `ite(c, 15% * x, 20% * x)`.
+                for (k, x) in [(a, b), (b, a)] {
+                    if self.constant_leaves(k, MAX_DISTRIBUTED) {
+                        return self.map_leaves(k, &mut |t, leaf| t.mul(leaf, x));
+                    }
+                }
                 self.app(Op::Mul, vec![a, b], sort)
             }
         }
     }
 
-    fn fold_mul(&mut self, a: TermId, b: TermId) -> Option<TermId> {
-        let sort = self.sort(a);
-        match (self.as_num(a), self.as_num(b)) {
-            (Some(x), Some(y)) => Some(self.num(sort, x * y)),
-            (Some(x), _) | (_, Some(x)) if x.is_zero() => Some(self.zero(sort)),
-            (Some(x), _) if x.is_one() => Some(b),
-            (_, Some(y)) if y.is_one() => Some(a),
-            _ => None,
-        }
-    }
-
-    fn const_ite_leaves(&self, t: TermId, limit: usize, nonzero: bool) -> Option<usize> {
-        matches!(self.node(t), Node::App(Op::Ite, _))
-            .then(|| self.count_const_leaves(t, limit, nonzero))
-            .flatten()
-    }
-
-    fn count_const_leaves(&self, t: TermId, limit: usize, nonzero: bool) -> Option<usize> {
-        if limit == 0 {
-            return None;
-        }
-        match self.node(t) {
-            Node::Int(n) => (!nonzero || !n.is_zero()).then_some(1),
-            Node::Real(r) => (!nonzero || !r.is_zero()).then_some(1),
-            Node::App(Op::Ite, xs) => {
-                let a = self.count_const_leaves(xs[1], limit, nonzero)?;
-                let b = self.count_const_leaves(xs[2], limit - a, nonzero)?;
-                Some(a + b)
+    /// `t` is a tree of `ite` with at most `limit` leaves, all of them constants.
+    fn constant_leaves(&self, t: TermId, limit: usize) -> bool {
+        fn count(terms: &Terms, t: TermId, left: &mut usize) -> bool {
+            match terms.node(t) {
+                Node::Int(_) | Node::Real(_) if *left > 0 => {
+                    *left -= 1;
+                    true
+                }
+                Node::App(Op::Ite, xs) => count(terms, xs[1], left) && count(terms, xs[2], left),
+                _ => false,
             }
-            _ => None,
         }
+        let mut left = limit;
+        matches!(self.node(t), Node::App(Op::Ite, _)) && count(self, t, &mut left)
     }
 
-    fn distribute_mul(&mut self, ite_term: TermId, other: TermId, fold_other: bool) -> TermId {
-        if let Node::App(Op::Ite, xs) = self.node(ite_term) {
-            let (c, x, y) = (xs[0], xs[1], xs[2]);
-            let mx = self.distribute_mul(x, other, fold_other);
-            let my = self.distribute_mul(y, other, fold_other);
-            return self.ite(c, mx, my);
+    /// The `ite` tree `t` with `f` applied to each leaf.
+    fn map_leaves(&mut self, t: TermId, f: &mut impl FnMut(&mut Terms, TermId) -> TermId) -> TermId {
+        match self.node(t).clone() {
+            Node::App(Op::Ite, xs) => {
+                let a = self.map_leaves(xs[1], f);
+                let b = self.map_leaves(xs[2], f);
+                self.ite(xs[0], a, b)
+            }
+            _ => f(self, t),
         }
-        if fold_other {
-            return self.mul(ite_term, other);
-        }
-        if let Some(folded) = self.fold_mul(ite_term, other) {
-            return folded;
-        }
-        let sort = self.sort(ite_term);
-        self.app(Op::Mul, vec![ite_term, other], sort)
     }
 
     /// Real division. Division by a constant (or constant-leaf `ite`) becomes a multiplication (stays linear).
@@ -482,19 +473,10 @@ impl Terms {
                 let inv = self.real(y.recip());
                 self.mul(a, inv)
             }
-            _ if self.const_ite_leaves(b, Self::MAX_CONST_ITE_LEAVES, true).is_some() => self.distribute_div(a, b),
+            // A divisor picked from constants: a division by a constant in each branch.
+            None if self.constant_leaves(b, MAX_DISTRIBUTED) => self.map_leaves(b, &mut |t, leaf| t.div(a, leaf)),
             _ => self.app(Op::Div, vec![a, b], Sort::Real),
         }
-    }
-
-    fn distribute_div(&mut self, num: TermId, den: TermId) -> TermId {
-        if let Node::App(Op::Ite, xs) = self.node(den) {
-            let (c, x, y) = (xs[0], xs[1], xs[2]);
-            let dx = self.distribute_div(num, x);
-            let dy = self.distribute_div(num, y);
-            return self.ite(c, dx, dy);
-        }
-        self.div(num, den)
     }
 
     /// Floor division of an Int by a positive constant.
@@ -543,6 +525,18 @@ impl Terms {
         if let (Some(x), Some(y)) = (self.as_num(a), self.as_num(b)) {
             return self.bool(if strict { x < y } else { x <= y });
         }
+        // A constant against an `ite` of constants: compare each branch (`1 <= ite(leap, 29, 28)`).
+        for (x, y, flip) in [(a, b, false), (b, a, true)] {
+            if self.as_num(x).is_some()
+                && let Node::App(Op::Ite, xs) = self.node(y)
+                && self.as_num(xs[1]).is_some()
+                && self.as_num(xs[2]).is_some()
+            {
+                let (c, p, q) = (xs[0], xs[1], xs[2]);
+                let (l, r) = if flip { (self.compare(p, x, strict), self.compare(q, x, strict)) } else { (self.compare(x, p, strict), self.compare(x, q, strict)) };
+                return self.ite(c, l, r);
+            }
+        }
         self.app(if strict { Op::Lt } else { Op::Le }, vec![a, b], Sort::Bool)
     }
 
@@ -561,20 +555,10 @@ impl Terms {
         if let Some(x) = self.as_num(a) {
             return self.real(x);
         }
-        if self.const_ite_leaves(a, Self::MAX_CONST_ITE_LEAVES, false).is_some() {
-            return self.distribute_to_real(a);
+        if self.constant_leaves(a, MAX_DISTRIBUTED) {
+            return self.map_leaves(a, &mut |t, leaf| t.to_real(leaf));
         }
         self.app(Op::ToReal, vec![a], Sort::Real)
-    }
-
-    fn distribute_to_real(&mut self, a: TermId) -> TermId {
-        if let Node::App(Op::Ite, xs) = self.node(a) {
-            let (c, x, y) = (xs[0], xs[1], xs[2]);
-            let rx = self.distribute_to_real(x);
-            let ry = self.distribute_to_real(y);
-            return self.ite(c, rx, ry);
-        }
-        self.to_real(a)
     }
 
     /// `a` is a whole number.
@@ -660,7 +644,16 @@ impl Terms {
             let op = if maximize { "maximize" } else { "minimize" };
             let _ = writeln!(out, "({op} {})", self.atom(t));
         }
-        out.push_str("(check-sat)\n(get-info :reason-unknown)\n");
+        // z3's default strategy picks nlsat for real arithmetic, its strength, but for integers
+        // (dates, enums, cents) mixed with nonlinear terms it runs slow preprocessing
+        // (ctx-simplify) and often times out where the plain SMT core answers at once.
+        let integers = order.iter().any(|&t| self.sort(t) == Sort::Int);
+        if integers && objective.is_none() {
+            out.push_str("(check-sat-using (then simplify solve-eqs smt))\n");
+        } else {
+            out.push_str("(check-sat)\n");
+        }
+        out.push_str("(get-info :reason-unknown)\n");
         if objective.is_some() {
             out.push_str("(get-objectives)\n");
         }
@@ -685,6 +678,17 @@ impl Terms {
         match self.node(t) {
             Node::Uf(_, xs) | Node::App(_, xs) => xs,
             _ => &[],
+        }
+    }
+
+    /// Mark every term reachable from `roots`.
+    fn mark(&self, roots: &[TermId], seen: &mut [bool]) {
+        let mut stack: Vec<TermId> = roots.iter().copied().filter(|t| !seen[t.0 as usize]).collect();
+        while let Some(t) = stack.pop() {
+            if std::mem::replace(&mut seen[t.0 as usize], true) {
+                continue;
+            }
+            stack.extend(self.children(t).iter().copied().filter(|c| !seen[c.0 as usize]));
         }
     }
 
@@ -901,6 +905,9 @@ fn run_script(script: &str, rlimit: u32, exe: Option<&Path>) -> Result<String, S
         if out.status.code() == Some(101) && out.stderr.is_empty() {
             return Err("out of memory".into());
         }
+        if out.status.code() == Some(124) && out.stderr.is_empty() {
+            return Err("timeout".into());
+        }
         return Err(format!("Stone solver exited with {}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
     }
     written.map_err(|e| format!("could not send script to Stone solver: {e}"))?;
@@ -915,8 +922,29 @@ pub fn solver_stdio(rlimit: u32) -> Result<(), String> {
     z3::set_memory_limit_mb(2048);
     let mut script = String::new();
     std::io::stdin().read_to_string(&mut script).map_err(|e| format!("could not read SMT-LIB: {e}"))?;
+    // Enforce a hard wall-clock safety net (like external `z3 -T:`) for Z3 inner loops
+    // such as `nla::patcher` that do not poll the soft `:timeout` or `:rlimit`.
+    if let Some(ms) = script_timeout_ms(&script)
+        && ms > 0
+    {
+        let hard = std::time::Duration::from_millis(u64::from(ms) + 5_000);
+        std::thread::spawn(move || {
+            std::thread::sleep(hard);
+            std::process::exit(124);
+        });
+    }
     let output = z3::eval(&script, rlimit)?;
     std::io::stdout().write_all(output.as_bytes()).map_err(|e| format!("could not write solver output: {e}"))
+}
+
+fn script_timeout_ms(script: &str) -> Option<u32> {
+    script
+        .lines()
+        .next()?
+        .strip_prefix("(set-option :timeout ")?
+        .strip_suffix(')')?
+        .parse()
+        .ok()
 }
 
 mod z3 {
@@ -1282,16 +1310,16 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
 pub enum Val {
     Norm,
     Prim(TermId),
-    Record(Rc<Vec<Val>>),
+    Record(Arc<Vec<Val>>),
     /// `inner` is `None` only when the value is surely `None`.
-    Opt { some: TermId, inner: Option<Rc<Val>> },
+    Opt { some: TermId, inner: Option<Arc<Val>> },
     /// Items past `items.len()` are unknown, unless `exact` (then `len <= items.len()`).
-    List { len: TermId, items: Rc<Vec<Val>>, exact: bool },
-    Dict(Rc<Dict>),
+    List { len: TermId, items: Arc<Vec<Val>>, exact: bool },
+    Dict(Arc<Dict>),
     /// An input (or a fresh unknown value) not read yet: becomes SMT constants when forced.
-    Input(Rc<Input>),
+    Input(Arc<Input>),
     /// Lazy `ite` of two values of one type, pushed down one level when forced.
-    Ite(TermId, Rc<Val>, Rc<Val>),
+    Ite(TermId, Arc<Val>, Arc<Val>),
     Unit,
 }
 
@@ -1310,7 +1338,7 @@ pub enum Dict {
     Entries(Vec<(TermId, Val)>),
     /// `name.has(args, key)` and the value `name[](args, key)`.
     Input { name: String, args: Vec<TermId>, val: Type },
-    Ite(TermId, Rc<Dict>, Rc<Dict>),
+    Ite(TermId, Arc<Dict>, Arc<Dict>),
 }
 
 /// Run-time errors the checker looks for (codes match `eval.rs`).
@@ -1363,6 +1391,8 @@ pub struct Site {
     pub precondition: Option<(FuncId, Span)>,
     /// For `Invariant`: the record and its `assume`.
     pub invariant: Option<(RecordId, Span)>,
+    /// Optional `Text` message attached to `assert`/`assume`/invariant.
+    pub message: Option<TermId>,
     pub guard: TermId,
     /// Also report this site as a standalone finding outside a `@check`.
     pub report: bool,
@@ -1432,8 +1462,18 @@ pub struct SymFunc {
     pub lookups: Vec<Lookup>,
     /// Domain constraints of the inputs (enum ranges, date range, list lengths).
     pub axioms: Vec<TermId>,
+    /// Axioms that hold for any input: a query needs one only when it reads what it is about.
+    pub definitions: Vec<Definition>,
     pub list_items: u32,
     pub(crate) objective: Option<(TermId, TermId, Type)>,
+}
+
+/// An axiom that only defines fresh values (the year, month and day of a date) or states a fact
+/// that follows from such definitions. Any value of the inputs satisfies it, so a query that
+/// never reads `about` can leave it out without changing its answer.
+pub struct Definition {
+    pub about: Vec<TermId>,
+    pub axiom: TermId,
 }
 
 /// Deepest inline nesting of any calls.
@@ -1474,10 +1514,10 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
     let mut params = Vec::new();
     for &p in &f.params {
         let local = f.local(p);
-        env[p.0 as usize] = Some(Val::Input(Rc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
+        env[p.0 as usize] = Some(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
         params.push((local.name.clone(), local.ty.clone()));
     }
-    cx.frames.push(Frame { func: Some(func), call: f.span, env });
+    cx.frames.push(Frame { func: Some(func), call: f.span, env, rule_index: None });
     // A function (one version) is analyzed while it is in force, like an `assume` at its start.
     if !f.in_force.always() {
         let ok = cx.repeals_ok(func, f.span);
@@ -1499,7 +1539,7 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
 pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
     let info = program.const_(id);
     let mut cx = Ctx::new(program, cfg);
-    cx.frames.push(Frame { func: None, call: info.span, env: vec![] });
+    cx.frames.push(Frame { func: None, call: info.span, env: vec![], rule_index: None });
     let tt = cx.t.bool(true);
     cx.scoped(tt, &info.ty, |cx| {
         let v = cx.expr(&info.value);
@@ -1521,10 +1561,19 @@ impl Ctx<'_> {
         approx: cx.approx,
         lookups: cx.lookups,
         axioms: cx.axioms,
+        definitions: cx.definitions,
             list_items: cx.cfg.list_items,
             objective,
     }
     }
+}
+
+struct SymIter {
+    len: TermId,
+    slots: Vec<Vec<(LocalId, Val)>>,
+    stand_in: Vec<(LocalId, Type)>,
+    exact: bool,
+    past_reason: String,
 }
 
 struct Scope {
@@ -1539,6 +1588,8 @@ struct Frame {
     /// The call expression that inlined this frame (the function's own span for the root).
     call: Span,
     env: Vec<Option<Val>>,
+    /// Index of the rule currently being evaluated in `func`'s rule group (for `prior`).
+    rule_index: Option<usize>,
 }
 
 struct Ctx<'p> {
@@ -1556,6 +1607,7 @@ struct Ctx<'p> {
     approx: Vec<Approx>,
     lookups: Vec<Lookup>,
     axioms: Vec<TermId>,
+    definitions: Vec<Definition>,
     calendar: HashMap<TermId, (TermId, TermId, TermId)>,
     consts: HashMap<ConstId, (Val, TermId)>,
     consts_running: HashSet<ConstId>,
@@ -1586,6 +1638,7 @@ impl<'p> Ctx<'p> {
             approx: vec![],
             lookups: vec![],
             axioms: vec![],
+            definitions: vec![],
             calendar: HashMap::new(),
             consts: HashMap::new(),
             consts_running: HashSet::new(),
@@ -1626,17 +1679,17 @@ impl<'p> Ctx<'p> {
     }
 
     fn fail(&mut self, kind: ErrorKind, span: Span, cond: TermId) {
-        self.fail_at(kind, span, cond, None);
+        self.fail_at(kind, span, cond, None, None);
     }
 
-    fn fail_at(&mut self, kind: ErrorKind, span: Span, cond: TermId, invariant: Option<(RecordId, Span)>) {
+    fn fail_at(&mut self, kind: ErrorKind, span: Span, cond: TermId, invariant: Option<(RecordId, Span)>, message: Option<TermId>) {
         let live = self.live();
         let guard = self.t.and([live, cond]);
         if self.t.as_bool(guard) == Some(false) {
             return;
         }
         if self.root() || (self.checking() && self.in_const == 0) {
-            self.sites.push(Site { kind, span, precondition: None, invariant, guard, report: self.root() });
+            self.sites.push(Site { kind, span, precondition: None, invariant, message, guard, report: self.root() });
         }
         self.add_err(guard);
     }
@@ -1663,7 +1716,7 @@ impl<'p> Ctx<'p> {
 
     fn fresh(&mut self, ty: &Type) -> Val {
         self.fresh += 1;
-        Val::Input(Rc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone() }))
+        Val::Input(Arc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone() }))
     }
 
     /// A fresh value standing for one the encoding does not compute exactly.
@@ -1792,12 +1845,24 @@ impl<'p> Ctx<'p> {
                 self.frame().env = env;
             }
             Stmt::Rules(group) => self.rules(group),
-            Stmt::Assert { cond, span } => {
+            Stmt::Assert { cond, message, span } => {
                 let c = self.prim(cond);
                 let nc = self.t.not(c);
-                self.fail(ErrorKind::Assert, *span, nc);
+                let msg = message.as_ref().and_then(|m| {
+                    let live = self.live();
+                    let fail_path = self.t.and([live, nc]);
+                    if self.t.as_bool(fail_path) == Some(false) {
+                        return None;
+                    }
+                    let p = self.path;
+                    self.path = fail_path;
+                    let t = self.prim(m);
+                    self.path = p;
+                    Some(t)
+                });
+                self.fail_at(ErrorKind::Assert, *span, nc, None, msg);
             }
-            Stmt::Assume { cond, span } => {
+            Stmt::Assume { cond, message, span } => {
                 let before = self.err;
                 let c = self.prim(cond);
                 let live = self.live();
@@ -1810,15 +1875,27 @@ impl<'p> Ctx<'p> {
                     && let Some(frame) = self.frames.last()
                     && let Some(callee) = frame.func
                 {
+                    let call = frame.call;
+                    let msg = message.as_ref().and_then(|m| {
+                        if self.t.as_bool(guard) == Some(false) {
+                            return None;
+                        }
+                        let p = self.path;
+                        self.path = guard;
+                        let t = self.prim(m);
+                        self.path = p;
+                        Some(t)
+                    });
                     let no_previous_error = self.t.not(before);
                     let evaluation_error = self.t.and([no_previous_error, self.err]);
                     let failed = self.t.or([guard, evaluation_error]);
                     if self.t.as_bool(failed) != Some(false) {
                         self.sites.push(Site {
                             kind: ErrorKind::Precondition,
-                            span: frame.call,
+                            span: call,
                             precondition: Some((callee, *span)),
                             invariant: None,
+                            message: msg,
                             guard: failed,
                             report: self.frames.len() == 2,
                         });
@@ -1859,51 +1936,71 @@ impl<'p> Ctx<'p> {
     /// minus beaten ones remain; the `else` rules are the candidates when none applies; no
     /// candidate is a gap (none applicable) or a conflict (all beaten); remaining bodies must agree.
     fn rules(&mut self, group: &RuleGroup) {
+        let all: Vec<usize> = (0..group.rules.len()).collect();
+        let value = self.eval_rule_subset(group, &all, None);
+        self.ret(value);
+    }
+
+    /// Evaluate a subset of `group`'s rules (`prior_span == None`: full group; `Some(span)`: `prior`
+    /// evaluated inside an amendment rule).
+    fn eval_rule_subset(&mut self, group: &RuleGroup, subset: &[usize], prior_span: Option<Span>) -> Val {
         let ret = match self.frame().func {
             Some(func) => self.program.func(func).ret.clone(),
             None => Type::Unit,
         };
         let rules = &group.rules;
-        let n = rules.len();
-        let mut app = Vec::with_capacity(n);
-        for r in rules {
+        let m = subset.len();
+        let prev_rule = self.frame().rule_index;
+        let mut app = Vec::with_capacity(m);
+        for &idx in subset {
+            let r = &rules[idx];
+            self.frame().rule_index = Some(idx);
             let a = match (&r.cond, r.is_else) {
                 (_, true) => self.ff(),
                 (Some(c), false) => self.prim(c),
                 (None, false) => self.tt(),
             };
+            self.frame().rule_index = prev_rule;
             app.push(a);
         }
         let p1 = self.live();
-        let any = self.t.or((0..n).filter(|&i| !rules[i].is_else).map(|i| app[i]));
+        let any = self.t.or((0..m).filter(|&k| !rules[subset[k]].is_else).map(|k| app[k]));
         let none_applies = self.t.not(any);
-        let mut rem = Vec::with_capacity(n);
-        for (i, r) in rules.iter().enumerate() {
+        let mut rem = Vec::with_capacity(m);
+        for (k, &idx) in subset.iter().enumerate() {
+            let r = &rules[idx];
             if r.is_else {
                 rem.push(none_applies);
                 continue;
             }
-            let beaten = self.t.or((0..n).filter(|&j| j != i && !rules[j].is_else && rules[j].beats.contains(&i)).map(|j| app[j]));
+            let beaten = self.t.or(
+                (0..m)
+                    .filter(|&j| j != k && !rules[subset[j]].is_else && rules[subset[j]].beats.contains(&idx))
+                    .map(|j| app[j]),
+            );
             let nb = self.t.not(beaten);
-            let r = self.t.and([app[i], nb]);
+            let r = self.t.and([app[k], nb]);
             rem.push(r);
         }
         let condition_approximations = self.approx.len();
-        let mut vals: Vec<Option<Val>> = vec![None; n];
-        for (i, r) in rules.iter().enumerate() {
-            if self.t.as_bool(rem[i]) != Some(false) {
-                vals[i] = Some(self.scoped(rem[i], &ret, |cx| cx.block(&r.body)).0);
+        let mut vals: Vec<Option<Val>> = vec![None; m];
+        for (k, &idx) in subset.iter().enumerate() {
+            let r = &rules[idx];
+            if self.t.as_bool(rem[k]) != Some(false) {
+                self.frame().rule_index = Some(idx);
+                vals[k] = Some(self.scoped(rem[k], &ret, |cx| cx.block(&r.body)).0);
+                self.frame().rule_index = prev_rule;
             }
         }
-        let has_else = rules.iter().any(|r| r.is_else);
+        let has_else = subset.iter().any(|&idx| rules[idx].is_else);
         let gap = if has_else { self.ff() } else { none_applies };
-        let any_remains = self.t.or((0..n).filter(|&i| !rules[i].is_else).map(|i| rem[i]));
+        let any_remains = self.t.or((0..m).filter(|&k| !rules[subset[k]].is_else).map(|k| rem[k]));
         let none_remains = self.t.not(any_remains);
         let all_beaten = self.t.and([any, none_remains]);
         let mut conflicts = vec![all_beaten];
         let saved = self.path;
-        for i in 0..n {
-            for j in i + 1..n {
+        for i in 0..m {
+            for j in i + 1..m {
                 if let (Some(a), Some(b)) = (vals[i].clone(), vals[j].clone()) {
                     let both = self.t.and([rem[i], rem[j]]);
                     self.path = self.t.and([saved, both]);
@@ -1918,34 +2015,48 @@ impl<'p> Ctx<'p> {
         let p2 = self.live();
         let gap_guard = self.t.and([p2, gap]);
         let conflict_guard = self.t.and([p2, conflict]);
-        if self.root() {
-            let mut sites = Vec::with_capacity(n);
-            for (i, r) in rules.iter().enumerate() {
-                let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[i] }]);
-                let remaining = self.t.and([p1, rem[i]]);
-                let beaters = rules.iter().enumerate()
-                    .filter(|&(j, o)| j != i && !o.is_else && o.beats.contains(&i) && self.t.as_bool(app[j]) != Some(false))
-                    .map(|(_, o)| o.cite.clone()).collect();
-                sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[i].clone(), beaters });
+        if let Some(span) = prior_span {
+            if self.root() || (self.checking() && self.in_const == 0) {
+                for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
+                    if self.t.as_bool(guard) != Some(false) {
+                        self.sites.push(Site { kind, span, precondition: None, invariant: None, message: None, guard, report: self.root() });
+                    }
+                }
             }
-            self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard, condition_approximations });
-        }
-        if self.checking() && self.in_const == 0 {
-            for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
-                if self.t.as_bool(guard) != Some(false) {
-                    self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, guard, report: false });
+        } else {
+            if self.root() {
+                let mut sites = Vec::with_capacity(m);
+                for (k, &idx) in subset.iter().enumerate() {
+                    let r = &rules[idx];
+                    let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[k] }]);
+                    let remaining = self.t.and([p1, rem[k]]);
+                    let beaters = subset
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, &jdx)| j != k && !rules[jdx].is_else && rules[jdx].beats.contains(&idx) && self.t.as_bool(app[j]) != Some(false))
+                        .map(|(_, &jdx)| rules[jdx].cite.clone())
+                        .collect();
+                    sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[k].clone(), beaters });
+                }
+                self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard, condition_approximations });
+            }
+            if self.checking() && self.in_const == 0 {
+                for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
+                    if self.t.as_bool(guard) != Some(false) {
+                        self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, report: false });
+                    }
                 }
             }
         }
         let failed = self.t.or([gap_guard, conflict_guard]);
         self.add_err(failed);
         let mut value = self.default(&ret);
-        for i in (0..n).rev() {
-            if let Some(v) = vals[i].take() {
-                value = self.merge(rem[i], v, value);
+        for k in (0..m).rev() {
+            if let Some(v) = vals[k].take() {
+                value = self.merge(rem[k], v, value);
             }
         }
-        self.ret(value);
+        value
     }
 
     // ---- expressions ----
@@ -1991,7 +2102,7 @@ impl<'p> Ctx<'p> {
             ExprKind::NoneLit => Val::Opt { some: self.ff(), inner: None },
             ExprKind::Some(x) => {
                 let v = self.expr(x);
-                Val::Opt { some: self.tt(), inner: Some(Rc::new(v)) }
+                Val::Opt { some: self.tt(), inner: Some(Arc::new(v)) }
             }
             ExprKind::IntToNum(x) => {
                 let t = self.prim(x);
@@ -2035,7 +2146,7 @@ impl<'p> Ctx<'p> {
             }
             ExprKind::Variant { index, .. } => Val::Prim(self.t.int(*index)),
             ExprKind::Record { record, fields } => {
-                let values: Rc<Vec<Val>> = Rc::new(fields.iter().map(|f| self.expr(f)).collect());
+                let values: Arc<Vec<Val>> = Arc::new(fields.iter().map(|f| self.expr(f)).collect());
                 self.check_invariants(*record, &values, e.span);
                 Val::Record(values)
             }
@@ -2051,7 +2162,7 @@ impl<'p> Ctx<'p> {
                         *slot = v;
                     }
                 }
-                let values = Rc::new(values);
+                let values = Arc::new(values);
                 self.check_invariants(*record, &values, e.span);
                 Val::Record(values)
             }
@@ -2064,14 +2175,30 @@ impl<'p> Ctx<'p> {
             }
             ExprKind::List(items) => {
                 let items: Vec<Val> = items.iter().map(|i| self.expr(i)).collect();
-                Val::List { len: self.t.int(items.len()), items: Rc::new(items), exact: true }
+                Val::List { len: self.t.int(items.len()), items: Arc::new(items), exact: true }
             }
             ExprKind::Dict(pairs) => {
                 let entries = pairs.iter().map(|(k, v)| (self.prim(k), self.expr(v))).collect();
-                Val::Dict(Rc::new(Dict::Entries(entries)))
+                Val::Dict(Arc::new(Dict::Entries(entries)))
             }
             ExprKind::Index { base, index } => self.index(base, index, &e.ty, e.span),
-            ExprKind::Aggregate { agg, var, iter, cond, elem } => self.aggregate(*agg, *var, iter, cond.as_deref(), elem, &e.ty, e.span),
+            ExprKind::Aggregate { agg, iter, cond, elem } => self.aggregate(*agg, iter, cond.as_deref(), elem, &e.ty, e.span),
+            ExprKind::Next { iter, cond, elem, default } => self.next_expr(iter, cond.as_deref(), elem, default.as_deref(), &e.ty, e.span),
+            ExprKind::ArgExtreme { is_max, var, iter, key } => self.arg_extreme(*is_max, *var, iter, key, &e.ty, e.span),
+            ExprKind::Sorted { var, iter, key, reverse } => self.sorted(*var, iter, key, reverse, &e.ty),
+            ExprKind::Reduce { acc, var, iter, init, body } => self.reduce(*acc, *var, iter, init, body, &e.ty),
+            ExprKind::Fails { .. } => self.unknown(&e.ty, "internal: `fails` outside a test"),
+            ExprKind::Prior => {
+                let (Some(func_id), Some(rule_index)) = (self.frame().func, self.frame().rule_index) else {
+                    return self.unknown(&e.ty, "internal: `prior` outside an amendment rule");
+                };
+                let Some(Stmt::Rules(group)) = self.program.func(func_id).body.last() else {
+                    return self.unknown(&e.ty, "internal: `prior` without a rule group");
+                };
+                let origin = &group.rules[rule_index].origin;
+                let subset = crate::ir::prior_rule_indices(group, origin);
+                self.eval_rule_subset(group, &subset, Some(e.span))
+            }
         }
     }
 
@@ -2106,30 +2233,47 @@ impl<'p> Ctx<'p> {
     }
 
     /// The condition of a record invariant over `fields`, evaluated in a frame of its own.
-    fn invariant_holds(&mut self, inv: &Invariant, fields: &[Val]) -> TermId {
+    fn invariant_holds(&mut self, inv: &Invariant, fields: &[Val], eval_msg: bool) -> (TermId, Option<TermId>) {
         let mut env = vec![None; inv.locals.len()];
         for (slot, v) in env.iter_mut().zip(fields) {
             *slot = Some(v.clone());
         }
-        self.frames.push(Frame { func: None, call: inv.span, env });
+        self.frames.push(Frame { func: None, call: inv.span, env, rule_index: None });
         let holds = self.prim(&inv.cond);
+        let msg = if eval_msg {
+            inv.message.as_ref().and_then(|m| {
+                let broken = self.t.not(holds);
+                let live = self.live();
+                let fail_path = self.t.and([live, broken]);
+                if self.t.as_bool(fail_path) == Some(false) {
+                    return None;
+                }
+                let p = self.path;
+                self.path = fail_path;
+                let t = self.prim(m);
+                self.path = p;
+                Some(t)
+            })
+        } else {
+            None
+        };
         self.frames.pop();
-        holds
+        (holds, msg)
     }
 
     /// A record built in code: breaking an invariant is an error at `span`.
     fn check_invariants(&mut self, record: RecordId, fields: &[Val], span: Span) {
         let program = self.program;
         for inv in &program.record(record).invariants {
-            let holds = if self.frames.len() >= MAX_INLINE {
+            let (holds, msg) = if self.frames.len() >= MAX_INLINE {
                 let tt = self.tt();
                 self.approx(tt, &format!("invariants checked in calls nested deeper than {MAX_INLINE}"));
-                self.fresh_prim(&Type::Bool)
+                (self.fresh_prim(&Type::Bool), None)
             } else {
-                self.invariant_holds(inv, fields)
+                self.invariant_holds(inv, fields, true)
             };
             let broken = self.t.not(holds);
-            self.fail_at(ErrorKind::Invariant, span, broken, Some((record, inv.span)));
+            self.fail_at(ErrorKind::Invariant, span, broken, Some((record, inv.span)), msg);
         }
     }
 
@@ -2154,7 +2298,7 @@ impl<'p> Ctx<'p> {
         self.invariant_depth += 1;
         let ff = self.ff();
         self.scopes.push(Scope { ret: ff, returns: vec![] });
-        let mut holds: Vec<TermId> = invariants.iter().map(|inv| self.invariant_holds(inv, fields)).collect();
+        let mut holds: Vec<TermId> = invariants.iter().map(|inv| self.invariant_holds(inv, fields, false).0).collect();
         holds.push(self.t.not(self.err));
         self.scopes.pop();
         self.invariant_depth -= 1;
@@ -2167,7 +2311,7 @@ impl<'p> Ctx<'p> {
         let live = self.live();
         let guard = self.t.and([live, e]);
         if self.checking() && self.in_const == 0 && self.t.as_bool(guard) != Some(false) {
-            self.sites.push(Site { kind: ErrorKind::Constant, span: self.program.const_(id).span, precondition: None, invariant: None, guard, report: false });
+            self.sites.push(Site { kind: ErrorKind::Constant, span: self.program.const_(id).span, precondition: None, invariant: None, message: None, guard, report: false });
         }
         self.add_err(guard);
     }
@@ -2176,7 +2320,7 @@ impl<'p> Ctx<'p> {
         if self.checking() {
             let guard = self.live();
             if self.t.as_bool(guard) != Some(false) {
-                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, guard, report: false });
+                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, message: None, guard, report: false });
             }
         }
         self.unknown(ty, reason)
@@ -2208,7 +2352,7 @@ impl<'p> Ctx<'p> {
         let guard = self.t.and([live, none]);
         if self.t.as_bool(guard) != Some(false) {
             if self.root() || (self.checking() && self.in_const == 0) {
-                self.sites.push(Site { kind: ErrorKind::Repealed, span, precondition: Some((id, f.in_force.span)), invariant: None, guard, report: self.root() });
+                self.sites.push(Site { kind: ErrorKind::Repealed, span, precondition: Some((id, f.in_force.span)), invariant: None, message: None, guard, report: self.root() });
             }
             self.add_err(guard);
         }
@@ -2285,7 +2429,7 @@ impl<'p> Ctx<'p> {
                 *slot = Some(v);
             }
         }
-        self.frames.push(Frame { func: Some(id), call: span, env });
+        self.frames.push(Frame { func: Some(id), call: span, env, rule_index: None });
         let (v, _) = self.scoped(cond, &f.ret, |cx| cx.block(&f.body));
         self.frames.pop();
         v
@@ -2385,7 +2529,7 @@ impl<'p> Ctx<'p> {
                 }
             }
         }
-        Val::List { len, items: Rc::new(items), exact: ex && ey }
+        Val::List { len, items: Arc::new(items), exact: ex && ey }
     }
 
     fn date_in_range(&mut self, d: TermId) -> TermId {
@@ -2453,7 +2597,7 @@ impl<'p> Ctx<'p> {
                 a.push(key);
                 let has = self.leaf(&format!("{name}.has"), &a, &Type::Bool);
                 self.lookups.push(Lookup { dict: name.clone(), args: args.clone(), key, has });
-                (has, Val::Input(Rc::new(Input { name: format!("{name}[]"), args: a, ty: val.clone() })))
+                (has, Val::Input(Arc::new(Input { name: format!("{name}[]"), args: a, ty: val.clone() })))
             }
             Dict::Ite(c, x, y) => {
                 let (h1, v1) = self.lookup(x, key, ty);
@@ -2464,8 +2608,7 @@ impl<'p> Ctx<'p> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn aggregate(&mut self, agg: Agg, var: LocalId, iter: &Expr, cond: Option<&Expr>, elem: &Expr, ty: &Type, span: Span) -> Val {
+    fn eval_seq_sym(&mut self, iter: &Expr) -> (TermId, Arc<Vec<Val>>, bool, Type, String) {
         let it = self.expr(iter);
         let (elem_ty, past_reason) = match &iter.ty {
             Type::List(t) => ((**t).clone(), format!("lists longer than {} items", self.cfg.list_items)),
@@ -2479,17 +2622,73 @@ impl<'p> Ctx<'p> {
         };
         let (len, items, exact) = match (forced, keys) {
             (Val::List { len, items, exact }, _) => (len, items, exact),
-            // A dict literal with literal keys: its keys are known.
             (_, Some(keys)) => {
                 let len = self.t.int(keys.len());
-                (len, Rc::new(keys.into_iter().map(Val::Prim).collect()), true)
+                (len, Arc::new(keys.into_iter().map(Val::Prim).collect()), true)
             }
-            // Keys of a dict input are unknown: no encoded items, everything is past them.
             _ => {
                 let len = self.fresh_prim(&Type::Int);
-                (len, Rc::new(vec![]), false)
+                (len, Arc::new(vec![]), false)
             }
         };
+        (len, items, exact, elem_ty, past_reason)
+    }
+
+    fn eval_iter(&mut self, iter: &Iter) -> SymIter {
+        match iter {
+            Iter::Single { var, iter } => {
+                let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+                let slots = items.iter().map(|v| vec![(*var, v.clone())]).collect();
+                SymIter { len, slots, stand_in: vec![(*var, elem_ty)], exact, past_reason }
+            }
+            Iter::Zip { vars, iters } => {
+                let mut seqs = Vec::with_capacity(iters.len());
+                for it in iters {
+                    seqs.push(self.eval_seq_sym(it));
+                }
+                let slot_count = seqs.iter().map(|(_, items, _, _, _)| items.len()).min().unwrap_or(0);
+                let mut len = seqs[0].0;
+                for (l, _, _, _, _) in &seqs[1..] {
+                    let lt = self.t.lt(*l, len);
+                    len = self.t.ite(lt, *l, len);
+                }
+                let capped_by_exact = seqs.iter().any(|(l, _, ex, _, _)| {
+                    *ex && self.t.as_num(*l).and_then(|r| r.to_integer().to_usize()).is_some_and(|n| n <= slot_count)
+                });
+                let exact = capped_by_exact || seqs.iter().all(|(_, _, ex, _, _)| *ex);
+                let past_reason = seqs
+                    .iter()
+                    .find(|(_, _, ex, _, _)| !*ex)
+                    .map(|(_, _, _, _, r)| r.clone())
+                    .unwrap_or_else(|| format!("lists longer than {} items", self.cfg.list_items));
+                let mut slots = Vec::with_capacity(slot_count);
+                for j in 0..slot_count {
+                    let row = vars.iter().enumerate().map(|(k, &v)| (v, seqs[k].1[j].clone())).collect();
+                    slots.push(row);
+                }
+                let stand_in = vars.iter().enumerate().map(|(k, &v)| (v, seqs[k].3.clone())).collect();
+                SymIter { len, slots, stand_in, exact, past_reason }
+            }
+            Iter::Enumerate { index, var, iter, start } => {
+                let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+                let start_t = self.prim(start);
+                let slots = items
+                    .iter()
+                    .enumerate()
+                    .map(|(j, v)| {
+                        let jt = self.t.int(j);
+                        let idx = self.t.add(start_t, jt);
+                        vec![(*index, Val::Prim(idx)), (*var, v.clone())]
+                    })
+                    .collect();
+                SymIter { len, slots, stand_in: vec![(*index, Type::Int), (*var, elem_ty)], exact, past_reason }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn aggregate(&mut self, agg: Agg, iter: &Iter, cond: Option<&Expr>, elem: &Expr, ty: &Type, span: Span) -> Val {
+        let SymIter { len, slots, stand_in, exact, past_reason } = self.eval_iter(iter);
         let p = self.path;
         let sort = sort_of(ty);
         let mut acc = match agg {
@@ -2502,7 +2701,7 @@ impl<'p> Ctx<'p> {
         let mut collected: Vec<Val> = vec![];
         let one = self.t.int(1);
         let zero_int = self.t.int(0);
-        for (j, item) in items.iter().enumerate() {
+        for (j, bindings) in slots.iter().enumerate() {
             let jt = self.t.int(j);
             let in_j = self.t.lt(jt, len);
             let go = match agg {
@@ -2513,7 +2712,9 @@ impl<'p> Ctx<'p> {
                 _ => in_j,
             };
             self.path = self.t.and([p, go]);
-            self.bind(var, item.clone());
+            for (var, val) in bindings {
+                self.bind(*var, val.clone());
+            }
             let c = match cond {
                 Some(c) => self.prim(c),
                 None => self.tt(),
@@ -2576,7 +2777,7 @@ impl<'p> Ctx<'p> {
         self.path = p;
         let mut beyond = self.ff();
         if !exact {
-            let k = self.t.int(items.len());
+            let k = self.t.int(slots.len());
             beyond = self.t.lt(k, len);
             let reached = match agg {
                 Agg::Any | Agg::All => {
@@ -2589,8 +2790,10 @@ impl<'p> Ctx<'p> {
             // One stand-in item for all items past the encoded ones: their errors may happen.
             self.path = self.t.and([p, reached]);
             self.tentative += 1;
-            let stand_in = self.fresh(&elem_ty);
-            self.bind(var, stand_in);
+            for (var, ety) in &stand_in {
+                let v = self.fresh(ety);
+                self.bind(*var, v);
+            }
             let c = match cond {
                 Some(c) => self.prim(c),
                 None => self.tt(),
@@ -2626,9 +2829,227 @@ impl<'p> Ctx<'p> {
             self.fail(ErrorKind::Empty, span, empty);
         }
         if agg == Agg::Collect {
-            return Val::List { len: acc, items: Rc::new(collected), exact };
+            return Val::List { len: acc, items: Arc::new(collected), exact };
         }
         Val::Prim(acc)
+    }
+
+    fn next_expr(&mut self, iter: &Iter, cond: Option<&Expr>, elem: &Expr, default: Option<&Expr>, ty: &Type, span: Span) -> Val {
+        let SymIter { len, slots, stand_in, exact, past_reason } = self.eval_iter(iter);
+        let def_val = default.map(|d| self.expr(d));
+        let p = self.path;
+        let mut found = self.ff();
+        let mut result = def_val.unwrap_or_else(|| self.default(ty));
+        for (j, bindings) in slots.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            let undecided = self.t.not(found);
+            let go = self.t.and([in_j, undecided]);
+            self.path = self.t.and([p, go]);
+            for (var, val) in bindings {
+                self.bind(*var, val.clone());
+            }
+            let c = match cond {
+                Some(c) => self.prim(c),
+                None => self.tt(),
+            };
+            let sel = self.t.and([go, c]);
+            self.path = self.t.and([p, sel]);
+            let v = self.expr(elem);
+            self.path = p;
+            result = self.merge(sel, v, result);
+            found = self.t.or([found, sel]);
+        }
+        self.path = p;
+        let mut beyond = self.ff();
+        if !exact {
+            let k = self.t.int(slots.len());
+            beyond = self.t.lt(k, len);
+            let undecided = self.t.not(found);
+            let reached = self.t.and([beyond, undecided]);
+            self.approx(reached, &past_reason);
+            self.path = self.t.and([p, reached]);
+            self.tentative += 1;
+            for (var, ety) in &stand_in {
+                let v = self.fresh(ety);
+                self.bind(*var, v);
+            }
+            let c = match cond {
+                Some(c) => self.prim(c),
+                None => self.tt(),
+            };
+            self.path = self.t.and([p, reached, c]);
+            self.expr(elem);
+            if default.is_none() {
+                self.path = p;
+                self.fail(ErrorKind::Empty, span, reached);
+            }
+            self.tentative -= 1;
+            self.path = p;
+            let u = self.fresh(ty);
+            result = self.merge(reached, u, result);
+        }
+        if default.is_none() {
+            let nf = self.t.not(found);
+            let nb = self.t.not(beyond);
+            let empty = self.t.and([nf, nb]);
+            self.fail(ErrorKind::Empty, span, empty);
+        }
+        result
+    }
+
+    fn arg_extreme(&mut self, is_max: bool, var: LocalId, iter: &Expr, key: &Expr, ty: &Type, span: Span) -> Val {
+        let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+        let p = self.path;
+        let mut found = self.ff();
+        let mut best_key = self.t.zero(sort_of(&key.ty));
+        let mut best_val = self.default(ty);
+        for (j, item) in items.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            self.path = self.t.and([p, in_j]);
+            self.bind(var, item.clone());
+            let k = self.prim(key);
+            self.path = p;
+            let better = if is_max { self.t.lt(best_key, k) } else { self.t.lt(k, best_key) };
+            let first = self.t.not(found);
+            let take = self.t.or([first, better]);
+            let take = self.t.and([in_j, take]);
+            best_key = self.t.ite(take, k, best_key);
+            best_val = self.merge(take, item.clone(), best_val);
+            found = self.t.or([found, in_j]);
+        }
+        self.path = p;
+        let mut beyond = self.ff();
+        if !exact {
+            let k = self.t.int(items.len());
+            beyond = self.t.lt(k, len);
+            self.approx(beyond, &past_reason);
+            self.path = self.t.and([p, beyond]);
+            self.tentative += 1;
+            let stand_in = self.fresh(&elem_ty);
+            self.bind(var, stand_in);
+            self.expr(key);
+            self.path = p;
+            let nf = self.t.not(found);
+            let maybe_empty = self.t.and([nf, beyond]);
+            self.fail(ErrorKind::Empty, span, maybe_empty);
+            self.tentative -= 1;
+            let u = self.fresh(ty);
+            best_val = self.merge(beyond, u, best_val);
+        }
+        let nf = self.t.not(found);
+        let nb = self.t.not(beyond);
+        let empty = self.t.and([nf, nb]);
+        self.fail(ErrorKind::Empty, span, empty);
+        best_val
+    }
+
+    fn sorted(&mut self, var: LocalId, iter: &Expr, key: &Expr, reverse: &Expr, ty: &Type) -> Val {
+        const MAX_SYMBOLIC_SORT: usize = 4;
+        let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+        let rev = self.prim(reverse);
+        let p = self.path;
+        let mut keys = Vec::with_capacity(items.len());
+        let mut valids = Vec::with_capacity(items.len());
+        for (j, item) in items.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            self.path = self.t.and([p, in_j]);
+            self.bind(var, item.clone());
+            keys.push(self.prim(key));
+            valids.push(in_j);
+        }
+        self.path = p;
+        let mut beyond = self.ff();
+        if !exact {
+            let k = self.t.int(items.len());
+            beyond = self.t.lt(k, len);
+            self.approx(beyond, &past_reason);
+            self.path = self.t.and([p, beyond]);
+            self.tentative += 1;
+            let stand_in = self.fresh(&elem_ty);
+            self.bind(var, stand_in);
+            self.expr(key);
+            self.tentative -= 1;
+            self.path = p;
+        }
+        // Fast path: concrete constant length, direction, and keys -> sort concretely in Rust.
+        if exact
+            && let Some(n) = self.t.as_num(len).and_then(|r| r.to_integer().to_usize())
+            && n == items.len()
+            && let Some(rev_bool) = self.t.as_bool(rev)
+            && let Some(concrete_keys) = keys.iter().map(|&k| self.t.as_num(k)).collect::<Option<Vec<_>>>()
+        {
+            let mut pairs: Vec<(BigRational, Val)> = concrete_keys.into_iter().zip(items.iter().cloned()).collect();
+            pairs.sort_by(|(ka, _), (kb, _)| if rev_bool { kb.cmp(ka) } else { ka.cmp(kb) });
+            let sorted_items: Vec<Val> = pairs.into_iter().map(|(_, v)| v).collect();
+            return Val::List { len, items: Arc::new(sorted_items), exact: true };
+        }
+        if items.len() > MAX_SYMBOLIC_SORT {
+            return self.unknown(ty, &format!("sorting a symbolic list longer than {MAX_SYMBOLIC_SORT} items"));
+        }
+        // Stable bubble sort over the bounded symbolic slots: adjacent swaps with strict `<`
+        // preserve original order of equal keys and move invalid slots (`j >= len`) to the end.
+        let mut slots: Vec<(TermId, TermId, Val)> = valids.into_iter().zip(keys).zip(items.iter().cloned()).map(|((v, k), x)| (v, k, x)).collect();
+        let n = slots.len();
+        for pass in 0..n {
+            for i in 0..n.saturating_sub(1 + pass) {
+                let (va, ka, xa) = slots[i].clone();
+                let (vb, kb, xb) = slots[i + 1].clone();
+                let lt_asc = self.t.lt(kb, ka);
+                let lt_desc = self.t.lt(ka, kb);
+                let key_swap = self.t.ite(rev, lt_desc, lt_asc);
+                let not_va = self.t.not(va);
+                let should = self.t.or([not_va, key_swap]);
+                let swap = self.t.and([vb, should]);
+                if self.t.as_bool(swap) != Some(false) {
+                    slots[i] = (self.t.ite(swap, vb, va), self.t.ite(swap, kb, ka), self.merge(swap, xb.clone(), xa.clone()));
+                    slots[i + 1] = (self.t.ite(swap, va, vb), self.t.ite(swap, ka, kb), self.merge(swap, xa, xb));
+                }
+            }
+        }
+        let mut out_items: Vec<Val> = slots.into_iter().map(|(_, _, x)| x).collect();
+        if !exact {
+            for slot in &mut out_items {
+                let u = self.fresh(&elem_ty);
+                *slot = self.merge(beyond, u, slot.clone());
+            }
+        }
+        Val::List { len, items: Arc::new(out_items), exact }
+    }
+
+    fn reduce(&mut self, acc: LocalId, var: LocalId, iter: &Expr, init: &Expr, body: &Expr, ty: &Type) -> Val {
+        let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+        let mut val = self.expr(init);
+        let p = self.path;
+        for (j, item) in items.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            self.path = self.t.and([p, in_j]);
+            self.bind(acc, val.clone());
+            self.bind(var, item.clone());
+            let next = self.expr(body);
+            self.path = p;
+            val = self.merge(in_j, next, val);
+        }
+        if !exact {
+            let k = self.t.int(items.len());
+            let beyond = self.t.lt(k, len);
+            self.approx(beyond, &past_reason);
+            self.path = self.t.and([p, beyond]);
+            self.tentative += 1;
+            let stand_acc = self.fresh(ty);
+            let stand_item = self.fresh(&elem_ty);
+            self.bind(acc, stand_acc);
+            self.bind(var, stand_item);
+            self.expr(body);
+            self.tentative -= 1;
+            self.path = p;
+            let u = self.fresh(ty);
+            val = self.merge(beyond, u, val);
+        }
+        val
     }
 
     fn builtin(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span) -> Val {
@@ -2676,12 +3097,14 @@ impl<'p> Ctx<'p> {
                 self.fail(ErrorKind::Date, span, bad);
                 // Cache only true calendar triples, including on branches where the
                 // constructor failed. Its value there is unobservable, so use the epoch.
-                let days = self.days_from_civil(y, m, d);
+                // Any year has a true triple: only the month and day decide (constant ones fold).
+                let month_day = self.valid_month_day(y, m, d);
+                let days = self.t.days_from_civil(y, m, d);
                 let zero = self.t.int(0);
                 let epoch = self.t.int(1970);
                 let one = self.t.int(1);
-                let date = self.t.ite(valid, days, zero);
-                let parts = (self.t.ite(valid, y, epoch), self.t.ite(valid, m, one), self.t.ite(valid, d, one));
+                let date = self.t.ite(month_day, days, zero);
+                let parts = (self.t.ite(month_day, y, epoch), self.t.ite(month_day, m, one), self.t.ite(month_day, d, one));
                 self.calendar.insert(date, parts);
                 date
             }
@@ -2704,7 +3127,7 @@ impl<'p> Ctx<'p> {
             Builtin::EndOfMonth => {
                 let d = self.arg(args, 0, &Type::Date);
                 let (y, m, dd) = self.civil_from_days(d);
-                let dim = self.days_in_month(y, m);
+                let dim = self.t.days_in_month(y, m);
                 let rest = self.t.sub(dim, dd);
                 let end = self.t.add(d, rest);
                 self.calendar.insert(end, (y, m, dim));
@@ -2720,7 +3143,7 @@ impl<'p> Ctx<'p> {
                     && matches!(self.t.node(args[1]), Node::Int(n) if n.is_one())
                 {
                     let (y, m, day) = self.civil_from_days(args[0]);
-                    let last = self.days_in_month(y, m);
+                    let last = self.t.days_in_month(y, m);
                     let rollover = self.t.eq(day, last);
                     let first = self.t.int(1);
                     let next = self.t.add_int(day, 1);
@@ -2890,39 +3313,10 @@ impl<'p> Ctx<'p> {
             && n <= EXACT_RANGE
         {
             let items = (0..n).map(|i| Val::Prim(self.t.add_int(a, i))).collect();
-            return Val::List { len, items: Rc::new(items), exact: true };
+            return Val::List { len, items: Arc::new(items), exact: true };
         }
         let items = (0..self.cfg.list_items as usize).map(|i| Val::Prim(self.t.add_int(a, i))).collect();
-        Val::List { len, items: Rc::new(items), exact: false }
-    }
-
-    /// Howard Hinnant's `days_from_civil` (value.rs) with floor division by constants.
-    fn days_from_civil(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
-        let t = &mut self.t;
-        let two = t.int(2);
-        let early = t.le(m, two);
-        let y1 = t.add_int(y, -1);
-        let yy = t.ite(early, y1, y);
-        let era = t.idiv(yy, 400);
-        let era400 = t.mul_int(era, 400);
-        let yoe = t.sub(yy, era400);
-        let m_late = t.add_int(m, -3);
-        let m_early = t.add_int(m, 9);
-        let mp = t.ite(early, m_early, m_late);
-        let mp153 = t.mul_int(mp, 153);
-        let mp153 = t.add_int(mp153, 2);
-        let doy = t.idiv(mp153, 5);
-        let doy = t.add(doy, d);
-        let doy = t.add_int(doy, -1);
-        let y365 = t.mul_int(yoe, 365);
-        let y4 = t.idiv(yoe, 4);
-        let y100 = t.idiv(yoe, 100);
-        let doe = t.add(y365, y4);
-        let doe = t.sub(doe, y100);
-        let doe = t.add(doe, doy);
-        let days = t.mul_int(era, 146_097);
-        let days = t.add(days, doe);
-        t.add_int(days, -719_468)
+        Val::List { len, items: Arc::new(items), exact: false }
     }
 
     /// Invert the forward map once per day term. A valid Gregorian triple is unique.
@@ -2941,9 +3335,11 @@ impl<'p> Ctx<'p> {
         let m = self.fresh_prim(&Type::Int);
         let d = self.fresh_prim(&Type::Int);
         let valid = self.valid_month_day(y, m, d);
-        let encoded = self.days_from_civil(y, m, d);
+        let encoded = self.t.days_from_civil(y, m, d);
         let equal = self.t.eq(days, encoded);
-        self.axioms.extend([valid, equal]);
+        // Every day number has a triple: the month and day are valid, the year is any.
+        let axiom = self.t.and([valid, equal]);
+        self.definitions.push(Definition { about: vec![y, m, d], axiom });
         self.calendar.insert(days, (y, m, d));
         (y, m, d)
     }
@@ -2967,14 +3363,16 @@ impl<'p> Ctx<'p> {
             };
             let ((ma, ka), (mb, kb)) = (key(a), key(b));
             let cmp = self.t.compare(ka, kb, strict);
-            self.axioms.push(self.t.eq(TermId(i as u32), cmp));
+            let order = self.t.eq(TermId(i as u32), cmp);
             // Equal month indices imply the same last day, including leap February.
             let same = self.t.eq(ma, mb);
             let different = self.t.not(same);
-            let end_a = self.days_in_month(a.0, a.1);
-            let end_b = self.days_in_month(b.0, b.1);
+            let end_a = self.t.days_in_month(a.0, a.1);
+            let end_b = self.t.days_in_month(b.0, b.1);
             let equal = self.t.eq(end_a, end_b);
-            self.axioms.push(self.t.or([different, equal]));
+            let month_end = self.t.or([different, equal]);
+            let axiom = self.t.and([order, month_end]);
+            self.definitions.push(Definition { about: vec![TermId(i as u32)], axiom });
         }
     }
 
@@ -2997,38 +3395,9 @@ impl<'p> Ctx<'p> {
             conds.push(t.le(lo, x));
             conds.push(t.le(x, hi));
         }
-        let dim = self.days_in_month(y, m);
+        let dim = self.t.days_in_month(y, m);
         conds.push(self.t.le(d, dim));
         self.t.and(conds)
-    }
-
-    /// Days in month `m` (1..=12) of year `y`, Gregorian leap years.
-    fn days_in_month(&mut self, y: TermId, m: TermId) -> TermId {
-        let t = &mut self.t;
-        let zero = t.int(0);
-        let m4 = t.imod(y, 4);
-        let m100 = t.imod(y, 100);
-        let m400 = t.imod(y, 400);
-        let div4 = t.eq(m4, zero);
-        let div100 = t.eq(m100, zero);
-        let not100 = t.not(div100);
-        let div400 = t.eq(m400, zero);
-        let either = t.or([not100, div400]);
-        let leap = t.and([div4, either]);
-        let (d28, d29, d30, d31) = (t.int(28), t.int(29), t.int(30), t.int(31));
-        let feb_days = t.ite(leap, d29, d28);
-        let short: Vec<TermId> = [4, 6, 9, 11]
-            .iter()
-            .map(|&k| {
-                let k = t.int(k);
-                t.eq(m, k)
-            })
-            .collect();
-        let is_short = t.or(short);
-        let two = t.int(2);
-        let is_feb = t.eq(m, two);
-        let other = t.ite(is_short, d30, d31);
-        t.ite(is_feb, feb_days, other)
     }
 
     /// `add_months(d, n)`: same day `n` months later, clamped to the end of a shorter month.
@@ -3047,10 +3416,10 @@ impl<'p> Ctx<'p> {
         let m2 = t.imod(total, 12);
         let m2 = t.add_int(m2, 1);
         self.fail(ErrorKind::Date, span, bad);
-        let dim = self.days_in_month(y2, m2);
+        let dim = self.t.days_in_month(y2, m2);
         let shorter = self.t.lt(dim, d);
         let d2 = self.t.ite(shorter, dim, d);
-        let days = self.days_from_civil(y2, m2, d2);
+        let days = self.t.days_from_civil(y2, m2, d2);
         self.calendar.insert(days, (y2, m2, d2));
         days
     }
@@ -3064,7 +3433,7 @@ impl<'p> Ctx<'p> {
         let n = self.t.mul_int(years, 12);
         let n = self.t.add(n, mb);
         let n = self.t.sub(n, ma);
-        let dim = self.days_in_month(yb, mb);
+        let dim = self.t.days_in_month(yb, mb);
         let shorter = self.t.lt(dim, da);
         let xd = self.t.ite(shorter, dim, da);
         let forward = self.t.le(a, b);
@@ -3110,17 +3479,17 @@ impl<'p> Ctx<'p> {
 
     fn materialize(&mut self, input: &Input) -> Val {
         let Input { name, args, ty } = input;
-        let child = |name: String, ty: &Type| Val::Input(Rc::new(Input { name, args: args.clone(), ty: ty.clone() }));
+        let child = |name: String, ty: &Type| Val::Input(Arc::new(Input { name, args: args.clone(), ty: ty.clone() }));
         match ty {
             Type::Record(id) => {
-                let fields: Rc<Vec<Val>> = Rc::new(self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect());
+                let fields: Arc<Vec<Val>> = Arc::new(self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect());
                 self.assume_invariants(input, *id, &fields);
                 Val::Record(fields)
             }
             Type::Optional(inner) => {
                 let some = self.leaf(&format!("{name}?"), args, &Type::Bool);
                 let inner_name = if matches!(**inner, Type::Optional(_)) { format!("{name}.val") } else { name.clone() };
-                Val::Opt { some, inner: Some(Rc::new(child(inner_name, inner))) }
+                Val::Opt { some, inner: Some(Arc::new(child(inner_name, inner))) }
             }
             Type::List(elem) => {
                 let len = self.leaf(&format!("{name}.len"), args, &Type::Int);
@@ -3128,9 +3497,9 @@ impl<'p> Ctx<'p> {
                 let axiom = self.t.le(zero, len);
                 self.axioms.push(axiom);
                 let items = (0..self.cfg.list_items).map(|i| child(format!("{name}[{i}]"), elem)).collect();
-                Val::List { len, items: Rc::new(items), exact: false }
+                Val::List { len, items: Arc::new(items), exact: false }
             }
-            Type::Dict(_, v) => Val::Dict(Rc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
+            Type::Dict(_, v) => Val::Dict(Arc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
             Type::Unit | Type::Error => Val::Unit,
             Type::Norm => Val::Norm,
             _ => Val::Prim(self.leaf(name, args, ty)),
@@ -3156,12 +3525,12 @@ impl<'p> Ctx<'p> {
             (Val::Prim(x), Val::Prim(y)) => Val::Prim(self.t.ite(c, x, y)),
             (Val::Record(xs), Val::Record(ys)) if xs.len() == ys.len() => {
                 let fields = xs.iter().zip(ys.iter()).map(|(x, y)| self.merge(c, x.clone(), y.clone())).collect();
-                Val::Record(Rc::new(fields))
+                Val::Record(Arc::new(fields))
             }
             (Val::Opt { some: s1, inner: i1 }, Val::Opt { some: s2, inner: i2 }) => {
                 let some = self.t.ite(c, s1, s2);
                 let inner = match (i1, i2) {
-                    (Some(x), Some(y)) => Some(Rc::new(self.merge(c, (*x).clone(), (*y).clone()))),
+                    (Some(x), Some(y)) => Some(Arc::new(self.merge(c, (*x).clone(), (*y).clone()))),
                     (x, None) => x,
                     (None, y) => y,
                 };
@@ -3185,9 +3554,9 @@ impl<'p> Ctx<'p> {
                         (None, None) => Val::Unit,
                     })
                     .collect();
-                Val::List { len, items: Rc::new(items), exact }
+                Val::List { len, items: Arc::new(items), exact }
             }
-            (Val::Dict(x), Val::Dict(y)) => Val::Dict(Rc::new(Dict::Ite(c, x, y))),
+            (Val::Dict(x), Val::Dict(y)) => Val::Dict(Arc::new(Dict::Ite(c, x, y))),
             // Unit, or shapes the type checker rules out.
             (a, _) => a,
         }
@@ -3204,7 +3573,7 @@ impl<'p> Ctx<'p> {
         }
         match (&a, &b) {
             (Val::Prim(x), Val::Prim(y)) => Val::Prim(self.t.ite(c, *x, *y)),
-            _ => Val::Ite(c, Rc::new(a), Rc::new(b)),
+            _ => Val::Ite(c, Arc::new(a), Arc::new(b)),
         }
     }
 
@@ -3292,11 +3661,11 @@ impl<'p> Ctx<'p> {
         match ty {
             Type::Record(id) => {
                 let fields = self.program.record(*id).fields.iter().map(|(_, fty)| self.default(fty)).collect();
-                Val::Record(Rc::new(fields))
+                Val::Record(Arc::new(fields))
             }
             Type::Optional(_) => Val::Opt { some: self.ff(), inner: None },
-            Type::List(_) => Val::List { len: self.t.int(0), items: Rc::new(vec![]), exact: true },
-            Type::Dict(..) => Val::Dict(Rc::new(Dict::Empty)),
+            Type::List(_) => Val::List { len: self.t.int(0), items: Arc::new(vec![]), exact: true },
+            Type::Dict(..) => Val::Dict(Arc::new(Dict::Empty)),
             Type::Unit | Type::Error => Val::Unit,
             Type::Norm => Val::Norm,
             _ => {
@@ -3304,6 +3673,66 @@ impl<'p> Ctx<'p> {
                 Val::Prim(self.t.zero(sort))
             }
         }
+    }
+}
+
+/// Calendar arithmetic, for a valid month (1..=12) and day of any year.
+impl Terms {
+    /// Howard Hinnant's `days_from_civil` (value.rs) with floor division by constants.
+    pub(crate) fn days_from_civil(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
+        let t = self;
+        let two = t.int(2);
+        let early = t.le(m, two);
+        let y1 = t.add_int(y, -1);
+        let yy = t.ite(early, y1, y);
+        let era = t.idiv(yy, 400);
+        let era400 = t.mul_int(era, 400);
+        let yoe = t.sub(yy, era400);
+        let m_late = t.add_int(m, -3);
+        let m_early = t.add_int(m, 9);
+        let mp = t.ite(early, m_early, m_late);
+        let mp153 = t.mul_int(mp, 153);
+        let mp153 = t.add_int(mp153, 2);
+        let doy = t.idiv(mp153, 5);
+        let doy = t.add(doy, d);
+        let doy = t.add_int(doy, -1);
+        let y365 = t.mul_int(yoe, 365);
+        let y4 = t.idiv(yoe, 4);
+        let y100 = t.idiv(yoe, 100);
+        let doe = t.add(y365, y4);
+        let doe = t.sub(doe, y100);
+        let doe = t.add(doe, doy);
+        let days = t.mul_int(era, 146_097);
+        let days = t.add(days, doe);
+        t.add_int(days, -719_468)
+    }
+    /// Days in month `m` (1..=12) of year `y`, Gregorian leap years.
+    pub(crate) fn days_in_month(&mut self, y: TermId, m: TermId) -> TermId {
+        let t = self;
+        let zero = t.int(0);
+        let m4 = t.imod(y, 4);
+        let m100 = t.imod(y, 100);
+        let m400 = t.imod(y, 400);
+        let div4 = t.eq(m4, zero);
+        let div100 = t.eq(m100, zero);
+        let not100 = t.not(div100);
+        let div400 = t.eq(m400, zero);
+        let either = t.or([not100, div400]);
+        let leap = t.and([div4, either]);
+        let (d28, d29, d30, d31) = (t.int(28), t.int(29), t.int(30), t.int(31));
+        let feb_days = t.ite(leap, d29, d28);
+        let short: Vec<TermId> = [4, 6, 9, 11]
+            .iter()
+            .map(|&k| {
+                let k = t.int(k);
+                t.eq(m, k)
+            })
+            .collect();
+        let is_short = t.or(short);
+        let two = t.int(2);
+        let is_feb = t.eq(m, two);
+        let other = t.ite(is_short, d30, d31);
+        t.ite(is_feb, feb_days, other)
     }
 }
 
@@ -3323,19 +3752,19 @@ impl Terms {
 fn same(a: &Val, b: &Val) -> bool {
     match (a, b) {
         (Val::Prim(x), Val::Prim(y)) => x == y,
-        (Val::Record(x), Val::Record(y)) => Rc::ptr_eq(x, y),
+        (Val::Record(x), Val::Record(y)) => Arc::ptr_eq(x, y),
         (Val::Opt { some: s1, inner: i1 }, Val::Opt { some: s2, inner: i2 }) => {
             s1 == s2
                 && match (i1, i2) {
                     (None, None) => true,
-                    (Some(x), Some(y)) => Rc::ptr_eq(x, y) || same(x, y),
+                    (Some(x), Some(y)) => Arc::ptr_eq(x, y) || same(x, y),
                     _ => false,
                 }
         }
-        (Val::List { len: l1, items: i1, exact: e1 }, Val::List { len: l2, items: i2, exact: e2 }) => l1 == l2 && e1 == e2 && Rc::ptr_eq(i1, i2),
-        (Val::Dict(x), Val::Dict(y)) => Rc::ptr_eq(x, y),
-        (Val::Input(x), Val::Input(y)) => Rc::ptr_eq(x, y) || (x.name == y.name && x.args == y.args),
-        (Val::Ite(c1, a1, b1), Val::Ite(c2, a2, b2)) => c1 == c2 && Rc::ptr_eq(a1, a2) && Rc::ptr_eq(b1, b2),
+        (Val::List { len: l1, items: i1, exact: e1 }, Val::List { len: l2, items: i2, exact: e2 }) => l1 == l2 && e1 == e2 && Arc::ptr_eq(i1, i2),
+        (Val::Dict(x), Val::Dict(y)) => Arc::ptr_eq(x, y),
+        (Val::Input(x), Val::Input(y)) => Arc::ptr_eq(x, y) || (x.name == y.name && x.args == y.args),
+        (Val::Ite(c1, a1, b1), Val::Ite(c2, a2, b2)) => c1 == c2 && Arc::ptr_eq(a1, a2) && Arc::ptr_eq(b1, b2),
         (Val::Unit, Val::Unit) => true,
         _ => false,
     }
@@ -3346,6 +3775,30 @@ fn same(a: &Val, b: &Val) -> bool {
 // ---------------------------------------------------------------------------------------------
 
 impl SymFunc {
+    /// What a query over `roots` asserts besides them, and the leaves it reads: the
+    /// definitions about a term it reaches, until no more are reached.
+    pub fn cone(&self, roots: &[TermId]) -> (Vec<TermId>, Vec<TermId>) {
+        let mut seen = vec![false; self.terms.nodes.len()];
+        self.terms.mark(roots, &mut seen);
+        let mut kept = vec![false; self.definitions.len()];
+        let mut asserts = Vec::new();
+        loop {
+            let before = asserts.len();
+            for (i, d) in self.definitions.iter().enumerate() {
+                if !kept[i] && d.about.iter().any(|t| seen[t.0 as usize]) {
+                    kept[i] = true;
+                    self.terms.mark(&[d.axiom], &mut seen);
+                    asserts.push(d.axiom);
+                }
+            }
+            if asserts.len() == before {
+                break;
+            }
+        }
+        let leaves = self.terms.leaves().into_iter().filter(|t| seen[t.0 as usize]).collect();
+        (asserts, leaves)
+    }
+
     /// Every parameter as `name = value`. Parts the law never reads show their default value.
     pub fn witness(&self, program: &Program, model: &mut Model) -> String {
         let mut parts: Vec<String> = self.params.iter().map(|(name, ty)| format!("{name} = {}", self.render_input(program, model, name, &[], ty))).collect();
@@ -3545,6 +3998,50 @@ mod tests {
     }
 
     #[test]
+    fn products_with_a_rate_table_stay_linear() {
+        let mut t = Terms::default();
+        let (x, _) = t.var("x", Sort::Real);
+        let (c, _) = t.var("c", Sort::Bool);
+        let (d, _) = t.var("d", Sort::Bool);
+        let rate = |r: i64| BigRational::new(r.into(), 100.into());
+        let (low, high, top) = (t.real(rate(15)), t.real(rate(20)), t.real(rate(50)));
+        let inner = t.ite(d, high, top);
+        let table = t.ite(c, low, inner);
+        let product = t.mul(table, x);
+        assert!(t.is_linear([product].into_iter()));
+        // Int tables reach Real arithmetic through `to_real`, and divisors can be tables too.
+        let (n, _) = t.var("n", Sort::Int);
+        let (k1, k2) = (t.int(168), t.int(182));
+        let hours = t.ite(c, k1, k2);
+        let quota = t.div(x, hours);
+        let steps = t.mul(n, table);
+        assert!(t.is_linear([quota, steps].into_iter()));
+        assert_eq!(t.as_num(quota), None);
+        // Two symbolic factors stay a product.
+        let square = t.mul(x, x);
+        assert!(!t.is_linear([square].into_iter()));
+    }
+
+    #[test]
+    fn calendar_terms_match_value() {
+        let mut t = Terms::default();
+        for y in [-9999, -401, -400, -100, -1, 0, 1, 4, 100, 1900, 1969, 1970, 2000, 2023, 2024, 2100, 2400, 9999] {
+            for m in 1..=12 {
+                let (yt, mt) = (t.int(y), t.int(m));
+                let dim = t.days_in_month(yt, mt);
+                let expected = value::days_in_month(y, m as u32) as i64;
+                assert_eq!(t.as_num(dim), Some(BigRational::from_integer(expected.into())), "{y}-{m}");
+                for d in [1, expected] {
+                    let dt = t.int(d);
+                    let days = t.days_from_civil(yt, mt, dt);
+                    let expected = value::days_from_civil(y, m as u32, d as u32);
+                    assert_eq!(t.as_num(days), Some(BigRational::from_integer(expected.into())), "{y}-{m}-{d}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn script_and_answer() {
         let mut t = Terms::default();
         let (x, _) = t.var("c.magi", Sort::Real);
@@ -3560,6 +4057,11 @@ mod tests {
         assert_eq!(parse_answer("unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n", 1), Answer::Unsat);
         assert_eq!(parse_answer("(error \"line 3: unknown constant\")\nsat\n", 0), Answer::Unknown("z3 error: line 3: unknown constant".into()));
         assert!(matches!(run_z3("(set-option :timeout 0)\n(check-sat)\n(assert undeclared)", 0, 0, None), Answer::Unknown(reason) if reason.contains("undeclared")));
+        // Integers use the plain SMT core instead of z3's default strategy.
+        let (n, _) = t.var("n", Sort::Int);
+        let one = t.int(1);
+        let pos = t.lt(one, n);
+        assert!(t.script(&[pos], &[], 1000).contains("(check-sat-using (then simplify solve-eqs smt))\n"));
         assert_eq!(unescape_string("caf\\u{e9}"), "café");
         assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
     }

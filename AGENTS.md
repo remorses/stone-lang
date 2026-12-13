@@ -4,6 +4,74 @@ A small, Python-syntax language for **laws, contracts and norms**. Run a law on 
 
 Language reference: `docs/spec.md` (the contract between all phases). Copied designs: `docs/references.md` (Cedar, Ruff).
 
+## Goal and vision
+
+Stone exists to **formalize real law** and find its logical errors: conflicts, gaps, cycles, dead rules, cliffs. The output is better laws and better contracts. The name means "written in stone", like Roman law cut in stone, not brittle text on paper.
+
+- **Two jobs, one program.** `stone run` works like a judge: facts in (JSON), outcome out (a tax, a penalty, a sentence, a duty), with a trace of the rules and quotes that decided it. `stone check` works like a careful drafter: Z3 searches every input and returns a concrete witness for each problem.
+- **Users:** lawyers, drafters, policy people and Python programmers. Not type theorists. The code must be easier to read than the law text it encodes.
+- **Why not Lean.** Research on [lexifina/lean-us-law](https://github.com/lexifina/lean-us-law) showed that its logic faults came from an LLM reading the text; Lean only checked structure. Lean proves claims you already suspect. An SMT solver finds errors you did not suspect. Stone reproduced all 8 lean-us-law logic faults with witnesses and proved a ninth one is a false alarm (`laws/us-lean-faults/`, `docs/stone-vs-lean.md`).
+- **Long term:**
+  - Real law packs (Italian and US law, from official texts and from [dg996/dvns-law](https://github.com/dg996/dvns-law)) and common contracts (lease, employment, NDA, SaaS, loan).
+  - Executable contracts, like Solidity contracts but for legal text: a contract is rules plus the statutes that override its clauses.
+  - Trust: a **Lean model of Stone's core semantics** (rule groups, `beats`, units), like AWS Cedar and cedar-spec. Prove the encoding matches it and test the Rust interpreter against it. Drafters never see Lean. cvc5 proofs are a candidate for checking solver answers.
+  - Tooling from `docs/plan-v0.3.md`: literate `.stone.md` files, WASM playground, LSP.
+
+## Design principles and decisions
+
+Tommy made or approved each of these. Do not change one without asking.
+
+- **Python syntax, few constructs.** `def`, `class`, `if`, `match`, decorators, `assert`. The only new statement is `rule`. Soft keywords: `match case rule beats test`. Prefer a decorator, a builtin or an existing keyword over new syntax (`docs/plan-v0.2.md` rule).
+- **Not added on purpose:** methods, inheritance, run-time loops, `while`, exceptions, f-strings, Lean dependent types, tactics, hand-written proofs, Lean-style syntax macros.
+- **Copy designs from reference repos, do not invent.** Cedar (evaluator next to SymCC, Lean spec), Ruff (lexer with INDENT/DEDENT, recursive descent plus Pratt). See `docs/references.md`. Catala inspired default logic and `test` blocks; Zig inspired comptime.
+- **Zig comptime, limited.** Module constants and rule tables (`for row in TABLE: rule row.cite ...`) expand at build time. The checker and the trace always see the expanded rules, each with its own cite. Generators stay pure and always finish.
+- **Rules are unordered.** Overlap without `beats` is a **conflict**. No applicable rule is a **gap**. `else` applies only when nothing else does. Conflicts and gaps are findings, never silent picks. This mirrors "notwithstanding" and "except as provided in".
+- **Every rule cites and quotes** the law (`rule "84.3" if ...:` then the quoted words), so findings and traces point back to the text.
+- **Exact arithmetic.** Rationals only, never floats. Money inputs are whole cents. One currency per module. Units are types (`Money`, `Percent`, `Date`); `Percent * Number` is a `Number`.
+- **Strict on purpose:** one binding per name, no `None` without `Optional`, recursion only on a parameter minus a constant (`year - 1`), mutual recursion is a compile error.
+- **Laws change other laws.** `@amends(target)` lives in the amending law's file. `prior` reads the target's value without the amendment. Law in time: `@in_force` versions, `today()`, `--at`, `@repeals`.
+- **Module path = file path** under the root. **Every pack is its own module root.** `run` and `check` compile the named files, their imports and every amendment of them; errors elsewhere do not stop them.
+- **Checker soundness.** An approximation may only add behaviors, so `proved` stays sound. `unknown` is never success. A `@check` fails when a callee can fail.
+- **Solver.** Stone sends SMT-LIB text, so a solver switch is cheap. Z3 was chosen because one tool covers linear and nonlinear arithmetic and optimization (`@explore`), with an MIT license. Z3 5.4.1 is statically linked in the binary (`z3-sys` `vendored`) and runs in isolated `stone __solve` child processes, with a deterministic `--rlimit` (default 40M) deciding results and `--timeout` (default 30 s) as a safety net.
+
+## What exists
+
+- **Compiler** (Rust, one file per phase, see Architecture). CLI: `stone run`, `stone check`, `stone test`.
+- **v0.1:** rules, `beats`, `else`, units, records, enums, `Optional`, lists, dicts, `match`, imports, `@amends`, `assume`, `@check`, norms (`must`, `may`, `must_not`).
+- **v0.2:** `@in_force` versions, `today()`, `--at`, `@repeals`, record invariants, `replace()`, `is None` narrowing, `in`, `**`, dict literals, rule tables, list comprehensions, `+` on lists and text, multi-target `@amends`, `@explore`, Money in cents, `months_between`, `end_of_month`, trace with arguments. Soundness fixes and analysis of named files only (one file: 273 s to 0.02 s).
+- **v0.3:** `test` blocks with `stone test` and `fails()`, messages on `assert`/`assume`/invariants, `prior` in amendments, `sorted`, `min`/`max` with `key=`, `next`, `zip`, `enumerate`, `reduce`, restricted `lambda`.
+- **Examples** (`examples/`): Italian IRES, US SALT cap, US Code faults, GDPR, theft sentencing, lease, escrow. Acceptance example: `examples/contracts/ca_lease/` (California lease, 59 runs, every feature but `@repeals`, walkthrough in its README). Math: `examples/math/` (IMO 2000 P2 proved for every input; sum of squares only up to n = 7, because induction is out of reach).
+- **Law packs** (`laws/`, 8 packs plus `examples/` = 9 module roots): `it-tax`, `it-civil`, `it-penal-admin`, `us-tax`, `us-labor-benefits`, `us-lean-faults`, `contracts-work`, `contracts-commercial`. Each has `README.md`, `runs.json`, `checks.json` and `ISSUES.md`. Real findings include the art. 84 TUIR §2 vs §3 conflict, IRPEF take-home cliffs, the EITC cliff and marriage penalties, the FMLA "seven years" cliff, and the art. 649-bis c.p. shifted reference.
+- **Docs site:** https://stonelang.org (domain on Cloudflare Registrar). Holocron site in `website/`, Cloudflare Worker `stone-docs`. Deploy: `cd website && pnpm run deploy`. Snippets are real files in `website/snippets/`, run by `tests/docs_snippets.rs`. The `.stone` grammar is `website/grammars/stone.tmLanguage.json`. The custom grammar support in Holocron is not committed yet (`website/package.json` links `../../holocron/vite`), so deploys work only from Tommy's Mac until it is published.
+- **Tests:** `cargo test` runs everything. `tests/checks.rs` runs `stone check` on every root and takes about 1 to 2 minutes alone; all other test files are fast.
+
+## Open work
+
+- **In flight (branches not merged on 2026-12-13):**
+  - `embed-z3` (worktree `stone-lang-embed`): Z3 5.4.1 compiled and linked statically (`z3-sys` `vendored`), child-process workers (`stone __solve`) with 2 GB memory cap and hard kill safety net, `--rlimit` (40M default) + `--timeout` (30 s safety net). Merged with `encoder-perf` (`main`), zero proofs lost vs 4.14.
+- **Checker speed:** one long-lived solver with `push`/`pop`, better date and `floor` encodings, a `--solver` option and a z3/cvc5 portfolio.
+- **Language, from `docs/plan-v0.2.md` and `laws/*/ISSUES.md`:**
+  - `@in_force` on classes, `at(d, expr)` (most favourable version, art. 2 c. 4 c.p.), repeal of one cite or a whole module, findings `unknown-provision` and `shifted-reference`.
+  - Norm lifecycle: fulfilled, breached, excused; conditional duties; daily penalties.
+  - State over dated events (running balances), durations and `Period` types (`docs/plan-v0.3.md` item 5), modulo, a project-wide date range, Number to Percent conversion.
+  - A statute that overrides a clause in every contract, without `@amends` on each clause (`laws/contracts-work/ISSUES.md` issue 1).
+  - Narrowing on `xs[i].f` and on call results; a quote per rule-table row.
+- **Known checker limits:** symbolic lists are modeled up to 3 items, recursion is unrolled 8 times, so induction is out of reach. Some date and nonlinear queries time out.
+- **Trust:** the Lean model of the core semantics. Not started.
+- **Docs:** publish the Holocron grammar support, then remove the local `link:` dependency.
+
+## Workflow for agents
+
+- **Parallel work in git worktrees.** One sibling worktree and branch per task (`../stone-lang-<topic>`). The core files (`typeck.rs`, `smt.rs`, `eval.rs`) are shared, so keep diffs small and focused, with no sweeping renames. The branch owner resolves heavy merge conflicts.
+- **Keep `eval.rs` and `smt.rs` identical in meaning.** Each feature works in both `run` and `check`, or `check` reports `unknown` with a reason. Add a test that runs both.
+- **Run `cargo test --test checks` alone, at the end.** Solver results depend on machine load until the rlimit work lands. Before you debug a timeout, run the failing check again alone.
+- **Manifests.** Each root has `runs.json` (function, input, expected JSON or error kind) and `checks.json` (expected findings and proved checks per file). Both accept `"at"` for the date of application. Update them in the same change as the code.
+- **Law work.** Read the official text first. Compute every expected value by hand, then compare with `stone run`. Mark each legal reading or uncertain source in the module docstring. Write language problems to the pack's `ISSUES.md`; do not change the compiler from a pack task.
+- **Never invent outputs or sources.** Copy every documented output from a real CLI run. A docs draft once had invented Lean proofs.
+- **Docs.** When the language changes, update `docs/spec.md`, the plan, the README and the `website/` guides and reference in the same change. Deploy the site only when asked.
+- **Commits.** End the message with `Discord: https://discord.com/channels/1422625037164351591/1579971185213444170`. Push only when asked.
+- **Tommy's preferences:** short replies in lists, not tables. Use the `astra` agent, not `gpt`, for complex code tasks.
+
 ## Architecture
 
 ```
@@ -27,7 +95,7 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
      │                        │
      └──────────┬─────────────┘
                 ▼
-            main.rs (CLI: `stone run`, `stone check`)
+            main.rs (CLI: `stone run`, `stone check`, `stone test`)
 ```
 
 - `diag.rs`: `Span`, `Diagnostic`, `SourceMap::render` (ariadne, no colors). Every phase reports `Diagnostic`s; none panics on bad input.
@@ -42,5 +110,5 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
 - Exact arithmetic only (`num-rational`). No `f64` anywhere in semantics.
 - No `unwrap()` on user input; report a `Diagnostic` with a span.
 - Tests: `cargo test`. Prefer one test per feature that runs a whole `.stone` snippet through `compile_sources` and snapshots the output with `insta::assert_snapshot!` (inline snapshots). Review snapshot diffs before accepting.
-- Examples live in `examples/`; each `.stone` has a `.json` input next to it, and `tests/examples.rs` runs them all.
+- Examples live in `examples/`; each `.stone` has a `.json` input next to it, `tests/examples.rs` runs them all, and `tests/stone_test.rs` runs every Stone `test` block in `examples/` and `laws/*`.
 - Keep files few and cohesive: one file per phase.

@@ -19,6 +19,7 @@ pub enum Item {
     Record(RecordDef),
     Const(ConstDef),
     Func(FuncDef),
+    Test(TestDef),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,10 +55,11 @@ pub struct RecordDef {
     pub span: Span,
 }
 
-/// `assume cond` in a class body: holds for every value of the record.
+/// `assume cond[, message]` in a class body: holds for every value of the record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Invariant {
     pub cond: Expr,
+    pub message: Option<Expr>,
     /// The condition as written, for messages.
     pub text: String,
     pub span: Span,
@@ -86,6 +88,16 @@ pub struct FuncDef {
     pub params: Vec<Param>,
     /// `None` when there is no `-> Type` (only for `@check` functions).
     pub ret: Option<TypeExpr>,
+    pub doc: Option<String>,
+    pub body: Vec<Stmt>,
+    pub span: Span,
+}
+
+/// `test "name" [at date_expr]:`
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestDef {
+    pub name: StrLit,
+    pub at: Option<Expr>,
     pub doc: Option<String>,
     pub body: Vec<Stmt>,
     pub span: Span,
@@ -124,8 +136,8 @@ pub enum Stmt {
     Match { scrutinee: Expr, cases: Vec<Case>, span: Span },
     Rule(Rule),
     RuleLoop { var: Ident, iter: Expr, body: Vec<Stmt>, span: Span },
-    Assert { cond: Expr, span: Span },
-    Assume { cond: Expr, span: Span },
+    Assert { cond: Expr, message: Option<Expr>, span: Span },
+    Assume { cond: Expr, message: Option<Expr>, span: Span },
     Pass { span: Span },
 }
 
@@ -230,8 +242,10 @@ pub enum ExprKind {
     Comprehension(Box<Expr>),
     /// `{key: value, ...}`
     Dict(Vec<(Expr, Expr)>),
-    /// `elem for var in iter if cond`; only valid as the single argument of an aggregate call.
-    Generator { elem: Box<Expr>, var: Ident, iter: Box<Expr>, cond: Option<Box<Expr>> },
+    /// `elem for var[, var2...] in iter if cond`; only valid in comprehensions and aggregate/next calls.
+    Generator { elem: Box<Expr>, vars: Vec<Ident>, iter: Box<Expr>, cond: Option<Box<Expr>> },
+    /// `lambda x[, y...]: expr`; only valid as an argument to builtins (`sorted`, `min`, `max`, `reduce`).
+    Lambda { params: Vec<Ident>, body: Box<Expr> },
 }
 
 #[derive(Clone, Debug, PartialEq)]

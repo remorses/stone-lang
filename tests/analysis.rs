@@ -356,7 +356,7 @@ def rate_is_bounded(c: Company):
     b.body(f, vec![group]);
     let check = b.check("rate_is_bounded", &[("c", co.clone())]);
     let cond = bin(BinOp::Le, call(f, vec![var(0, co.clone())], Type::Percent), pct(30, 1));
-    b.body(check, vec![Stmt::Assert { cond, span: b.at("", "assert rate(c) <= 30%") }]);
+    b.body(check, vec![Stmt::Assert { cond, message: None, span: b.at("", "assert rate(c) <= 30%") }]);
     insta::assert_snapshot!(b.run(), @r#"
     conflict law.rate rule group: proved
     gap law.rate rule group: proved
@@ -589,7 +589,7 @@ def losses_sum_positive(p: Person):
 
     let last_loss = b.func("last_loss", &[("p", person.clone())], Type::Money);
     let index = ex(ExprKind::Index { base: Box::new(losses()), index: Box::new(bin(BinOp::Sub, len(), int(1))) }, Type::Money);
-    let pre = Stmt::Assume { cond: bin(BinOp::Gt, len(), int(0)), span: b.at("", "assume len(p.losses) > 0") };
+    let pre = Stmt::Assume { cond: bin(BinOp::Gt, len(), int(0)), message: None, span: b.at("", "assume len(p.losses) > 0") };
     b.body(last_loss, vec![pre, ret(spanned(index, b.at("", "p.losses[len(p.losses) - 1]")))]);
 
     let worst = b.func("worst", &[("p", person.clone())], Type::Money);
@@ -607,15 +607,15 @@ def losses_sum_positive(p: Person):
         _ => unreachable!(),
     };
     let all = ex(
-        ExprKind::Aggregate { agg: Agg::All, var: LocalId(xi), iter: Box::new(losses()), cond: None, elem: Box::new(bin(BinOp::Ge, x(), money(0))) },
+        ExprKind::Aggregate { agg: Agg::All, iter: stone::ir::Iter::Single { var: LocalId(xi), iter: Box::new(losses()) }, cond: None, elem: Box::new(bin(BinOp::Ge, x(), money(0))) },
         Type::Bool,
     );
-    let sum = ex(ExprKind::Aggregate { agg: Agg::Sum, var: LocalId(xi), iter: Box::new(losses()), cond: None, elem: Box::new(x()) }, Type::Money);
+    let sum = ex(ExprKind::Aggregate { agg: Agg::Sum, iter: stone::ir::Iter::Single { var: LocalId(xi), iter: Box::new(losses()) }, cond: None, elem: Box::new(x()) }, Type::Money);
     b.body(
         check,
         vec![
-            Stmt::Assume { cond: all, span: b.at("", "assume all(") },
-            Stmt::Assert { cond: bin(BinOp::Ge, sum, money(0)), span: b.at("", "assert sum(x for x in p.losses) >= $0") },
+            Stmt::Assume { cond: all, message: None, span: b.at("", "assume all(") },
+            Stmt::Assert { cond: bin(BinOp::Ge, sum, money(0)), message: None, span: b.at("", "assert sum(x for x in p.losses) >= $0") },
         ],
     );
     insta::assert_snapshot!(b.run(), @"
@@ -697,8 +697,8 @@ def end_of_february(d: Date):
     b.body(
         feb,
         vec![
-            Stmt::Assume { cond: bin(BinOp::Eq, d(), date(2024, 1, 31)), span: b.at("", "assume d == date(2024, 1, 31)") },
-            Stmt::Assert { cond, span: b.at("", "assert add_months(d, 1) == date(2024, 2, 29)") },
+            Stmt::Assume { cond: bin(BinOp::Eq, d(), date(2024, 1, 31)), message: None, span: b.at("", "assume d == date(2024, 1, 31)") },
+            Stmt::Assert { cond, message: None, span: b.at("", "assert add_months(d, 1) == date(2024, 2, 29)") },
         ],
     );
 
@@ -865,9 +865,9 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     let assert_span = b.at("", "assert salt_cap(a, year)");
     b.body(
         check,
-        vec![Stmt::Assume { cond: bin(BinOp::Ge, year(2), int(2025)), span: b.at("", "assume year >= 2025") }, Stmt::If {
+        vec![Stmt::Assume { cond: bin(BinOp::Ge, year(2), int(2025)), message: None, span: b.at("", "assume year >= 2025") }, Stmt::If {
             cond: both_separate,
-            then: vec![Stmt::Let { local: joint, value: joint_value }, Stmt::Assert { cond: property, span: assert_span }],
+            then: vec![Stmt::Let { local: joint, value: joint_value }, Stmt::Assert { cond: property, message: None, span: assert_span }],
             else_: vec![],
         }],
     );
@@ -892,7 +892,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     conflict law.salt_cap rule group: proved
     gap law.salt_cap rule group: proved
     dead-rule law.salt_cap rule "(6)(B)": proved
-    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$619,190.65), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.01), year = 2028
+    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151.01), year = 2029
 
     [gap] Error: no rule of `limitation_amount` applies
         ╭─[ law.stone:19:5 ]
@@ -919,7 +919,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
-        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$619,190.65), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.01), year = 2028
+        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151.01), year = 2029
     ────╯
     "#);
 }
@@ -963,7 +963,7 @@ def stuck(x: Int) -> Int:
 
     let uses_bad = b.check("uses_bad", &[("x", Type::Money)]);
     let cond = bin(BinOp::Eq, ex(ExprKind::Const(ConstId(0)), Type::Money), money(0));
-    b.body(uses_bad, vec![Stmt::Assert { cond, span: b.at("", "assert BAD == $0") }]);
+    b.body(uses_bad, vec![Stmt::Assert { cond, message: None, span: b.at("", "assert BAD == $0") }]);
 
     let tail = b.check("tail", &[("x", Type::Int)]);
     let i = b.local(tail, "i", Type::Int);
@@ -971,16 +971,16 @@ def stuck(x: Int) -> Int:
     let ExprKind::Local(iv) = i().kind else { unreachable!() };
     let range = builtin(Builtin::Range, vec![int(0), int(65)], Type::List(Box::new(Type::Int)));
     let min = ex(
-        ExprKind::Aggregate { agg: Agg::Min, var: iv, iter: Box::new(range), cond: Some(Box::new(bin(BinOp::Lt, i(), int(0)))), elem: Box::new(i()) },
+        ExprKind::Aggregate { agg: Agg::Min, iter: stone::ir::Iter::Single { var: iv, iter: Box::new(range) }, cond: Some(Box::new(bin(BinOp::Lt, i(), int(0)))), elem: Box::new(i()) },
         Type::Int,
     );
     let min = spanned(min, b.at("", "min(i for i"));
-    b.body(tail, vec![Stmt::Assert { cond: bin(BinOp::Lt, min, int(0)), span: b.at("", "assert min(") }]);
+    b.body(tail, vec![Stmt::Assert { cond: bin(BinOp::Lt, min, int(0)), message: None, span: b.at("", "assert min(") }]);
 
     let irrational = b.check("irrational", &[("x", Type::Number)]);
     let x = || var(0, Type::Number);
     let two = ex(ExprKind::Lit(Lit::Num(BigRational::from_integer(2.into()))), Type::Number);
-    b.body(irrational, vec![Stmt::Assert { cond: bin(BinOp::Ne, bin(BinOp::Mul, x(), x()), two), span: b.at("", "assert x * x != 2") }]);
+    b.body(irrational, vec![Stmt::Assert { cond: bin(BinOp::Ne, bin(BinOp::Mul, x(), x()), two), message: None, span: b.at("", "assert x * x != 2") }]);
 
     let rounded = b.func("rounded", &[("x", Type::Percent)], Type::Percent);
     let huge = ex(ExprKind::Lit(Lit::Int(BigInt::from(i64::MAX))), Type::Int);
@@ -1082,4 +1082,54 @@ def stuck(x: Int) -> Int:
         │           ╰──────── another rule always applies
     ────╯
     "#);
+}
+
+/// Division and remainder terms in the script of a function's axioms and error guards.
+fn divisions(c: &stone::Compiled, name: &str) -> String {
+    let f = c.program.funcs.iter().find(|f| f.name == name).expect("function");
+    let cfg = stone::smt::Config { unroll: 8, list_items: 3, today: None };
+    let mut sym = stone::smt::compile(&c.program, f.id, &cfg);
+    let guards: Vec<_> = sym.sites.iter().map(|s| s.guard).collect();
+    let mut asserts = sym.axioms.clone();
+    asserts.extend(sym.definitions.iter().map(|d| d.axiom));
+    asserts.push(sym.terms.or(guards));
+    let script = sym.terms.script(&asserts, &[], 1000);
+    format!("div {}, mod {}", script.matches("(div ").count(), script.matches("(mod ").count())
+}
+
+#[test]
+fn constant_month_and_day_fold() {
+    // `date(y, 6, 30)` is valid for every year in range: its month and day stay constants, so
+    // `add_months` and `month` need no division of the month, only of the year.
+    let c = stone::compile_sources(&[("law", r#"
+@check
+def next_month(y: Int):
+    assume 2000 <= y <= 2100
+    assert month(add_months(date(y, 6, 30), 1)) == 7
+    assert day(add_months(date(y, 1, 31), 1)) >= 28
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    insta::assert_snapshot!(divisions(&c, "next_month"), @"div 0, mod 0");
+    let a = analyze(&c.program, &Options::default());
+    insta::assert_snapshot!(render_findings(&a.findings), @"
+    date law.next_month date: proved
+    date law.next_month date: proved
+    date law.next_month date: proved
+    date law.next_month date: proved
+    check law.next_month check: proved
+    ");
+}
+
+#[test]
+fn timeout_is_reported_as_timeout() {
+    // The integer strategy reports a timeout as `canceled`; the note says `timeout` either way.
+    let c = stone::compile_sources(&[("law", r#"
+@check
+def fermat(x: Int, y: Int, z: Int):
+    assume x > 0 and y > 0 and z > 0
+    assert x ** 3 + y ** 3 != z ** 3
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let a = analyze(&c.program, &Options { timeout_ms: 200, ..Options::default() });
+    insta::assert_snapshot!(render_findings(&a.findings), @"check law.fermat check: unknown: timeout");
 }

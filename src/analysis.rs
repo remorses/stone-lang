@@ -6,10 +6,11 @@
 //! ```text
 //! Program ──cycles()──────────────────────────────────────────▶ cycle findings
 //!    │
-//!    └─ per function: smt::compile ──▶ SymFunc ──plan()──▶ questions, each 1-2 queries
-//!                                                               │ (a query: guards that must hold)
-//!                         run_batch(): one z3 process per query, in parallel
+//!    └─ per function, on all cores: smt::compile ──▶ SymFunc ──plan()──▶ questions, each 1-2
+//!                                   queries (a query: guards that must hold; equal ones asked once)
 //!                                                               │
+//!        solve(): one pipeline on all cores; a query asserts the axioms, its goal and only the
+//!        calendar definitions it reads (SymFunc::cone)          │
 //!        sat: witness; when an approximation was reached, ask again without approximations
 //!        unsat: proved (approximations only add behaviors)       │
 //!                                                               ▼
@@ -24,9 +25,10 @@ use crate::diag::{Diagnostic, Span};
 use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
 use crate::smt::{self, Answer, ErrorKind, MVal, Model, OptBound, SymFunc, TermId};
 use num_traits::Signed;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, mpsc};
 
 pub struct Options {
     /// Path to Stone's solver worker. The library runs queries locally if unset.
@@ -46,7 +48,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { solver_exe: None, timeout_ms: 60_000, rlimit: 25_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
+        Options { solver_exe: None, timeout_ms: 30_000, rlimit: 40_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
     }
 }
 
@@ -97,22 +99,37 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
     version_gaps(program, &selected, &mut out);
     let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items, today: options.today };
-    let mut units = Vec::new();
-    let mut queries = Vec::new();
+    // Compile every selected definition on all cores, then plan its questions in order.
+    enum Def {
+        Const(usize),
+        Func(FuncId),
+    }
+    let mut defs = Vec::new();
     for (i, c) in program.consts.iter().enumerate() {
-        if !selected(c.span.file) || has_error(&c.ty) {
-            continue;
+        if selected(c.span.file) && !has_error(&c.ty) {
+            defs.push(Def::Const(i));
         }
-        let sym = smt::compile_const(program, ConstId(i as u32), &cfg);
-        let owner = Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false };
-        units.push(unit(owner, sym, units.len(), &mut queries));
     }
     for f in &program.funcs {
-        if !selected(f.span.file) || f.is_amendment || has_error(&f.ret) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
-            continue;
+        if selected(f.span.file) && !f.is_amendment && !has_error(&f.ret) && !f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+            defs.push(Def::Func(f.id));
         }
-        let sym = smt::compile(program, f.id, &cfg);
-        let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
+    }
+    let compiled = parallel_map(&defs, |def| match def {
+        Def::Const(i) => {
+            let c = &program.consts[*i];
+            let owner = Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false };
+            (owner, smt::compile_const(program, ConstId(*i as u32), &cfg))
+        }
+        Def::Func(id) => {
+            let f = program.func(*id);
+            let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
+            (owner, smt::compile(program, *id, &cfg))
+        }
+    });
+    let mut units = Vec::new();
+    let mut queries = Vec::new();
+    for (owner, sym) in compiled {
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
     let outcomes = solve(&mut units, &queries, options);
@@ -144,6 +161,26 @@ pub fn render_findings(findings: &[Finding]) -> String {
         out.push_str(&format!("{} {} {}: {status}\n", f.kind, f.func, f.subject));
     }
     out
+}
+
+/// `f` of every item, on all cores, in order.
+fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let results: Mutex<Vec<Option<R>>> = Mutex::new(items.iter().map(|_| None).collect());
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(items.len()).max(1);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(i) else { break };
+                    let r = f(item);
+                    results.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(r);
+                }
+            });
+        }
+    });
+    results.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().flatten().collect()
 }
 
 fn has_error(ty: &Type) -> bool {
@@ -179,7 +216,7 @@ enum Question {
     Conflict { group: usize, q: usize },
     Gap { group: usize, q: usize },
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
-    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, q: usize },
+    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, sites: Vec<usize>, q: usize },
     Check { property: usize, errors: usize },
 }
 
@@ -189,6 +226,10 @@ struct Query {
     goals: Vec<TermId>,
     label: String,
     approximations: usize,
+    /// A model becomes a witness in a report (dead rules show none): worth polishing.
+    witness: bool,
+    /// Asked only when this other query is unsat; otherwise its answer is never read.
+    after: Option<usize>,
 }
 
 fn unit(owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> Unit {
@@ -198,40 +239,55 @@ fn unit(owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> U
 }
 
 fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<Question> {
-    let mut add = |goals: Vec<TermId>, label: String, approximations| {
-        queries.push(Query { unit, goals, label, approximations });
+    let first = queries.len();
+    // Equal goals give equal scripts (a rule nothing beats: applicable is remaining): ask once.
+    let mut add = |goals: Vec<TermId>, label: String, approximations, witness, after: Option<usize>| {
+        let same = queries[first..].iter().position(|q| q.goals == goals && q.approximations == approximations);
+        if let Some(i) = same {
+            let q = &mut queries[first + i];
+            q.witness |= witness;
+            if q.after != after {
+                q.after = None;
+            }
+            return first + i;
+        }
+        queries.push(Query { unit, goals, label, approximations, witness, after });
         queries.len() - 1
     };
     let mut questions = Vec::new();
     for (gi, g) in sym.groups.iter().enumerate() {
-        questions.push(Question::Conflict { group: gi, q: add(vec![g.conflict], format!("g{gi}-conflict"), sym.approx.len()) });
-        questions.push(Question::Gap { group: gi, q: add(vec![g.gap], format!("g{gi}-gap"), g.condition_approximations) });
+        questions.push(Question::Conflict { group: gi, q: add(vec![g.conflict], format!("g{gi}-conflict"), sym.approx.len(), true, None) });
+        questions.push(Question::Gap { group: gi, q: add(vec![g.gap], format!("g{gi}-gap"), g.condition_approximations, true, None) });
         for (ri, r) in g.rules.iter().enumerate() {
-            let applicable = add(vec![r.applicable], format!("g{gi}-r{ri}-applicable"), g.condition_approximations);
-            let remaining = add(vec![r.remaining], format!("g{gi}-r{ri}-remaining"), g.condition_approximations);
+            // A rule that can remain is alive; whether it can apply only words the dead-rule note.
+            let remaining = add(vec![r.remaining], format!("g{gi}-r{ri}-remaining"), g.condition_approximations, false, None);
+            let applicable = add(vec![r.applicable], format!("g{gi}-r{ri}-applicable"), g.condition_approximations, false, Some(remaining));
             questions.push(Question::Dead { group: gi, rule: ri, applicable, remaining });
         }
     }
     // One question per error site; the same site can be reached several times (aggregates).
-    let mut errors: Vec<(&smt::Site, Vec<TermId>)> = Vec::new();
-    for site in &sym.sites {
+    let mut errors: Vec<(&smt::Site, Vec<usize>, Vec<TermId>)> = Vec::new();
+    for (si, site) in sym.sites.iter().enumerate() {
         if !site.report || (f.is_check && site.kind == ErrorKind::Assert) {
             continue;
         }
         let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition && s.invariant == site.invariant;
-        match errors.iter_mut().find(|(s, _)| same(s)) {
-            Some((_, guards)) => guards.push(site.guard),
-            None => errors.push((site, vec![site.guard])),
+        match errors.iter_mut().find(|(s, _, _)| same(s)) {
+            Some((_, idxs, guards)) => {
+                idxs.push(si);
+                guards.push(site.guard);
+            }
+            None => errors.push((site, vec![si], vec![site.guard])),
         }
     }
-    for (i, (site, guards)) in errors.into_iter().enumerate() {
-        let q = add(guards, format!("e{i}-{}", site.kind.code()), sym.approx.len());
-        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, invariant: site.invariant, q });
+    for (i, (site, sites, guards)) in errors.into_iter().enumerate() {
+        let q = add(guards, format!("e{i}-{}", site.kind.code()), sym.approx.len(), true, None);
+        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, invariant: site.invariant, sites, q });
     }
     if f.is_check {
         let guards = |property| sym.sites.iter().filter(|s| (s.report && s.kind == ErrorKind::Assert) == property).map(|s| s.guard).collect();
-        let property = add(guards(true), "check-assert".into(), sym.approx.len());
-        let errors = add(guards(false), "check-errors".into(), sym.approx.len());
+        let property = add(guards(true), "check-assert".into(), sym.approx.len(), true, None);
+        let errors = add(guards(false), "check-errors".into(), sym.approx.len(), true, None);
         questions.push(Question::Check { property, errors });
     }
     questions
@@ -244,104 +300,224 @@ enum Outcome {
 }
 
 /// Run every query.
+///
+/// One pipeline, no rounds: a z3 answer can start a follow-up query (ask again without
+/// approximations, polish a witness, or a query waiting for an unsat answer) while other
+/// queries still run, so a slow query delays only its own follow-ups.
 fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> Vec<Outcome> {
-    let mut asserts: Vec<Vec<TermId>> = Vec::with_capacity(queries.len());
-    for q in queries {
-        let sym = &mut units[q.unit].sym;
-        let goal = sym.terms.or(q.goals.iter().copied());
-        let mut a = sym.axioms.clone();
-        a.push(goal);
-        asserts.push(a);
+    // Every term a query can assert, made before the solver threads share the units. A query
+    // reads its goal, the axioms and its approximations, plus the definitions those reach.
+    let (base, leaves): (Vec<Vec<TermId>>, Vec<Vec<TermId>>) = queries
+        .iter()
+        .map(|q| {
+            let sym = &mut units[q.unit].sym;
+            let goal = sym.terms.or(q.goals.iter().copied());
+            let mut roots = sym.axioms.clone();
+            roots.push(goal);
+            roots.extend(sym.approx[..q.approximations].iter().map(|p| p.reached));
+            let (definitions, leaves) = sym.cone(&roots);
+            let mut a = sym.axioms.clone();
+            a.extend(definitions);
+            a.push(goal);
+            (a, leaves)
+        })
+        .unzip();
+    let extras: Vec<Extras> = units.iter_mut().map(extras).collect();
+    let units: &[Unit] = units;
+    let mut waiting: Vec<Vec<usize>> = vec![vec![]; queries.len()];
+    for (d, query) in queries.iter().enumerate() {
+        if let Some(q) = query.after {
+            waiting[q].push(d);
+        }
     }
-    let jobs: Vec<Option<Job>> = queries.iter().zip(&asserts).map(|(q, a)| job(&units[q.unit], a, options)).collect();
-    let mut outcomes = Vec::with_capacity(queries.len());
-    let answers = run_batch(&jobs, &queries.iter().collect::<Vec<_>>(), options);
-    let mut retry: Vec<(usize, Vec<TermId>, Vec<String>)> = Vec::new();
-    for (i, answer) in answers.into_iter().enumerate() {
-        let unit = &mut units[queries[i].unit];
-        outcomes.push(match answer {
-            None | Some(Answer::Unsat) => Outcome::Unsat,
-            Some(Answer::Unknown(r)) => Outcome::Unknown(r),
-            Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &asserts[i], values) {
-                Ok(model) => Outcome::Sat(model),
-                Err(Classified::Bad(r)) => Outcome::Unknown(r),
-                Err(Classified::Approximate(reasons)) => {
-                    // Ask again with every approximation excluded: a model then is exact.
-                    let mut a = asserts[i].clone();
-                    for p in &unit.sym.approx[..queries[i].approximations] {
-                        a.push(unit.sym.terms.not(p.reached));
+    // Parallel CLI queries isolate Z3's shared native state in separate processes.
+    let workers = if options.solver_exe.is_some() {
+        std::thread::available_parallelism().map_or(4, |n| n.get()).min(queries.len()).max(1)
+    } else {
+        1
+    };
+    let (job_tx, job_rx) = mpsc::channel::<(usize, usize, Vec<TermId>)>();
+    let job_rx = Mutex::new(job_rx);
+    let (done_tx, done_rx) = mpsc::channel::<(usize, Answer)>();
+    let dumped = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            let done_tx = done_tx.clone();
+            let (job_rx, dumped, leaves) = (&job_rx, &dumped, &leaves);
+            s.spawn(move || {
+                loop {
+                    let job = job_rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                    let Ok((id, q, asserts)) = job else { break };
+                    let unit = &units[queries[q].unit];
+                    let (terms, name, leaves) = (&unit.sym.terms, unit.owner.qualified.as_str(), &leaves[q]);
+                    let script = terms.script(&asserts, leaves, options.timeout_ms);
+                    if options.dump_smt.is_some() {
+                        dump_script(options, &format!("{:04}-{name}-{}", dumped.fetch_add(1, Ordering::Relaxed), queries[q].label), &script);
                     }
-                    retry.push((i, a, reasons));
-                    Outcome::Unknown(String::new())
+                    let answer = ask(options, &script, leaves.len());
+                    if done_tx.send((id, answer)).is_err() {
+                        break;
+                    }
                 }
-            },
-        });
-    }
-    if !retry.is_empty() {
-        refine(units, queries, &mut outcomes, retry, options);
-    }
-    polish(units, queries, &asserts, &mut outcomes, options);
-    outcomes
+            });
+        }
+        let mut p = Pipeline { units, queries, base: &base, leaves: &leaves, extras: &extras, waiting: &waiting, job_tx, jobs: vec![], ready: VecDeque::new(), in_flight: 0, outcomes: queries.iter().map(|_| None).collect() };
+        for (q, query) in queries.iter().enumerate() {
+            if query.after.is_none() {
+                p.start(q, Stage::Main, base[q].clone());
+            }
+        }
+        loop {
+            let (id, answer) = match p.ready.pop_front() {
+                Some(next) => next,
+                None if p.in_flight > 0 => {
+                    p.in_flight -= 1;
+                    match done_rx.recv() {
+                        Ok(next) => next,
+                        Err(_) => break,
+                    }
+                }
+                None => break,
+            };
+            p.finish(id, answer);
+        }
+        p.outcomes.into_iter().map(|o| o.unwrap_or_else(|| Outcome::Unknown("not asked".into()))).collect()
+    })
 }
 
-/// Ask again the queries whose model reached an approximation, with every approximation excluded.
-fn refine(units: &mut [Unit], queries: &[Query], outcomes: &mut [Outcome], retry: Vec<(usize, Vec<TermId>, Vec<String>)>, options: &Options) {
-    let jobs: Vec<Option<Job>> = retry.iter().map(|(i, a, _)| job(&units[queries[*i].unit], a, options)).collect();
-    let retry_queries: Vec<&Query> = retry.iter().map(|(i, _, _)| &queries[*i]).collect();
-    let answers = run_batch(&jobs, &retry_queries, options);
-    for ((i, a, reasons), answer) in retry.into_iter().zip(answers) {
-        let unit = &mut units[queries[i].unit];
-        let needs = format!("a witness may need {}", reasons.join(" and "));
-        outcomes[i] = match answer {
-            None | Some(Answer::Unsat) => Outcome::Unknown(needs),
-            Some(Answer::Unknown(r)) => Outcome::Unknown(r),
-            Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &a, values) {
-                Ok(model) => Outcome::Sat(model),
-                Err(Classified::Bad(r)) => Outcome::Unknown(r),
-                Err(Classified::Approximate(_)) => Outcome::Unknown(needs),
+/// Terms follow-up queries assert: each approximation excluded, and leaves held whole.
+struct Extras {
+    excluded: Vec<TermId>,
+    whole: HashMap<TermId, TermId>,
+}
+
+fn extras(unit: &mut Unit) -> Extras {
+    let sym = &mut unit.sym;
+    let excluded = sym.approx.iter().map(|p| p.reached).collect::<Vec<_>>().into_iter().map(|r| sym.terms.not(r)).collect();
+    let mut whole = HashMap::new();
+    for &t in &unit.leaves {
+        if sym.terms.sort(t) == smt::Sort::Real && sym.terms.leaf_name(t).is_some_and(|n| !n.starts_with('!')) {
+            whole.insert(t, sym.terms.is_whole(t));
+        }
+    }
+    Extras { excluded, whole }
+}
+
+enum Stage {
+    Main,
+    /// Asked again with every approximation excluded, for these reasons.
+    Refine(Vec<String>),
+    /// Asked again with fractional inputs whole; this model stands if that fails.
+    Polish(Model),
+}
+
+struct Pipeline<'a> {
+    units: &'a [Unit],
+    queries: &'a [Query],
+    base: &'a [Vec<TermId>],
+    /// The leaves each query reads: the values its model holds.
+    leaves: &'a [Vec<TermId>],
+    extras: &'a [Extras],
+    /// Queries that start when this one is unsat (`Query::after`).
+    waiting: &'a [Vec<usize>],
+    /// Job id, query and asserts for the solver threads.
+    job_tx: mpsc::Sender<(usize, usize, Vec<TermId>)>,
+    /// Started jobs by id: query, stage and asserts (taken when the answer comes).
+    jobs: Vec<Option<(usize, Stage, Vec<TermId>)>>,
+    /// Answers known without z3 (a query that folded to `false`).
+    ready: VecDeque<(usize, Answer)>,
+    in_flight: usize,
+    outcomes: Vec<Option<Outcome>>,
+}
+
+impl Pipeline<'_> {
+    fn start(&mut self, q: usize, stage: Stage, asserts: Vec<TermId>) {
+        let id = self.jobs.len();
+        let unit = &self.units[self.queries[q].unit];
+        let folded = asserts.iter().any(|a| unit.sym.terms.as_bool(*a) == Some(false));
+        if folded {
+            self.ready.push_back((id, Answer::Unsat));
+        } else {
+            self.in_flight += 1;
+            let _ = self.job_tx.send((id, q, asserts.clone()));
+        }
+        self.jobs.push(Some((q, stage, asserts)));
+    }
+
+    fn finish(&mut self, id: usize, answer: Answer) {
+        let Some((q, stage, asserts)) = self.jobs[id].take() else { return };
+        let unit = &self.units[self.queries[q].unit];
+        let n = self.queries[q].approximations;
+        match stage {
+            Stage::Main => match answer {
+                Answer::Unsat => self.settle(q, Outcome::Unsat),
+                Answer::Unknown(r) => self.settle(q, Outcome::Unknown(r)),
+                Answer::Sat(values) => match classify(unit, &self.leaves[q], n, &asserts, values) {
+                    Ok(model) => self.polish(q, model),
+                    Err(Classified::Bad(r)) => self.settle(q, Outcome::Unknown(r)),
+                    Err(Classified::Approximate(reasons)) => {
+                        // Ask again with every approximation excluded: a model then is exact.
+                        let mut a = asserts;
+                        a.extend_from_slice(&self.extras[self.queries[q].unit].excluded[..n]);
+                        self.start(q, Stage::Refine(reasons), a);
+                    }
+                },
             },
+            Stage::Refine(reasons) => {
+                let needs = format!("a witness may need {}", reasons.join(" and "));
+                match answer {
+                    Answer::Unsat => self.settle(q, Outcome::Unknown(needs)),
+                    Answer::Unknown(r) => self.settle(q, Outcome::Unknown(r)),
+                    Answer::Sat(values) => match classify(unit, &self.leaves[q], n, &asserts, values) {
+                        Ok(model) => self.polish(q, model),
+                        Err(Classified::Bad(r)) => self.settle(q, Outcome::Unknown(r)),
+                        Err(Classified::Approximate(_)) => self.settle(q, Outcome::Unknown(needs)),
+                    },
+                }
+            }
+            Stage::Polish(model) => {
+                let better = match answer {
+                    Answer::Sat(values) => classify(unit, &self.leaves[q], n, &asserts, values).ok(),
+                    _ => None,
+                };
+                self.settle(q, Outcome::Sat(better.unwrap_or(model)));
+            }
+        }
+    }
+
+    /// Witnesses read better in whole amounts: ask once more with every fractional input whole,
+    /// and keep the new model when there is one.
+    fn polish(&mut self, q: usize, mut model: Model) {
+        let query = &self.queries[q];
+        let unit = &self.units[query.unit];
+        let extras = &self.extras[query.unit];
+        let fractional: Vec<TermId> = if query.witness {
+            self.leaves[q]
+                .iter()
+                .filter(|t| extras.whole.contains_key(t))
+                .filter(|&&t| matches!(model.eval(&unit.sym.terms, t), Some(smt::MVal::Num(r)) if !r.is_integer()))
+                .map(|t| extras.whole[t])
+                .collect()
+        } else {
+            vec![]
         };
-    }
-}
-
-/// Witnesses read better in whole amounts: ask once more with every fractional input whole,
-/// and keep the new model when there is one.
-fn polish(units: &mut [Unit], queries: &[Query], asserts: &[Vec<TermId>], outcomes: &mut [Outcome], options: &Options) {
-    let mut todo: Vec<(usize, Vec<TermId>)> = Vec::new();
-    for (i, outcome) in outcomes.iter().enumerate() {
-        let Outcome::Sat(model) = outcome else { continue };
-        let unit = &mut units[queries[i].unit];
-        let mut model = model.clone();
-        let fractional: Vec<TermId> = unit
-            .leaves
-            .iter()
-            .copied()
-            .filter(|&t| unit.sym.terms.leaf_name(t).is_some_and(|n| !n.starts_with('!')))
-            .filter(|&t| matches!(model.eval(&unit.sym.terms, t), Some(smt::MVal::Num(r)) if !r.is_integer()))
-            .collect();
         if fractional.is_empty() {
-            continue;
+            return self.settle(q, Outcome::Sat(model));
         }
-        let mut a = asserts[i].clone();
-        for p in &unit.sym.approx[..queries[i].approximations] {
-            a.push(unit.sym.terms.not(p.reached));
-        }
-        for t in fractional {
-            a.push(unit.sym.terms.is_whole(t));
-        }
-        todo.push((i, a));
+        let mut a = self.base[q].clone();
+        a.extend_from_slice(&extras.excluded[..query.approximations]);
+        a.extend(fractional);
+        self.start(q, Stage::Polish(model), a);
     }
-    if todo.is_empty() {
-        return;
-    }
-    let jobs: Vec<Option<Job>> = todo.iter().map(|(i, a)| job(&units[queries[*i].unit], a, options)).collect();
-    let refs: Vec<&Query> = todo.iter().map(|(i, _)| &queries[*i]).collect();
-    let answers = run_batch(&jobs, &refs, options);
-    for ((i, a), answer) in todo.into_iter().zip(answers) {
-        if let Some(Answer::Sat(values)) = answer
-            && let Ok(model) = classify(&units[queries[i].unit], queries[i].approximations, &a, values)
-        {
-            outcomes[i] = Outcome::Sat(model);
+
+    /// The final outcome of `q`; queries waiting for it start when it is unsat.
+    fn settle(&mut self, q: usize, outcome: Outcome) {
+        let unsat = matches!(outcome, Outcome::Unsat);
+        self.outcomes[q] = Some(outcome);
+        if unsat {
+            for &d in &self.waiting[q] {
+                self.start(d, Stage::Main, self.base[d].clone());
+            }
         }
     }
 }
@@ -354,12 +530,12 @@ enum Classified {
 }
 
 /// Self-check the model on the query (Cedar's decoder does the same) and look for approximations.
-fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<Option<MVal>>) -> Result<Model, Classified> {
+fn classify(unit: &Unit, leaves: &[TermId], approximations: usize, asserts: &[TermId], values: Vec<Option<MVal>>) -> Result<Model, Classified> {
     let terms = &unit.sym.terms;
     if values.iter().any(|v| v.is_none()) {
         return Err(Classified::Bad("the solver's model has values that are not rational numbers".into()));
     }
-    let mut model = Model::new(&unit.leaves, values);
+    let mut model = Model::new(leaves, values);
     if asserts.iter().any(|a| model.bool(terms, *a) != Some(true)) {
         return Err(Classified::Bad("internal: the solver's model does not satisfy the query".into()));
     }
@@ -372,64 +548,35 @@ fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<
     if reasons.is_empty() { Ok(model) } else { Err(Classified::Approximate(reasons)) }
 }
 
-struct Job {
-    script: String,
-    values: usize,
-}
-
-/// `None` when the query folded to `false` (unsat without asking z3).
-fn job(unit: &Unit, asserts: &[TermId], options: &Options) -> Option<Job> {
-    if asserts.iter().any(|a| unit.sym.terms.as_bool(*a) == Some(false)) {
-        return None;
-    }
-    Some(Job { script: unit.sym.terms.script(asserts, &unit.leaves, options.timeout_ms), values: unit.leaves.len() })
-}
-
-/// Parallel CLI queries isolate Z3's shared native state in separate processes.
-fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec<Option<Answer>> {
-    if options.dump_smt.is_some() {
-        for (job, q) in jobs.iter().zip(queries) {
-            if let Some(job) = job {
-                dump_script(options, q.unit, &q.label, &job.script);
-            }
+/// Run one script. A tactic strategy reports both an expired timeout and an exhausted
+/// work limit as `canceled`; classify it from the active limits and elapsed time.
+fn ask(options: &Options, script: &str, values: usize) -> Answer {
+    let started = std::time::Instant::now();
+    match smt::run_z3(script, options.rlimit, values, options.solver_exe.as_deref()) {
+        Answer::Unknown(reason) if reason == "canceled" => {
+            let timed_out = options.timeout_ms > 0
+                && (options.rlimit == 0 || started.elapsed() >= std::time::Duration::from_millis(options.timeout_ms as u64));
+            let label = if timed_out { "timeout" } else { "resource limit exceeded" };
+            Answer::Unknown(label.into())
         }
-    }
-    let next = AtomicUsize::new(0);
-    let results: Mutex<Vec<Option<Answer>>> = Mutex::new(vec![None; jobs.len()]);
-    let exe = options.solver_exe.as_deref();
-    let workers = if exe.is_some() {
-        std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len()).max(1)
-    } else {
-        1
-    };
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(job) = jobs.get(i) else { break };
-                    if let Some(job) = job {
-                        let answer = smt::run_z3(&job.script, options.rlimit, job.values, exe);
-                        results.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(answer);
-                    }
-                }
-            });
+        Answer::Unknown(reason) if reason.contains("max. resource limit") => {
+            Answer::Unknown("resource limit exceeded".into())
         }
-    });
-    results.into_inner().unwrap_or_else(|e| e.into_inner())
+        answer => answer,
+    }
 }
 
-fn dump_script(options: &Options, unit: usize, label: &str, script: &str) {
+fn dump_script(options: &Options, name: &str, script: &str) {
     if let Some(dir) = &options.dump_smt {
         let _ = std::fs::create_dir_all(dir);
-        let n = std::fs::read_dir(dir).map_or(0, |d| d.count());
-        let _ = std::fs::write(dir.join(format!("{n:04}-u{unit}-{label}.smt2")), script);
+        let _ = std::fs::write(dir.join(format!("{name}.smt2")), script);
     }
 }
 
 fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, options: &Options) -> Status {
     let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an @explore function");
     let mut asserts = unit.sym.axioms.clone();
+    asserts.extend(unit.sym.definitions.iter().map(|d| d.axiom));
     asserts.push(returned);
     let unknown = |reason: &str| Status::Unknown { reason: reason.into() };
     let name = if maximize { "maximum" } else { "minimum" };
@@ -437,23 +584,22 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
         return Status::Explored(Extremum::NoReturn);
     }
     let script = unit.sym.terms.optimize_script(&asserts, &unit.leaves, options.timeout_ms, objective, maximize);
-    dump_script(options, index, name, &script);
-    let exe = options.solver_exe.as_deref();
-    let (answer, bound) = smt::run_optimize(&script, options.rlimit, unit.leaves.len(), exe);
+    dump_script(options, &format!("explore-u{index}-{name}"), &script);
+    let (answer, bound) = smt::run_optimize(&script, options.rlimit, unit.leaves.len(), options.solver_exe.as_deref());
     let values = match answer {
         Answer::Sat(values) => values,
         Answer::Unsat => return Status::Explored(Extremum::NoReturn),
         Answer::Unknown(reason) => return unknown(&reason),
     };
-    let mut model = match classify(unit, unit.sym.approx.len(), &asserts, values) {
+    let mut model = match classify(unit, &unit.leaves, unit.sym.approx.len(), &asserts, values) {
         Ok(model) => model,
         Err(Classified::Bad(reason)) => return unknown(&reason),
         Err(Classified::Approximate(reasons)) => return unknown(&format!("the solver's model needs {}", reasons.join(" and "))),
     };
     let verify = |unit: &Unit, asserts: &[TermId]| {
         let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
-        dump_script(options, index, &format!("{name}-verify"), &script);
-        smt::run_z3(&script, options.rlimit, 0, exe)
+        dump_script(options, &format!("explore-u{index}-{name}-verify"), &script);
+        ask(options, &script, 0)
     };
     match bound {
         Some(OptBound::Finite(bound)) => {
@@ -588,10 +734,16 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                 };
                 push(out, "dead-rule", format!("rule {:?}", r.cite), r.span, status, diag);
             }
-            Question::Error { kind, span, precondition, invariant, q } => {
+            Question::Error { kind, span, precondition, invariant, sites, q } => {
                 let (status, diag) = match &outcomes[*q] {
                     Outcome::Sat(model) => {
-                        let witness = sym.witness(program, &mut model.clone());
+                        let mut model = model.clone();
+                        let witness = sym.witness(program, &mut model);
+                        let msg = sites
+                            .iter()
+                            .map(|&si| &sym.sites[si])
+                            .find(|s| model.bool(&sym.terms, s.guard) == Some(true))
+                            .and_then(|s| site_message(sym, s, &mut model));
                         let mut d = match (precondition, invariant) {
                             (Some((callee, window)), _) if *kind == ErrorKind::Repealed => {
                                 let message = format!("`{name}` can call `{}` when it is not in force", program.func(*callee).name);
@@ -621,6 +773,9 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         } else {
                             "here".into()
                         };
+                        if let Some(m) = msg {
+                            d = d.with_note(format!("message: {m}"));
+                        }
                         d = d.with_note(witness_note(&witness));
                         (Status::Failed { witness }, Some(d))
                     }
@@ -639,8 +794,13 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         let mut model = model.clone();
                         let witness = sym.witness(program, &mut model);
                         let site = sym.sites.iter().find(|s| model.bool(&sym.terms, s.guard) == Some(true));
+                        let msg = site.and_then(|s| site_message(sym, s, &mut model));
                         let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
-                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at).with_note(witness_note(&witness));
+                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at);
+                        if let Some(m) = msg {
+                            d = d.with_note(format!("message: {m}"));
+                        }
+                        d = d.with_note(witness_note(&witness));
                         if let Some(s) = site {
                             let span = match (s.precondition, s.invariant) {
                                 (Some((_, assume)), _) | (None, Some((_, assume))) => assume,
@@ -678,6 +838,14 @@ fn in_force_text(program: &Program, f: FuncId) -> String {
         text.push_str(&format!("; repealed by {}", repeals.join(", ")));
     }
     text
+}
+
+fn site_message(sym: &SymFunc, site: &smt::Site, model: &mut Model) -> Option<String> {
+    let t = site.message?;
+    match model.eval(&sym.terms, t) {
+        Some(MVal::Str(s)) => Some(s),
+        _ => None,
+    }
 }
 
 fn witness_note(witness: &str) -> String {
@@ -778,7 +946,13 @@ fn walk_block<'a>(block: &'a [Stmt], guarded: bool, out: &mut Vec<CallSite<'a>>)
     let mut guarded = guarded;
     for s in block {
         match s {
-            Stmt::Let { value: e, .. } | Stmt::Return(e) | Stmt::Assert { cond: e, .. } | Stmt::Assume { cond: e, .. } => walk_expr(e, guarded, out),
+            Stmt::Let { value: e, .. } | Stmt::Return(e) => walk_expr(e, guarded, out),
+            Stmt::Assert { cond, message, .. } | Stmt::Assume { cond, message, .. } => {
+                walk_expr(cond, guarded, out);
+                if let Some(m) = message {
+                    walk_expr(m, true, out);
+                }
+            }
             Stmt::If { cond, then, else_ } => {
                 walk_expr(cond, guarded, out);
                 walk_block(then, true, out);
@@ -835,13 +1009,37 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
             walk_expr(rhs, true, out);
         }
         ExprKind::Aggregate { iter, cond, elem, .. } => {
-            walk_expr(iter, guarded, out);
+            walk_iter(iter, guarded, out);
             if let Some(c) = cond {
                 walk_expr(c, true, out);
             }
             walk_expr(elem, true, out);
         }
-        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) => {
+        ExprKind::Next { iter, cond, elem, default } => {
+            walk_iter(iter, guarded, out);
+            if let Some(c) = cond {
+                walk_expr(c, true, out);
+            }
+            walk_expr(elem, true, out);
+            if let Some(d) = default {
+                walk_expr(d, guarded, out);
+            }
+        }
+        ExprKind::ArgExtreme { iter, key, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(key, true, out);
+        }
+        ExprKind::Sorted { iter, key, reverse, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(key, true, out);
+            walk_expr(reverse, guarded, out);
+        }
+        ExprKind::Reduce { iter, init, body, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(init, guarded, out);
+            walk_expr(body, true, out);
+        }
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) | ExprKind::Fails { expr: x, .. } => {
             walk_expr(x, guarded, out)
         }
         ExprKind::Replace { base, fields } => {
@@ -865,11 +1063,26 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
                 walk_expr(x, guarded, out);
             }
         }
-        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Local(_) | ExprKind::Const(_) | ExprKind::Variant { .. } => {}
+        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Local(_) | ExprKind::Const(_) | ExprKind::Variant { .. } | ExprKind::Prior => {}
     }
 }
 
 /// `param - k` with a constant `k > 0`.
+fn walk_iter<'a>(iter: &'a crate::ir::Iter, guarded: bool, out: &mut Vec<CallSite<'a>>) {
+    match iter {
+        crate::ir::Iter::Single { iter, .. } => walk_expr(iter, guarded, out),
+        crate::ir::Iter::Zip { iters, .. } => {
+            for it in iters {
+                walk_expr(it, guarded, out);
+            }
+        }
+        crate::ir::Iter::Enumerate { iter, start, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(start, guarded, out);
+        }
+    }
+}
+
 fn decreases(arg: Option<&Expr>, param: crate::ir::LocalId) -> bool {
     let Some(Expr { kind: ExprKind::Binary { op: crate::ir::BinOp::Sub, lhs, rhs }, .. }) = arg else { return false };
     matches!(lhs.kind, ExprKind::Local(l) if l == param) && matches!(&rhs.kind, ExprKind::Lit(Lit::Int(k)) if k.is_positive())

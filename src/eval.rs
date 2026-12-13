@@ -13,9 +13,9 @@ use num_traits::{Signed, ToPrimitive, Zero};
 use std::cmp::Ordering;
 
 /// Deepest call nesting allowed; deeper recursion is an error, not a stack overflow.
-pub const MAX_DEPTH: usize = 10_000;
+pub const MAX_DEPTH: usize = 1024;
 /// Stack of the evaluation thread, sized so `MAX_DEPTH` nested calls fit in debug builds.
-const STACK_SIZE: usize = 1 << 30;
+const STACK_SIZE: usize = 64 << 20;
 /// Longest list `range(a, b)` may build.
 pub const MAX_RANGE: usize = 1_000_000;
 /// Largest `|digits|` accepted by `round`.

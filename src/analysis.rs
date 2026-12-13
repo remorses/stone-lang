@@ -76,8 +76,7 @@ pub struct Analysis {
 }
 
 pub fn analyze(program: &Program, options: &Options) -> Analysis {
-    let mut out = Analysis { findings: vec![], diagnostics: vec![] };
-    cycles(program, &mut out);
+    let mut out = call_graph(program);
 
     let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items };
     let mut units = Vec::new();
@@ -678,17 +677,19 @@ fn decreases(arg: Option<&Expr>, param: crate::ir::LocalId) -> bool {
     matches!(lhs.kind, ExprKind::Local(l) if l == param) && matches!(&rhs.kind, ExprKind::Lit(Lit::Int(k)) if k.is_positive())
 }
 
-fn cycles(program: &Program, out: &mut Analysis) {
+pub(crate) fn call_graph(program: &Program) -> Analysis {
+    let mut out = Analysis { findings: vec![], diagnostics: vec![] };
     let n = program.funcs.len();
     let calls: Vec<Vec<CallSite>> = program.funcs.iter().map(|f| if f.is_amendment { vec![] } else { calls_of(f) }).collect();
     let edges: Vec<Vec<usize>> = calls.iter().map(|cs| cs.iter().map(|c| c.callee.0 as usize).filter(|&c| c < n).collect()).collect();
     for scc in tarjan(&edges) {
         if scc.len() > 1 {
-            mutual_recursion(program, &calls, &edges, &scc, out);
+            mutual_recursion(program, &calls, &edges, &scc, &mut out);
         } else if edges[scc[0]].contains(&scc[0]) {
-            self_recursion(&program.funcs[scc[0]], &calls[scc[0]], out);
+            self_recursion(&program.funcs[scc[0]], &calls[scc[0]], &mut out);
         }
     }
+    out
 }
 
 fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usize>], scc: &[usize], out: &mut Analysis) {
@@ -699,7 +700,7 @@ fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usi
     let mut back = None;
     while let Some(v) = queue.pop_front() {
         for &w in &edges[v] {
-            if w == start {
+            if w == start && v != start {
                 back = Some(v);
                 queue.clear();
                 break;

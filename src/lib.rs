@@ -32,28 +32,33 @@ impl Compiled {
     }
 }
 
-/// Load `entries` (and every module they import, resolved from `root`) and type check them.
+/// Compile `entries`, their imports, and amendments targeting any included module.
 pub fn compile_files(root: &Path, entries: &[PathBuf]) -> Compiled {
     let mut sources = SourceMap::default();
-    let (modules, mut diagnostics) = loader::load(root, entries, &mut sources);
+    let (modules, diagnostics) = loader::load(root, entries, &mut sources);
     if diagnostics.iter().any(|d| d.is_error()) {
         return Compiled { program: ir::Program::default(), sources, diagnostics };
     }
+    finish(modules, sources, diagnostics)
+}
+
+fn finish(modules: Vec<ast::Module>, sources: SourceMap, mut diagnostics: Vec<Diagnostic>) -> Compiled {
     let (program, more) = typeck::lower(&modules);
     diagnostics.extend(more);
+    if diagnostics.iter().all(|d| !d.is_error()) {
+        diagnostics.extend(analysis::call_graph(&program).diagnostics);
+    }
     Compiled { program, sources, diagnostics }
 }
 
 /// In-memory variant for tests: `(module path, source)` pairs, for example `("tuir.art77", "...")`.
 pub fn compile_sources(files: &[(&str, &str)]) -> Compiled {
     let mut sources = SourceMap::default();
-    let (modules, mut diagnostics) = loader::load_sources(files, &mut sources);
+    let (modules, diagnostics) = loader::load_sources(files, &mut sources);
     if diagnostics.iter().any(|d| d.is_error()) {
         return Compiled { program: ir::Program::default(), sources, diagnostics };
     }
-    let (program, more) = typeck::lower(&modules);
-    diagnostics.extend(more);
-    Compiled { program, sources, diagnostics }
+    finish(modules, sources, diagnostics)
 }
 
 /// Every `.stone` file under `root` (relative paths, sorted), skipping hidden folders and `target`.

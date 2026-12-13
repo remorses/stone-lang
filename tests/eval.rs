@@ -629,22 +629,20 @@ fn recursion_on_previous_year() {
 
 #[test]
 fn recursion_limit() {
-    let mut p = P::default();
-    let me = p.next_func();
-    let n = || local(0, Type::Int);
-    // def depth(n: Int) -> Int: return 0 if n <= 0 else depth(n - 1) + 1
-    let body = ex(
-        ExprKind::If {
-            cond: Box::new(bin(Le, n(), int(0))),
-            then: Box::new(int(0)),
-            else_: Box::new(bin(Add, at(call(me, vec![bin(Sub, n(), int(1))], Type::Int), 5), int(1))),
-        },
-        Type::Int,
-    );
-    let f = p.func("depth", vec![("n", Type::Int)], 1, Type::Int, vec![ret(body)]);
-    let deepest = (eval::MAX_DEPTH - 1) as i64;
-    insta::assert_snapshot!(p.run(f, serde_json::json!({ "n": deepest })), @"9999");
-    insta::assert_snapshot!(p.run(f, serde_json::json!({ "n": deepest + 1 })), @"error[recursion]: recursion deeper than 10000 calls (in `test.depth`)");
+    let c = stone::compile_sources(&[("law", r#"
+def depth(n: Int) -> Int:
+    rule "recurse" if n > 0:
+        return depth(n - 1) + 1
+    rule "base" else:
+        return 0
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let f = c.program.find_func("depth").unwrap();
+    let deepest = eval::MAX_DEPTH - 1;
+    let (v, _) = eval::call(&c.program, f, vec![Value::Int(deepest.into())]).unwrap();
+    assert_eq!(v, Value::Int(deepest.into()));
+    let err = eval::call(&c.program, f, vec![Value::Int(eval::MAX_DEPTH.into())]).unwrap_err();
+    insta::assert_snapshot!(format!("[{}] {}", err.diagnostic().code, err.diagnostic().message), @"[recursion] recursion deeper than 1024 calls (in `law.depth`)");
 }
 
 /// Constants are computed once; a rule group behind a constant shows up once in the trace.

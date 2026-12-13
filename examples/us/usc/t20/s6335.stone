@@ -38,11 +38,7 @@ def weighted_count(children: Int) -> Number:
 
 
 def touches(before: Bracket, after: Bracket) -> Bool:
-    match before.high:
-        case None:
-            return False
-        case high:
-            return after.low == high + 1
+    return before.high is not None and after.low == before.high + 1
 
 
 @check

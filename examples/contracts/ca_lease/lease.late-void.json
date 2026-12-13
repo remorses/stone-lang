@@ -1,0 +1,40 @@
+{
+  "l": {
+    "tenant": "Maya Chen",
+    "unit": {
+      "region": "LOS_ANGELES",
+      "owner": {
+        "name": "Pacific Crest Apartments, Inc.",
+        "kind": "CORPORATION",
+        "rental_properties": 6,
+        "units_offered": 240
+      },
+      "occupancy_certificate": "1998-05-01",
+      "separately_alienable": false,
+      "exemption_notice": false,
+      "affordable": false,
+      "dormitory": false,
+      "stricter_local_control": false,
+      "owner_occupied_duplex": false
+    },
+    "start": "2024-09-01",
+    "term_months": 12,
+    "monthly_rent": "2800",
+    "deposit": "5600",
+    "cleaning_fee": "350",
+    "pet_fee": "300",
+    "advance_rent": "0",
+    "furnished": false,
+    "waterbed": false,
+    "service_member": false,
+    "late_first": "100",
+    "late_per_day": "20",
+    "late_cap": "300",
+    "late_fee_estimate": {
+      "impracticable": false,
+      "reasonable_endeavor": false,
+      "unreasonable_when_made": false
+    }
+  },
+  "days_late": 8
+}

@@ -1,0 +1,221 @@
+"""California Civil Code §1947.12: rent cap (Tenant Protection Act of 2019, AB 1482).
+
+The date of application is the day the increase takes effect: run with `--at` that day.
+
+Texts read on leginfo.legislature.ca.gov on 2026-12-13, three versions in time:
+- AB 1482 (Stats. 2019, ch. 597), operative 1 January 2020; (h)(1) applies it to increases
+  from 15 March 2019. Its (g)(2) measured the cost of living "from April 1 of the prior year
+  to April 1 of the current year", with no rounding and no fallback month.
+- AB 3088 (Stats. 2020, ch. 37), an urgency statute in force on 31 August 2020, rewrote the
+  definition: (g)(3)(B) April, else March, split on 1 August, rounded to 0.1%.
+- SB 567 (Stats. 2023, ch. 290) repealed and re-added the section from 1 April 2024 and added
+  damages for an overcharge (k). (o): repealed on 1 January 2030.
+The cap of (a)(1) has the same words in all three.
+
+CPI-U values come from the Bureau of Labor Statistics (api.bls.gov, read 2026-12-13) as facts:
+series CUURS49ASA0 (Los Angeles), CUURS49CSA0 (Riverside), CUURS49ESA0 (San Diego),
+CUURS49BSA0 (San Francisco). San Diego and Riverside publish odd months only, so they have no
+April value and (g)(3)(B)(i)(II) uses March.
+
+Simplifications, marked again where they apply:
+- Mobilehomes ((d)(5)(A)(iv), (i), (j)), subleases (c) and the 2019 rollback (h)(2)-(3) are
+  not modeled.
+- (g)(1)(C) (new BLS areas) is not modeled: a county outside the four areas uses the
+  California CPI of the Department of Industrial Relations, (g)(1)(B).
+- The notice of the increase (e), Civ. Code §827, is not modeled.
+"""
+
+from us.ca.civ.s1950_5 import Landlord, OwnerKind
+
+
+class Region(Enum):
+    LOS_ANGELES                     # (g)(1)(A)(i): Los Angeles and Orange counties
+    RIVERSIDE                       # (ii): Riverside and San Bernardino
+    SAN_DIEGO                       # (iii)
+    SAN_FRANCISCO                   # (iv): Alameda, Contra Costa, Marin, San Francisco, San Mateo
+    ELSEWHERE                       # (g)(1)(B): California CPI of the DIR
+
+
+class Published:
+    """CPI-U values published for one calendar year. None: not published that month."""
+    april: Optional[Number]
+    march: Optional[Number]
+    assume april is None or april > 0
+    assume march is None or march > 0
+
+
+class CpiTable:
+    los_angeles: dict[Int, Published]
+    riverside: dict[Int, Published]
+    san_diego: dict[Int, Published]
+    san_francisco: dict[Int, Published]
+    california: dict[Int, Published]
+
+
+class Property:
+    region: Region
+    owner: Landlord
+    occupancy_certificate: Date     # (d)(4)
+    separately_alienable: Bool      # (d)(5): a single-family home or a condominium
+    exemption_notice: Bool          # (d)(5)(B): the statement in the lease
+    affordable: Bool                # (d)(1)
+    dormitory: Bool                 # (d)(2)
+    stricter_local_control: Bool    # (d)(3)
+    owner_occupied_duplex: Bool     # (d)(6)
+
+
+class RentPeriod:
+    start: Date
+    end: Date                       # first day of the next period
+    gross: Money                    # (a)(1): "the gross per-month rental rate"
+    concession: Money               # discounts, incentives, concessions or credits
+    assume start < end and gross >= $0 and concession >= $0
+
+
+class Increase:
+    """An increase that takes effect on the date of application."""
+    current_rent: Money             # the rent in effect the day before
+    new_rent: Money                 # the rent the owner's notice asks for
+    history: list[RentPeriod]       # earlier rent periods of this tenancy
+    prior_increases: list[Date]     # effective dates of earlier increases
+    initial_rate: Bool              # (b): the first rent of a new tenancy
+    assume current_rent > $0 and new_rent >= $0
+
+
+AB1482_FROM = date(2019, 3, 15)
+AB3088 = date(2020, 8, 31)
+SB567_OPERATIVE = date(2024, 4, 1)
+SUNSET = date(2030, 1, 1)
+
+
+def series(t: CpiTable, r: Region) -> dict[Int, Published]:
+    """(g)(1): the index of the metropolitan area of the property."""
+    match r:
+        case LOS_ANGELES: return t.los_angeles
+        case RIVERSIDE: return t.riverside
+        case SAN_DIEGO: return t.san_diego
+        case SAN_FRANCISCO: return t.san_francisco
+        case ELSEWHERE: return t.california
+
+
+@in_force(since=AB1482_FROM, until=AB3088)
+def cost_of_living_change(t: CpiTable, r: Region) -> Number:
+    """AB 1482 (g)(2): April of last year to April of this year, not rounded. A fraction: 0.03 is 3%."""
+    s = series(t, r)
+    now = s[year(today())]
+    before = s[year(today()) - 1]
+    rule "§1947.12(g)(2) (AB 1482)" if now.april is not None and before.april is not None:
+        "“Percentage change in the cost of living” means the percentage change from April 1 of the prior year to April 1 of the current year in the regional Consumer Price Index for the region where the residential real property is located"
+        return now.april / before.april - 1
+
+
+def april_or_march(p: Published) -> Number:
+    """(g)(3)(B)(i)-(ii): April, else March. The text says nothing when neither is published."""
+    rule "§1947.12(g)(3)(B)(i)(I), (ii)(I)" if p.april is not None:
+        "The percentage change shall be the percentage change in the amount published for April"
+        return p.april
+    rule "§1947.12(g)(3)(B)(i)(II), (ii)(II)" if p.april is None and p.march is not None:
+        "If there is not an amount published in April for the applicable geographic area, the percentage change shall be the percentage change in the amount published for March"
+        return p.march
+
+
+@in_force(since=AB3088, until=SUNSET)
+def cost_of_living_change(t: CpiTable, r: Region) -> Number:
+    """(g)(3) since AB 3088: a fraction, 0.03 is 3%, rounded to one tenth of 1 percent."""
+    # Number, not Percent: Stone has no Number -> Percent conversion, so (a)(1) works in Money.
+    s = series(t, r)
+    y = year(today())
+    rule "§1947.12(g)(3)(B)(i), (iii)" if month(today()) < 8:
+        "For rent increases that take effect before August 1 of any calendar year [...] the percentage change in the amount published for April of the immediately preceding calendar year and April of the year before that. [...] rounded to the nearest one-tenth of 1 percent."
+        return round(april_or_march(s[y - 1]) / april_or_march(s[y - 2]) - 1, 3)
+    rule "§1947.12(g)(3)(B)(ii), (iii)" if month(today()) >= 8:
+        "For rent increases that take effect on or after August 1 of any calendar year [...] the percentage change in the amount published for April of that calendar year and April of the immediately preceding calendar year."
+        return round(april_or_march(s[y]) / april_or_march(s[y - 1]) - 1, 3)
+
+
+def in_window(p: RentPeriod) -> Bool:
+    """The period overlaps the 12 months before the increase."""
+    return p.start < today() and p.end > add_months(today(), -12)
+
+
+def lowest_rent(inc: Increase) -> Money:
+    rule "§1947.12(a)(1)":
+        "of the lowest gross rental rate charged for that dwelling or unit at any time during the 12 months prior to the effective date of the increase. In determining the lowest gross rental amount pursuant to this section, any rent discounts, incentives, concessions, or credits offered by the owner [...] shall be excluded."
+        # The rent in effect the day before the increase was charged in those 12 months too.
+        return min(x for x in [p.gross for p in inc.history if in_window(p)] + [inc.current_rent])
+
+
+def increase_cap(lowest: Money, change: Number) -> Money:
+    """(a)(1) on its own: the most the rent may rise over the lowest rent."""
+    rule "§1947.12(a)(1)":
+        "more than 5 percent plus the percentage change in the cost of living, or 10 percent, whichever is lower"
+        return min(lowest * 5% + lowest * change, lowest * 10%)
+
+
+def exempt_owner(l: Landlord) -> Bool:
+    """(d)(5)(A): the owner is not a REIT, a corporation or an LLC with a corporate member."""
+    return l.kind not in [REIT, CORPORATION, LLC_WITH_CORPORATE_MEMBER]
+
+
+def new_building(p: Property) -> Bool:
+    """(d)(4) and §1946.2(e)(7): a certificate of occupancy within the previous 15 years."""
+    return p.occupancy_certificate <= today() and months_between(p.occupancy_certificate, today()) < 180
+
+
+@in_force(since=AB1482_FROM, until=SUNSET)
+def max_rent(p: Property, inc: Increase, cpi: CpiTable) -> Optional[Money]:
+    """The highest rent allowed from the date of application. None: §1947.12 sets no limit."""
+    rule "§1947.12(a)(1)":
+        "an owner of residential real property shall not, over the course of any 12-month period, increase the gross rental rate for a dwelling or a unit more than 5 percent plus the percentage change in the cost of living, or 10 percent, whichever is lower"
+        low = lowest_rent(inc)
+        # Rent is charged in cents: the highest rent in whole cents that does not pass the cap.
+        return floor(low + increase_cap(low, cost_of_living_change(cpi, p.region)), 2)
+    rule "§1947.12(a)(2)" if count(d for d in inc.prior_increases if d < today() and months_between(d, today()) < 12) >= 2, beats "§1947.12(a)(1)":
+        "the gross rental rate for the unit of residential real property shall not be increased in more than two increments over that 12-month period"
+        return inc.current_rent
+    rule "§1947.12(b)" if inc.initial_rate, beats "§1947.12(a)(1)", "§1947.12(a)(2)":
+        "For a new tenancy in which no tenant from the prior tenancy remains in lawful possession of the residential real property, the owner may establish the initial rental rate not subject to subdivision (a)."
+        return None
+    rule "§1947.12(d)(1)" if p.affordable, beats "§1947.12(a)(1)", "§1947.12(a)(2)":
+        "Housing restricted by deed, regulatory restriction [...] as affordable housing for persons and families of very low, low, or moderate income"
+        return None
+    rule "§1947.12(d)(2)" if p.dormitory, beats "§1947.12(a)(1)", "§1947.12(a)(2)":
+        "Dormitories owned and operated by an institution of higher education or a kindergarten and grades 1 to 12, inclusive, school."
+        return None
+    rule "§1947.12(d)(3)" if p.stricter_local_control, beats "§1947.12(a)(1)", "§1947.12(a)(2)":
+        "Housing subject to rent or price control through a public entity’s valid exercise of its police power [...] that restricts annual increases in the rental rate to an amount less than that provided in subdivision (a)."
+        return None
+    rule "§1947.12(d)(4)" if new_building(p), beats "§1947.12(a)(1)", "§1947.12(a)(2)":
+        "Housing that has been issued a certificate of occupancy within the previous 15 years, unless the housing is a mobilehome."
+        return None
+    rule "§1947.12(d)(5)" if p.separately_alienable and exempt_owner(p.owner) and p.exemption_notice, beats "§1947.12(a)(1)", "§1947.12(a)(2)":
+        "Residential real property that is alienable separate from the title to any other dwelling unit [...] provided that both of the following apply"
+        return None
+    rule "§1947.12(d)(6)" if p.owner_occupied_duplex, beats "§1947.12(a)(1)", "§1947.12(a)(2)":
+        "A property containing two separate dwelling units within a single structure in which the owner occupied one of the units as the owner’s principal place of residence at the beginning of the tenancy"
+        return None
+
+
+def limit(cap: Optional[Money], other: Money) -> Money:
+    """The lower of a statutory cap (None: no cap) and another limit."""
+    return min(cap, other) if cap is not None else other
+
+
+@in_force(since=SB567_OPERATIVE, until=SUNSET)
+def overcharge_damages(cap: Optional[Money], charged: Money) -> Money:
+    rule "§1947.12(k)(1)(B)":
+        "Damages in the amount by which any payment demanded, accepted, received, or retained exceeds the maximum allowable rent."
+        return max(charged - limit(cap, charged), $0)
+
+
+@check
+def cap_at_most_ten_percent(lowest: Money, change: Number):
+    assume lowest >= $0
+    assert increase_cap(lowest, change) <= lowest * 10%
+
+
+@check
+def cap_at_least_five_percent_when_prices_rise(lowest: Money, change: Number):
+    """When the CPI does not fall, the owner may always raise by 5%."""
+    assume lowest >= $0 and change >= 0
+    assert increase_cap(lowest, change) >= lowest * 5%

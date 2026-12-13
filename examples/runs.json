@@ -70,10 +70,90 @@
   { "file": "eu/gdpr/art33.stone", "function": "notify_authority", "input": "eu/gdpr/art33.unlikely.json", "expected": null },
   { "file": "eu/gdpr/art33.stone", "function": "infringes_33_1", "input": "eu/gdpr/art33.unlikely.json", "expected": false },
 
+  { "file": "contracts/ca_lease/lease.stone", "function": "security_due", "input": "contracts/ca_lease/lease.signing.json", "at": "2024-08-15", "expected": "2800" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "security_due", "input": "contracts/ca_lease/lease.signing.json", "at": "2024-06-20", "expected": "5600" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "security_due", "input": "contracts/ca_lease/lease.small-landlord.json", "at": "2024-08-15", "expected": "5600" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "security_due", "input": "contracts/ca_lease/lease.service-member.json", "at": "2024-08-15", "expected": "2800" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "security_due", "input": "contracts/ca_lease/lease.waterbed.json", "at": "2024-08-15", "expected": "4200" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "security_due", "input": "contracts/ca_lease/lease.prepaid.json", "at": "2024-08-15", "error": "conflict" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "nonrefundable", "input": "contracts/ca_lease/lease.signing.json", "expected": "0" },
+  { "file": "contracts/ca_lease/california.stone", "function": "security_overpaid", "input": "contracts/ca_lease/lease.signing.json", "at": "2024-08-15", "expected": "3450" },
+  { "file": "contracts/ca_lease/california.stone", "function": "security_overpaid", "input": "contracts/ca_lease/lease.signing.json", "at": "2024-06-20", "expected": "650" },
   { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.furnished.json", "at": "2024-06-30", "expected": "6000" },
   { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.furnished.json", "at": "2024-07-01", "expected": "2000" },
   { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.small.json", "at": "2025-01-01", "expected": "4000" },
   { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.service-member.json", "at": "2025-01-01", "expected": "2000" },
   { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-06-01", "expected": true },
-  { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-08-01", "expected": false }
+  { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-08-01", "expected": false },
+  { "file": "us/ca/civ/s1950_5.stone", "function": "photos_at_move_in", "input": "us/ca/civ/s1950_5.photos.json", "expected": false },
+  { "file": "contracts/ca_lease/lease.stone", "function": "late_fee", "input": "contracts/ca_lease/lease.late-void.json", "expected": "0" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "late_fee", "input": "contracts/ca_lease/lease.late-proven.json", "expected": "200" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "late_fee", "input": "contracts/ca_lease/lease.late-capped.json", "expected": "300" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "late_fee", "input": "contracts/ca_lease/lease.late-grace.json", "expected": "0" },
+  { "file": "us/ca/civ/s1671.stone", "function": "enforceable", "input": "us/ca/civ/s1671.orozco.json", "expected": false },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-2025.json", "at": "2025-09-01", "expected": "3024" },
+  { "file": "contracts/ca_lease/california.stone", "function": "rent_overcharge", "input": "contracts/ca_lease/lease.increase-2025.json", "at": "2025-09-01", "expected": "56" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-2025.json", "at": "2025-07-01", "expected": "2800" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-2026.json", "at": "2026-09-01", "expected": "3287.08" },
+  { "file": "contracts/ca_lease/california.stone", "function": "rent_overcharge", "input": "contracts/ca_lease/lease.increase-2026.json", "at": "2026-09-01", "expected": "39.32" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-san-diego.json", "at": "2025-09-01", "expected": "3046.4" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-fresno.json", "at": "2025-09-01", "error": "missing-key" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-new-building.json", "at": "2025-09-01", "expected": "3080" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-2030.json", "at": "2030-03-01", "expected": "3630" },
+  { "file": "contracts/ca_lease/california.stone", "function": "rent_overcharge", "input": "contracts/ca_lease/lease.increase-2030.json", "at": "2030-03-01", "error": "repealed" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-no-index.json", "at": "2025-09-01", "error": "gap" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-bad-index.json", "at": "2025-09-01", "error": "invariant" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "max_new_rent", "input": "contracts/ca_lease/lease.increase-third.json", "at": "2025-09-01", "expected": "2800" },
+  { "file": "contracts/ca_lease/california.stone", "function": "rent_overcharge", "input": "contracts/ca_lease/lease.increase-third.json", "at": "2025-09-01", "expected": "100" },
+  { "file": "us/ca/civ/s1947_12.stone", "function": "cost_of_living_change", "input": "us/ca/civ/s1947_12.la.json", "at": "2025-09-01", "expected": "0.03" },
+  { "file": "us/ca/civ/s1947_12.stone", "function": "cost_of_living_change", "input": "us/ca/civ/s1947_12.sf.json", "at": "2025-09-01", "expected": "0.013" },
+  { "file": "us/ca/civ/s1947_12.stone", "function": "cost_of_living_change", "input": "us/ca/civ/s1947_12.la.json", "at": "2020-06-01", "expected": "636/91315" },
+  { "file": "us/ca/civ/s1947_12.stone", "function": "cost_of_living_change", "input": "us/ca/civ/s1947_12.la.json", "at": "2020-09-01", "expected": "0.007" },
+  { "file": "us/ca/civ/s1947_12.stone", "function": "cost_of_living_change", "input": "us/ca/civ/s1947_12.la.json", "at": "2019-01-01", "error": "repealed" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "notice_valid", "input": "contracts/ca_lease/lease.notice-no-cause.json", "at": "2026-01-15", "expected": false },
+  { "file": "contracts/ca_lease/lease.stone", "function": "notice_valid", "input": "contracts/ca_lease/lease.notice-no-cause.json", "at": "2030-02-01", "expected": true },
+  { "file": "contracts/ca_lease/lease.stone", "function": "notice_valid", "input": "contracts/ca_lease/lease.notice-first-year.json", "at": "2025-06-01", "expected": true },
+  { "file": "contracts/ca_lease/lease.stone", "function": "notice_valid", "input": "contracts/ca_lease/lease.notice-remodel.json", "at": "2026-01-15", "expected": true },
+  { "file": "contracts/ca_lease/lease.stone", "function": "notice_valid", "input": "contracts/ca_lease/lease.notice-owner-move-in.json", "at": "2026-01-15", "expected": false },
+  {
+    "file": "us/ca/civ/s1946_2.stone", "function": "relocation", "input": "us/ca/civ/s1946_2.remodel.json", "at": "2026-01-15",
+    "expected": {"kind": "must", "who": "Pacific Crest Apartments, Inc.", "action": "pay relocation assistance of one month's rent", "by": "2026-01-30", "else": "the notice of termination is void (§1946.2(d)(4))"}
+  },
+  {
+    "file": "us/ca/civ/s1946_2.stone", "function": "relocation", "input": "us/ca/civ/s1946_2.remodel-waiver.json", "at": "2026-01-15",
+    "expected": {"kind": "must", "who": "Pacific Crest Apartments, Inc.", "action": "waive in writing the rent of the final month, before it is due", "by": "2026-03-01", "else": "the notice of termination is void (§1946.2(d)(4))"}
+  },
+  { "file": "us/ca/civ/s1946_2.stone", "function": "relocation", "input": "us/ca/civ/s1946_2.new-building.json", "at": "2026-01-15", "expected": null },
+  { "file": "us/ca/civ/s1946_2.stone", "function": "just_cause_required", "input": "us/ca/civ/s1946_2.new-building.json", "at": "2026-01-15", "expected": false },
+  { "file": "us/ca/civ/s1946_2.stone", "function": "just_cause_required", "input": "us/ca/civ/s1946_2.remodel.json", "at": "2030-02-01", "error": "repealed" },
+  { "file": "contracts/ca_lease/lease.stone", "function": "return_deadline", "input": "contracts/ca_lease/lease.vacated.json", "at": "2026-04-01", "expected": "2026-04-21" },
+  {
+    "file": "contracts/ca_lease/move_out.stone", "function": "settle", "input": "contracts/ca_lease/lease.move-out.json", "at": "2026-04-01",
+    "expected": {"deadline": "2026-04-21", "kept_for_items": "230", "kept_for_late_fees": "0", "refund": "6020", "tenant_still_owes": "0", "documents_required": true, "charges_wear_and_tear": true, "all_claims_reasonable": false, "max_statutory_damages": "12500"}
+  },
+  { "file": "contracts/ca_lease/move_out.stone", "function": "settle", "input": "contracts/ca_lease/lease.move-out.json", "at": "2026-03-15", "error": "assume" },
+  {
+    "file": "contracts/ca_lease/move_out.stone", "function": "settle", "input": "contracts/ca_lease/lease.move-out-bad-faith.json", "at": "2026-04-01",
+    "expected": {"deadline": "2026-04-21", "kept_for_items": "230", "kept_for_late_fees": "0", "refund": "6250", "tenant_still_owes": "0", "documents_required": true, "charges_wear_and_tear": true, "all_claims_reasonable": false, "max_statutory_damages": "12500"}
+  },
+  {
+    "file": "contracts/ca_lease/move_out.stone", "function": "settle_if_bad_faith", "input": "contracts/ca_lease/lease.move-out.json", "at": "2026-04-01",
+    "expected": {"deadline": "2026-04-21", "kept_for_items": "230", "kept_for_late_fees": "0", "refund": "6250", "tenant_still_owes": "0", "documents_required": true, "charges_wear_and_tear": true, "all_claims_reasonable": false, "max_statutory_damages": "12500"}
+  },
+  {
+    "file": "contracts/ca_lease/move_out.stone", "function": "settle", "input": "contracts/ca_lease/lease.move-out-fee-proven.json", "at": "2026-04-01",
+    "expected": {"deadline": "2026-04-21", "kept_for_items": "230", "kept_for_late_fees": "200", "refund": "5820", "tenant_still_owes": "0", "documents_required": true, "charges_wear_and_tear": true, "all_claims_reasonable": false, "max_statutory_damages": "12500"}
+  },
+  {
+    "file": "contracts/ca_lease/move_out.stone", "function": "settle", "input": "contracts/ca_lease/lease.move-out-small.json", "at": "2026-04-01",
+    "expected": {"deadline": "2026-04-21", "kept_for_items": "80", "kept_for_late_fees": "0", "refund": "6170", "tenant_still_owes": "0", "documents_required": false, "charges_wear_and_tear": true, "all_claims_reasonable": false, "max_statutory_damages": "12500"}
+  },
+  {
+    "file": "contracts/ca_lease/move_out.stone", "function": "duties", "input": "contracts/ca_lease/lease.move-out.json", "at": "2026-04-01",
+    "expected": [{"kind": "must", "who": "Pacific Crest Apartments, Inc.", "action": "furnish an itemized statement and return the remaining security (§1950.5(h)(1))", "by": "2026-04-21", "else": "12500"}, {"kind": "must", "who": "Pacific Crest Apartments, Inc.", "action": "attach receipts, invoices and photographs of each repair and cleaning (§1950.5(g)(2), (h)(2))", "by": "2026-04-21", "else": null}, {"kind": "must_not", "who": "Pacific Crest Apartments, Inc.", "action": "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))", "by": null, "else": "12500"}, {"kind": "may", "who": "Maya Chen", "action": "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))", "by": null, "else": null}]
+  },
+  {
+    "file": "contracts/ca_lease/move_out.stone", "function": "duties", "input": "contracts/ca_lease/lease.move-out-small.json", "at": "2026-04-01",
+    "expected": [{"kind": "must", "who": "Pacific Crest Apartments, Inc.", "action": "furnish an itemized statement and return the remaining security (§1950.5(h)(1))", "by": "2026-04-21", "else": "12500"}, {"kind": "must_not", "who": "Pacific Crest Apartments, Inc.", "action": "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))", "by": null, "else": "12500"}, {"kind": "may", "who": "Maya Chen", "action": "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))", "by": null, "else": null}]
+  }
 ]

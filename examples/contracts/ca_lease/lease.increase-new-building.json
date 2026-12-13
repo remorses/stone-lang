@@ -1,0 +1,214 @@
+{
+  "l": {
+    "tenant": "Maya Chen",
+    "unit": {
+      "region": "LOS_ANGELES",
+      "owner": {
+        "name": "Pacific Crest Apartments, Inc.",
+        "kind": "CORPORATION",
+        "rental_properties": 6,
+        "units_offered": 240
+      },
+      "occupancy_certificate": "2016-05-01",
+      "separately_alienable": false,
+      "exemption_notice": false,
+      "affordable": false,
+      "dormitory": false,
+      "stricter_local_control": false,
+      "owner_occupied_duplex": false
+    },
+    "start": "2024-09-01",
+    "term_months": 12,
+    "monthly_rent": "2800",
+    "deposit": "5600",
+    "cleaning_fee": "350",
+    "pet_fee": "300",
+    "advance_rent": "0",
+    "furnished": false,
+    "waterbed": false,
+    "service_member": false,
+    "late_first": "100",
+    "late_per_day": "20",
+    "late_cap": "300",
+    "late_fee_estimate": {
+      "impracticable": false,
+      "reasonable_endeavor": false,
+      "unreasonable_when_made": false
+    }
+  },
+  "inc": {
+    "current_rent": "2800",
+    "new_rent": "3080",
+    "history": [
+      {
+        "start": "2024-09-01",
+        "end": "2024-10-01",
+        "gross": "2800",
+        "concession": "500"
+      },
+      {
+        "start": "2024-10-01",
+        "end": "2025-09-01",
+        "gross": "2800",
+        "concession": "0"
+      }
+    ],
+    "prior_increases": [],
+    "initial_rate": false
+  },
+  "cpi": {
+    "los_angeles": {
+      "2018": {
+        "april": "265.095",
+        "march": "264.158"
+      },
+      "2019": {
+        "april": "273.945",
+        "march": "271.311"
+      },
+      "2020": {
+        "april": "275.853",
+        "march": "276.589"
+      },
+      "2021": {
+        "april": "285.808",
+        "march": "282.648"
+      },
+      "2022": {
+        "april": "308.302",
+        "march": "306.679"
+      },
+      "2023": {
+        "april": "320.089",
+        "march": "317.873"
+      },
+      "2024": {
+        "april": "332.572",
+        "march": "330.671"
+      },
+      "2025": {
+        "april": "342.565",
+        "march": "340.648"
+      },
+      "2026": {
+        "april": "355.166",
+        "march": "352.221"
+      }
+    },
+    "riverside": {
+      "2018": {
+        "april": null,
+        "march": "101.897"
+      },
+      "2019": {
+        "april": null,
+        "march": "104.749"
+      },
+      "2020": {
+        "april": null,
+        "march": "107.162"
+      },
+      "2021": {
+        "april": null,
+        "march": "110.981"
+      },
+      "2022": {
+        "april": null,
+        "march": "122.127"
+      },
+      "2023": {
+        "april": null,
+        "march": "127.707"
+      },
+      "2024": {
+        "april": null,
+        "march": "133.144"
+      },
+      "2025": {
+        "april": null,
+        "march": "136.511"
+      },
+      "2026": {
+        "april": null,
+        "march": "140.728"
+      }
+    },
+    "san_diego": {
+      "2018": {
+        "april": null,
+        "march": "290.810"
+      },
+      "2019": {
+        "april": null,
+        "march": "297.226"
+      },
+      "2020": {
+        "april": null,
+        "march": "302.589"
+      },
+      "2021": {
+        "april": null,
+        "march": "315.035"
+      },
+      "2022": {
+        "april": null,
+        "march": "339.852"
+      },
+      "2023": {
+        "april": null,
+        "march": "358.026"
+      },
+      "2024": {
+        "april": null,
+        "march": "370.858"
+      },
+      "2025": {
+        "april": null,
+        "march": "384.880"
+      },
+      "2026": {
+        "april": null,
+        "march": "397.284"
+      }
+    },
+    "san_francisco": {
+      "2018": {
+        "april": "283.422",
+        "march": null
+      },
+      "2019": {
+        "april": "294.801",
+        "march": null
+      },
+      "2020": {
+        "april": "298.074",
+        "march": null
+      },
+      "2021": {
+        "april": "309.419",
+        "march": null
+      },
+      "2022": {
+        "april": "324.878",
+        "march": null
+      },
+      "2023": {
+        "april": "338.496",
+        "march": null
+      },
+      "2024": {
+        "april": "351.247",
+        "march": null
+      },
+      "2025": {
+        "april": "355.707",
+        "march": null
+      },
+      "2026": {
+        "april": "369.215",
+        "march": null
+      }
+    },
+    "california": {}
+  }
+}

@@ -1,0 +1,137 @@
+"""Residential lease for a California apartment, as the landlord drafted it.
+
+Written for this example (not a CAR form); its clauses are cited "Lease §N". The text of
+each clause is the quote of its rule. Some clauses break California law on purpose:
+
+| Clause                                   | Law that overrides it                          |
+| ---------------------------------------- | ---------------------------------------------- |
+| §4(a) two months' rent as deposit        | Civ. Code §1950.5(c), from 1 July 2024 (AB 12) |
+| §4(b) "non-refundable" cleaning, pet fee | §1950.5(b), (n)                                |
+| §5 late charge                           | §1671(d), §1951.5, Orozco v. Casimiro          |
+| §6 yearly increase up to 10%             | §1947.12(a) (AB 1482), 2019 to 2030            |
+| §8 notice "for any reason"               | §1946.2(a) after 12 months, 2020 to 2030       |
+| §9(a) deposit back within 30 days        | §1950.5(h)(1): 21 days                         |
+| §9(b) professional carpet cleaning       | §1950.5(e)(2)(C) (AB 2801)                     |
+
+This module holds the clauses only. `california.stone` adds the statute rules to them with
+`@amends`, so `stone run` on any function here gives the result a court would reach on the
+date of application (`--at`): the day of the demand, the increase, the notice or the claim.
+"""
+
+from us.ca.civ.s1950_5 import Deduction, DeductionKind, Security
+from us.ca.civ.s1947_12 import Property, Increase, CpiTable
+from us.ca.civ.s1946_2 import Termination
+from us.ca.civ.s1671 import Estimate
+
+
+class Lease:
+    tenant: Text
+    unit: Property                  # the landlord is `unit.owner`
+    start: Date
+    term_months: Int                # §2: then month to month
+    monthly_rent: Money             # §3: due on the first day of each month
+    deposit: Money                  # §4(a)
+    cleaning_fee: Money             # §4(b)
+    pet_fee: Money                  # §4(b)
+    advance_rent: Money             # §3: rent paid in advance beyond the first month
+    furnished: Bool
+    waterbed: Bool
+    service_member: Bool
+    late_first: Money               # §5
+    late_per_day: Money
+    late_cap: Money
+    late_fee_estimate: Estimate     # how §5 was made, as the court finds it (§1671(d))
+    assume 1 <= term_months <= 360 and monthly_rent > $0
+    assume deposit >= $0 and cleaning_fee >= $0 and pet_fee >= $0 and advance_rent >= $0
+    assume late_first >= $0 and late_per_day >= $0 and late_cap >= $0
+
+
+GRACE_DAYS = 3                      # §5
+MAX_INCREASE = 10%                  # §6
+RETURN_DAYS = 30                    # §9(a)
+
+
+def security(l: Lease) -> Security:
+    """§1950.5(b): the deposit, the fees and any advance rent are all security."""
+    return Security(monthly_rent=l.monthly_rent, total=security_demanded(l), advance_rent=l.advance_rent,
+                    term_months=l.term_months, furnished=l.furnished, waterbed=l.waterbed,
+                    service_member=l.service_member, service_member_exception=False)
+
+
+def security_demanded(l: Lease) -> Money:
+    return l.deposit + l.cleaning_fee + l.pet_fee + l.advance_rent
+
+
+def security_due(l: Lease) -> Money:
+    """What the tenant must pay at signing besides the first month's rent."""
+    rule "Lease §4":
+        "Tenant shall pay a security deposit equal to two months' rent, and the fees stated in §4(b), on signing this Lease."
+        return security_demanded(l)
+
+
+def cleaning_fee_kept(l: Lease) -> Money:
+    rule "Lease §4(b)":
+        "Tenant shall pay a non-refundable cleaning fee and, for each pet, a non-refundable pet fee. Landlord keeps these fees at the end of the tenancy."
+        return l.cleaning_fee
+
+
+def pet_fee_kept(l: Lease) -> Money:
+    rule "Lease §4(b)":
+        "Tenant shall pay a non-refundable cleaning fee and, for each pet, a non-refundable pet fee. Landlord keeps these fees at the end of the tenancy."
+        return l.pet_fee
+
+
+def nonrefundable(l: Lease) -> Money:
+    """The part of the security the landlord keeps whatever happens."""
+    return cleaning_fee_kept(l) + pet_fee_kept(l)
+
+
+def late_fee(l: Lease, days_late: Int) -> Money:
+    rule "Lease §5" if days_late > GRACE_DAYS:
+        "If rent is not received by the third day after it is due, Tenant shall pay a late charge of the stated amount, plus the stated amount for each further day, up to the stated maximum per month. The parties agree that this charge is a fair estimate of Landlord's costs of a late payment."
+        return min(l.late_first + l.late_per_day * (days_late - GRACE_DAYS), l.late_cap)
+    rule "Lease §5" else:
+        return $0
+
+
+def lease_max_rent(l: Lease, inc: Increase) -> Money:
+    """§6 on its own: the highest rent the clause lets the landlord set on the date of application."""
+    rule "Lease §6" if months_between(l.start, today()) >= 12:
+        "After the first twelve months, Landlord may increase the rent once in any twelve months, by up to 10% of the rent then in effect, on written notice."
+        return inc.current_rent + inc.current_rent * MAX_INCREASE
+    rule "Lease §6" else:
+        return inc.current_rent
+
+
+def max_new_rent(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
+    """The highest rent the landlord may charge from the date of application."""
+    rule "Lease §6":
+        return lease_max_rent(l, inc)
+
+
+def notice_valid(l: Lease, t: Termination) -> Bool:
+    rule "Lease §8":
+        "After the term, this Lease continues from month to month. Either party may end it by written notice: Tenant with 30 days' notice, Landlord with 60 days' notice, for any reason."
+        return True
+
+
+def return_deadline(l: Lease, vacated: Date) -> Date:
+    assume vacated <= today()
+    rule "Lease §9(a)":
+        "Within 30 days after Tenant vacates, Landlord shall return the security deposit, less the deductions allowed by this Lease, with a list of the deductions."
+        return vacated + RETURN_DAYS
+
+
+def deduction(l: Lease, d: Deduction) -> Money:
+    """What the landlord may keep for one item, by the Lease."""
+    rule "Lease §9(c)":
+        "Tenant shall pay the cost of returning the Premises to their condition at the start of the tenancy."
+        return d.amount
+    rule "Lease §9(b)" if d.kind == PROFESSIONAL_CLEANING, beats "Lease §9(c)":
+        "At move-out Landlord will have the carpets professionally cleaned at Tenant's expense, whatever their condition."
+        return d.amount
+
+
+@check
+def late_fee_within_cap(l: Lease, days_late: Int):
+    assert late_fee(l, days_late) <= l.late_cap

@@ -1,0 +1,185 @@
+"""California Civil Code §1946.2: just cause for terminating a tenancy (AB 1482).
+
+The date of application is the day the notice to terminate is served: run with `--at` that day.
+
+Texts read on leginfo.legislature.ca.gov on 2026-12-13: the section as amended by AB 1529
+(Stats. 2025, ch. 203), and its earlier versions in AB 1482 (Stats. 2019, ch. 597) and
+SB 567 (Stats. 2023, ch. 290). AB 1482 added the section without an operative date, so it
+took effect on 1 January 2020 (Cal. Const. art. IV, §8(c)(1)); (n) repeals it on
+1 January 2030. SB 567, operative 1 April 2024, added who counts as an "owner" for an owner
+move-in (b)(2)(A)(viii): a rule with a date in its condition.
+
+Simplifications, marked again where they apply:
+- (a)(1)-(2) (adult tenants added before 24 months) is not modeled: `tenant_since` is the
+  start of the occupancy that counts.
+- Exemptions (e)(1), (2), (4), (5) (hotels, care facilities, shared kitchen with the owner,
+  owner-occupied single-family homes) are not modeled; (e)(3), (6)-(9) are.
+- (i): a local just cause ordinance replaces this section; the fact `stricter_local_control`
+  of the property stands for it.
+- The cure notice of (c) and the content of the notice ((b)(2)(A)(iv), (b)(2)(D)(iv)) are not
+  modeled. An owner move-in counts LLC members as natural persons ((viii)(II)(ic)).
+"""
+
+from us.ca.civ.s1950_5 import OwnerKind
+from us.ca.civ.s1947_12 import Property, new_building, exempt_owner
+
+
+class Cause(Enum):
+    NONPAYMENT                      # (b)(1)(A)
+    MATERIAL_BREACH                 # (b)(1)(B)
+    NUISANCE                        # (b)(1)(C)
+    REFUSED_RENEWAL                 # (b)(1)(E)
+    CRIMINAL_ACTIVITY               # (b)(1)(F)
+    OWNER_MOVE_IN                   # (b)(2)(A)
+    WITHDRAWAL                      # (b)(2)(B): withdrawal from the rental market
+    GOVERNMENT_ORDER                # (b)(2)(C)
+    SUBSTANTIAL_REMODEL             # (b)(2)(D)
+    NO_CAUSE                        # the notice states no just cause
+
+
+class CauseKind(Enum):
+    AT_FAULT
+    NO_FAULT
+    NOT_JUST_CAUSE
+
+
+class CauseRow:
+    cite: Text
+    cause: Cause
+    kind: CauseKind
+
+
+class Termination:
+    """A notice to terminate, served on the date of application."""
+    landlord: Text
+    cause: Cause
+    tenant_since: Date              # start of the continuous and lawful occupancy
+    tenancy_ends: Date              # the day the notice ends the tenancy
+    rent_at_notice: Money
+    waive_final_month: Bool         # (d)(1)(B): the owner's choice instead of a payment
+    assume tenant_since < tenancy_ends and rent_at_notice >= $0
+
+
+AB1482_OPERATIVE = date(2020, 1, 1)
+SB567_OPERATIVE = date(2024, 4, 1)
+SUNSET = date(2030, 1, 1)
+
+CAUSES = [
+    CauseRow(cite="§1946.2(b)(1)(A)", cause=NONPAYMENT, kind=AT_FAULT),
+    CauseRow(cite="§1946.2(b)(1)(B)", cause=MATERIAL_BREACH, kind=AT_FAULT),
+    CauseRow(cite="§1946.2(b)(1)(C)", cause=NUISANCE, kind=AT_FAULT),
+    CauseRow(cite="§1946.2(b)(1)(E)", cause=REFUSED_RENEWAL, kind=AT_FAULT),
+    CauseRow(cite="§1946.2(b)(1)(F)", cause=CRIMINAL_ACTIVITY, kind=AT_FAULT),
+    CauseRow(cite="§1946.2(b)(2)(A)", cause=OWNER_MOVE_IN, kind=NO_FAULT),
+    CauseRow(cite="§1946.2(b)(2)(B)", cause=WITHDRAWAL, kind=NO_FAULT),
+    CauseRow(cite="§1946.2(b)(2)(C)", cause=GOVERNMENT_ORDER, kind=NO_FAULT),
+    CauseRow(cite="§1946.2(b)(2)(D)", cause=SUBSTANTIAL_REMODEL, kind=NO_FAULT),
+]
+
+
+def cause_kind(c: Cause) -> CauseKind:
+    """(b): "just cause" means at-fault or no-fault just cause. One rule per row of CAUSES."""
+    for row in CAUSES:
+        rule row.cite if c == row.cause:
+            return row.kind
+    rule "§1946.2(b)" else:
+        "For purposes of this section, “just cause” means either of the following"
+        return NOT_JUST_CAUSE
+
+
+def twelve_months(t: Termination) -> Bool:
+    return months_between(t.tenant_since, today()) >= 12
+
+
+@in_force(since=AB1482_OPERATIVE, until=SUNSET)
+def just_cause_required(p: Property, t: Termination) -> Bool:
+    rule "§1946.2(a)" if twelve_months(t):
+        "after a tenant has continuously and lawfully occupied a residential real property for 12 months, the owner of the residential real property shall not terminate a tenancy without just cause, which shall be stated in the written notice to terminate tenancy"
+        return True
+    rule "§1946.2(a)" else:
+        return False
+    rule "§1946.2(e)(3)" if p.dormitory, beats "§1946.2(a)":
+        "Dormitories owned and operated by an institution of higher education or a kindergarten and grades 1 to 12, inclusive, school."
+        return False
+    rule "§1946.2(e)(6)" if p.owner_occupied_duplex, beats "§1946.2(a)":
+        "A property containing two separate dwelling units within a single structure in which the owner occupied one of the units as the owner’s principal place of residence at the beginning of the tenancy"
+        return False
+    rule "§1946.2(e)(7)" if new_building(p), beats "§1946.2(a)":
+        "Housing that has been issued a certificate of occupancy within the previous 15 years, unless the housing is a mobilehome."
+        return False
+    rule "§1946.2(e)(8)" if p.separately_alienable and exempt_owner(p.owner) and p.exemption_notice, beats "§1946.2(a)":
+        "Residential real property, including a mobilehome, that is alienable separate from the title to any other dwelling unit, provided that both of the following apply"
+        return False
+    rule "§1946.2(e)(9)" if p.affordable, beats "§1946.2(a)":
+        "Housing restricted by deed, regulatory restriction contained in an agreement with a government agency, or other recorded document as affordable housing"
+        return False
+    rule "§1946.2(i)(1)" if p.stricter_local_control, beats "§1946.2(a)":
+        "Residential real property subject to a local ordinance requiring just cause for termination of a residential tenancy [...] in which case the local ordinance shall apply."
+        return False
+
+
+def natural_owner(p: Property) -> Bool:
+    return p.owner.kind in [NATURAL_PERSON, LLC_OF_NATURAL_PERSONS]
+
+
+@in_force(since=AB1482_OPERATIVE, until=SUNSET)
+def termination_notice_valid(p: Property, t: Termination) -> Bool:
+    """Whether the written notice to terminate can end the tenancy (relocation aside)."""
+    rule "§1946.2(a), (g)" if just_cause_required(p, t) and cause_kind(t.cause) == NOT_JUST_CAUSE:
+        "An owner’s failure to comply with any provision of this section shall render the written termination notice void."
+        return False
+    rule "§1946.2(b)(2)(A)(viii), (g)" if today() >= SB567_OPERATIVE and just_cause_required(p, t) and t.cause == OWNER_MOVE_IN and not natural_owner(p):
+        "“Owner” means any of the following: (ia) An owner who is a natural person that has at least a 25-percent recorded ownership interest in the property."
+        return False
+    rule "§1946.2(a), (g)" else:
+        return True
+
+
+def relocation_amount(t: Termination) -> Money:
+    rule "§1946.2(d)(3)(A)":
+        "The amount of relocation assistance or rent waiver shall be equal to one month of the tenant’s rent that was in effect when the owner issued the notice to terminate the tenancy."
+        return t.rent_at_notice
+
+
+@in_force(since=AB1482_OPERATIVE, until=SUNSET)
+def no_fault_owed(p: Property, t: Termination) -> Bool:
+    return just_cause_required(p, t) and cause_kind(t.cause) == NO_FAULT and termination_notice_valid(p, t)
+
+
+def final_rent_due(t: Termination) -> Date:
+    """Rent is due on the first of the month (Lease §3), so the last rent falls due on the first
+    day of the month in which the tenancy ends."""
+    assume today() < t.tenancy_ends
+    return end_of_month(add_months(t.tenancy_ends, -1)) + 1
+
+
+@in_force(since=AB1482_OPERATIVE, until=SUNSET)
+def relocation(p: Property, t: Termination) -> Optional[Norm]:
+    """The owner's duty when it ends a protected tenancy for a no-fault just cause."""
+    assume today() < t.tenancy_ends
+    # The norm's `else_` is text: a duty with its own consequences (plan item 16) comes later.
+    rule "§1946.2(d)(1)(A), (d)(3)(A)" if no_fault_owed(p, t) and not t.waive_final_month:
+        "Assist the tenant to relocate by providing a direct payment to the tenant [...] Any relocation assistance shall be provided within 15 calendar days of service of the notice."
+        return must(t.landlord, "pay relocation assistance of one month's rent", by=today() + 15, else_="the notice of termination is void (§1946.2(d)(4))")
+    rule "§1946.2(d)(1)(B)" if no_fault_owed(p, t) and t.waive_final_month:
+        "Waive in writing the payment of rent for the final month of the tenancy, prior to the rent becoming due."
+        return must(t.landlord, "waive in writing the rent of the final month, before it is due", by=final_rent_due(t), else_="the notice of termination is void (§1946.2(d)(4))")
+    rule "§1946.2(d)" else:
+        return None
+
+
+@check
+def every_long_tenancy_needs_cause(p: Property, t: Termination):
+    """Expected to fail: 12 months of occupancy are not enough; the exemptions of (e) remain."""
+    assume AB1482_OPERATIVE <= today() < SUNSET and today() < t.tenancy_ends
+    assume twelve_months(t)
+    assume not p.dormitory and not p.affordable and not p.owner_occupied_duplex and not p.stricter_local_control
+    assert just_cause_required(p, t)
+
+
+@check
+def no_cause_notice_needs_exemption(p: Property, t: Termination):
+    """A notice without just cause is valid only when just cause is not required."""
+    assume AB1482_OPERATIVE <= today() < SUNSET
+    assume t.cause == NO_CAUSE
+    assert termination_notice_valid(p, t) == (not just_cause_required(p, t))

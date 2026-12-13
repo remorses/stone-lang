@@ -1,0 +1,26 @@
+{
+  "p": {
+    "region": "LOS_ANGELES",
+    "owner": {
+      "name": "Pacific Crest Apartments, Inc.",
+      "kind": "CORPORATION",
+      "rental_properties": 6,
+      "units_offered": 240
+    },
+    "occupancy_certificate": "1998-05-01",
+    "separately_alienable": false,
+    "exemption_notice": false,
+    "affordable": false,
+    "dormitory": false,
+    "stricter_local_control": false,
+    "owner_occupied_duplex": false
+  },
+  "t": {
+    "landlord": "Pacific Crest Apartments, Inc.",
+    "cause": "SUBSTANTIAL_REMODEL",
+    "tenant_since": "2024-09-01",
+    "tenancy_ends": "2026-03-16",
+    "rent_at_notice": "3024",
+    "waive_final_month": true
+  }
+}

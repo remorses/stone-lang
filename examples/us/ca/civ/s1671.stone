@@ -1,0 +1,48 @@
+"""California Civil Code §1671: liquidated damages. §1951.5 applies it to leases of real property.
+
+Texts read on leginfo.legislature.ca.gov on 2026-12-13 (§1671 as amended by Stats. 1977,
+ch. 198; §1951.5). Case law: Orozco v. Casimiro (2004) 121 Cal.App.4th Supp. 7, read on
+CourtListener on 2026-12-13. A late fee in a residential lease is liquidated damages: it is
+void unless the landlord shows that the damage of a late payment was "impracticable or
+extremely difficult to fix" and the amount was a reasonable estimate of it. Orozco's $50 fee
+on a $550 rent was void because the landlord "neither pleaded nor proved" the first point.
+
+Both points are findings of the court, so they are facts here (`Estimate`). Stone does not
+guess them from the size of the fee: no statute sets a percentage.
+"""
+
+
+class ContractKind(Enum):
+    OTHER
+    CONSUMER                        # (c)(1): retail purchase or rental for personal, family or household use
+    DWELLING_LEASE                  # (c)(2): lease of real property for use as a dwelling
+
+
+class Estimate:
+    """How a liquidated damages clause was made, as the court finds it."""
+    impracticable: Bool             # (d): actual damage impracticable or extremely difficult to fix
+    reasonable_endeavor: Bool       # Orozco, quoting Hitz: a reasonable endeavor to estimate a fair average compensation
+    unreasonable_when_made: Bool    # (b): shown by the party attacking the clause
+
+
+def enforceable(kind: ContractKind, e: Estimate) -> Bool:
+    rule "§1671(b)":
+        "a provision in a contract liquidating the damages for the breach of the contract is valid unless the party seeking to invalidate the provision establishes that the provision was unreasonable under the circumstances existing at the time the contract was made"
+        return not e.unreasonable_when_made
+    rule "§1671(c), (d); Orozco v. Casimiro" if kind != OTHER, beats "§1671(b)":
+        "a provision in a contract liquidating damages for the breach of the contract is void except that the parties to such a contract may agree therein upon an amount which shall be presumed to be the amount of damage sustained by a breach thereof, when, from the nature of the case, it would be impracticable or extremely difficult to fix the actual damage"
+        # Orozco: "Absent either of these elements, a liquidated damages provision is void".
+        return e.impracticable and e.reasonable_endeavor
+
+
+@check
+def dwelling_fee_needs_impracticability(e: Estimate):
+    """Orozco: without proof that damage was impracticable to fix, a residential late fee is void."""
+    assume not e.impracticable
+    assert not enforceable(DWELLING_LEASE, e)
+
+
+@check
+def commercial_fee_valid_unless_unreasonable(e: Estimate):
+    assume not e.unreasonable_when_made
+    assert enforceable(OTHER, e)

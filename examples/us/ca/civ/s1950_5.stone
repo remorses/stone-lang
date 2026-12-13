@@ -1,53 +1,254 @@
-"""California Civil Code § 1950.5(c): the cap on a residential security deposit.
+"""California Civil Code §1950.5: security for a residential rental agreement.
+Also §1940.5(g) (waterbeds), which raises the cap "notwithstanding Section 1950.5".
 
-AB 12 (Stats. 2023, ch. 733) replaced the cap from July 1, 2024: one month's rent, two for a
-small landlord. The two texts are two versions of `deposit_cap`; a run picks the one in force
-on the date of application (`stone run --at`)."""
+Texts read on leginfo.legislature.ca.gov on 2026-12-13:
+- §1950.5 as amended by AB 414 (Stats. 2025, ch. 340), in force since 1 January 2026.
+- AB 12 (Stats. 2023, ch. 733). Its sec. 1 is the version in force until 1 July 2024
+  (2 months' rent unfurnished, 3 furnished); its sec. 2 is the version operative from
+  1 July 2024 (1 month; 2 months for a small landlord). The two caps are two versions of
+  `deposit_cap`.
+- AB 2801 (Stats. 2024, ch. 280): photographs (g) and the limits on cleaning claims (e)(2).
 
-class Landlord(Enum):
-    SMALL     # a natural person (or family LLC) with at most two properties and four units
-    OTHER
+The date of application of the cap is the day the landlord demands or receives the
+security: (c)(6) "shall not apply to a security collected or demanded by the landlord before
+July 1, 2024". Run it with `--at` that day.
 
-class Lease:
-    rent: Money
+Subdivision letters follow the 2026 text. Before AB 2801 and AB 414 the same rules had
+other letters: the 21 days were (g)(1), bad faith damages (l), "nonrefundable" (m).
+
+Simplifications, marked again where they apply:
+- (c)(3) (paid alterations), (c)(4) (higher security for a service member, from 2025),
+  (f) (initial inspection), (i)-(k) (sale of the building) are not modeled.
+- The old service member rule (c)(2)(A)-(B) is one fact, `service_member_exception`.
+- (m) gives "up to twice the amount of the security": the amount is the court's choice,
+  so Stone returns the maximum.
+"""
+
+
+class OwnerKind(Enum):
+    NATURAL_PERSON                  # includes a settlor or beneficiary of a family trust, (c)(5)(C)
+    LLC_OF_NATURAL_PERSONS          # every member is a natural person
+    LLC_WITH_CORPORATE_MEMBER
+    CORPORATION
+    REIT                            # real estate investment trust (IRC §856)
+
+
+class Landlord:
+    name: Text
+    kind: OwnerKind
+    rental_properties: Int          # residential rental properties the landlord owns
+    units_offered: Int              # dwelling units offered for rent in them
+    assume rental_properties >= 0 and units_offered >= 0
+
+
+class Security:
+    """Everything demanded at the start of the tenancy besides the first month's rent.
+    (b): a fee for cleaning, pets, move-in or processing is security "however denominated"."""
+    monthly_rent: Money
+    total: Money                    # deposit, fees and rent paid in advance beyond the first month
+    advance_rent: Money             # the part of `total` that is rent paid in advance
+    term_months: Int
     furnished: Bool
-    landlord: Landlord
+    waterbed: Bool
     service_member: Bool
+    service_member_exception: Bool  # old (c)(2)(A)-(B): poor credit or damage history, group rental
+    assume monthly_rent > $0 and term_months >= 0
+    assume $0 <= advance_rent <= total
 
-AB_12 = date(2024, 7, 1)
 
-@in_force(until=AB_12)
-def deposit_cap(l: Lease) -> Money:
-    """Before AB 12: two months' rent, three for a furnished unit."""
-    rule "1950.5(c) (2020)" if l.furnished:
-        return l.rent * 3
-    rule "1950.5(c) (2020)" else:
-        return l.rent * 2
+class DeductionKind(Enum):
+    UNPAID_RENT                     # (b)(1)
+    DAMAGE                          # (b)(2): beyond ordinary wear and tear
+    CLEANING                        # (b)(3): back to the cleanliness at the start
+    PROFESSIONAL_CLEANING           # (e)(2)(C): carpet cleaning or other professional cleaning
+    PERSONAL_PROPERTY               # (b)(4): only if the rental agreement allows it
+    WEAR_AND_TEAR                   # (e)(2)(A): never
+    PREEXISTING                     # (e)(2)(A): damage or defects from before the tenancy
+    IMPROVEMENT                     # not a purpose of (b) (AB 2801, sec. 1: no subsidized improvements)
 
-@in_force(since=AB_12)
-def deposit_cap(l: Lease) -> Money:
-    rule "1950.5(c)(1)":
-        return l.rent
-    rule "1950.5(c)(2)" if l.landlord == SMALL and not l.service_member, beats "1950.5(c)(1)":
-        return l.rent * 2
 
-def lawful(l: Lease, deposit: Money) -> Bool:
-    return deposit <= deposit_cap(l)
+class Deduction:
+    kind: DeductionKind
+    what: Text
+    amount: Money                   # what the landlord claims
+    reasonable: Money               # the court's finding: the reasonable amount necessary, (e)(1), (e)(2)(B)
+    necessary: Bool                 # (e)(2)(C): the professional cleaning was reasonably necessary
+    assume amount >= $0 and reasonable >= $0
+
+
+AB12_OPERATIVE = date(2024, 7, 1)
+MOVE_OUT_PHOTOS = date(2025, 4, 1)
+MOVE_IN_PHOTOS = date(2025, 7, 1)
+
+
+def small_landlord(l: Landlord) -> Bool:
+    """(c)(5)(A)(i)-(ii)."""
+    return l.kind in [NATURAL_PERSON, LLC_OF_NATURAL_PERSONS] and l.rental_properties <= 2 and l.units_offered <= 4
+
+
+def advance_payment(s: Security) -> Bool:
+    return s.term_months >= 6 and s.advance_rent >= 6 * s.monthly_rent
+
+
+@in_force(until=AB12_OPERATIVE)
+def deposit_cap(s: Security, l: Landlord) -> Money:
+    """(c) as in force until 30 June 2024 (AB 12, sec. 1). `l` is unused: the old cap did not
+    depend on the landlord, but both versions must take the same parameters."""
+    rule "§1950.5(c)(1) (to 2024-06-30)" if not s.furnished:
+        "a landlord may not demand or receive security, however denominated, in an amount or value in excess of an amount equal to two months’ rent, in the case of unfurnished residential property"
+        return 2 * s.monthly_rent
+    rule "§1950.5(c)(1) (to 2024-06-30)" if s.furnished:
+        "and an amount equal to three months’ rent, in the case of furnished residential property, in addition to any rent for the first month paid on or before initial occupancy"
+        return 3 * s.monthly_rent
+    rule "§1950.5(c)(2) (to 2024-06-30)" if s.service_member and not s.service_member_exception, beats "§1950.5(c)(1) (to 2024-06-30)":
+        "a landlord shall not demand or receive security, however denominated, from a service member [...] in excess of an amount equal to one month’s rent, in the case of unfurnished residential property, or in excess of an amount equal to two months’ rent, in the case of furnished residential property"
+        return (2 if s.furnished else 1) * s.monthly_rent
+    rule "§1950.5(c)(3) (to 2024-06-30)" if advance_payment(s), beats "§1950.5(c)(1) (to 2024-06-30)":
+        "This subdivision does not prohibit an advance payment of not less than six months’ rent if the term of the lease is six months or longer."
+        # Simplification: the advance payment is allowed on top of the cap of (c)(1).
+        return s.advance_rent + (3 if s.furnished else 2) * s.monthly_rent
+
+
+@in_force(since=AB12_OPERATIVE)
+def deposit_cap(s: Security, l: Landlord) -> Money:
+    """(c) as operative from 1 July 2024 (AB 12, sec. 2; now AB 414)."""
+    rule "§1950.5(c)(1)":
+        "Except as provided in paragraph (2), (3), or (5), a landlord shall not demand or receive security, however denominated, in an amount or value in excess of an amount equal to one month’s rent, in addition to any rent for the first month paid on or before initial occupancy."
+        return s.monthly_rent
+    rule "§1950.5(c)(5)(A)" if small_landlord(l), beats "§1950.5(c)(1)":
+        "Notwithstanding paragraph (1), a landlord shall not demand or receive security, however denominated, in an amount or value in excess of an amount equal to two months’ rent [...] if the landlord meets both of the following requirements"
+        return 2 * s.monthly_rent
+    rule "§1950.5(c)(5)(B)" if small_landlord(l) and s.service_member, beats "§1950.5(c)(5)(A)":
+        "Subparagraph (A) shall not apply if the prospective tenant is a service member."
+        return s.monthly_rent
+    rule "§1950.5(c)(2)" if advance_payment(s), beats "§1950.5(c)(1)":
+        "This subdivision does not prohibit an advance payment of not less than six months’ rent if the term of the lease is six months or longer."
+        # Simplification: the advance payment is allowed on top of the cap of (c)(1).
+        # The text does not say whether (2) or (5) wins: `stone check` reports the conflict.
+        return s.advance_rent + s.monthly_rent
+
+
+def waterbed_increase(s: Security) -> Money:
+    rule "§1940.5(g)" if s.waterbed:
+        "Notwithstanding Section 1950.5, an owner or owner’s agent is entitled to increase the security deposit on the dwelling unit in an amount equal to one-half of one months’ rent."
+        return s.monthly_rent / 2
+    rule "§1940.5(g)" else:
+        return $0
+
+
+def max_security(s: Security, l: Landlord) -> Money:
+    """The most security the landlord may demand or receive on the date of application."""
+    return deposit_cap(s, l) + waterbed_increase(s)
+
+
+def lawful(s: Security, l: Landlord) -> Bool:
+    return s.total <= max_security(s, l)
+
+
+def excess_security(s: Security, l: Landlord) -> Money:
+    """Security demanded beyond the cap: the tenant can recover it at once."""
+    return max(s.total - max_security(s, l), $0)
+
+
+def nonrefundable_allowed() -> Bool:
+    rule "§1950.5(n)":
+        "A lease or rental agreement shall not contain a provision characterizing any security as “nonrefundable.”"
+        return False
+
+
+def allowed_deduction(d: Deduction, lease_allows_property: Bool) -> Money:
+    """What the landlord may keep for one item."""
+    rule "§1950.5(e)(1)":
+        "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+        return min(d.amount, d.reasonable)
+    rule "§1950.5(e)(2)(A)" if d.kind in [WEAR_AND_TEAR, PREEXISTING], beats "§1950.5(e)(1)":
+        "The landlord shall not assert a claim against the tenant or the security for damages to the premises or any defective conditions that preexisted the tenancy, for ordinary wear and tear or the effects thereof"
+        return $0
+    rule "§1950.5(e)(2)(C)" if d.kind == PROFESSIONAL_CLEANING and not d.necessary, beats "§1950.5(e)(1)":
+        "The landlord shall not require a tenant to pay for, or assert a claim against the tenant or the security for, professional carpet cleaning or other professional cleaning services, unless reasonably necessary to return the premises to the condition it was in at the inception of tenancy"
+        return $0
+    rule "§1950.5(b)(4)" if d.kind == PERSONAL_PROPERTY and not lease_allows_property, beats "§1950.5(e)(1)":
+        "if the security deposit is authorized to be applied thereto by the rental agreement"
+        return $0
+    rule "§1950.5(b)" if d.kind == IMPROVEMENT, beats "§1950.5(e)(1)":
+        "“security” means any payment [...] used or to be used for any purpose, including, but not limited to, any of the following"
+        # Simplification: (b) lists purposes "including, but not limited to"; an improvement is
+        # read as outside them, after AB 2801 sec. 1 ("landlords do not subsidize improvements").
+        return $0
+
+
+def repairs_and_cleaning(ds: list[Deduction], lease_allows_property: Bool) -> Money:
+    return sum(allowed_deduction(d, lease_allows_property) for d in ds if d.kind != UNPAID_RENT)
+
+
+def documents_required(ds: list[Deduction], lease_allows_property: Bool) -> Bool:
+    """Receipts, invoices and, from 1 April 2025, photographs with the itemized statement."""
+    rule "§1950.5(h)(2)":
+        "The landlord shall also include, along with and at the same time the itemized statement is sent, copies of documents showing charges incurred and deducted by the landlord to repair or clean the premises"
+        return True
+    rule "§1950.5(h)(4)(A)" if repairs_and_cleaning(ds, lease_allows_property) <= $125, beats "§1950.5(h)(2)":
+        "The deductions for repairs and cleaning together do not exceed one hundred twenty-five dollars ($125)."
+        return False
+
+
+def deposit_deadline(vacated: Date) -> Date:
+    """The duty arises once the tenant has vacated, so the date of application is later."""
+    assume vacated <= today()
+    rule "§1950.5(h)(1)":
+        "No later than 21 calendar days after the tenant has vacated the premises [...] the landlord shall furnish the tenant [...] a copy of an itemized statement [...] and shall return any remaining portion of the security to the tenant"
+        return vacated + 21
+
+
+def bad_faith_damages(security: Money) -> Money:
+    """The maximum; the court picks the amount."""
+    rule "§1950.5(m)":
+        "may subject the landlord or the landlord’s successors in interest to statutory damages of up to twice the amount of the security, in addition to actual damages"
+        return 2 * security
+
+
+def photos_at_move_in(tenancy_start: Date) -> Bool:
+    rule "§1950.5(g)(1)" if tenancy_start >= MOVE_IN_PHOTOS:
+        "For tenancies that begin on or after July 1, 2025, the landlord shall take photographs of the unit immediately before, or at the inception of, the tenancy."
+        return True
+    rule "§1950.5(g)(1)" else:
+        return False
+
+
+def photos_at_move_out(returned: Date) -> Bool:
+    rule "§1950.5(g)(2)" if returned >= MOVE_OUT_PHOTOS:
+        "Beginning April 1, 2025, the landlord shall take photographs of the unit within a reasonable time after the possession of the unit is returned to the landlord, but prior to any repairs or cleanings"
+        return True
+    rule "§1950.5(g)(2)" else:
+        return False
+
 
 @check
-def never_above_three_months(l: Lease):
-    assume l.rent >= $0
-    assert deposit_cap(l) <= l.rent * 3
+def never_above_three_months(s: Security, l: Landlord):
+    """Without an advance payment or a waterbed, no version ever allowed more than 3 months."""
+    assume not advance_payment(s) and not s.waterbed
+    assert deposit_cap(s, l) <= s.monthly_rent * 3
+
 
 @check
-def ab12_never_above_two_months(l: Lease):
-    assume l.rent >= $0
-    assume today() >= AB_12
-    assert deposit_cap(l) <= l.rent * 2
+def ab12_never_above_two_months(s: Security, l: Landlord):
+    assume today() >= AB12_OPERATIVE
+    assume not advance_payment(s)
+    assert deposit_cap(s, l) <= s.monthly_rent * 2
+
 
 @check
-def one_month_for_large_landlords(l: Lease):
-    """Fails: before AB 12 the cap was higher. The witness shows the date (`today()`)."""
-    assume l.rent >= $0
-    assume l.landlord == OTHER
-    assert deposit_cap(l) <= l.rent
+def one_month_for_large_landlords(s: Security, l: Landlord):
+    """Fails without a date: before AB 12 the cap was higher. The witness shows `today()`."""
+    assume not small_landlord(l) and not advance_payment(s)
+    assert deposit_cap(s, l) <= s.monthly_rent
+
+
+@check
+def wear_and_tear_never_kept(d: Deduction, allows: Bool):
+    assume d.kind == WEAR_AND_TEAR
+    assert allowed_deduction(d, allows) == $0
+
+
+@check
+def never_keeps_more_than_claimed(d: Deduction, allows: Bool):
+    assert $0 <= allowed_deduction(d, allows) <= d.amount

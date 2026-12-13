@@ -26,7 +26,8 @@ Machine-readable versions of the tables below: `runs.json` (every run with its e
 | `contracts/escrow.stone` | Escrow sale, after Solidity escrow contracts | state machine, fold by recursion, invariants |
 | `it/cp/art624.stone` | Codice penale art. 624-625, theft | sentence range, failing `@check` |
 | `eu/gdpr/art33.stone` | GDPR art. 33 and 83(4) | `Optional[Norm]`, deadlines, fines |
-| `us/ca/civ/s1950_5.stone` | Cal. Civ. Code 1950.5(c), deposit cap, AB 12 from 2024-07-01 | two versions with `@in_force`, `today()`, runs and checks `--at` a date |
+| `us/ca/civ/s1950_5.stone` | Cal. Civ. Code 1950.5, deposit cap (AB 12 from 2024-07-01), deductions, 21 days | two versions with `@in_force`, `today()`, runs and checks `--at` a date |
+| `contracts/ca_lease/` + `us/ca/civ/` | California lease with §§1950.5, 1947.12, 1946.2, 1671 | the v0.2 acceptance example: every feature, walkthrough in `contracts/ca_lease/README.md` |
 
 ## Running (the judge)
 
@@ -127,10 +128,12 @@ cap         half: 14,242.3075                      deduction: min(30,000, 14,242
 | --- | --- | --- | --- | --- |
 | `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.furnished.json` | 2024-06-30 | `6000`: three months' rent for a furnished unit, before AB 12 |
 | `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.furnished.json` | 2024-07-01 | `2000`: one month's rent, "1950.5(c)(1)" |
-| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.small.json` | 2025-01-01 | `4000`: small landlord, "1950.5(c)(2)" beats "(c)(1)" |
-| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.service-member.json` | 2025-01-01 | `2000`: (c)(2) does not apply to a service member |
+| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.small.json` | 2025-01-01 | `4000`: small landlord, "§1950.5(c)(5)(A)" beats "(c)(1)" |
+| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.service-member.json` | 2025-01-01 | `2000`: "(c)(5)(B)": (A) does not apply to a service member |
 | `us/ca/civ/s1950_5.stone` | `lawful` | `us/ca/civ/s1950_5.deposit.json` | 2024-06-01 | `true`: 5,000 ≤ 6,000 |
 | `us/ca/civ/s1950_5.stone` | `lawful` | `us/ca/civ/s1950_5.deposit.json` | 2024-08-01 | `false`: 5,000 > 2,000 |
+
+The California lease adds 53 more runs with `"at"`; they are explained step by step in `contracts/ca_lease/README.md`.
 
 Lease `duties` on 2026-03-30 (rent due on the 5th, March unpaid for 25 days):
 
@@ -167,8 +170,10 @@ Lease `duties` on 2026-03-30 (rent due on the 5th, March unpaid for 25 days):
 | `it/cp/art624.stone` | `more_circumstances_never_lower_prison` proved |
 | | `more_circumstances_never_lower_fine` **failed**. Witness: `a` with one circumstance (min fine €927, 625 c. 1), `b` with two (min fine €206, 625 c. 2). L. 103/2017 raised the fines of 625 c. 1 only |
 | `eu/gdpr/art33.stone` | `on_time_never_infringes`, `fine_cap_at_least_ten_million`, `fine_cap_at_least_two_percent` proved |
-| `us/ca/civ/s1950_5.stone` | `never_above_three_months`, `ab12_never_above_two_months` proved; `one_month_for_large_landlords` **failed**: witness `today() = 1900-01-01`, any day before AB 12 |
-| | with `--at 2025-01-01`: all three proved |
+| `us/ca/civ/s1950_5.stone` | `never_above_three_months`, `ab12_never_above_two_months` proved (without advance payments); `one_month_for_large_landlords` **failed**: witness `today() = 1900-01-01`, any day before AB 12 |
+| | **conflict** in `deposit_cap`, both versions: an advance payment of 6 months' rent (c)(2) against the small landlord cap (c)(5)(A), or the old service member cap |
+| | with `--at 2025-01-01`: all three proved, the conflict stays |
+| `us/ca/civ/s1947_12.stone`, `s1946_2.stone`, `s1671.stone`, `contracts/ca_lease/*.stone` | see `contracts/ca_lease/README.md` |
 
 `checks.json` holds these results and `tests/checks.rs` compares them with a real `stone check` run. Unknown results are not listed: `lease.stone` has a few (lists longer than 3 items, `Norm` values), and so has `art33.stone`.
 

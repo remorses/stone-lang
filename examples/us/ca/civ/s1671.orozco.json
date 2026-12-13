@@ -1,0 +1,8 @@
+{
+  "kind": "DWELLING_LEASE",
+  "e": {
+    "impracticable": false,
+    "reasonable_endeavor": false,
+    "unreasonable_when_made": false
+  }
+}

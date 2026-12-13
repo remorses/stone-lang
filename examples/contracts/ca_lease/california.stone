@@ -1,0 +1,116 @@
+"""California law applied to the lease: each statute rule that overrides a clause.
+
+`lease.stone` never mentions these rules. Each `@amends` below adds one statute rule to the
+rule group of one or more clauses and `beats` them, the way a court reads a void clause out
+of a lease. Every caller of `security_due`, `late_fee`, ... gets the law. An amendment with
+`@in_force` joins the clause only while the statute is in force: after 1 January 2030 the
+rent cap and just cause amendments drop out and Lease §6 and §8 apply as written.
+"""
+
+from contracts.ca_lease.lease import Lease, MAX_INCREASE, RETURN_DAYS, security, security_demanded, security_due, cleaning_fee_kept, pet_fee_kept, late_fee, lease_max_rent, max_new_rent, notice_valid, return_deadline, deduction
+from us.ca.civ.s1950_5 import Deduction, advance_payment, max_security, nonrefundable_allowed, allowed_deduction, deposit_deadline
+from us.ca.civ.s1947_12 import Increase, CpiTable, AB1482_FROM, SB567_OPERATIVE, SUNSET, max_rent, limit, increase_cap, overcharge_damages
+from us.ca.civ.s1946_2 import Termination, AB1482_OPERATIVE, termination_notice_valid
+from us.ca.civ.s1671 import ContractKind, enforceable
+
+# Lease §9 does not let the landlord apply the deposit to personal property, §1950.5(b)(4).
+LEASE_ALLOWS_PROPERTY = False
+
+
+@amends(security_due)
+def security_cap(l: Lease) -> Money:
+    rule "Civ. Code §1950.5(c)" if security_demanded(l) > max_security(security(l), l.unit.owner), beats "Lease §4":
+        "a landlord shall not demand or receive security, however denominated, in an amount or value in excess of [the cap]"
+        return max_security(security(l), l.unit.owner)
+
+
+@amends(cleaning_fee_kept, pet_fee_kept)
+def nothing_nonrefundable(l: Lease) -> Money:
+    rule "Civ. Code §1950.5(n)" if not nonrefundable_allowed(), beats "Lease §4(b)":
+        "A lease or rental agreement shall not contain a provision characterizing any security as “nonrefundable.”"
+        return $0
+
+
+@amends(late_fee)
+def late_fee_void(l: Lease, days_late: Int) -> Money:
+    rule "Civ. Code §1671(d), §1951.5" if not enforceable(DWELLING_LEASE, l.late_fee_estimate), beats "Lease §5":
+        "Section 1671, relating to liquidated damages, applies to a lease of real property."
+        return $0
+
+
+@in_force(since=AB1482_FROM, until=SUNSET)
+@amends(max_new_rent)
+def rent_cap(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
+    # An amendment holds only rules, so `max_rent` runs twice (condition and body); the trace
+    # shows it once with "(2 calls)".
+    rule "Civ. Code §1947.12(a), (l)" if max_rent(l.unit, inc, cpi) is not None, beats "Lease §6":
+        "Any waiver of the rights under this section shall be void as contrary to public policy."
+        return limit(max_rent(l.unit, inc, cpi), lease_max_rent(l, inc))
+
+
+@in_force(since=AB1482_OPERATIVE, until=SUNSET)
+@amends(notice_valid)
+def just_cause(l: Lease, t: Termination) -> Bool:
+    rule "Civ. Code §1946.2(a), (g), (j)" if not termination_notice_valid(l.unit, t), beats "Lease §8":
+        "Any waiver of the rights under this section shall be void as contrary to public policy."
+        return False
+
+
+@amends(return_deadline)
+def twenty_one_days(l: Lease, vacated: Date) -> Date:
+    rule "Civ. Code §1950.5(h)(1)" if deposit_deadline(vacated) < vacated + RETURN_DAYS, beats "Lease §9(a)":
+        "No later than 21 calendar days after the tenant has vacated the premises"
+        return deposit_deadline(vacated)
+
+
+@amends(deduction)
+def reasonable_only(l: Lease, d: Deduction) -> Money:
+    rule "Civ. Code §1950.5(e)" if allowed_deduction(d, LEASE_ALLOWS_PROPERTY) < d.amount, beats "Lease §9(b)", "Lease §9(c)":
+        "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+        return allowed_deduction(d, LEASE_ALLOWS_PROPERTY)
+
+
+def security_overpaid(l: Lease) -> Money:
+    """What the tenant paid at signing beyond the cap: recoverable at once, not at move-out."""
+    return security_demanded(l) - security_due(l)
+
+
+@in_force(since=SB567_OPERATIVE, until=SUNSET)
+def rent_overcharge(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
+    """§1947.12(k)(1)(B), from SB 567: damages for each month the notice's rent is charged."""
+    return overcharge_damages(max_new_rent(l, inc, cpi), inc.new_rent)
+
+
+@check
+def law_never_raises_security(l: Lease):
+    """Without the advance payment conflict of §1950.5(c) (see `stone check`), the law never asks
+    for more than the lease. With it, the check fails: the conflict is an error the law can reach."""
+    assume not advance_payment(security(l))
+    assert security_due(l) <= security_demanded(l)
+
+
+@check
+def nothing_kept_as_nonrefundable(l: Lease):
+    assert cleaning_fee_kept(l) == $0 and pet_fee_kept(l) == $0
+
+
+@check
+def late_fee_void_without_proof(l: Lease, days_late: Int):
+    """Orozco v. Casimiro: no proof that the damage was impracticable to fix, no late fee."""
+    assume not l.late_fee_estimate.impracticable
+    assert late_fee(l, days_late) == $0
+
+
+@check
+def clause_6_within_rent_cap(lowest: Money, change: Number):
+    """Expected to fail: Lease §6 allows 10% a year, §1947.12(a)(1) allows 5% plus the CPI change.
+    Raising the lowest rent by 10% is lawful only when the CPI rose 5% or more."""
+    assume lowest > $0 and change >= 0
+    assert lowest * MAX_INCREASE <= increase_cap(lowest, change)
+
+
+@explore
+def largest_raise_for_maya(change: Number):
+    """The legal increase on Maya's $2,800 for any yearly CPI change from -5% to +15%."""
+    assume -0.05 <= change <= 0.15
+    return increase_cap($2_800, change)

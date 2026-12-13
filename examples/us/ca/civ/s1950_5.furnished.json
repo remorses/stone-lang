@@ -1,1 +1,18 @@
-{ "l": { "rent": 2000, "furnished": true, "landlord": "OTHER", "service_member": false } }
+{
+  "s": {
+    "monthly_rent": "2000",
+    "total": "0",
+    "advance_rent": "0",
+    "term_months": 12,
+    "furnished": true,
+    "waterbed": false,
+    "service_member": false,
+    "service_member_exception": false
+  },
+  "l": {
+    "name": "Pacific Crest Apartments, Inc.",
+    "kind": "CORPORATION",
+    "rental_properties": 6,
+    "units_offered": 240
+  }
+}

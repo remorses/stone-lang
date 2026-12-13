@@ -1,0 +1,39 @@
+{
+  "l": {
+    "tenant": "Maya Chen",
+    "unit": {
+      "region": "LOS_ANGELES",
+      "owner": {
+        "name": "Daniel Ortiz",
+        "kind": "NATURAL_PERSON",
+        "rental_properties": 1,
+        "units_offered": 1
+      },
+      "occupancy_certificate": "1998-05-01",
+      "separately_alienable": true,
+      "exemption_notice": true,
+      "affordable": false,
+      "dormitory": false,
+      "stricter_local_control": false,
+      "owner_occupied_duplex": false
+    },
+    "start": "2024-09-01",
+    "term_months": 12,
+    "monthly_rent": "2800",
+    "deposit": "5600",
+    "cleaning_fee": "0",
+    "pet_fee": "0",
+    "advance_rent": "16800",
+    "furnished": false,
+    "waterbed": false,
+    "service_member": false,
+    "late_first": "100",
+    "late_per_day": "20",
+    "late_cap": "300",
+    "late_fee_estimate": {
+      "impracticable": false,
+      "reasonable_endeavor": false,
+      "unreasonable_when_made": false
+    }
+  }
+}

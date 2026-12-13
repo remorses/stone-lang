@@ -645,6 +645,34 @@ def depth(n: Int) -> Int:
     insta::assert_snapshot!(format!("[{}] {}", err.diagnostic().code, err.diagnostic().message), @"[recursion] recursion deeper than 1024 calls (in `law.depth`)");
 }
 
+#[test]
+fn money_input_and_display() {
+    let c = stone::compile_sources(&[("law", r#"
+class Result:
+    unrounded: Money
+    down: Money
+    up: Money
+    numeric: Number
+
+def split(x: Money) -> Result:
+    rule "portion":
+        return Result(unrounded=x / 3, down=floor(x / 3, 2), up=ceil(x / 3, 2), numeric=floor(-1.245, 2))
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let f = c.program.find_func("split").unwrap();
+    let bad = value::args_from_json(&c.program, f, &serde_json::json!({"x": "0.001"})).unwrap_err();
+    let args = value::args_from_json(&c.program, f, &serde_json::json!({"x": "692.00"})).unwrap();
+    let (v, trace) = eval::call(&c.program, f, args).unwrap();
+    let json = value::to_json(&c.program, &c.program.func(f).ret, &v);
+    insta::assert_snapshot!(format!("{bad}\n{json}\n{}", eval::render_trace(&c.program, &trace)), @r#"
+    x: Money inputs must be in whole cents
+    {"down":"230.66","numeric":"-1.25","unrounded":"230.67 (692/3)","up":"230.67"}
+    law.split = Result(unrounded=230.67 (692/3), down=230.66, up=230.67, numeric=-1.25)
+      applicable: "portion"
+      by "portion"
+    "#);
+}
+
 /// Constants are computed once; a rule group behind a constant shows up once in the trace.
 #[test]
 fn constants_are_memoized() {
@@ -706,7 +734,7 @@ fn json_round_trip() {
         "factor": 1.5e2,
         "spouse": { "name": "Ada", "born": "1990-02-28" },
         "guardian": null,
-        "revenue": { "2024": 10, "2025": "1/3" },
+        "revenue": { "2024": 10, "2025": "0.33" },
         "by_date": [["2025-04-15", 1]],
         "losses": [0.1, "2.50"],
     } });
@@ -734,7 +762,7 @@ fn json_round_trip() {
       "rate": "24%",
       "revenue": {
         "2024": "10",
-        "2025": "1/3"
+        "2025": "0.33"
       },
       "spouse": {
         "born": "1990-02-28",

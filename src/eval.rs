@@ -18,8 +18,6 @@ pub const MAX_DEPTH: usize = 1024;
 const STACK_SIZE: usize = 64 << 20;
 /// Longest list `range(a, b)` may build.
 pub const MAX_RANGE: usize = 1_000_000;
-/// Largest `|digits|` accepted by `round`.
-const MAX_ROUND_DIGITS: u32 = 1000;
 
 /// One evaluated rule group.
 #[derive(Clone, Debug, PartialEq)]
@@ -491,24 +489,22 @@ impl<'p> Evaluator<'p> {
                 Value::Num(r) => Ok(Value::Num(r.abs())),
                 other => Err(internal(format!("abs of {other:?}"), span)),
             },
-            Builtin::Floor | Builtin::Ceil => {
-                let r = as_rational(self.eval(arg(0)?, frame)?, span)?;
-                let r = if op == Builtin::Floor { r.floor() } else { r.ceil() };
-                Ok(typed_rational(r, ty))
-            }
-            Builtin::Round => {
+            Builtin::Floor | Builtin::Ceil | Builtin::Round => {
                 let x = as_rational(self.eval(arg(0)?, frame)?, span)?;
-                let digits = self.eval_int(arg(1)?, frame)?;
-                let digits = digits.to_i64().filter(|d| d.unsigned_abs() <= MAX_ROUND_DIGITS as u64);
+                let digits = args.get(1).map(|d| self.eval_int(d, frame)).transpose()?.unwrap_or_default();
+                let max = value::MAX_ROUND_DIGITS;
+                let digits = digits.to_i64().filter(|d| d.unsigned_abs() <= max);
                 let Some(digits) = digits else {
-                    return Err(fail("range", format!("round accepts at most {MAX_ROUND_DIGITS} digits"), span));
+                    return Err(fail("range", format!("rounding accepts at most {max} digits"), span));
                 };
-                // For a Percent, digits count percentage points: round(24.567%, 1) is 24.6%.
-                let digits = if *ty == Type::Percent { digits + 2 } else { digits };
-                let scale = BigRational::from_integer(BigInt::from(10).pow(digits.unsigned_abs() as u32));
-                // `Ratio::round` rounds half away from zero.
-                let r = if digits >= 0 { (x * &scale).round() / scale } else { (x / &scale).round() * scale };
-                Ok(typed_rational(r, ty))
+                let scale = value::decimal_scale(digits, *ty == Type::Percent);
+                let x = x * &scale;
+                let result = match op {
+                    Builtin::Floor => x.floor(),
+                    Builtin::Ceil => x.ceil(),
+                    _ => x.round(),
+                };
+                Ok(typed_rational(result / scale, ty))
             }
             Builtin::Len => match self.eval(arg(0)?, frame)? {
                 Value::List(items) => Ok(Value::Int(items.len().into())),
@@ -569,7 +565,7 @@ impl<'p> Evaluator<'p> {
                     Builtin::May => NormKind::May,
                     _ => NormKind::MustNot,
                 };
-                let who = self.eval(arg(0)?, frame)?;
+                let who = (arg(0)?.ty.clone(), self.eval(arg(0)?, frame)?);
                 let Value::Text(action) = self.eval(arg(1)?, frame)? else {
                     return Err(internal("the action of a norm must be Text", span));
                 };
@@ -586,9 +582,10 @@ impl<'p> Evaluator<'p> {
                     None => None,
                 };
                 let consequence = match args.get(3) {
-                    Some(e) => match self.eval(e, frame)? {
-                        Value::Opt(inner) => inner.map(|v| *v),
-                        other => Some(other),
+                    Some(e) => match (&e.ty, self.eval(e, frame)?) {
+                        (Type::Optional(ty), Value::Opt(Some(v))) => Some(((**ty).clone(), *v)),
+                        (_, Value::Opt(None)) => None,
+                        (ty, other) => Some((ty.clone(), other)),
                     },
                     None => None,
                 };

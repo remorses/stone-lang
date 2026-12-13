@@ -187,7 +187,7 @@ def rate(c: Company) -> Percent:
     let group = b.group("rate", "rule \"77.1\"", "return 27.5%", rules);
     b.body(f, vec![group]);
     insta::assert_snapshot!(b.run(), @r#"
-    conflict law.rate rule group: failed: c = Company(income=$101, financial=True)
+    conflict law.rate rule group: failed: c = Company(income=$100.01, financial=True)
     gap law.rate rule group: failed: c = Company(income=$0, financial=False)
     dead-rule law.rate rule "77.1": proved
     dead-rule law.rate rule "65": proved
@@ -205,7 +205,7 @@ def rate(c: Company) -> Percent:
        │     ────────────┬───────────  
        │                 ╰───────────── "65" gives 27.5%
        │ 
-       │ Note: witness: c = Company(income=$101, financial=True)
+       │ Note: witness: c = Company(income=$100.01, financial=True)
     ───╯
     [gap] Error: no rule of `rate` applies
        ╭─[ law.stone:6:5 ]
@@ -785,7 +785,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     conflict law.salt_cap rule group: proved
     gap law.salt_cap rule group: proved
     dead-rule law.salt_cap rule "(6)(B)": proved
-    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$350,001), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$264,263), year = 2025
+    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$250,000.01), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$278,881), year = 2025
 
     [gap] Error: no rule of `limitation_amount` applies
         ╭─[ law.stone:19:5 ]
@@ -812,7 +812,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
-        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$350,001), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$264,263), year = 2025
+        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$250,000.01), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$278,881), year = 2025
     ────╯
     "#);
 }

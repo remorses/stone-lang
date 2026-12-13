@@ -3,9 +3,18 @@
 use crate::ir::{self, EnumId, RecordId};
 use num_bigint::BigInt;
 use num_rational::BigRational;
+use num_traits::Signed;
 
+pub const CENTS: u32 = 100;
+pub(crate) const MAX_ROUND_DIGITS: u64 = 1000;
 pub(crate) const MAX_YEAR: i64 = 9999;
 pub(crate) const MAX_MONTH_SHIFT: i64 = 120_000;
+
+pub(crate) fn decimal_scale(digits: i64, percent: bool) -> BigRational {
+    let digits = digits + if percent { 2 } else { 0 };
+    let scale = BigRational::from_integer(BigInt::from(10).pow(digits.unsigned_abs() as u32));
+    if digits < 0 { scale.recip() } else { scale }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -38,11 +47,11 @@ pub enum NormKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct NormValue {
     pub kind: NormKind,
-    pub who: Value,
+    pub who: (ir::Type, Value),
     pub action: String,
     pub by: Option<i64>,
     /// What applies after a violation (`else_=`).
-    pub consequence: Option<Value>,
+    pub consequence: Option<(ir::Type, Value)>,
 }
 
 /// Days since 1970-01-01 for a civil date (proleptic Gregorian). Howard Hinnant's `days_from_civil`.
@@ -236,7 +245,11 @@ fn from_json_at(program: &ir::Program, ty: &ir::Type, json: &serde_json::Value, 
             }
         }
         T::Number | T::Money => {
-            number_text(json).and_then(|t| parse_exact(&t)).map(Value::Num).ok_or_else(|| at(path, "expected a number or a string with an exact decimal"))
+            let r = number_text(json).and_then(|t| parse_exact(&t)).ok_or_else(|| at(path, "expected a number or a string with an exact decimal"))?;
+            if *ty == T::Money && !(&r * BigInt::from(CENTS)).is_integer() {
+                return Err(at(path, "Money inputs must be in whole cents"));
+            }
+            Ok(Value::Num(r))
         }
         T::Percent => {
             let r = match json {
@@ -333,6 +346,7 @@ pub fn to_json(program: &ir::Program, ty: &ir::Type, value: &Value) -> serde_jso
             Err(_) => J::String(i.to_string()),
         },
         (T::Percent, Value::Num(r)) => J::String(format_percent(r)),
+        (T::Money, Value::Num(r)) => J::String(format_money(r, None)),
         (_, Value::Num(r)) => J::String(format_rational(r)),
         (_, Value::Text(s)) => J::String(s.clone()),
         (_, Value::Date(d)) => J::String(format_date(*d)),
@@ -361,10 +375,10 @@ pub fn to_json(program: &ir::Program, ty: &ir::Type, value: &Value) -> serde_jso
             };
             serde_json::json!({
                 "kind": kind,
-                "who": to_json(program, &infer_type(&n.who), &n.who),
+                "who": to_json(program, &n.who.0, &n.who.1),
                 "action": n.action,
                 "by": n.by.map(format_date),
-                "else": n.consequence.as_ref().map(|c| to_json(program, &infer_type(c), c)),
+                "else": n.consequence.as_ref().map(|(ty, c)| to_json(program, ty, c)),
             })
         }
         (_, Value::Unit) => J::Null,
@@ -379,9 +393,7 @@ fn key_text(key: &Value) -> String {
     }
 }
 
-/// Best guess of a value's type when the static type is lost (the `who` and `else_` of a `Norm`).
-/// A bare `Num` is shown as a `Number`.
-// TODO: drop once `NormValue` keeps the types of `who` and `consequence` (see NOTES.md).
+/// Best guess of a value's type when the static type is not available.
 pub fn infer_type(value: &Value) -> ir::Type {
     use ir::Type as T;
     match value {
@@ -411,6 +423,7 @@ pub fn format_value(program: &ir::Program, ty: &ir::Type, value: &Value) -> Stri
         (_, Value::Bool(b)) => if *b { "True" } else { "False" }.into(),
         (_, Value::Int(i)) => i.to_string(),
         (T::Percent, Value::Num(r)) => format_percent(r),
+        (T::Money, Value::Num(r)) => format_money(r, None),
         (_, Value::Num(r)) => format_rational(r),
         (_, Value::Text(s)) => format!("{s:?}"),
         (_, Value::Date(d)) => format_date(*d),
@@ -438,17 +451,58 @@ pub fn format_value(program: &ir::Program, ty: &ir::Type, value: &Value) -> Stri
                 NormKind::May => "may",
                 NormKind::MustNot => "must_not",
             };
-            let mut args = vec![format_value(program, &infer_type(&n.who), &n.who), format!("{:?}", n.action)];
+            let mut args = vec![format_value(program, &n.who.0, &n.who.1), format!("{:?}", n.action)];
             if let Some(by) = n.by {
                 args.push(format!("by={}", format_date(by)));
             }
-            if let Some(c) = &n.consequence {
-                args.push(format!("else_={}", format_value(program, &infer_type(c), c)));
+            if let Some((ty, c)) = &n.consequence {
+                args.push(format!("else_={}", format_value(program, ty, c)));
             }
             format!("{kind}({})", list(args))
         }
         (_, Value::Unit) => "None".into(),
     }
+}
+
+/// Money in JSON has no symbol or grouping. Diagnostics may add the module symbol.
+pub fn format_money(r: &BigRational, symbol: Option<char>) -> String {
+    let exact = format_rational(r);
+    if symbol.is_none() && !exact.contains('/') {
+        return exact;
+    }
+    let nonterminating = exact.contains('/');
+    let amount = r.abs();
+    let text = if nonterminating {
+        let cents = BigInt::from(CENTS);
+        format_rational(&((&amount * &cents).round() / cents))
+    } else {
+        format_rational(&amount)
+    };
+    let (int, frac) = text.split_once('.').unwrap_or((&text, ""));
+    let mut result = String::new();
+    if r.is_negative() {
+        result.push('-');
+    }
+    if let Some(symbol) = symbol {
+        result.push(symbol);
+    }
+    for (i, ch) in int.chars().enumerate() {
+        if symbol.is_some() && i > 0 && (int.len() - i) % 3 == 0 {
+            result.push(',');
+        }
+        result.push(ch);
+    }
+    if nonterminating || !frac.is_empty() {
+        result.push('.');
+        result.push_str(frac);
+        for _ in frac.len()..2 {
+            result.push('0');
+        }
+    }
+    if nonterminating {
+        result.push_str(&format!(" ({exact})"));
+    }
+    result
 }
 
 #[cfg(test)]

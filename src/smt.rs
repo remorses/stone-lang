@@ -534,8 +534,15 @@ impl Terms {
             }
         }
         for &t in &order {
-            if let Node::Uf(..) | Node::App(..) = self.node(t) {
-                let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
+            match self.node(t) {
+                Node::App(Op::ToInt, xs) => {
+                    let (v, x) = (self.atom(t), self.atom(xs[0]));
+                    let _ = writeln!(out, "(declare-const {v} Int)\n(assert (and (<= (to_real {v}) {x}) (< {x} (+ (to_real {v}) 1.0))))");
+                }
+                Node::Uf(..) | Node::App(..) => {
+                    let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
+                }
+                _ => {}
             }
         }
         for &a in asserts {
@@ -1125,6 +1132,7 @@ pub struct Config {
 
 /// One function compiled with its parameters as symbolic inputs.
 pub struct SymFunc {
+    currency: char,
     pub terms: Terms,
     pub params: Vec<(String, Type)>,
     pub sites: Vec<Site>,
@@ -1144,7 +1152,6 @@ const MAX_EQ_DEPTH: u32 = 8;
 const EXACT_RANGE: usize = 64;
 /// Same limits as `eval.rs`.
 const MAX_RANGE: usize = 1_000_000;
-const MAX_ROUND_DIGITS: i64 = 1000;
 /// z3 strings hold code points up to U+2FFFF.
 const MAX_Z3_CHAR: u32 = 0x2FFFF;
 
@@ -1200,6 +1207,7 @@ impl Ctx<'_> {
         let mut cx = self;
         cx.calendar_order();
         SymFunc {
+            currency: cx.frames.first().map_or('$', |f| cx.program.currency(f.call.file)),
         terms: cx.t,
         params,
         sites: cx.sites,
@@ -2010,19 +2018,7 @@ impl<'p> Ctx<'p> {
                 let nx = self.t.neg(x);
                 self.t.ite(negative, nx, x)
             }
-            Builtin::Floor | Builtin::Ceil => {
-                let x = self.arg(args, 0, ty);
-                let x = self.t.to_real(x);
-                let r = if op == Builtin::Floor {
-                    self.t.to_int(x)
-                } else {
-                    let nx = self.t.neg(x);
-                    let f = self.t.to_int(nx);
-                    self.t.neg(f)
-                };
-                self.typed(r, ty)
-            }
-            Builtin::Round => return self.round(args, ty, span),
+            Builtin::Floor | Builtin::Ceil | Builtin::Round => return self.round(op, args, ty, span),
             Builtin::Len => {
                 let v = match args.first() {
                     Some(a) => self.expr(a),
@@ -2107,47 +2103,51 @@ impl<'p> Ctx<'p> {
         }
     }
 
-    /// An integral Real as the static type wants it: Int, or Real for `Money`/`Number`.
-    fn typed(&mut self, int: TermId, ty: &Type) -> TermId {
-        if sort_of(ty) == Sort::Int { int } else { self.t.to_real(int) }
-    }
-
-    /// `round(x, digits)`, half away from zero; a `Percent` counts digits in percentage points.
-    fn round(&mut self, args: &[Expr], ty: &Type, span: Span) -> Val {
+    fn round(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span) -> Val {
         let x = self.arg(args, 0, ty);
         let x = self.t.to_real(x);
-        let digits = self.arg(args, 1, &Type::Int);
-        let lo = self.t.int(-MAX_ROUND_DIGITS);
-        let hi = self.t.int(MAX_ROUND_DIGITS);
+        let digits = match args.get(1) { Some(e) => self.prim(e), None => self.t.int(0) };
+        let max = value::MAX_ROUND_DIGITS as i64;
+        let lo = self.t.int(-max);
+        let hi = self.t.int(max);
         let below = self.t.lt(digits, lo);
         let above = self.t.lt(hi, digits);
         let bad = self.t.or([below, above]);
         self.fail(ErrorKind::Range, span, bad);
         let Some(d) = self.t.as_num(digits).map(|d| d.to_integer()) else {
-            return self.unknown(ty, "round with digits that are not a constant");
+            return self.unknown(ty, "rounding with digits that are not a constant");
         };
         // Out of range: the error above always happens; the value is never used.
-        let Some(d) = d.to_i64().filter(|d| d.abs() <= MAX_ROUND_DIGITS) else { return self.default(ty) };
-        let percent = args.first().is_some_and(|a| a.ty == Type::Percent);
-        let d = if percent { d + 2 } else { d };
-        let scale = BigRational::from_integer(BigInt::from(10).pow(d.unsigned_abs() as u32));
-        let factor = if d >= 0 { scale.clone() } else { scale.recip() };
-        let f = self.t.real(factor);
+        let Some(d) = d.to_i64().filter(|d| d.unsigned_abs() <= max as u64) else { return self.default(ty) };
+        let scale = value::decimal_scale(d, *ty == Type::Percent);
+        let f = self.t.real(scale.clone());
         let y = self.t.mul(x, f);
-        let half = self.t.real(BigRational::new(1.into(), 2.into()));
-        let zero = self.t.real(BigRational::zero());
-        let nonneg = self.t.le(zero, y);
-        let up = self.t.add(y, half);
-        let up = self.t.to_int(up);
-        let ny = self.t.neg(y);
-        let down = self.t.add(ny, half);
-        let down = self.t.to_int(down);
-        let down = self.t.neg(down);
-        let r = self.t.ite(nonneg, up, down);
+        let r = match op {
+            Builtin::Floor => self.t.to_int(y),
+            Builtin::Ceil => {
+                let ny = self.t.neg(y);
+                let f = self.t.to_int(ny);
+                self.t.neg(f)
+            }
+            _ => {
+                let half = self.t.real(BigRational::new(1.into(), 2.into()));
+                let zero = self.t.real(BigRational::zero());
+                let nonneg = self.t.le(zero, y);
+                let up = self.t.add(y, half);
+                let up = self.t.to_int(up);
+                let ny = self.t.neg(y);
+                let down = self.t.add(ny, half);
+                let down = self.t.to_int(down);
+                let down = self.t.neg(down);
+                self.t.ite(nonneg, up, down)
+            }
+        };
+        if *ty == Type::Int {
+            return Val::Prim(r);
+        }
         let r = self.t.to_real(r);
-        let inv = self.t.real(factor_inverse(d, &scale));
+        let inv = self.t.real(scale.recip());
         let r = self.t.mul(r, inv);
-        let r = if sort_of(ty) == Sort::Int { self.t.to_int(r) } else { r };
         Val::Prim(r)
     }
 
@@ -2334,8 +2334,13 @@ impl<'p> Ctx<'p> {
 
     /// A leaf of an input: a constant, or a function of the dict keys it sits under.
     fn leaf(&mut self, name: &str, args: &[TermId], ty: &Type) -> TermId {
-        let sort = sort_of(ty);
+        let cents = *ty == Type::Money && !name.starts_with('!');
+        let sort = if cents { Sort::Int } else { sort_of(ty) };
         let (t, new) = if args.is_empty() { self.t.var(name, sort) } else { self.t.uf(name, args.to_vec(), sort) };
+        if cents {
+            let cent = self.t.real(BigRational::new(1.into(), value::CENTS.into()));
+            return self.t.mul(t, cent);
+        }
         if new {
             let axiom = match ty {
                 Type::Enum(id) => {
@@ -2547,10 +2552,6 @@ impl<'p> Ctx<'p> {
     }
 }
 
-fn factor_inverse(d: i64, scale: &BigRational) -> BigRational {
-    if d >= 0 { scale.recip() } else { scale.clone() }
-}
-
 impl Terms {
     fn add_int(&mut self, a: TermId, k: impl Into<BigInt>) -> TermId {
         let k = self.int(k);
@@ -2654,7 +2655,7 @@ impl SymFunc {
                         continue;
                     }
                     seen.push(key.clone());
-                    let key_text = render_prim(program, kty, Some(&key));
+                    let key_text = render_prim(program, kty, Some(&key), self.currency);
                     let mut a = args.to_vec();
                     a.push(key);
                     let value = match model.bool(&self.terms, l.has) {
@@ -2667,8 +2668,11 @@ impl SymFunc {
             }
             Type::Unit | Type::Error => "None".into(),
             _ => {
-                let v = self.leaf_value(model, name, args);
-                render_prim(program, ty, v.as_ref())
+                let v = match self.leaf_value(model, name, args) {
+                    Some(MVal::Num(r)) if *ty == Type::Money && !name.starts_with('!') => Some(MVal::Num(r / BigInt::from(value::CENTS))),
+                    other => other,
+                };
+                render_prim(program, ty, v.as_ref(), self.currency)
             }
         }
     }
@@ -2678,7 +2682,7 @@ impl SymFunc {
         match (v, ty) {
             (Val::Prim(t), _) => {
                 let m = model.eval(&self.terms, *t);
-                render_prim(program, ty, m.as_ref())
+                render_prim(program, ty, m.as_ref(), self.currency)
             }
             (Val::Record(fields), Type::Record(id)) => {
                 let info = program.record(*id);
@@ -2718,7 +2722,7 @@ impl SymFunc {
 
 /// A primitive value in Stone syntax: `$350,004`, `27.5%`, `2025-01-01`, `MARRIED_SEPARATE`.
 /// `None` (a part the law never read) shows the type's default.
-pub fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>) -> String {
+fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>, currency: char) -> String {
     let zero = MVal::Num(BigRational::zero());
     let v = match (v, ty) {
         (Some(v), _) => v.clone(),
@@ -2729,7 +2733,7 @@ pub fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>) -> String {
     match (ty, v) {
         (_, MVal::Bool(b)) => if b { "True" } else { "False" }.into(),
         (_, MVal::Str(s)) => format!("{s:?}"),
-        (Type::Money, MVal::Num(r)) => format_money(&r),
+        (Type::Money, MVal::Num(r)) => value::format_money(&r, Some(currency)),
         (Type::Percent, MVal::Num(r)) => format!("{}%", value::format_rational(&(r * BigRational::from_integer(100.into())))),
         (Type::Date, MVal::Num(r)) => match r.to_integer().to_i64() {
             Some(d) if (min_date()..=max_date()).contains(&d) => value::format_date(d),
@@ -2744,28 +2748,6 @@ pub fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>) -> String {
         }
         (Type::Norm, _) => "<norm>".into(),
         (_, MVal::Num(r)) => value::format_rational(&r),
-    }
-}
-
-/// `$350,004`, `-$1,250.50`, `$1/3`.
-pub fn format_money(r: &BigRational) -> String {
-    let sign = if r.is_negative() { "-" } else { "" };
-    let text = value::format_rational(&r.abs());
-    if text.contains('/') {
-        return format!("{sign}${text}");
-    }
-    let (int, frac) = text.split_once('.').unwrap_or((&text, ""));
-    let mut grouped = String::new();
-    for (i, ch) in int.chars().enumerate() {
-        if i > 0 && (int.len() - i) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    match frac.len() {
-        0 => format!("{sign}${grouped}"),
-        1 => format!("{sign}${grouped}.{frac}0"),
-        _ => format!("{sign}${grouped}.{frac}"),
     }
 }
 
@@ -2815,12 +2797,4 @@ mod tests {
         assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
     }
 
-    #[test]
-    fn money_format() {
-        let r = |n: i64, d: i64| BigRational::new(n.into(), d.into());
-        assert_eq!(format_money(&r(350_004, 1)), "$350,004");
-        assert_eq!(format_money(&r(-12_505, 10)), "-$1,250.50");
-        assert_eq!(format_money(&r(1, 3)), "$1/3");
-        assert_eq!(format_money(&r(999, 1)), "$999");
-    }
 }

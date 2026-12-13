@@ -19,7 +19,7 @@
   { "file": "l207_2024/art1.stone", "function": "exempt_sum", "input": "l207_2024/art1.forfettario-side.json", "expected": "0" },
   { "file": "l207_2024/art1.stone", "function": "extra_detraction", "input": "l207_2024/art1.forfettario-side.json", "expected": "1000" },
   { "file": "l207_2024/art1.stone", "function": "extra_detraction", "input": "l207_2024/art1.phase-out.json", "expected": "500" },
-  { "file": "l207_2024/art1.stone", "function": "extra_detraction", "input": "l207_2024/art1.half-year.json", "expected": "36400/73" },
+  { "file": "l207_2024/art1.stone", "function": "extra_detraction", "input": "l207_2024/art1.half-year.json", "expected": "498.63 (36400/73)" },
 
   { "file": "dl3_2020/art1.stone", "function": "integrative", "input": "dl3_2020/art1.capiente.json", "expected": "1200" },
   { "file": "dl3_2020/art1.stone", "function": "integrative", "input": "dl3_2020/art1.incapiente.json", "expected": "0" },

@@ -31,6 +31,9 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
     }
     c.apply_amendments();
     c.resolve_beats();
+    c.p.currencies = c.currency.into_iter().map(|(file, (currency, _))| {
+        (file, match currency { ast::Currency::Usd => '$', ast::Currency::Eur => '€' })
+    }).collect();
     (c.p, c.diags)
 }
 
@@ -1702,7 +1705,7 @@ impl<'a> Checker<'a> {
                 let op = if name == "min" { Builtin::Min } else { Builtin::Max };
                 builtin(op, xs, ty)
             }
-            "abs" | "floor" | "ceil" | "len" | "year" | "month" | "day" => {
+            "abs" | "len" | "year" | "month" | "day" => {
                 let bound = self.bind_args(args, &["x"], name, true);
                 self.missing_args(&bound, &["x"], 1, name, span);
                 let x = self.arg_infer(b, bound[0], span);
@@ -1711,8 +1714,6 @@ impl<'a> Checker<'a> {
                 }
                 let (op, ty) = match (name, &x.ty) {
                     ("abs", t) if is_numeric(t) => (Builtin::Abs, Some(t.clone())),
-                    ("floor" | "ceil", Type::Int | Type::Number) => (round_op(name), Some(Type::Int)),
-                    ("floor" | "ceil", Type::Money) => (round_op(name), Some(Type::Money)),
                     ("len", Type::List(_) | Type::Dict(..)) => (Builtin::Len, Some(Type::Int)),
                     ("year", Type::Date) => (Builtin::Year, Some(Type::Int)),
                     ("month", Type::Date) => (Builtin::Month, Some(Type::Int)),
@@ -1724,30 +1725,32 @@ impl<'a> Checker<'a> {
                     self.err("type", msg, x.span);
                     return error_expr(span);
                 };
-                let x = if matches!(op, Builtin::Floor | Builtin::Ceil) { promote(x) } else { x };
                 builtin(op, vec![x], ty)
             }
-            "round" => {
+            "round" | "floor" | "ceil" => {
                 let names = ["x", "digits"];
                 let bound = self.bind_args(args, &names, name, true);
                 self.missing_args(&bound, &names, 1, name, span);
                 let x = self.arg_infer(b, bound[0], span);
-                let digits = match bound[1] {
-                    Some(d) => self.check(b, d, &Type::Int),
-                    None => mk(K::Lit(Lit::Int(0.into())), Type::Int, span),
-                };
+                let digits = bound[1].map(|d| self.check(b, d, &Type::Int));
                 let x = match &x.ty {
                     Type::Error => return error_expr(span),
                     Type::Int => promote(x),
                     Type::Number | Type::Money | Type::Percent => x,
                     other => {
-                        let msg = format!("`round` does not take `{}`", self.ty_name(other));
+                        let msg = format!("`{name}` does not take `{}`", self.ty_name(other));
                         self.err("type", msg, x.span);
                         return error_expr(span);
                     }
                 };
-                let ty = x.ty.clone();
-                builtin(Builtin::Round, vec![x, digits], ty)
+                let op = if name == "round" { Builtin::Round } else { round_op(name) };
+                let ty = if op != Builtin::Round && digits.is_none() && x.ty == Type::Number { Type::Int } else { x.ty.clone() };
+                let args = if op == Builtin::Round {
+                    vec![x, digits.unwrap_or_else(|| mk(K::Lit(Lit::Int(0.into())), Type::Int, span))]
+                } else {
+                    std::iter::once(x).chain(digits).collect()
+                };
+                builtin(op, args, ty)
             }
             "range" => {
                 let names = ["start", "stop"];

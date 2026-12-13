@@ -995,6 +995,11 @@ impl<'a> Checker<'a> {
                 let else_ = self.check(b, else_, want);
                 mk(K::If { cond: Box::new(cond), then: Box::new(then), else_: Box::new(else_) }, want.clone(), span)
             }
+            (A::Binary { op: ast::BinOp::Add, lhs, rhs }, Type::List(_)) => {
+                let lhs = Box::new(self.check(b, lhs, want));
+                let rhs = Box::new(self.check(b, rhs, want));
+                mk(K::Binary { op: BinOp::Add, lhs, rhs }, want.clone(), span)
+            }
             (A::List(items), Type::List(t)) => {
                 let items = items.iter().map(|i| self.check(b, i, t)).collect();
                 mk(K::List(items), want.clone(), span)
@@ -1137,8 +1142,18 @@ impl<'a> Checker<'a> {
                     ast::BinOp::Mul => BinOp::Mul,
                     ast::BinOp::Div => BinOp::Div,
                 };
-                let l = self.infer(b, lhs);
-                let r = self.infer(b, rhs);
+                let (l, r) = if op == BinOp::Add && matches!(&lhs.kind, A::List(xs) if xs.is_empty()) {
+                    let r = self.infer(b, rhs);
+                    (self.check(b, lhs, &r.ty), r)
+                } else {
+                    let l = self.infer(b, lhs);
+                    let r = if op == BinOp::Add && matches!(l.ty, Type::List(_)) {
+                        self.check(b, rhs, &l.ty)
+                    } else {
+                        self.infer(b, rhs)
+                    };
+                    (l, r)
+                };
                 self.arith(op, l, r, span)
             }
             A::Compare { first, rest } => self.compare_chain(b, first, rest, span),
@@ -1205,6 +1220,7 @@ impl<'a> Checker<'a> {
                     .collect();
                 mk(K::List(items), Type::List(Box::new(ty)), span)
             }
+            A::Comprehension(g) => self.aggregate(b, Agg::Collect, g, span),
             A::Generator { .. } => {
                 self.err("syntax", "a generator is only allowed as the argument of `sum`, `any`, `all`, `min`, `max` or `count`", span);
                 error_expr(span)
@@ -1372,6 +1388,7 @@ impl<'a> Checker<'a> {
         let scale = |t: &Type| num(t) || *t == Percent;
         let ty = match op {
             BinOp::Add | BinOp::Sub => match (&l.ty, &r.ty) {
+                (Text, Text) | (List(_), List(_)) if op == BinOp::Add && l.ty == r.ty => Some(l.ty.clone()),
                 (Int, Int) => Some(Int),
                 (a, b) if num(a) && num(b) => Some(Number),
                 (Money, Money) => Some(Money),
@@ -1846,7 +1863,7 @@ impl<'a> Checker<'a> {
         let A::Generator { elem, var, iter, cond } = &g.kind else {
             return error_expr(span);
         };
-        if b.ctx == Ctx::Const {
+        if b.ctx == Ctx::Const && agg != Agg::Collect {
             self.err("type", "constants cannot use aggregates", span);
             return error_expr(span);
         }
@@ -1865,6 +1882,11 @@ impl<'a> Checker<'a> {
         let v = b.bind(&var.name, elem_ty, var.span);
         let cond = cond.as_ref().map(|c| Box::new(self.check(b, c, &Type::Bool)));
         let (elem, ty) = match agg {
+            Agg::Collect => {
+                let x = self.infer(b, elem);
+                let ty = Type::List(Box::new(x.ty.clone()));
+                (x, ty)
+            }
             Agg::Any | Agg::All => (self.check(b, elem, &Type::Bool), Type::Bool),
             Agg::Count => (self.infer(b, elem), Type::Int),
             Agg::Sum | Agg::Min | Agg::Max => {

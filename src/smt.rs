@@ -68,6 +68,7 @@ enum Op {
     StrLt,
     StrLe,
     StrLen,
+    StrConcat,
     ToReal,
     ToInt,
 }
@@ -633,6 +634,7 @@ fn op_name(op: Op) -> &'static str {
         Op::StrLt => "str.<",
         Op::StrLe => "str.<=",
         Op::StrLen => "str.len",
+        Op::StrConcat => "str.++",
         Op::ToReal => "to_real",
         Op::ToInt => "to_int",
     }
@@ -1001,6 +1003,7 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
         Op::StrLt => MVal::Bool(string(0)? < string(1)?),
         Op::StrLe => MVal::Bool(string(0)? <= string(1)?),
         Op::StrLen => MVal::Num(BigRational::from_integer(string(0)?.chars().count().into())),
+        Op::StrConcat => MVal::Str(string(0)? + &string(1)?),
         Op::ToReal => MVal::Num(num(0)?),
         Op::ToInt => MVal::Num(num(0)?.floor()),
     })
@@ -1748,6 +1751,16 @@ impl<'p> Ctx<'p> {
     fn binary(&mut self, op: BinOp, lhs: &Expr, rhs: &Expr, ty: &Type, span: Span) -> Val {
         let p = self.path;
         let t = match op {
+            BinOp::Add if matches!(ty, Type::List(_)) => {
+                let a = self.expr(lhs);
+                let b = self.expr(rhs);
+                return self.concat(a, b, ty);
+            }
+            BinOp::Add if *ty == Type::Text => {
+                let a = self.prim(lhs);
+                let b = self.prim(rhs);
+                self.t.app(Op::StrConcat, vec![a, b], Sort::Str)
+            }
             BinOp::And | BinOp::Or => {
                 let l = self.prim(lhs);
                 let guard = if op == BinOp::And { l } else { self.t.not(l) };
@@ -1793,6 +1806,43 @@ impl<'p> Ctx<'p> {
             }
         };
         Val::Prim(t)
+    }
+
+    fn concat(&mut self, a: Val, b: Val, ty: &Type) -> Val {
+        let Val::List { len: left, items: xs, exact: ex } = self.force(&a) else {
+            return self.unknown(ty, "internal: expected a list");
+        };
+        let Val::List { len: right, items: ys, exact: ey } = self.force(&b) else {
+            return self.unknown(ty, "internal: expected a list");
+        };
+        let len = self.t.add(left, right);
+        // The right items start at the actual length, not the capacity, of the left list.
+        let mut items = xs.as_ref().clone();
+        items.extend(ys.iter().cloned());
+        for offset in 0..xs.len() {
+            let i = self.t.int(offset);
+            let at = self.t.eq(left, i);
+            if self.t.as_bool(at) == Some(false) {
+                continue;
+            }
+            for (slot, y) in items[offset..].iter_mut().zip(ys.iter()) {
+                *slot = self.merge(at, y.clone(), slot.clone());
+            }
+        }
+        for (n, cap, exact) in [(left, xs.len(), ex), (right, ys.len(), ey)] {
+            if !exact {
+                let k = self.t.int(cap);
+                let beyond = self.t.lt(k, n);
+                self.approx(beyond, &format!("lists longer than {cap} items"));
+                if let Type::List(elem) = ty {
+                    for slot in &mut items[cap..] {
+                        let u = self.fresh(elem);
+                        *slot = self.merge(beyond, u, slot.clone());
+                    }
+                }
+            }
+        }
+        Val::List { len, items: Rc::new(items), exact: ex && ey }
     }
 
     fn date_in_range(&mut self, d: TermId) -> TermId {
@@ -1886,6 +1936,7 @@ impl<'p> Ctx<'p> {
         };
         // Min/max: an item was selected. Any/all: the answer is decided (eval returns early).
         let mut found = self.ff();
+        let mut collected: Vec<Val> = vec![];
         let one = self.t.int(1);
         let zero_int = self.t.int(0);
         for (j, item) in items.iter().enumerate() {
@@ -1905,6 +1956,24 @@ impl<'p> Ctx<'p> {
                 None => self.tt(),
             };
             let sel = self.t.and([go, c]);
+            if agg == Agg::Collect {
+                self.path = self.t.and([p, sel]);
+                let v = self.expr(elem);
+                self.path = p;
+                // Append at the number of earlier matches. Unused slots are hidden by len.
+                if cond.is_some() {
+                    for (i, slot) in collected.iter_mut().enumerate() {
+                        let index = self.t.int(i);
+                        let next = self.t.eq(acc, index);
+                        let take = self.t.and([sel, next]);
+                        *slot = self.merge(take, v.clone(), slot.clone());
+                    }
+                }
+                collected.push(v);
+                let inc = self.t.ite(sel, one, zero_int);
+                acc = self.t.add(acc, inc);
+                continue;
+            }
             if agg == Agg::Count {
                 let inc = self.t.ite(sel, one, zero_int);
                 acc = self.t.add(acc, inc);
@@ -1965,7 +2034,7 @@ impl<'p> Ctx<'p> {
             };
             if agg != Agg::Count {
                 self.path = self.t.and([p, reached, c]);
-                self.prim(elem);
+                self.expr(elem);
             }
             if matches!(agg, Agg::Min | Agg::Max) {
                 self.path = p;
@@ -1975,14 +2044,26 @@ impl<'p> Ctx<'p> {
             }
             self.tentative -= 1;
             self.path = p;
-            let u = self.fresh_prim(ty);
-            acc = self.t.ite(reached, u, acc);
+            if agg == Agg::Collect {
+                let u = self.fresh_prim(&Type::Int);
+                acc = self.t.ite(reached, u, acc);
+                for slot in &mut collected {
+                    let u = self.fresh(&elem.ty);
+                    *slot = self.merge(reached, u, slot.clone());
+                }
+            } else {
+                let u = self.fresh_prim(ty);
+                acc = self.t.ite(reached, u, acc);
+            }
         }
         if matches!(agg, Agg::Min | Agg::Max) {
             let nf = self.t.not(found);
             let nb = self.t.not(beyond);
             let empty = self.t.and([nf, nb]);
             self.fail(ErrorKind::Empty, span, empty);
+        }
+        if agg == Agg::Collect {
+            return Val::List { len: acc, items: Rc::new(collected), exact };
         }
         Val::Prim(acc)
     }

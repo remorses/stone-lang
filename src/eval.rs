@@ -441,6 +441,7 @@ impl<'p> Evaluator<'p> {
                     other => return Err(internal(format!("iterating {other:?}"), span)),
                 };
                 let mut acc: Option<Value> = match agg {
+                    Agg::Collect => Some(Value::List(vec![])),
                     Agg::Sum => Some(zero_of(&elem.ty)),
                     Agg::Count => Some(Value::Int(BigInt::zero())),
                     Agg::Any => Some(Value::Bool(false)),
@@ -460,6 +461,10 @@ impl<'p> Evaluator<'p> {
                     }
                     let v = self.eval(elem, frame)?;
                     acc = Some(match (agg, acc) {
+                        (Agg::Collect, Some(Value::List(mut xs))) => {
+                            xs.push(v);
+                            Value::List(xs)
+                        }
                         (Agg::Sum, Some(a)) => binary(BinOp::Add, a, v, span)?,
                         (Agg::Any, _) if v == Value::Bool(true) => return Ok(v),
                         (Agg::All, _) if v == Value::Bool(false) => return Ok(v),
@@ -645,7 +650,7 @@ fn checked_date(days: Option<i64>, span: Span) -> R<Value> {
 
 /// Arithmetic and comparisons; the unit table of docs/spec.md section 3.
 fn binary(op: BinOp, l: Value, r: Value, span: Span) -> R<Value> {
-    use Value::{Date, Int, Num};
+    use Value::{Date, Int, List, Num, Text};
     match op {
         BinOp::Eq => return Ok(Value::Bool(l == r)),
         BinOp::Ne => return Ok(Value::Bool(l != r)),
@@ -661,6 +666,11 @@ fn binary(op: BinOp, l: Value, r: Value, span: Span) -> R<Value> {
         _ => {}
     }
     match (op, l, r) {
+        (BinOp::Add, Text(a), Text(b)) => Ok(Text(a + &b)),
+        (BinOp::Add, List(mut a), List(b)) => {
+            a.extend(b);
+            Ok(List(a))
+        }
         (BinOp::Add, Int(a), Int(b)) => Ok(Int(a + b)),
         (BinOp::Sub, Int(a), Int(b)) => Ok(Int(a - b)),
         (BinOp::Mul, Int(a), Int(b)) => Ok(Int(a * b)),

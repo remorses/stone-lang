@@ -243,6 +243,7 @@ pub enum ExprKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Agg {
+    Collect,
     Sum,
     Any,
     All,

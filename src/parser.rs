@@ -782,7 +782,13 @@ impl Parser<'_> {
                 self.bump();
                 let mut items = Vec::new();
                 while !self.eat(T::RBracket) {
-                    items.push(self.expr()?);
+                    let item = self.expr()?;
+                    if items.is_empty() && self.at(T::For) {
+                        let generator = self.generator(item)?;
+                        self.expect(T::RBracket, "`]`")?;
+                        return Ok(Expr { kind: ExprKind::Comprehension(Box::new(generator)), span: self.span_from(t.span) });
+                    }
+                    items.push(item);
                     if !self.eat(T::Comma) {
                         self.expect(T::RBracket, "`,` or `]`")?;
                         break;
@@ -1024,6 +1030,7 @@ fn expr(e: &Expr) -> String {
             let items: Vec<String> = items.iter().map(expr).collect();
             format!("(list{})", items.iter().map(|i| format!(" {i}")).collect::<String>())
         }
+        ExprKind::Comprehension(g) => format!("(list {})", expr(g)),
         ExprKind::Generator { elem, var, iter, cond } => {
             let cond = cond.as_ref().map_or(String::new(), |c| format!(" if {}", expr(c)));
             format!("(gen {} for {} in {}{})", expr(elem), var.name, expr(iter), cond)

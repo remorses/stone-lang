@@ -215,6 +215,7 @@ pub enum ExprKind {
     /// `then if cond else else_`
     IfElse { cond: Box<Expr>, then: Box<Expr>, else_: Box<Expr> },
     List(Vec<Expr>),
+    Comprehension(Box<Expr>),
     /// `elem for var in iter if cond`; only valid as the single argument of an aggregate call.
     Generator { elem: Box<Expr>, var: Ident, iter: Box<Expr>, cond: Option<Box<Expr>> },
 }

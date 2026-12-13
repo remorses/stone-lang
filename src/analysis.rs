@@ -6,10 +6,11 @@
 //! ```text
 //! Program ──cycles()──────────────────────────────────────────▶ cycle findings
 //!    │
-//!    └─ per function: smt::compile ──▶ SymFunc ──plan()──▶ questions, each 1-2 queries
-//!                                                               │ (a query: guards that must hold)
-//!                         run_batch(): one z3 process per query, in parallel
+//!    └─ per function, on all cores: smt::compile ──▶ SymFunc ──plan()──▶ questions, each 1-2
+//!                                   queries (a query: guards that must hold; equal ones asked once)
 //!                                                               │
+//!        solve(): one pipeline on all cores; a query asserts the axioms, its goal and only the
+//!        calendar definitions it reads (SymFunc::cone)          │
 //!        sat: witness; when an approximation was reached, ask again without approximations
 //!        unsat: proved (approximations only add behaviors)       │
 //!                                                               ▼

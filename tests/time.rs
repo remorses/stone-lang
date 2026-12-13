@@ -265,7 +265,7 @@ def fee() -> Money:
        │ ────────────────┬────────────────  
        │                 ╰────────────────── the next version starts here
        │ 
-       │ Note: a call on those days is a `repealed` error; if the law was suspended on purpose, ignore this
+       │ Note: a call on those days is a `repealed` error; if the law was suspended on purpose, accept it with `@expect("version-gap", reason)`
     ───╯
     "#);
 }

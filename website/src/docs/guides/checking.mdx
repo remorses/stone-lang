@@ -60,7 +60,7 @@ proved: fee_is_capped
 - **Kinds:** the code in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `precondition`, `invariant`, `check-failed`, `invariant-failed`, `repealed-reference`, `version-gap`, `unknown`, ... (full list in [Diagnostics](/docs/reference/diagnostics)).
 - **Reason:** required. For a law it is the analysis of the text: why the finding is real and accepted.
 - **Unknown:** an `unknown` result is an error unless the item has `@expect("unknown", reason)`.
-- **Unused:** an `@expect` that finds nothing is an error, like an unused `@ts-expect-error`. Remove it when the finding is gone:
+- **Unused:** an `@expect` that finds nothing is an error, like an unused `@ts-expect-error`. Only `stone check --at <date>` does not report it: one day has fewer cases than every day. Remove it when the finding is gone:
 
 ```text
 [unused-expect] Error: expected a "conflict" finding here, but `stone check` found none
@@ -112,10 +112,10 @@ There is an input for which **no non-`else` rule condition holds** and there is 
 
 ### `[dead-rule]` — rule can never win
 
-A **warning** reporting a rule whose condition can never hold where reached, or that is **always beaten** by another applicable rule. In Stone v0.2, when a rule is always beaten, the diagnostic **names its beaters**, and deadness is decided from conditions and `beats` alone (so it works on `Norm`-returning groups too):
+An **error**, unless an `@expect("dead-rule", reason)` above the rule accepts it: a rule whose condition can never hold where reached, or that is **always beaten** by another applicable rule. In Stone v0.2, when a rule is always beaten, the diagnostic **names its beaters**, and deadness is decided from conditions and `beats` alone (so it works on `Norm`-returning groups too):
 
 ```text
-[dead-rule] Warning: rule "base" of `dead_beaten` can never win
+[dead-rule] Error: rule "base" of `dead_beaten` can never win
     ╭─[ time_faults.stone:13:5 ]
     │
  13 │     rule "base":
@@ -164,10 +164,10 @@ Z3 found inputs satisfying every `assume` in a `@check` that either break an `as
 When functions use `@in_force` or `@repeals`, `stone check` checks temporal consistency across every day from `1900-01-01` to `2199-12-31` (or the fixed day given with `--at`):
 
 - **`[version-overlap]`** (compile error) — Two versions of the same function are in force on the same day. Make `until` match the next version's `since` (`until` is exclusive).
-- **`[version-gap]`** (warning) — No version is in force on days between the first `since` and last `until`:
+- **`[version-gap]`** (error, unless accepted with `@expect("version-gap", reason)`) — No version is in force on days between the first `since` and last `until`:
 
 ```text
-[version-gap] Warning: no version of `gap_fn` is in force from 2024-01-01 to 2024-06-30
+[version-gap] Error: no version of `gap_fn` is in force from 2024-01-01 to 2024-06-30
 ```
 
 - **`[repealed-reference]`** (error) — A function in force on day `t` can call a function not in force on `t`:
@@ -184,7 +184,7 @@ See [Law in time](./law-in-time.mdx) for details on fixing time findings.
 ## Call-graph `[cycle]`, `[unknown]`, and `@explore`
 
 - **`[cycle]`** — **Mutual recursion** (`ping -> pong -> ping`, including through merged `@amends`) is now rejected at **compile time** before Z3 or `stone run` starts. Direct self-recursion must pass a strictly decreasing `Int` argument (`n - 1`) under a guarded branch.
-- **`[unknown]`** — A warning emitted when Z3 times out or hits a symbolic bound (symbolic list inputs default to **3 items**; recursion unrolls **8 times**). Constant rule tables expand in full. Increase `--timeout <ms>` or add `assume len(xs) <= 3` when appropriate.
+- **`[unknown]`** — An error emitted when Z3 times out or hits a symbolic bound (symbolic list inputs default to **3 items**; recursion unrolls **8 times**). Constant rule tables expand in full. Increase `--timeout <ms>`, add `assume len(xs) <= 3` when appropriate, or accept it with `@expect("unknown", reason)`.
 - **`explore`** — `@explore` functions print minimum and maximum bounds with witnesses (`explored: $25`, `explored: unbounded`, or `unknown`), counted as `N explored` in the summary. See [Exploring values](./explore.mdx).
 
 See the complete list of codes in [Diagnostic codes](../reference/diagnostics.mdx).

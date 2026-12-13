@@ -3,13 +3,13 @@
 
 use std::process::Command;
 
-/// `stone check` on one file: stdout and the exit code.
-fn check_cli(src: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("stone-expect-{}-{}", std::process::id(), src.len()));
+/// `stone check` on one file with more arguments: stdout and the exit code.
+fn check_cli(name: &str, src: &str, args: &[&str]) -> String {
+    let dir = std::env::temp_dir().join(format!("stone-expect-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("law.stone"), src).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_stone")).args(["check", "law.stone", "--no-cache"]).current_dir(&dir).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_stone")).args(["check", "law.stone", "--no-cache"]).args(args).current_dir(&dir).output().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     format!("{}exit: {}", String::from_utf8_lossy(&out.stdout), out.status.code().unwrap_or(-1))
 }
@@ -57,7 +57,7 @@ def share(xs: list[Int]) -> Number:
 
 #[test]
 fn expected_unexpected_and_unused() {
-    insta::assert_snapshot!(check_cli(LAW), @r#"
+    insta::assert_snapshot!(check_cli("law", LAW, &[]), @r#"
     [division] Error: division by zero can happen in `split`
         ╭─[ law.stone:36:12 ]
         │
@@ -95,6 +95,33 @@ fn expected_unexpected_and_unused() {
     14 queries: 8 proved, 4 failed, 2 unknown; 4 expected, 2 unexpected, 1 unused @expect
     exit: 1
     "#);
+}
+
+/// `--at` checks one day, so the `@expect` of a finding that exists only on other days is not
+/// reported as unused; without a date it must still match.
+#[test]
+fn at_a_date_an_expect_can_be_unused() {
+    let src = r#"
+@expect("gap", "the 2019 text says nothing about a zero income")
+@in_force(until=date(2020, 1, 1))
+def rate(income: Money) -> Money:
+    rule "1" if income > $0:
+        return $1
+
+@in_force(since=date(2020, 1, 1))
+def rate(income: Money) -> Money:
+    rule "1":
+        return $2
+"#;
+    insta::assert_snapshot!(check_cli("every-day", src, &[]), @"
+    expected gap in `rate` (law.stone:5): the 2019 text says nothing about a zero income
+    7 queries: 6 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
+    exit: 0
+    ");
+    insta::assert_snapshot!(check_cli("one-day", src, &["--at", "2021-06-01"]), @"
+    4 queries: 4 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
+    exit: 0
+    ");
 }
 
 #[test]

@@ -31,6 +31,9 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
     }
     c.apply_amendments();
     c.resolve_beats();
+    c.p.currencies = c.currency.into_iter().map(|(file, (currency, _))| {
+        (file, match currency { ast::Currency::Usd => '$', ast::Currency::Eur => '€' })
+    }).collect();
     (c.p, c.diags)
 }
 
@@ -78,6 +81,14 @@ struct FuncSlot<'a> {
     module: usize,
     amends: Vec<&'a ast::Expr>,
     targets: Vec<FuncId>,
+    state: FuncState,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FuncState {
+    Todo,
+    Busy,
+    Done,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -222,8 +233,8 @@ impl<'a> Checker<'a> {
                         self.define(mi, &c.name, Def::Const(self.consts.len() - 1));
                     }
                     ast::Item::Func(f) => {
-                        let (is_check, amends) = self.decorators(f);
                         let id = FuncId(self.p.funcs.len() as u32);
+                        let (is_check, amends) = self.decorators(f, id);
                         self.p.funcs.push(ir::Func {
                             id,
                             name: f.name.name.clone(),
@@ -238,7 +249,7 @@ impl<'a> Checker<'a> {
                             is_amendment: !amends.is_empty(),
                             span: f.span,
                         });
-                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![] });
+                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], state: FuncState::Todo });
                         self.beats.push(vec![]);
                         self.define(mi, &f.name, Def::Func(id));
                     }
@@ -257,8 +268,9 @@ impl<'a> Checker<'a> {
         self.own[mi].insert(name.name.clone(), (def, name.span));
     }
 
-    fn decorators(&mut self, f: &'a ast::FuncDef) -> (bool, Vec<&'a ast::Expr>) {
+    fn decorators(&mut self, f: &'a ast::FuncDef, id: FuncId) -> (bool, Vec<&'a ast::Expr>) {
         let mut is_check = false;
+        let mut explore = None;
         let mut amends = vec![];
         for d in &f.decorators {
             match d.name.name.as_str() {
@@ -268,13 +280,26 @@ impl<'a> Checker<'a> {
                     }
                     is_check = true;
                 }
+                "explore" => {
+                    if !d.args.is_empty() {
+                        self.err("syntax", "`@explore` takes no arguments", d.span);
+                    }
+                    explore = Some(d.span);
+                }
                 "amends" => {
                     if d.args.is_empty() || d.args.iter().any(|a| a.name.is_some()) {
                         self.err("syntax", "`@amends` takes one or more function names: `@amends(f, g)`", d.span);
                     }
                     amends.extend(d.args.iter().map(|a| &a.value));
                 }
-                other => self.err("name", format!("unknown decorator `@{other}`; use `@check` or `@amends(target)`"), d.name.span),
+                other => self.err("name", format!("unknown decorator `@{other}`; use `@check`, `@explore` or `@amends(target)`"), d.name.span),
+            }
+        }
+        if let Some(span) = explore {
+            if is_check || !amends.is_empty() {
+                self.err("type", "`@explore` cannot be combined with `@check` or `@amends`", span);
+            } else {
+                self.p.explores.insert(id);
             }
         }
         if is_check && !amends.is_empty() {
@@ -460,6 +485,7 @@ impl<'a> Checker<'a> {
             } else {
                 match &def.ret {
                     Some(t) => self.resolve_type(mi, t),
+                    None if self.p.explores.contains(&self.p.funcs[fi].id) => Type::Error,
                     None => {
                         self.err("type", format!("`{}` needs a return type: `-> Type`", def.name.name), def.name.span);
                         Type::Error
@@ -587,12 +613,17 @@ impl<'a> Checker<'a> {
     // ------------------------------------------------------------ functions
 
     fn lower_func(&mut self, fi: usize) {
+        if self.funcs[fi].state != FuncState::Todo {
+            return;
+        }
+        self.funcs[fi].state = FuncState::Busy;
         let (def, mi) = (self.funcs[fi].def, self.funcs[fi].module);
         let f = &self.p.funcs[fi];
+        let explore = self.p.explores.contains(&f.id);
         let ctx = if f.is_check { Ctx::Check } else { Ctx::Func };
         let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
         let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], row: None, at_start: true };
-        let body = if f.is_amendment {
+        let mut body = if f.is_amendment {
             self.lower_amendment_body(&mut b, fi, def)
         } else {
             let (block, done) = self.lower_body(&mut b, fi, &def.body);
@@ -601,9 +632,48 @@ impl<'a> Checker<'a> {
             }
             block
         };
+        if explore {
+            if def.ret.is_none() {
+                if matches!(def.body.last(), Some(ast::Stmt::Return { .. }))
+                    && let Some(ir::Stmt::Return(value)) = body.last()
+                {
+                    b.ret = value.ty.clone();
+                    self.convert_returns(&mut body, &b.ret);
+                } else {
+                    self.err("return", "`@explore` needs a final `return` or an explicit return type", def.name.span);
+                }
+            }
+            if !has_error(&b.ret) && !is_numeric(&b.ret) && b.ret != Type::Date {
+                self.err("type", "`@explore` must return Int, Number, Money, Percent or Date", def.name.span);
+            }
+        }
         let f = &mut self.p.funcs[fi];
+        f.ret = b.ret;
         f.body = body;
         f.locals = b.locals;
+        self.funcs[fi].state = FuncState::Done;
+    }
+
+    fn convert_returns(&mut self, block: &mut ir::Block, ty: &Type) {
+        for stmt in block {
+            match stmt {
+                ir::Stmt::Return(value) if !can_convert(value, ty) => {
+                    let msg = format!("expected `{}`, found `{}`", self.ty_name(ty), self.ty_name(&value.ty));
+                    self.err("type", msg, value.span);
+                }
+                ir::Stmt::Return(value) if value.ty != *ty => *value = convert(value.clone(), ty),
+                ir::Stmt::If { then, else_, .. } => {
+                    self.convert_returns(then, ty);
+                    self.convert_returns(else_, ty);
+                }
+                ir::Stmt::Match { arms, .. } => {
+                    for arm in arms {
+                        self.convert_returns(&mut arm.body, ty);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// A function body: statements, or bindings followed by a rule group.
@@ -1738,6 +1808,15 @@ impl<'a> Checker<'a> {
             self.err("type", format!("a constant cannot call `{name}`, which has parameters"), span);
             return error_expr(span);
         }
+        let fi = f.0 as usize;
+        if self.p.explores.contains(&f) && self.funcs[fi].def.ret.is_none() {
+            if self.funcs[fi].state == FuncState::Busy {
+                self.err("type", format!("recursive calls to `{name}` need an explicit return type"), span);
+                return error_expr(span);
+            }
+            self.lower_func(fi);
+        }
+        let func = self.p.func(f);
         let params: Vec<(String, Type)> = func.params.iter().map(|l| func.local(*l)).map(|l| (l.name.clone(), l.ty.clone())).collect();
         let ret = func.ret.clone();
         let names: Vec<&str> = params.iter().map(|(n, _)| n.as_str()).collect();
@@ -1820,7 +1899,7 @@ impl<'a> Checker<'a> {
                 let op = if name == "min" { Builtin::Min } else { Builtin::Max };
                 builtin(op, xs, ty)
             }
-            "abs" | "floor" | "ceil" | "len" | "year" | "month" | "day" => {
+            "abs" | "len" | "year" | "month" | "day" => {
                 let bound = self.bind_args(args, &["x"], name, true);
                 self.missing_args(&bound, &["x"], 1, name, span);
                 let x = self.arg_infer(b, bound[0], span);
@@ -1829,8 +1908,6 @@ impl<'a> Checker<'a> {
                 }
                 let (op, ty) = match (name, &x.ty) {
                     ("abs", t) if is_numeric(t) => (Builtin::Abs, Some(t.clone())),
-                    ("floor" | "ceil", Type::Int | Type::Number) => (round_op(name), Some(Type::Int)),
-                    ("floor" | "ceil", Type::Money) => (round_op(name), Some(Type::Money)),
                     ("len", Type::List(_) | Type::Dict(..)) => (Builtin::Len, Some(Type::Int)),
                     ("year", Type::Date) => (Builtin::Year, Some(Type::Int)),
                     ("month", Type::Date) => (Builtin::Month, Some(Type::Int)),
@@ -1842,30 +1919,32 @@ impl<'a> Checker<'a> {
                     self.err("type", msg, x.span);
                     return error_expr(span);
                 };
-                let x = if matches!(op, Builtin::Floor | Builtin::Ceil) { promote(x) } else { x };
                 builtin(op, vec![x], ty)
             }
-            "round" => {
+            "round" | "floor" | "ceil" => {
                 let names = ["x", "digits"];
                 let bound = self.bind_args(args, &names, name, true);
                 self.missing_args(&bound, &names, 1, name, span);
                 let x = self.arg_infer(b, bound[0], span);
-                let digits = match bound[1] {
-                    Some(d) => self.check(b, d, &Type::Int),
-                    None => mk(K::Lit(Lit::Int(0.into())), Type::Int, span),
-                };
+                let digits = bound[1].map(|d| self.check(b, d, &Type::Int));
                 let x = match &x.ty {
                     Type::Error => return error_expr(span),
                     Type::Int => promote(x),
                     Type::Number | Type::Money | Type::Percent => x,
                     other => {
-                        let msg = format!("`round` does not take `{}`", self.ty_name(other));
+                        let msg = format!("`{name}` does not take `{}`", self.ty_name(other));
                         self.err("type", msg, x.span);
                         return error_expr(span);
                     }
                 };
-                let ty = x.ty.clone();
-                builtin(Builtin::Round, vec![x, digits], ty)
+                let op = if name == "round" { Builtin::Round } else { round_op(name) };
+                let ty = if op != Builtin::Round && digits.is_none() && x.ty == Type::Number { Type::Int } else { x.ty.clone() };
+                let args = if op == Builtin::Round {
+                    vec![x, digits.unwrap_or_else(|| mk(K::Lit(Lit::Int(0.into())), Type::Int, span))]
+                } else {
+                    std::iter::once(x).chain(digits).collect()
+                };
+                builtin(op, args, ty)
             }
             "range" => {
                 let names = ["start", "stop"];
@@ -1900,7 +1979,7 @@ impl<'a> Checker<'a> {
                 let [y, m, d] = lits.as_slice() else {
                     return builtin(Builtin::Date, xs, Type::Date);
                 };
-                let valid = (1..=9999).contains(y)
+                let valid = (-value::MAX_YEAR..=value::MAX_YEAR).contains(y)
                     && (1..=12).contains(m)
                     && (1..=31).contains(d)
                     && value::civil_from_days(value::days_from_civil(*y, *m as u32, *d as u32)) == (*y, *m as u32, *d as u32);
@@ -2304,6 +2383,8 @@ pub fn dump(p: &ir::Program) -> String {
             " @check"
         } else if f.is_amendment {
             " @amends (rules merged into the target)"
+        } else if p.explores.contains(&f.id) {
+            " @explore"
         } else {
             ""
         };
@@ -3195,18 +3276,33 @@ def f(o: Ok) -> Int:
     }
 
     #[test]
-    fn loader_reads_files_under_root() {
+    fn loader_follows_imports_and_amendments_but_ignores_other_errors() {
         let root = std::env::temp_dir().join(format!("stone-loader-{}", std::process::id()));
         std::fs::create_dir_all(root.join("usc/t26")).unwrap();
         std::fs::write(root.join("usc/t26/s164.stone"), "CAP = $10_000\n").unwrap();
-        std::fs::write(root.join("main.stone"), "from usc.t26.s164 import CAP\n\ndef cap() -> Money:\n    return CAP\n").unwrap();
+        std::fs::write(root.join("main.stone"), "from usc.t26.s164 import CAP\n\ndef cap() -> Money:\n    rule \"base\": return CAP\n").unwrap();
+        std::fs::write(root.join("extra.stone"), "from main import cap\nfrom helper import greater\n\n@amends(cap)\ndef bump() -> Money:\n    rule \"amend\" if True, beats \"base\": return greater()\n").unwrap();
+        std::fs::write(root.join("helper.stone"), "def greater() -> Money:\n    rule \"initial\": return $20_000\n").unwrap();
+        std::fs::write(root.join("second.stone"), "@amends(helper.greater)\ndef raise_again() -> Money:\n    rule \"later\" if True, beats \"initial\": return $30_000\n").unwrap();
+        std::fs::write(root.join("not_in_scope.stone"), "def unfinished(:\n").unwrap();
+        std::fs::write(root.join("also_not_in_scope.stone"), "from main import no_such_function\n").unwrap();
         let c = crate::compile_files(&root, &[root.join("main.stone")]);
-        let out = format!("{}{}", c.sources.render(&c.diagnostics), dump(&c.program));
+        let out = match c.program.find_func("main.cap").filter(|_| !c.has_errors()) {
+            Some(id) => {
+                let (v, trace) = crate::eval::call(&c.program, id, vec![]).unwrap();
+                format!("{}\n{}", crate::value::to_json(&c.program, &crate::ir::Type::Money, &v), crate::eval::render_trace(&c.program, &trace))
+            }
+            None => c.sources.render(&c.diagnostics),
+        };
         std::fs::remove_dir_all(&root).ok();
-        insta::assert_snapshot!(out, @"
-        const usc.t26.s164.CAP: Money = $10000
-        def main.cap() -> Money
-          return CAP
-        ");
+        insta::assert_snapshot!(out, @r#"
+        "30000"
+        main.cap() = 30000
+          applicable: "base", "amend"
+          by "amend"
+          helper.greater() = 30000
+            applicable: "initial", "later"
+            by "later"
+        "#);
     }
 }

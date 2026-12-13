@@ -79,17 +79,6 @@ fn root_of(args: &Args) -> PathBuf {
     args.root.clone().unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Entries to load: the given files plus every other `.stone` file under the root.
-fn load_set(args: &Args, files: &[String]) -> Vec<PathBuf> {
-    let mut set = entry_paths(args, files);
-    for p in stone::law_files(&root_of(args)) {
-        if !set.contains(&p) {
-            set.push(p);
-        }
-    }
-    set
-}
-
 /// Paths given on the command line are relative to the current directory; the loader wants them under root.
 fn entry_paths(args: &Args, files: &[String]) -> Vec<PathBuf> {
     let root = absolutize(&root_of(args));
@@ -111,15 +100,15 @@ fn run(args: &Args) -> ExitCode {
         eprint!("{USAGE}");
         return ExitCode::from(2);
     };
-    let compiled = stone::compile_files(&root_of(args), &load_set(args, std::slice::from_ref(file)));
+    let entries = entry_paths(args, std::slice::from_ref(file));
+    let compiled = stone::compile_files(&root_of(args), &entries);
     if compiled.has_errors() {
         eprint!("{}", compiled.sources.render(&compiled.diagnostics));
         return ExitCode::from(1);
     }
     let program = &compiled.program;
     // Prefer the function of the named file: two laws may use the same name.
-    let entry = entry_paths(args, std::slice::from_ref(file)).remove(0);
-    let module = entry.with_extension("").to_string_lossy().replace(['/', '\\'], ".");
+    let module = stone::loader::module_path(&root_of(args), &entries[0]);
     let Some(fid) = program.find_func(&format!("{module}.{function}")).or_else(|| program.find_func(function)) else {
         eprintln!("error: no function named {function}");
         return ExitCode::from(1);
@@ -184,7 +173,8 @@ fn check(args: &Args) -> ExitCode {
         eprint!("{USAGE}");
         return ExitCode::from(2);
     }
-    let compiled = stone::compile_files(&root_of(args), &load_set(args, &args.positional));
+    let entries = entry_paths(args, &args.positional);
+    let compiled = stone::compile_files(&root_of(args), &entries);
     if compiled.has_errors() {
         eprint!("{}", compiled.sources.render(&compiled.diagnostics));
         return ExitCode::from(1);
@@ -196,22 +186,24 @@ fn check(args: &Args) -> ExitCode {
     if let Some(t) = args.timeout_ms {
         options.timeout_ms = t;
     }
-    let result = analysis::analyze(&compiled.program, &options);
-    // Report only findings located in the files named on the command line.
-    let wanted: Vec<String> = entry_paths(args, &args.positional).iter().map(|p| p.to_string_lossy().into_owned()).collect();
-    let span_wanted = |span: &stone::diag::Span| {
-        let path = &compiled.sources.get(span.file).path;
-        wanted.iter().any(|w| path.ends_with(w.as_str()))
-    };
-    let in_wanted = |d: &stone::diag::Diagnostic| d.labels.first().is_none_or(|(span, _)| span_wanted(span));
-    let findings: Vec<&analysis::Finding> = result.findings.iter().filter(|f| span_wanted(&f.span)).collect();
-    let mut diags = compiled.diagnostics.clone();
-    diags.extend(result.diagnostics.iter().filter(|d| in_wanted(d)).cloned());
+    let result = analysis::analyze_files(&compiled.program, &options, |file| {
+        entries.iter().any(|entry| entry == Path::new(&compiled.sources.get(file).path))
+    });
+    let findings = result.findings;
+    let mut diags = compiled.diagnostics;
+    diags.extend(result.diagnostics);
     print!("{}", compiled.sources.render(&diags));
+    for check in findings.iter().filter(|f| f.kind == "check" && f.status == analysis::Status::Proved) {
+        println!("proved: {}", check.func.rsplit('.').next().unwrap_or(&check.func));
+    }
+    let explores: Vec<_> = findings.iter().filter(|f| f.kind == "explore").cloned().collect();
+    print!("{}", analysis::render_findings(&explores));
     let count = |f: fn(&analysis::Status) -> bool| findings.iter().filter(|x| f(&x.status)).count();
     let proved = count(|s| matches!(s, analysis::Status::Proved));
     let failed = count(|s| matches!(s, analysis::Status::Failed { .. }));
     let unknown = count(|s| matches!(s, analysis::Status::Unknown { .. }));
-    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown", findings.len());
+    let explored = count(|s| matches!(s, analysis::Status::Explored(_)));
+    let summary = if explored > 0 { format!(", {explored} explored") } else { String::new() };
+    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown{summary}", findings.len());
     if diags.iter().any(|d| d.is_error()) { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }

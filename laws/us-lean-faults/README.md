@@ -41,7 +41,7 @@ Every case is in `runs.json`. A fault happens at run time in these:
 | `usc/t42/s19502.stone` | `eligible_if` | `twelve-houses-assumed-true`, `-false` | `false`, `true`: neither answer agrees with itself |
 | `usc/t42/s7541.stone` | `useful_life_naive` | `truck-6000-naive` | error **conflict**; `useful_life` with the 7521(g) standard gives 10 years / 100,000 miles, with 7521(h) error **assume** (the standard does not cover the truck) |
 
-`eligible_landlord` of `usc/t42/s19502.stone` is not in `runs.json`: running it on `s19502.small-landlord.json` or `s19502.twelve-houses.json` overflows the interpreter's stack instead of reporting `recursion` (ISSUES.md, issue 2).
+The literal circular definitions are in `.compile-errors/s19502.stone`. `stone run` rejects them with a `cycle` error before evaluation.
 
 ## How faithful
 

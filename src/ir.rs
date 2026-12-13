@@ -43,14 +43,19 @@ pub enum Type {
 
 #[derive(Debug, Default)]
 pub struct Program {
+    pub currencies: std::collections::HashMap<crate::diag::FileId, char>,
     pub modules: Vec<ModuleInfo>,
     pub enums: Vec<EnumInfo>,
     pub records: Vec<RecordInfo>,
     pub consts: Vec<ConstInfo>,
     pub funcs: Vec<Func>,
+    pub explores: std::collections::HashSet<FuncId>,
 }
 
 impl Program {
+    pub fn currency(&self, file: crate::diag::FileId) -> char {
+        self.currencies.get(&file).copied().unwrap_or('$')
+    }
     pub fn func(&self, id: FuncId) -> &Func {
         &self.funcs[id.0 as usize]
     }

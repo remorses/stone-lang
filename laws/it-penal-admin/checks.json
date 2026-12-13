@@ -2,7 +2,7 @@
   { "file": "it/cp/pene.stone", "expect": [], "proved": ["four_aggravating_reach_the_triple", "four_mitigating_reach_the_quarter"] },
   {
     "file": "it/cp/art640.stone",
-    "expect": [],
+    "expect": [{ "kind": "dead-rule", "func": "ex_officio" }],
     "proved": [
       "frame_is_ordered",
       "reiterated_recidivist_never_below_the_ordinary_minimum",
@@ -13,7 +13,6 @@
   {
     "file": "it/cp/art649bis.stone",
     "expect": [
-      { "kind": "dead-rule", "func": "ex_officio" },
       { "kind": "check-failed", "func": "incapable_victim_ex_officio" }
     ],
     "proved": []

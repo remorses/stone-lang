@@ -7,25 +7,48 @@ use crate::parser;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Parse `entries` and, transitively, every module they import (`from a.b import x` is `root/a/b.stone`).
-/// Returns modules in dependency order (imports first).
+/// Read the entry files, their imports, and amendments targeting any included module.
+/// Only return diagnostics from that closure. Dependencies precede their users.
 pub fn load(root: &Path, entries: &[PathBuf], sources: &mut SourceMap) -> (Vec<ast::Module>, Vec<Diagnostic>) {
     let fetch = |path: &str| -> Option<(String, String)> {
         let rel = module_file(path);
         let text = std::fs::read_to_string(root.join(&rel)).ok()?;
         Some((rel, text))
     };
-    let mut loader = Loader { sources, fetch: &fetch, state: HashMap::new(), stack: vec![], out: vec![], diags: vec![] };
-    for entry in entries {
+    let mut loader = Loader { sources, fetch: &fetch, parsed: HashMap::new(), state: HashMap::new(), stack: vec![], out: vec![], diags: vec![] };
+    let files = crate::law_files(root);
+    for entry in entries.iter().chain(&files) {
         let path = module_path(root, entry);
-        if loader.state.contains_key(&path) {
+        if loader.parsed.contains_key(&path) {
             continue;
         }
         // Relative entries are relative to the root.
         let file = if entry.is_absolute() { entry.clone() } else { root.join(entry) };
         match std::fs::read_to_string(&file) {
-            Ok(text) => loader.visit(&path, Some((entry.display().to_string(), text)), None),
-            Err(e) => loader.diags.push(unlocated("name", format!("cannot read `{}`: {e}", entry.display()))),
+            Ok(text) => {
+                let parsed = loader.parse(&path, entry.display().to_string(), text);
+                loader.parsed.insert(path, parsed);
+            }
+            Err(e) if entries.contains(entry) => loader.diags.push(unlocated("name", format!("cannot read `{}`: {e}", entry.display()))),
+            Err(_) => {}
+        }
+    }
+    for entry in entries {
+        let path = module_path(root, entry);
+        if loader.parsed.contains_key(&path) {
+            loader.visit(&path, None);
+        }
+    }
+    loop {
+        let mut amendments: Vec<_> = loader.parsed.iter()
+            .filter(|(_, (module, _))| amendment_targets(module).iter().any(|(path, _)| loader.state.get(path) == Some(&State::Done)))
+            .map(|(path, _)| path.clone()).collect();
+        if amendments.is_empty() {
+            break;
+        }
+        amendments.sort();
+        for path in amendments {
+            loader.visit(&path, None);
         }
     }
     (loader.out, loader.diags)
@@ -35,9 +58,9 @@ pub fn load(root: &Path, entries: &[PathBuf], sources: &mut SourceMap) -> (Vec<a
 pub fn load_sources(files: &[(&str, &str)], sources: &mut SourceMap) -> (Vec<ast::Module>, Vec<Diagnostic>) {
     let map: HashMap<&str, &str> = files.iter().copied().collect();
     let fetch = |path: &str| map.get(path).map(|text| (module_file(path), text.to_string()));
-    let mut loader = Loader { sources, fetch: &fetch, state: HashMap::new(), stack: vec![], out: vec![], diags: vec![] };
+    let mut loader = Loader { sources, fetch: &fetch, parsed: HashMap::new(), state: HashMap::new(), stack: vec![], out: vec![], diags: vec![] };
     for (path, _) in files {
-        loader.visit(path, None, None);
+        loader.visit(path, None);
     }
     (loader.out, loader.diags)
 }
@@ -48,7 +71,7 @@ fn module_file(path: &str) -> String {
 }
 
 /// Dotted module path of a file: its path from `root` without the extension.
-fn module_path(root: &Path, file: &Path) -> String {
+pub fn module_path(root: &Path, file: &Path) -> String {
     // Relative entries are already relative to the root.
     let rel = if file.is_relative() {
         Some(file.to_path_buf())
@@ -81,6 +104,7 @@ enum State {
 struct Loader<'s, 'f> {
     sources: &'s mut SourceMap,
     fetch: &'f dyn Fn(&str) -> Option<(String, String)>,
+    parsed: HashMap<String, (ast::Module, Vec<Diagnostic>)>,
     state: HashMap<String, State>,
     stack: Vec<String>,
     out: Vec<ast::Module>,
@@ -88,8 +112,15 @@ struct Loader<'s, 'f> {
 }
 
 impl Loader<'_, '_> {
+    fn parse(&mut self, path: &str, file_path: String, text: String) -> (ast::Module, Vec<Diagnostic>) {
+        let file = self.sources.add(file_path, text.clone());
+        let (mut module, diags) = parser::parse(&text, file);
+        module.path = path.to_string();
+        (module, diags)
+    }
+
     /// Depth-first: dependencies are pushed to `out` before the module that needs them.
-    fn visit(&mut self, path: &str, source: Option<(String, String)>, from: Option<Span>) {
+    fn visit(&mut self, path: &str, from: Option<Span>) {
         match self.state.get(path) {
             Some(State::Done | State::Missing) => return,
             Some(State::Visiting) => {
@@ -105,7 +136,9 @@ impl Loader<'_, '_> {
             }
             None => {}
         }
-        let Some((file_path, text)) = source.or_else(|| (self.fetch)(path)) else {
+        let Some((module, diags)) = self.parsed.remove(path)
+            .or_else(|| (self.fetch)(path).map(|(file, text)| self.parse(path, file, text)))
+        else {
             let message = format!("module `{path}` not found");
             let d = match from {
                 Some(span) => Diagnostic::error("name", message, span),
@@ -115,14 +148,11 @@ impl Loader<'_, '_> {
             self.state.insert(path.to_string(), State::Missing);
             return;
         };
-        let file = self.sources.add(file_path, text.clone());
-        let (mut module, diags) = parser::parse(&text, file);
         self.diags.extend(diags);
-        module.path = path.to_string();
         self.state.insert(path.to_string(), State::Visiting);
         self.stack.push(path.to_string());
         for (dep, span) in dependencies(&module) {
-            self.visit(&dep, None, Some(span));
+            self.visit(&dep, Some(span));
         }
         self.stack.pop();
         self.state.insert(path.to_string(), State::Done);
@@ -136,33 +166,48 @@ fn dependencies(module: &ast::Module) -> Vec<(String, Span)> {
     for item in &module.items {
         match item {
             ast::Item::Import(imp) => {
-                let path = imp.module.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".");
+                let path = import_path(imp);
                 let span = match (imp.module.first(), imp.module.last()) {
                     (Some(a), Some(b)) => a.span.to(b.span),
                     _ => imp.span,
                 };
                 deps.push((path, span));
             }
-            ast::Item::Func(f) => {
-                for d in &f.decorators {
-                    if d.name.name != "amends" {
-                        continue;
-                    }
-                    let Some(arg) = d.args.first() else { continue };
-                    let Some(parts) = dotted(&arg.value) else { continue };
-                    if parts.len() < 2 {
-                        continue;
-                    }
-                    let path = parts[..parts.len() - 1].join(".");
-                    if path != module.path {
-                        deps.push((path, arg.value.span));
-                    }
-                }
-            }
             _ => {}
         }
     }
+    deps.extend(amendment_targets(module));
     deps
+}
+
+fn import_path(imp: &ast::Import) -> String {
+    imp.module.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".")
+}
+
+fn amendment_targets(module: &ast::Module) -> Vec<(String, Span)> {
+    let mut targets = Vec::new();
+    for item in &module.items {
+        let ast::Item::Func(f) = item else { continue };
+        for d in &f.decorators {
+            if d.name.name != "amends" {
+                continue;
+            }
+            for arg in &d.args {
+                let Some(parts) = dotted(&arg.value) else { continue };
+                let path = match parts.as_slice() {
+                    [name] => module.items.iter().find_map(|item| match item {
+                        ast::Item::Import(imp) if imp.names.iter().any(|n| n.name == *name) => Some(import_path(imp)),
+                        _ => None,
+                    }),
+                    _ => Some(parts[..parts.len() - 1].join(".")),
+                };
+                if let Some(path) = path.filter(|p| p != &module.path) {
+                    targets.push((path, arg.value.span));
+                }
+            }
+        }
+    }
+    targets
 }
 
 fn dotted(e: &ast::Expr) -> Option<Vec<String>> {

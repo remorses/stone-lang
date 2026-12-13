@@ -43,7 +43,6 @@
   {
     "file": "usc/t42/s19502.stone",
     "expect": [
-      { "kind": "cycle", "func": "eligible_landlord" },
       { "kind": "check-failed", "func": "some_reading_is_consistent" }
     ],
     "proved": ["at_most_one_reading_is_consistent"]

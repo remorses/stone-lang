@@ -636,22 +636,49 @@ fn recursion_on_previous_year() {
 
 #[test]
 fn recursion_limit() {
-    let mut p = P::default();
-    let me = p.next_func();
-    let n = || local(0, Type::Int);
-    // def depth(n: Int) -> Int: return 0 if n <= 0 else depth(n - 1) + 1
-    let body = ex(
-        ExprKind::If {
-            cond: Box::new(bin(Le, n(), int(0))),
-            then: Box::new(int(0)),
-            else_: Box::new(bin(Add, at(call(me, vec![bin(Sub, n(), int(1))], Type::Int), 5), int(1))),
-        },
-        Type::Int,
-    );
-    let f = p.func("depth", vec![("n", Type::Int)], 1, Type::Int, vec![ret(body)]);
-    let deepest = (eval::MAX_DEPTH - 1) as i64;
-    insta::assert_snapshot!(p.run(f, serde_json::json!({ "n": deepest })), @"9999");
-    insta::assert_snapshot!(p.run(f, serde_json::json!({ "n": deepest + 1 })), @"error[recursion]: recursion deeper than 10000 calls (in `test.depth`)");
+    let c = stone::compile_sources(&[("law", r#"
+def depth(n: Int) -> Int:
+    rule "recurse" if n > 0:
+        return depth(n - 1) + 1
+    rule "base" else:
+        return 0
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let f = c.program.find_func("depth").unwrap();
+    let deepest = eval::MAX_DEPTH - 1;
+    let (v, _) = eval::call(&c.program, f, vec![Value::Int(deepest.into())]).unwrap();
+    assert_eq!(v, Value::Int(deepest.into()));
+    let err = eval::call(&c.program, f, vec![Value::Int(eval::MAX_DEPTH.into())]).unwrap_err();
+    insta::assert_snapshot!(format!("[{}] {}", err.diagnostic().code, err.diagnostic().message), @"[recursion] recursion deeper than 1024 calls (in `law.depth`)");
+}
+
+#[test]
+fn money_input_and_display() {
+    let c = stone::compile_sources(&[("law", r#"
+class Result:
+    unrounded: Money
+    down: Money
+    up: Money
+    numeric: Number
+
+def split(x: Money) -> Result:
+    rule "portion":
+        return Result(unrounded=x / 3, down=floor(x / 3, 2), up=ceil(x / 3, 2), numeric=floor(-1.245, 2))
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let f = c.program.find_func("split").unwrap();
+    let subcent: serde_json::Value = serde_json::from_str(r#"{"x":0.0100000000000000001}"#).unwrap();
+    let bad = value::args_from_json(&c.program, f, &subcent).unwrap_err();
+    let args = value::args_from_json(&c.program, f, &serde_json::json!({"x": "692.00"})).unwrap();
+    let (v, trace) = eval::call(&c.program, f, args).unwrap();
+    let json = value::to_json(&c.program, &c.program.func(f).ret, &v);
+    insta::assert_snapshot!(format!("{bad}\n{json}\n{}", eval::render_trace(&c.program, &trace)), @r#"
+    x: Money inputs must be in whole cents
+    {"down":"230.66","numeric":"-1.25","unrounded":"230.67 (692/3)","up":"230.67"}
+    law.split(x=692) = Result(unrounded=230.67 (692/3), down=230.66, up=230.67, numeric=-1.25)
+      applicable: "portion"
+      by "portion"
+    "#);
 }
 
 /// Constants are computed once; a rule group behind a constant shows up once in the trace.
@@ -715,7 +742,7 @@ fn json_round_trip() {
         "factor": 1.5e2,
         "spouse": { "name": "Ada", "born": "1990-02-28" },
         "guardian": null,
-        "revenue": { "2024": 10, "2025": "1/3" },
+        "revenue": { "2024": 10, "2025": "0.33" },
         "by_date": [["2025-04-15", 1]],
         "losses": [0.1, "2.50"],
     } });
@@ -743,7 +770,7 @@ fn json_round_trip() {
       "rate": "24%",
       "revenue": {
         "2024": "10",
-        "2025": "1/3"
+        "2025": "0.33"
       },
       "spouse": {
         "born": "1990-02-28",

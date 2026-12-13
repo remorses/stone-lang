@@ -22,7 +22,7 @@
 
 use crate::diag::{Diagnostic, Severity, Span};
 use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, Stmt, Type};
-use crate::smt::{self, Answer, ErrorKind, Model, SymFunc, TermId};
+use crate::smt::{self, Answer, ErrorKind, MVal, Model, OptBound, SymFunc, TermId};
 use num_traits::Signed;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -53,6 +53,14 @@ pub enum Status {
     /// dead rules (their failure is that no input exists).
     Failed { witness: String },
     Unknown { reason: String },
+    Explored(Extremum),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Extremum {
+    Finite { value: String, witness: String },
+    Unbounded,
+    NoReturn,
 }
 
 /// One verification question and its outcome (a `@check`, a rule group conflict/gap check, ...).
@@ -76,14 +84,18 @@ pub struct Analysis {
 }
 
 pub fn analyze(program: &Program, options: &Options) -> Analysis {
-    let mut out = Analysis { findings: vec![], diagnostics: vec![] };
-    cycles(program, &mut out);
+    analyze_files(program, options, |_| true)
+}
 
+/// Analyze definitions owned by selected files. Calls still see the entire program.
+pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(crate::diag::FileId) -> bool) -> Analysis {
+    let mut out = call_graph(program);
+    out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
     let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items };
     let mut units = Vec::new();
     let mut queries = Vec::new();
     for (i, c) in program.consts.iter().enumerate() {
-        if has_error(&c.ty) {
+        if !selected(c.span.file) || has_error(&c.ty) {
             continue;
         }
         let sym = smt::compile_const(program, ConstId(i as u32), &cfg);
@@ -91,25 +103,36 @@ pub fn analyze(program: &Program, options: &Options) -> Analysis {
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
     for f in &program.funcs {
-        if f.is_amendment || has_error(&f.ret) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+        if !selected(f.span.file) || f.is_amendment || has_error(&f.ret) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
             continue;
         }
         let sym = smt::compile(program, f.id, &cfg);
         let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
-    let (outcomes, missing) = solve(&mut units, &queries, options);
+    let (outcomes, mut missing) = solve(&mut units, &queries, options);
+    let extrema: Vec<_> = units.iter_mut().enumerate().map(|(i, unit)| {
+        unit.sym.objective.is_some().then(|| [false, true].map(|maximize| {
+            match explore(program, unit, i, maximize, options) {
+                Ok(status) => status,
+                Err(reason) => {
+                    missing = Some(reason.clone());
+                    Status::Unknown { reason }
+                }
+            }
+        }))
+    }).collect();
     if let Some(message) = &missing {
         out.diagnostics.push(Diagnostic {
             severity: Severity::Error,
             code: "z3",
-            message: "the z3 solver is not available; rules and checks were not verified".into(),
+            message: "the z3 solver is not available; results could not be verified".into(),
             labels: vec![],
             notes: vec![message.clone(), "install z3 (https://github.com/Z3Prover/z3) or pass its path".into()],
         });
     }
-    for unit in &units {
-        report(program, unit, &outcomes, missing.is_none(), &mut out);
+    for (unit, extremes) in units.iter().zip(extrema) {
+        report(program, unit, &outcomes, extremes, missing.is_none(), &mut out);
     }
     out
 }
@@ -123,6 +146,12 @@ pub fn render_findings(findings: &[Finding]) -> String {
             Status::Failed { witness } if witness.is_empty() => "failed".to_string(),
             Status::Failed { witness } => format!("failed: {witness}"),
             Status::Unknown { reason } => format!("unknown: {reason}"),
+            Status::Explored(Extremum::Finite { value, witness }) if witness.is_empty() => {
+                format!("explored: {value} (no inputs)")
+            }
+            Status::Explored(Extremum::Finite { value, witness }) => format!("explored: {value} (witness: {witness})"),
+            Status::Explored(Extremum::Unbounded) => "explored: unbounded".into(),
+            Status::Explored(Extremum::NoReturn) => "explored: no inputs return a value".into(),
         };
         out.push_str(&format!("{} {} {}: {status}\n", f.kind, f.func, f.subject));
     }
@@ -163,7 +192,7 @@ enum Question {
     Gap { group: usize, q: usize },
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
     Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, q: usize },
-    Check { q: usize, asserts: Vec<(Span, TermId)> },
+    Check { property: usize, errors: usize },
 }
 
 /// Satisfiable iff the asked-for situation can happen: the axioms and one of `goals`.
@@ -171,6 +200,7 @@ struct Query {
     unit: usize,
     goals: Vec<TermId>,
     label: String,
+    approximations: usize,
 }
 
 fn unit(owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> Unit {
@@ -180,26 +210,24 @@ fn unit(owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> U
 }
 
 fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<Question> {
-    let mut add = |goals: Vec<TermId>, label: String| {
-        queries.push(Query { unit, goals, label });
+    let mut add = |goals: Vec<TermId>, label: String, approximations| {
+        queries.push(Query { unit, goals, label, approximations });
         queries.len() - 1
     };
     let mut questions = Vec::new();
     for (gi, g) in sym.groups.iter().enumerate() {
-        questions.push(Question::Conflict { group: gi, q: add(vec![g.conflict], format!("g{gi}-conflict")) });
-        questions.push(Question::Gap { group: gi, q: add(vec![g.gap], format!("g{gi}-gap")) });
+        questions.push(Question::Conflict { group: gi, q: add(vec![g.conflict], format!("g{gi}-conflict"), sym.approx.len()) });
+        questions.push(Question::Gap { group: gi, q: add(vec![g.gap], format!("g{gi}-gap"), g.condition_approximations) });
         for (ri, r) in g.rules.iter().enumerate() {
-            let applicable = add(vec![r.applicable], format!("g{gi}-r{ri}-applicable"));
-            let remaining = add(vec![r.remaining], format!("g{gi}-r{ri}-remaining"));
+            let applicable = add(vec![r.applicable], format!("g{gi}-r{ri}-applicable"), g.condition_approximations);
+            let remaining = add(vec![r.remaining], format!("g{gi}-r{ri}-remaining"), g.condition_approximations);
             questions.push(Question::Dead { group: gi, rule: ri, applicable, remaining });
         }
     }
     // One question per error site; the same site can be reached several times (aggregates).
     let mut errors: Vec<(&smt::Site, Vec<TermId>)> = Vec::new();
-    let mut asserts = Vec::new();
     for site in &sym.sites {
-        if f.is_check && site.kind == ErrorKind::Assert {
-            asserts.push((site.span, site.guard));
+        if !site.report || (f.is_check && site.kind == ErrorKind::Assert) {
             continue;
         }
         let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition;
@@ -209,13 +237,14 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
         }
     }
     for (i, (site, guards)) in errors.into_iter().enumerate() {
-        let q = add(guards, format!("e{i}-{}", site.kind.code()));
+        let q = add(guards, format!("e{i}-{}", site.kind.code()), sym.approx.len());
         questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, q });
     }
     if f.is_check {
-        let guards: Vec<TermId> = asserts.iter().map(|(_, g)| *g).collect();
-        let q = add(guards, "check".into());
-        questions.push(Question::Check { q, asserts });
+        let guards = |property| sym.sites.iter().filter(|s| (s.report && s.kind == ErrorKind::Assert) == property).map(|s| s.guard).collect();
+        let property = add(guards(true), "check-assert".into(), sym.approx.len());
+        let errors = add(guards(false), "check-errors".into(), sym.approx.len());
+        questions.push(Question::Check { property, errors });
     }
     questions
 }
@@ -250,13 +279,13 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
                 missing = Some(m.clone());
                 Outcome::Unknown(m)
             }
-            Some(Answer::Sat(values)) => match classify(unit, &asserts[i], values) {
+            Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &asserts[i], values) {
                 Ok(model) => Outcome::Sat(model),
                 Err(Classified::Bad(r)) => Outcome::Unknown(r),
                 Err(Classified::Approximate(reasons)) => {
                     // Ask again with every approximation excluded: a model then is exact.
                     let mut a = asserts[i].clone();
-                    for p in &unit.sym.approx {
+                    for p in &unit.sym.approx[..queries[i].approximations] {
                         a.push(unit.sym.terms.not(p.reached));
                     }
                     retry.push((i, a, reasons));
@@ -283,7 +312,7 @@ fn refine(units: &mut [Unit], queries: &[Query], outcomes: &mut [Outcome], retry
         outcomes[i] = match answer {
             None | Some(Answer::Unsat) => Outcome::Unknown(needs),
             Some(Answer::Unknown(r) | Answer::NoSolver(r)) => Outcome::Unknown(r),
-            Some(Answer::Sat(values)) => match classify(unit, &a, values) {
+            Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &a, values) {
                 Ok(model) => Outcome::Sat(model),
                 Err(Classified::Bad(r)) => Outcome::Unknown(r),
                 Err(Classified::Approximate(_)) => Outcome::Unknown(needs),
@@ -311,7 +340,7 @@ fn polish(units: &mut [Unit], queries: &[Query], asserts: &[Vec<TermId>], outcom
             continue;
         }
         let mut a = asserts[i].clone();
-        for p in &unit.sym.approx {
+        for p in &unit.sym.approx[..queries[i].approximations] {
             a.push(unit.sym.terms.not(p.reached));
         }
         for t in fractional {
@@ -327,7 +356,7 @@ fn polish(units: &mut [Unit], queries: &[Query], asserts: &[Vec<TermId>], outcom
     let answers = run_batch(&jobs, &refs, options);
     for ((i, a), answer) in todo.into_iter().zip(answers) {
         if let Some(Answer::Sat(values)) = answer
-            && let Ok(model) = classify(&units[queries[i].unit], &a, values)
+            && let Ok(model) = classify(&units[queries[i].unit], queries[i].approximations, &a, values)
         {
             outcomes[i] = Outcome::Sat(model);
         }
@@ -342,7 +371,7 @@ enum Classified {
 }
 
 /// Self-check the model on the query (Cedar's decoder does the same) and look for approximations.
-fn classify(unit: &Unit, asserts: &[TermId], values: Vec<Option<smt::MVal>>) -> Result<Model, Classified> {
+fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<Option<MVal>>) -> Result<Model, Classified> {
     let terms = &unit.sym.terms;
     if values.iter().any(|v| v.is_none()) {
         return Err(Classified::Bad("the solver's model has values that are not rational numbers".into()));
@@ -352,7 +381,7 @@ fn classify(unit: &Unit, asserts: &[TermId], values: Vec<Option<smt::MVal>>) -> 
         return Err(Classified::Bad("internal: the solver's model does not satisfy the query".into()));
     }
     let mut reasons: Vec<String> = Vec::new();
-    for p in &unit.sym.approx {
+    for p in &unit.sym.approx[..approximations] {
         if model.bool(terms, p.reached) != Some(false) && !reasons.contains(&p.reason) {
             reasons.push(p.reason.clone());
         }
@@ -375,12 +404,10 @@ fn job(unit: &Unit, asserts: &[TermId], options: &Options) -> Option<Job> {
 
 /// One z3 process per job, on all cores.
 fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec<Option<Answer>> {
-    if let Some(dir) = &options.dump_smt {
-        let _ = std::fs::create_dir_all(dir);
+    if options.dump_smt.is_some() {
         for (job, q) in jobs.iter().zip(queries) {
             if let Some(job) = job {
-                let n = std::fs::read_dir(dir).map_or(0, |d| d.count());
-                let _ = std::fs::write(dir.join(format!("{n:04}-u{}-{}.smt2", q.unit, q.label)), &job.script);
+                dump_script(options, q.unit, &q.label, &job.script);
             }
         }
     }
@@ -404,11 +431,88 @@ fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec
     results.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
+fn dump_script(options: &Options, unit: usize, label: &str, script: &str) {
+    if let Some(dir) = &options.dump_smt {
+        let _ = std::fs::create_dir_all(dir);
+        let n = std::fs::read_dir(dir).map_or(0, |d| d.count());
+        let _ = std::fs::write(dir.join(format!("{n:04}-u{unit}-{label}.smt2")), script);
+    }
+}
+
+fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, options: &Options) -> Result<Status, String> {
+    let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an @explore function");
+    let mut asserts = unit.sym.axioms.clone();
+    asserts.push(returned);
+    let unknown = |reason: &str| Ok(Status::Unknown { reason: reason.into() });
+    let name = if maximize { "maximum" } else { "minimum" };
+    if unit.sym.terms.as_bool(returned) == Some(false) {
+        return Ok(Status::Explored(Extremum::NoReturn));
+    }
+    let script = unit.sym.terms.optimize_script(&asserts, &unit.leaves, options.timeout_ms, objective, maximize);
+    dump_script(options, index, name, &script);
+    let (answer, bound) = smt::run_optimize(&options.z3, &script, options.timeout_ms, unit.leaves.len());
+    let values = match answer {
+        Answer::Sat(values) => values,
+        Answer::Unsat => return Ok(Status::Explored(Extremum::NoReturn)),
+        Answer::Unknown(reason) => return unknown(&reason),
+        Answer::NoSolver(reason) => return Err(reason),
+    };
+    let mut model = match classify(unit, unit.sym.approx.len(), &asserts, values) {
+        Ok(model) => model,
+        Err(Classified::Bad(reason)) => return unknown(&reason),
+        Err(Classified::Approximate(reasons)) => return unknown(&format!("the solver's model needs {}", reasons.join(" and "))),
+    };
+    let verify = |unit: &Unit, asserts: &[TermId]| {
+        let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
+        dump_script(options, index, &format!("{name}-verify"), &script);
+        smt::run_z3(&options.z3, &script, options.timeout_ms, 0)
+    };
+    match bound {
+        Some(OptBound::Finite(bound)) => {
+            // Optimize sometimes returns a feasible model rather than an optimum.
+            if model.eval(&unit.sym.terms, objective) != Some(MVal::Num(bound.clone())) {
+                return unknown("the solver's model does not attain the reported bound");
+            }
+            let terms = &mut unit.sym.terms;
+            let limit = terms.num(terms.sort(objective), bound);
+            asserts.push(if maximize { terms.lt(limit, objective) } else { terms.lt(objective, limit) });
+            match verify(unit, &asserts) {
+                Answer::Unsat => {
+                    let value = unit.sym.render_val(program, &mut model, &smt::Val::Prim(objective), &ty);
+                    let witness = unit.sym.witness(program, &mut model);
+                    Ok(Status::Explored(Extremum::Finite { value, witness }))
+                }
+                Answer::Sat(_) => unknown("another input improves on the solver's reported bound"),
+                Answer::Unknown(reason) => unknown(&reason),
+                Answer::NoSolver(reason) => Err(reason),
+            }
+        }
+        Some(OptBound::Infinite { positive }) if positive == maximize => {
+            let terms = &mut unit.sym.terms;
+            if !terms.is_linear(asserts.iter().copied().chain([objective])) {
+                return unknown("the solver's unbounded result is not reliable outside linear arithmetic");
+            }
+            if !unit.sym.approx.is_empty() {
+                asserts.push(terms.or(unit.sym.approx.iter().map(|p| p.reached)));
+                match verify(unit, &asserts) {
+                    Answer::Unsat => {}
+                    Answer::Sat(_) => return unknown("the result may be unbounded only because of an approximation"),
+                    Answer::Unknown(reason) => return unknown(&reason),
+                    Answer::NoSolver(reason) => return Err(reason),
+                }
+            }
+            Ok(Status::Explored(Extremum::Unbounded))
+        }
+        Some(OptBound::Open) => unknown("the solver reported an open bound, not an attained optimum"),
+        _ => unknown("could not read the solver's objective bound"),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Findings and diagnostics
 // ---------------------------------------------------------------------------------------------
 
-fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bool, out: &mut Analysis) {
+fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<[Status; 2]>, warn_unknown: bool, out: &mut Analysis) {
     let f = &unit.owner;
     let name = &f.name;
     let push = |out: &mut Analysis, kind: &'static str, subject: String, span: Span, status: Status, diag: Option<Diagnostic>| {
@@ -485,13 +589,14 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bo
                     (Outcome::Unknown(reason), _) => (Status::Unknown { reason: reason.clone() }, None),
                     (Outcome::Unsat, applicable) => {
                         let why = match applicable {
-                            Outcome::Unsat if r.is_else => "another rule always applies",
-                            Outcome::Unsat => "its condition is never true where the group is reached",
-                            _ => "another applicable rule always beats it",
+                            Outcome::Unsat if r.is_else => "another rule always applies".into(),
+                            Outcome::Unsat => "its condition is never true where the group is reached".into(),
+                            _ if r.beaters.len() == 1 => format!("rule {:?} beats it whenever it applies", r.beaters[0]),
+                            _ if !r.beaters.is_empty() => format!("always beaten by one of: {}", r.beaters.iter().map(|b| format!("{b:?}")).collect::<Vec<_>>().join(", ")),
+                            _ => "another applicable rule always beats it".into(),
                         };
-                        let mut d = Diagnostic::warning("dead-rule", format!("rule {:?} of `{name}` never applies", r.cite), r.span).with_note(why);
-                        d.labels[0].1 = why.into();
-                        d.notes.clear();
+                        let mut d = Diagnostic::warning("dead-rule", format!("rule {:?} of `{name}` can never win", r.cite), r.span);
+                        d.labels[0].1 = why;
                         (Status::Failed { witness: String::new() }, Some(d))
                     }
                 };
@@ -517,20 +622,38 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bo
                 };
                 push(out, kind.code(), error_subject(*kind).into(), *span, status, diag);
             }
-            Question::Check { q, asserts } => {
-                let (status, diag, span) = match &outcomes[*q] {
+            Question::Check { property, errors } => {
+                let outcome = match (&outcomes[*property], &outcomes[*errors]) {
+                    (sat @ Outcome::Sat(_), _) | (_, sat @ Outcome::Sat(_)) => sat,
+                    (unknown @ Outcome::Unknown(_), _) | (_, unknown @ Outcome::Unknown(_)) => unknown,
+                    (unsat @ Outcome::Unsat, _) => unsat,
+                };
+                let (status, diag, span) = match outcome {
                     Outcome::Sat(model) => {
                         let mut model = model.clone();
                         let witness = sym.witness(program, &mut model);
-                        let span = asserts.iter().find(|(_, g)| model.bool(&sym.terms, *g) == Some(true)).map_or(f.span, |(s, _)| *s);
-                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), span).with_note(witness_note(&witness));
-                        d.labels[0].1 = "this assert fails".into();
-                        (Status::Failed { witness }, Some(d), span)
+                        let site = sym.sites.iter().find(|s| model.bool(&sym.terms, s.guard) == Some(true));
+                        let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
+                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at).with_note(witness_note(&witness));
+                        if let Some(s) = site {
+                            let span = s.precondition.map_or(s.span, |(_, assume)| assume);
+                            if at == span {
+                                d.labels[0].1 = "this assert fails".into();
+                            } else {
+                                d = d.with_label(span, format!("{} fails here", s.kind.code()));
+                            }
+                        }
+                        (Status::Failed { witness }, Some(d), at)
                     }
                     other => (status_of(other), None, f.span),
                 };
                 push(out, "check", "check".into(), span, status, diag);
             }
+        }
+    }
+    if let Some(extrema) = extrema {
+        for (subject, status) in ["minimum", "maximum"].into_iter().zip(extrema) {
+            push(out, "explore", subject.into(), f.span, status, None);
         }
     }
 }
@@ -557,6 +680,10 @@ fn error_message(kind: ErrorKind) -> &'static str {
         ErrorKind::Date => "a date can be invalid or out of range (years -9999 to 9999)",
         ErrorKind::Range => "a value can be out of range",
         ErrorKind::Precondition => "a call can break a precondition",
+        ErrorKind::Gap => "no rule applies",
+        ErrorKind::Conflict => "applicable rules conflict",
+        ErrorKind::Constant => "a constant fails",
+        ErrorKind::UnencodedCall => "a call is not fully encoded",
     }
 }
 
@@ -570,6 +697,9 @@ fn error_subject(kind: ErrorKind) -> &'static str {
         ErrorKind::Date => "date",
         ErrorKind::Range => "range",
         ErrorKind::Precondition => "call",
+        ErrorKind::Gap | ErrorKind::Conflict => "rule group",
+        ErrorKind::Constant => "constant",
+        ErrorKind::UnencodedCall => "call",
     }
 }
 
@@ -678,17 +808,19 @@ fn decreases(arg: Option<&Expr>, param: crate::ir::LocalId) -> bool {
     matches!(lhs.kind, ExprKind::Local(l) if l == param) && matches!(&rhs.kind, ExprKind::Lit(Lit::Int(k)) if k.is_positive())
 }
 
-fn cycles(program: &Program, out: &mut Analysis) {
+pub(crate) fn call_graph(program: &Program) -> Analysis {
+    let mut out = Analysis { findings: vec![], diagnostics: vec![] };
     let n = program.funcs.len();
     let calls: Vec<Vec<CallSite>> = program.funcs.iter().map(|f| if f.is_amendment { vec![] } else { calls_of(f) }).collect();
     let edges: Vec<Vec<usize>> = calls.iter().map(|cs| cs.iter().map(|c| c.callee.0 as usize).filter(|&c| c < n).collect()).collect();
     for scc in tarjan(&edges) {
         if scc.len() > 1 {
-            mutual_recursion(program, &calls, &edges, &scc, out);
+            mutual_recursion(program, &calls, &edges, &scc, &mut out);
         } else if edges[scc[0]].contains(&scc[0]) {
-            self_recursion(&program.funcs[scc[0]], &calls[scc[0]], out);
+            self_recursion(&program.funcs[scc[0]], &calls[scc[0]], &mut out);
         }
     }
+    out
 }
 
 fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usize>], scc: &[usize], out: &mut Analysis) {
@@ -699,7 +831,7 @@ fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usi
     let mut back = None;
     while let Some(v) = queue.pop_front() {
         for &w in &edges[v] {
-            if w == start {
+            if w == start && v != start {
                 back = Some(v);
                 queue.clear();
                 break;

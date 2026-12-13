@@ -45,6 +45,14 @@ fn docs_snippets_compile_and_run() {
         compiled_files += files.len();
 
         let compiled = stone::compile_files(root, &files);
+        if root.ends_with("checking") {
+            // This snippet deliberately shows a call cycle.
+            let errors: Vec<_> = compiled.diagnostics.iter().filter(|d| d.is_error())
+                .map(|d| format!("[{}] {}", d.code, d.message)).collect();
+            insta::assert_snapshot!(errors.join("\n"), @"[cycle] mutual recursion: `ping` -> `pong` -> `ping`");
+            assert!(find_expected_files(root).is_empty(), "a compile-error snippet cannot have run cases");
+            continue;
+        }
         if compiled.has_errors() {
             failures.push(format!("{}:\n{}", root.display(), compiled.sources.render(&compiled.diagnostics)));
             continue;

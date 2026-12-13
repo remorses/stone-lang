@@ -132,7 +132,7 @@ impl Terms {
         self.intern(Node::Real(r), Sort::Real)
     }
 
-    fn num(&mut self, sort: Sort, r: BigRational) -> TermId {
+    pub(crate) fn num(&mut self, sort: Sort, r: BigRational) -> TermId {
         if sort == Sort::Int && r.is_integer() { self.int(r.to_integer()) } else { self.real(r) }
     }
 
@@ -247,17 +247,18 @@ impl Terms {
         self.junction(Op::Or, xs)
     }
 
-    /// Flattened, deduplicated and sorted `and`/`or`; `x` with `not x` folds.
+    /// Flatten small junctions. Keep long prefixes shared across successive guards.
     fn junction(&mut self, op: Op, xs: impl IntoIterator<Item = TermId>) -> TermId {
         let unit = op == Op::And;
+        const FLATTEN_LIMIT: usize = 8;
         let mut out: Vec<TermId> = Vec::new();
         let mut seen = HashSet::new();
         for x in xs {
             let flat = match self.node(x) {
-                Node::App(o, ys) if *o == op => ys.clone(),
-                _ => vec![x],
+                Node::App(o, ys) if *o == op && ys.len() <= FLATTEN_LIMIT => ys.as_slice(),
+                _ => std::slice::from_ref(&x),
             };
-            for y in flat {
+            for &y in flat {
                 match self.as_bool(y) {
                     Some(b) if b == unit => continue,
                     Some(_) => return self.bool(!unit),
@@ -515,9 +516,17 @@ impl Terms {
     /// A complete script: declarations, one `define-fun` per reachable compound term, the
     /// asserts, `check-sat` and `get-value` of `values`.
     pub fn script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32) -> String {
+        self.query_script(asserts, values, timeout_ms, None)
+    }
+
+    pub(crate) fn optimize_script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32, objective: TermId, maximize: bool) -> String {
+        self.query_script(asserts, values, timeout_ms, Some((objective, maximize)))
+    }
+
+    fn query_script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32, objective: Option<(TermId, bool)>) -> String {
         let mut out = String::new();
         let _ = writeln!(out, "(set-option :timeout {timeout_ms})");
-        let order = self.post_order(asserts.iter().chain(values).copied());
+        let order = self.post_order(asserts.iter().chain(values).copied().chain(objective.map(|(t, _)| t)));
         let mut declared = HashSet::new();
         for &t in &order {
             match self.node(t) {
@@ -534,19 +543,43 @@ impl Terms {
             }
         }
         for &t in &order {
-            if let Node::Uf(..) | Node::App(..) = self.node(t) {
-                let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
+            match self.node(t) {
+                Node::App(Op::ToInt, xs) => {
+                    let (v, x) = (self.atom(t), self.atom(xs[0]));
+                    let _ = writeln!(out, "(declare-const {v} Int)\n(assert (and (<= (to_real {v}) {x}) (< {x} (+ (to_real {v}) 1.0))))");
+                }
+                Node::Uf(..) | Node::App(..) => {
+                    let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
+                }
+                _ => {}
             }
         }
         for &a in asserts {
             let _ = writeln!(out, "(assert {})", self.atom(a));
         }
+        if let Some((t, maximize)) = objective {
+            let op = if maximize { "maximize" } else { "minimize" };
+            let _ = writeln!(out, "({op} {})", self.atom(t));
+        }
         out.push_str("(check-sat)\n(get-info :reason-unknown)\n");
+        if objective.is_some() {
+            out.push_str("(get-objectives)\n");
+        }
         if !values.is_empty() {
             let atoms: Vec<String> = values.iter().map(|&t| self.atom(t)).collect();
             let _ = writeln!(out, "(get-value ({}))", atoms.join(" "));
         }
         out
+    }
+
+    /// Optimize can report infinity even for bounded nonlinear objectives.
+    pub(crate) fn is_linear(&self, roots: impl Iterator<Item = TermId>) -> bool {
+        self.post_order(roots).into_iter().all(|t| match self.node(t) {
+            Node::App(Op::Mul, args) => args.iter().filter(|a| self.as_num(**a).is_none()).count() <= 1,
+            Node::App(Op::Div | Op::IntDiv | Op::Mod, args) => self.as_num(args[1]).is_some_and(|n| !n.is_zero()),
+            Node::Uf(..) => false,
+            _ => self.sort(t) != Sort::Str,
+        })
     }
 
     fn children(&self, t: TermId) -> &[TermId] {
@@ -558,7 +591,7 @@ impl Terms {
 
     /// Reachable terms, children before parents. Iterative: terms can be deep.
     fn post_order(&self, roots: impl Iterator<Item = TermId>) -> Vec<TermId> {
-        let mut seen = HashSet::new();
+        let mut seen = vec![false; self.nodes.len()];
         let mut out = Vec::new();
         let mut stack: Vec<(TermId, bool)> = roots.map(|t| (t, false)).collect();
         stack.reverse();
@@ -567,12 +600,12 @@ impl Terms {
                 out.push(t);
                 continue;
             }
-            if !seen.insert(t) {
+            if std::mem::replace(&mut seen[t.0 as usize], true) {
                 continue;
             }
             stack.push((t, true));
             for &c in self.children(t).iter().rev() {
-                if !seen.contains(&c) {
+                if !seen[c.0 as usize] {
                     stack.push((c, false));
                 }
             }
@@ -686,6 +719,70 @@ pub enum Answer {
 
 /// Run one script in a fresh `z3` process, writing it to stdin.
 pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer {
+    run_script(z3, script, timeout_ms).map_or_else(|e| e, |out| parse_answer(&out, values))
+}
+
+pub(crate) enum OptBound {
+    Finite(BigRational),
+    Infinite { positive: bool },
+    Open,
+}
+
+pub(crate) fn run_optimize(z3: &str, script: &str, timeout_ms: u32, values: usize) -> (Answer, Option<OptBound>) {
+    let stdout = match run_script(z3, script, timeout_ms) {
+        Ok(stdout) => stdout,
+        Err(e) => return (e, None),
+    };
+    let output = parse_sexps(&stdout);
+    let bound = output.iter().find_map(|s| {
+        let Sexp::List(items) = s else { return None };
+        let [Sexp::Atom(head), Sexp::List(pair)] = items.as_slice() else { return None };
+        let [_, bound] = pair.as_slice() else { return None };
+        if head != "objectives" {
+            return None;
+        }
+        if let Some(MVal::Num(r)) = mval(bound) {
+            return Some(OptBound::Finite(r));
+        }
+        if has_atom(bound, "epsilon") {
+            return Some(OptBound::Open);
+        }
+        match bound {
+            Sexp::Atom(a) if a == "oo" => Some(OptBound::Infinite { positive: true }),
+            Sexp::List(items) if matches!(items.as_slice(),
+                [Sexp::Atom(op), num, Sexp::Atom(oo)] if op == "*" && oo == "oo"
+                    && matches!(mval(num), Some(MVal::Num(n)) if n == -BigRational::one())
+            ) => Some(OptBound::Infinite { positive: false }),
+            _ => None,
+        }
+    });
+    let answer = decode_answer(&output, values, &stdout);
+    if matches!(answer, Answer::Sat(_)) {
+        for item in &output {
+            if matches!(item, Sexp::Atom(s) if s == "timeout") {
+                return (Answer::Unknown("timeout".into()), None);
+            }
+            if let Sexp::List(items) = item
+                && let [Sexp::Atom(head), Sexp::Str(reason) | Sexp::Atom(reason)] = items.as_slice()
+                && head == ":reason-unknown"
+                && !matches!(reason.as_str(), "" | "unknown" | "no reason given")
+            {
+                return (Answer::Unknown(reason.clone()), None);
+            }
+        }
+    }
+    (answer, bound)
+}
+
+fn has_atom(s: &Sexp, name: &str) -> bool {
+    match s {
+        Sexp::Atom(a) => a == name,
+        Sexp::List(items) => items.iter().any(|s| has_atom(s, name)),
+        _ => false,
+    }
+}
+
+fn run_script(z3: &str, script: &str, timeout_ms: u32) -> Result<String, Answer> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let hard_secs = timeout_ms / 1000 + 5;
@@ -697,10 +794,10 @@ pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer 
         .spawn();
     let mut child = match child {
         Ok(c) => c,
-        Err(e) => return Answer::NoSolver(format!("cannot run `{z3}`: {e}")),
+        Err(e) => return Err(Answer::NoSolver(format!("cannot run `{z3}`: {e}"))),
     };
     let Some(mut stdin) = child.stdin.take() else {
-        return Answer::Unknown("z3 has no stdin".into());
+        return Err(Answer::Unknown("z3 has no stdin".into()));
     };
     // Write from another thread: z3 may fill its stdout pipe before reading all of stdin.
     let output = std::thread::scope(|s| {
@@ -710,17 +807,21 @@ pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer 
         child.wait_with_output()
     });
     match output {
-        Ok(o) => parse_answer(&String::from_utf8_lossy(&o.stdout), values),
-        Err(e) => Answer::Unknown(format!("z3 failed: {e}")),
+        Ok(o) => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+        Err(e) => Err(Answer::Unknown(format!("z3 failed: {e}"))),
     }
 }
 
 fn parse_answer(stdout: &str, values: usize) -> Answer {
+    decode_answer(&parse_sexps(stdout), values, stdout)
+}
+
+fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
     let mut status: Option<&str> = None;
     let mut reason = String::new();
     let mut model: Option<Vec<Option<MVal>>> = None;
-    for s in parse_sexps(stdout) {
-        match &s {
+    for s in output {
+        match s {
             Sexp::Atom(a) if status.is_none() && matches!(a.as_str(), "sat" | "unsat" | "unknown" | "timeout") => {
                 status = Some(match a.as_str() {
                     "sat" => "sat",
@@ -746,6 +847,7 @@ fn parse_answer(stdout: &str, values: usize) -> Answer {
                         reason = r.clone();
                     }
                 }
+                Some(Sexp::Atom(head)) if head == "objectives" => {}
                 _ if status == Some("sat") => {
                     let pairs: Option<Vec<Option<MVal>>> = items
                         .iter()
@@ -1015,6 +1117,7 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
 
 #[derive(Clone, Debug)]
 pub enum Val {
+    Norm,
     Prim(TermId),
     Record(Rc<Vec<Val>>),
     /// `inner` is `None` only when the value is surely `None`.
@@ -1057,6 +1160,10 @@ pub enum ErrorKind {
     Range,
     /// A call that can break the callee's `assume` (a precondition).
     Precondition,
+    Gap,
+    Conflict,
+    Constant,
+    UnencodedCall,
 }
 
 impl ErrorKind {
@@ -1069,17 +1176,23 @@ impl ErrorKind {
             ErrorKind::Date => "date",
             ErrorKind::Range => "range",
             ErrorKind::Precondition => "precondition",
+            ErrorKind::Gap => "gap",
+            ErrorKind::Conflict => "conflict",
+            ErrorKind::Constant => "constant",
+            ErrorKind::UnencodedCall => "call",
         }
     }
 }
 
-/// An error in the analyzed function's own body (not in a callee), with its guard.
+/// A reachable error, with its guard.
 pub struct Site {
     pub kind: ErrorKind,
     pub span: Span,
     /// For `Precondition`: the callee and its `assume`.
     pub precondition: Option<(FuncId, Span)>,
     pub guard: TermId,
+    /// Also report this site as a standalone finding outside a `@check`.
+    pub report: bool,
 }
 
 /// A rule group in the analyzed function's own body.
@@ -1091,6 +1204,8 @@ pub struct GroupSite {
     pub gap: TermId,
     /// Reached and every applicable rule is beaten, or two remaining rules give different values.
     pub conflict: TermId,
+    /// Only approximations before the bodies can affect applicability.
+    pub condition_approximations: usize,
 }
 
 pub struct RuleSite {
@@ -1102,6 +1217,7 @@ pub struct RuleSite {
     /// Group reached and the rule survives `beats`.
     pub remaining: TermId,
     pub value: Option<Val>,
+    pub beaters: Vec<String>,
 }
 
 /// A place where the encoding used a fresh value instead of the exact one.
@@ -1127,6 +1243,7 @@ pub struct Config {
 
 /// One function compiled with its parameters as symbolic inputs.
 pub struct SymFunc {
+    currency: char,
     pub terms: Terms,
     pub params: Vec<(String, Type)>,
     pub sites: Vec<Site>,
@@ -1136,6 +1253,7 @@ pub struct SymFunc {
     /// Domain constraints of the inputs (enum ranges, date range, list lengths).
     pub axioms: Vec<TermId>,
     pub list_items: u32,
+    pub(crate) objective: Option<(TermId, TermId, Type)>,
 }
 
 /// Deepest inline nesting of any calls.
@@ -1146,16 +1264,15 @@ const MAX_EQ_DEPTH: u32 = 8;
 const EXACT_RANGE: usize = 64;
 /// Same limits as `eval.rs`.
 const MAX_RANGE: usize = 1_000_000;
-const MAX_ROUND_DIGITS: i64 = 1000;
 /// z3 strings hold code points up to U+2FFFF.
 const MAX_Z3_CHAR: u32 = 0x2FFFF;
 
 fn min_date() -> i64 {
-    value::days_from_civil(-9999, 1, 1)
+    value::days_from_civil(-value::MAX_YEAR, 1, 1)
 }
 
 fn max_date() -> i64 {
-    value::days_from_civil(9999, 12, 31)
+    value::days_from_civil(value::MAX_YEAR, 12, 31)
 }
 
 pub fn sort_of(ty: &Type) -> Sort {
@@ -1180,8 +1297,12 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
     }
     cx.frames.push(Frame { func: Some(func), call: f.span, env });
     let tt = cx.t.bool(true);
-    cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
-    cx.finish(params)
+    let (result, returned) = cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+    let objective = program.explores.contains(&func).then(|| {
+        cx.path = returned;
+        (cx.prim_of(&result, &f.ret), returned, f.ret.clone())
+    });
+    cx.finish(params, objective)
 }
 
 /// Compile a constant's expression, to find its errors (spec section 2: evaluated at build time).
@@ -1194,13 +1315,15 @@ pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
         let v = cx.expr(&info.value);
         cx.ret(v);
     });
-    cx.finish(vec![])
+    cx.finish(vec![], None)
 }
 
 impl Ctx<'_> {
-    fn finish(self, params: Vec<(String, Type)>) -> SymFunc {
-        let cx = self;
+    fn finish(self, params: Vec<(String, Type)>, objective: Option<(TermId, TermId, Type)>) -> SymFunc {
+        let mut cx = self;
+        cx.calendar_order();
         SymFunc {
+            currency: cx.frames.first().map_or('$', |f| cx.program.currency(f.call.file)),
         terms: cx.t,
         params,
         sites: cx.sites,
@@ -1208,7 +1331,8 @@ impl Ctx<'_> {
         approx: cx.approx,
         lookups: cx.lookups,
         axioms: cx.axioms,
-        list_items: cx.cfg.list_items,
+            list_items: cx.cfg.list_items,
+            objective,
     }
     }
 }
@@ -1242,6 +1366,7 @@ struct Ctx<'p> {
     approx: Vec<Approx>,
     lookups: Vec<Lookup>,
     axioms: Vec<TermId>,
+    calendar: HashMap<TermId, (TermId, TermId, TermId)>,
     consts: HashMap<ConstId, (Val, TermId)>,
     consts_running: HashSet<ConstId>,
     in_const: u32,
@@ -1268,6 +1393,7 @@ impl<'p> Ctx<'p> {
             approx: vec![],
             lookups: vec![],
             axioms: vec![],
+            calendar: HashMap::new(),
             consts: HashMap::new(),
             consts_running: HashSet::new(),
             in_const: 0,
@@ -1289,6 +1415,10 @@ impl<'p> Ctx<'p> {
         self.frames.len() == 1 && self.in_const == 0
     }
 
+    fn checking(&self) -> bool {
+        self.frames.first().and_then(|f| f.func).is_some_and(|id| self.program.func(id).is_check)
+    }
+
     /// The current point runs: branch path, no error so far, no return yet.
     fn live(&mut self) -> TermId {
         let ret = match self.scopes.last() {
@@ -1306,8 +1436,8 @@ impl<'p> Ctx<'p> {
         if self.t.as_bool(guard) == Some(false) {
             return;
         }
-        if self.root() {
-            self.sites.push(Site { kind, span, precondition: None, guard });
+        if self.root() || (self.checking() && self.in_const == 0) {
+            self.sites.push(Site { kind, span, precondition: None, guard, report: self.root() });
         }
         self.add_err(guard);
     }
@@ -1369,7 +1499,7 @@ impl<'p> Ctx<'p> {
     }
 
     /// Run `body` in a new return scope entered when `cond` holds; its value merges the returns.
-    fn scoped(&mut self, cond: TermId, ty: &Type, body: impl FnOnce(&mut Self)) -> Val {
+    fn scoped(&mut self, cond: TermId, ty: &Type, body: impl FnOnce(&mut Self)) -> (Val, TermId) {
         let saved = self.path;
         let live = self.live();
         self.path = self.t.and([live, cond]);
@@ -1379,11 +1509,11 @@ impl<'p> Ctx<'p> {
         let scope = self.scopes.pop().expect("pushed above");
         self.path = saved;
         let mut returns = scope.returns.into_iter().rev();
-        let Some((_, mut v)) = returns.next() else { return self.default(ty) };
+        let Some((_, mut v)) = returns.next() else { return (self.default(ty), scope.ret) };
         for (g, r) in returns {
             v = self.merge(g, r, v);
         }
-        v
+        (v, scope.ret)
     }
 
     fn ret(&mut self, v: Val) {
@@ -1469,23 +1599,28 @@ impl<'p> Ctx<'p> {
                 self.fail(ErrorKind::Assert, *span, nc);
             }
             Stmt::Assume { cond, span } => {
+                let before = self.err;
                 let c = self.prim(cond);
                 let live = self.live();
                 let nc = self.t.not(c);
                 let guard = self.t.and([live, nc]);
-                if self.t.as_bool(guard) == Some(false) {
-                    return;
-                }
                 // In the analyzed function an `assume` restricts the inputs (execution stops,
                 // unreported). In a function inlined by it, it is an obligation of the call.
-                if self.frames.len() == 2
+                if (self.frames.len() == 2 || (self.frames.len() > 2 && self.checking()))
                     && self.in_const == 0
-                    && let Some(callee) = self.frames[1].func
+                    && let Some(frame) = self.frames.last()
+                    && let Some(callee) = frame.func
                 {
-                    let call = self.frames[1].call;
-                    self.sites.push(Site { kind: ErrorKind::Precondition, span: call, precondition: Some((callee, *span)), guard });
+                    let no_previous_error = self.t.not(before);
+                    let evaluation_error = self.t.and([no_previous_error, self.err]);
+                    let failed = self.t.or([guard, evaluation_error]);
+                    if self.t.as_bool(failed) != Some(false) {
+                        self.sites.push(Site { kind: ErrorKind::Precondition, span: frame.call, precondition: Some((callee, *span)), guard: failed, report: self.frames.len() == 2 });
+                    }
                 }
-                self.add_err(guard);
+                if self.t.as_bool(guard) != Some(false) {
+                    self.add_err(guard);
+                }
             }
         }
     }
@@ -1547,10 +1682,11 @@ impl<'p> Ctx<'p> {
             let r = self.t.and([app[i], nb]);
             rem.push(r);
         }
+        let condition_approximations = self.approx.len();
         let mut vals: Vec<Option<Val>> = vec![None; n];
         for (i, r) in rules.iter().enumerate() {
             if self.t.as_bool(rem[i]) != Some(false) {
-                vals[i] = Some(self.scoped(rem[i], &ret, |cx| cx.block(&r.body)));
+                vals[i] = Some(self.scoped(rem[i], &ret, |cx| cx.block(&r.body)).0);
             }
         }
         let has_else = rules.iter().any(|r| r.is_else);
@@ -1581,9 +1717,19 @@ impl<'p> Ctx<'p> {
             for (i, r) in rules.iter().enumerate() {
                 let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[i] }]);
                 let remaining = self.t.and([p1, rem[i]]);
-                sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[i].clone() });
+                let beaters = rules.iter().enumerate()
+                    .filter(|&(j, o)| j != i && !o.is_else && o.beats.contains(&i) && self.t.as_bool(app[j]) != Some(false))
+                    .map(|(_, o)| o.cite.clone()).collect();
+                sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[i].clone(), beaters });
             }
-            self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard });
+            self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard, condition_approximations });
+        }
+        if self.checking() && self.in_const == 0 {
+            for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
+                if self.t.as_bool(guard) != Some(false) {
+                    self.sites.push(Site { kind, span: group.span, precondition: None, guard, report: false });
+                }
+            }
         }
         let failed = self.t.or([gap_guard, conflict_guard]);
         self.add_err(failed);
@@ -1695,9 +1841,7 @@ impl<'p> Ctx<'p> {
     /// Constants are compiled once, apart; their errors stop every path that reads them.
     fn constant(&mut self, id: ConstId, ty: &Type) -> Val {
         if let Some((v, e)) = self.consts.get(&id).cloned() {
-            let live = self.live();
-            let g = self.t.and([live, e]);
-            self.add_err(g);
+            self.constant_error(id, e);
             return v;
         }
         if !self.consts_running.insert(id) {
@@ -1720,10 +1864,27 @@ impl<'p> Ctx<'p> {
         self.err = err;
         self.consts_running.remove(&id);
         self.consts.insert(id, (v.clone(), e));
-        let live = self.live();
-        let g = self.t.and([live, e]);
-        self.add_err(g);
+        self.constant_error(id, e);
         v
+    }
+
+    fn constant_error(&mut self, id: ConstId, e: TermId) {
+        let live = self.live();
+        let guard = self.t.and([live, e]);
+        if self.checking() && self.in_const == 0 && self.t.as_bool(guard) != Some(false) {
+            self.sites.push(Site { kind: ErrorKind::Constant, span: self.program.const_(id).span, precondition: None, guard, report: false });
+        }
+        self.add_err(guard);
+    }
+
+    fn unencoded_call(&mut self, ty: &Type, span: Span, reason: &str) -> Val {
+        if self.checking() {
+            let guard = self.live();
+            if self.t.as_bool(guard) != Some(false) {
+                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, guard, report: false });
+            }
+        }
+        self.unknown(ty, reason)
     }
 
     fn call(&mut self, id: FuncId, args: &[Expr], ty: &Type, span: Span) -> Val {
@@ -1733,10 +1894,10 @@ impl<'p> Ctx<'p> {
         let depth = self.frames.iter().filter(|fr| fr.func == Some(id)).count();
         if depth >= self.cfg.unroll as usize {
             let reason = format!("recursion deeper than {} calls", self.cfg.unroll);
-            return self.unknown(ty, &reason);
+            return self.unencoded_call(ty, span, &reason);
         }
         if self.frames.len() >= MAX_INLINE {
-            return self.unknown(ty, &format!("calls nested deeper than {MAX_INLINE}"));
+            return self.unencoded_call(ty, span, &format!("calls nested deeper than {MAX_INLINE}"));
         }
         let mut env = vec![None; f.locals.len()];
         for (p, v) in f.params.iter().zip(vals) {
@@ -1746,7 +1907,7 @@ impl<'p> Ctx<'p> {
         }
         self.frames.push(Frame { func: Some(id), call: span, env });
         let tt = self.tt();
-        let v = self.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+        let (v, _) = self.scoped(tt, &f.ret, |cx| cx.block(&f.body));
         self.frames.pop();
         v
     }
@@ -2090,19 +2251,7 @@ impl<'p> Ctx<'p> {
                 let nx = self.t.neg(x);
                 self.t.ite(negative, nx, x)
             }
-            Builtin::Floor | Builtin::Ceil => {
-                let x = self.arg(args, 0, ty);
-                let x = self.t.to_real(x);
-                let r = if op == Builtin::Floor {
-                    self.t.to_int(x)
-                } else {
-                    let nx = self.t.neg(x);
-                    let f = self.t.to_int(nx);
-                    self.t.neg(f)
-                };
-                self.typed(r, ty)
-            }
-            Builtin::Round => return self.round(args, ty, span),
+            Builtin::Floor | Builtin::Ceil | Builtin::Round => return self.round(op, args, ty, span),
             Builtin::Len => {
                 let v = match args.first() {
                     Some(a) => self.expr(a),
@@ -2122,19 +2271,43 @@ impl<'p> Ctx<'p> {
                 let valid = self.valid_date(y, m, d);
                 let bad = self.t.not(valid);
                 self.fail(ErrorKind::Date, span, bad);
-                self.days_from_civil(y, m, d)
+                // Cache only true calendar triples, including on branches where the
+                // constructor failed. Its value there is unobservable, so use the epoch.
+                let days = self.days_from_civil(y, m, d);
+                let zero = self.t.int(0);
+                let epoch = self.t.int(1970);
+                let one = self.t.int(1);
+                let date = self.t.ite(valid, days, zero);
+                let parts = (self.t.ite(valid, y, epoch), self.t.ite(valid, m, one), self.t.ite(valid, d, one));
+                self.calendar.insert(date, parts);
+                date
             }
             Builtin::AddMonths => {
                 let date = self.arg(args, 0, &Type::Date);
                 let n = self.arg(args, 1, &Type::Int);
-                let r = self.add_months(date, n);
-                let ok = self.date_in_range(r);
-                let bad = self.t.not(ok);
-                self.fail(ErrorKind::Date, span, bad);
-                r
+                let min = self.t.int(-value::MAX_MONTH_SHIFT);
+                let max = self.t.int(value::MAX_MONTH_SHIFT);
+                let low = self.t.lt(n, min);
+                let high = self.t.lt(max, n);
+                let bad = self.t.or([low, high]);
+                self.fail(ErrorKind::Range, span, bad);
+                self.add_months(date, n, span)
             }
             Builtin::Year | Builtin::Month | Builtin::Day => {
                 let d = self.arg(args, 0, &Type::Date);
+                // Month-end tests use day(d + 1). Reuse d's fields instead of asking
+                // the solver to relate two independent Gregorian decompositions.
+                if op == Builtin::Day
+                    && let Node::App(Op::Add, args) = self.t.node(d)
+                    && matches!(self.t.node(args[1]), Node::Int(n) if n.is_one())
+                {
+                    let (y, m, day) = self.civil_from_days(args[0]);
+                    let last = self.days_in_month(y, m);
+                    let rollover = self.t.eq(day, last);
+                    let first = self.t.int(1);
+                    let next = self.t.add_int(day, 1);
+                    return Val::Prim(self.t.ite(rollover, first, next));
+                }
                 let (y, m, dd) = self.civil_from_days(d);
                 match op {
                     Builtin::Year => y,
@@ -2146,7 +2319,7 @@ impl<'p> Ctx<'p> {
                 for a in args {
                     self.expr(a);
                 }
-                return self.unknown(ty, "Norm values are not encoded");
+                return self.fresh(ty);
             }
         };
         Val::Prim(t)
@@ -2163,47 +2336,51 @@ impl<'p> Ctx<'p> {
         }
     }
 
-    /// An integral Real as the static type wants it: Int, or Real for `Money`/`Number`.
-    fn typed(&mut self, int: TermId, ty: &Type) -> TermId {
-        if sort_of(ty) == Sort::Int { int } else { self.t.to_real(int) }
-    }
-
-    /// `round(x, digits)`, half away from zero; a `Percent` counts digits in percentage points.
-    fn round(&mut self, args: &[Expr], ty: &Type, span: Span) -> Val {
+    fn round(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span) -> Val {
         let x = self.arg(args, 0, ty);
         let x = self.t.to_real(x);
-        let digits = self.arg(args, 1, &Type::Int);
-        let lo = self.t.int(-MAX_ROUND_DIGITS);
-        let hi = self.t.int(MAX_ROUND_DIGITS);
+        let digits = match args.get(1) { Some(e) => self.prim(e), None => self.t.int(0) };
+        let max = value::MAX_ROUND_DIGITS as i64;
+        let lo = self.t.int(-max);
+        let hi = self.t.int(max);
         let below = self.t.lt(digits, lo);
         let above = self.t.lt(hi, digits);
         let bad = self.t.or([below, above]);
         self.fail(ErrorKind::Range, span, bad);
         let Some(d) = self.t.as_num(digits).map(|d| d.to_integer()) else {
-            return self.unknown(ty, "round with digits that are not a constant");
+            return self.unknown(ty, "rounding with digits that are not a constant");
         };
         // Out of range: the error above always happens; the value is never used.
-        let Some(d) = d.to_i64().filter(|d| d.abs() <= MAX_ROUND_DIGITS) else { return self.default(ty) };
-        let percent = args.first().is_some_and(|a| a.ty == Type::Percent);
-        let d = if percent { d + 2 } else { d };
-        let scale = BigRational::from_integer(BigInt::from(10).pow(d.unsigned_abs() as u32));
-        let factor = if d >= 0 { scale.clone() } else { scale.recip() };
-        let f = self.t.real(factor);
+        let Some(d) = d.to_i64().filter(|d| d.unsigned_abs() <= max as u64) else { return self.default(ty) };
+        let scale = value::decimal_scale(d, *ty == Type::Percent);
+        let f = self.t.real(scale.clone());
         let y = self.t.mul(x, f);
-        let half = self.t.real(BigRational::new(1.into(), 2.into()));
-        let zero = self.t.real(BigRational::zero());
-        let nonneg = self.t.le(zero, y);
-        let up = self.t.add(y, half);
-        let up = self.t.to_int(up);
-        let ny = self.t.neg(y);
-        let down = self.t.add(ny, half);
-        let down = self.t.to_int(down);
-        let down = self.t.neg(down);
-        let r = self.t.ite(nonneg, up, down);
+        let r = match op {
+            Builtin::Floor => self.t.to_int(y),
+            Builtin::Ceil => {
+                let ny = self.t.neg(y);
+                let f = self.t.to_int(ny);
+                self.t.neg(f)
+            }
+            _ => {
+                let half = self.t.real(BigRational::new(1.into(), 2.into()));
+                let zero = self.t.real(BigRational::zero());
+                let nonneg = self.t.le(zero, y);
+                let up = self.t.add(y, half);
+                let up = self.t.to_int(up);
+                let ny = self.t.neg(y);
+                let down = self.t.add(ny, half);
+                let down = self.t.to_int(down);
+                let down = self.t.neg(down);
+                self.t.ite(nonneg, up, down)
+            }
+        };
+        if *ty == Type::Int {
+            return Val::Prim(r);
+        }
         let r = self.t.to_real(r);
-        let inv = self.t.real(factor_inverse(d, &scale));
+        let inv = self.t.real(scale.recip());
         let r = self.t.mul(r, inv);
-        let r = if sort_of(ty) == Sort::Int { self.t.to_int(r) } else { r };
         Val::Prim(r)
     }
 
@@ -2256,53 +2433,73 @@ impl<'p> Ctx<'p> {
         t.add_int(days, -719_468)
     }
 
-    /// Howard Hinnant's `civil_from_days` (value.rs): (year, month, day).
+    /// Invert the forward map once per day term. A valid Gregorian triple is unique.
+    /// Never constrain the day itself: even dead branches can contain out-of-range days.
     fn civil_from_days(&mut self, days: TermId) -> (TermId, TermId, TermId) {
-        let t = &mut self.t;
-        let z = t.add_int(days, 719_468);
-        let era = t.idiv(z, 146_097);
-        let era_days = t.mul_int(era, 146_097);
-        let doe = t.sub(z, era_days);
-        let a = t.idiv(doe, 1460);
-        let b = t.idiv(doe, 36_524);
-        let c = t.idiv(doe, 146_096);
-        let yoe = t.sub(doe, a);
-        let yoe = t.add(yoe, b);
-        let yoe = t.sub(yoe, c);
-        let yoe = t.idiv(yoe, 365);
-        let era400 = t.mul_int(era, 400);
-        let y = t.add(yoe, era400);
-        let y365 = t.mul_int(yoe, 365);
-        let y4 = t.idiv(yoe, 4);
-        let y100 = t.idiv(yoe, 100);
-        let used = t.add(y365, y4);
-        let used = t.sub(used, y100);
-        let doy = t.sub(doe, used);
-        let mp = t.mul_int(doy, 5);
-        let mp = t.add_int(mp, 2);
-        let mp = t.idiv(mp, 153);
-        let start = t.mul_int(mp, 153);
-        let start = t.add_int(start, 2);
-        let start = t.idiv(start, 5);
-        let d = t.sub(doy, start);
-        let d = t.add_int(d, 1);
-        let ten = t.int(10);
-        let low = t.lt(mp, ten);
-        let m_low = t.add_int(mp, 3);
-        let m_high = t.add_int(mp, -9);
-        let m = t.ite(low, m_low, m_high);
-        let two = t.int(2);
-        let jan_feb = t.le(m, two);
-        let y1 = t.add_int(y, 1);
-        let year = t.ite(jan_feb, y1, y);
-        (year, m, d)
+        if let Some(&parts) = self.calendar.get(&days) {
+            return parts;
+        }
+        if let Node::Int(n) = self.t.node(days)
+            && let Some(n) = n.to_i64().filter(|n| (min_date()..=max_date()).contains(n))
+        {
+            let (y, m, d) = value::civil_from_days(n);
+            return (self.t.int(y), self.t.int(m), self.t.int(d));
+        }
+        let y = self.fresh_prim(&Type::Int);
+        let m = self.fresh_prim(&Type::Int);
+        let d = self.fresh_prim(&Type::Int);
+        let valid = self.valid_month_day(y, m, d);
+        let encoded = self.days_from_civil(y, m, d);
+        let equal = self.t.eq(days, encoded);
+        self.axioms.extend([valid, equal]);
+        self.calendar.insert(days, (y, m, d));
+        (y, m, d)
+    }
+
+    /// Ordering day numbers is equivalent to ordering (month index, day). Give Z3 the
+    /// linear comparison for pairs already compared, even if the comparison came first.
+    fn calendar_order(&mut self) {
+        if self.calendar.len() < 2 {
+            return;
+        }
+        for i in 0..self.t.nodes.len() {
+            let Node::App(op @ (Op::Lt | Op::Le), args) = &self.t.nodes[i] else { continue };
+            let (Some(&a), Some(&b)) = (self.calendar.get(&args[0]), self.calendar.get(&args[1])) else { continue };
+            let strict = *op == Op::Lt;
+            // A stride of 32 keeps even the 31st before day 1 of the next month.
+            let mut key = |(y, m, d)| {
+                let year = self.t.mul_int(y, 12);
+                let month = self.t.add(year, m);
+                let base = self.t.mul_int(month, 32);
+                (month, self.t.add(base, d))
+            };
+            let ((ma, ka), (mb, kb)) = (key(a), key(b));
+            let cmp = self.t.compare(ka, kb, strict);
+            self.axioms.push(self.t.eq(TermId(i as u32), cmp));
+            // Equal month indices imply the same last day, including leap February.
+            let same = self.t.eq(ma, mb);
+            let different = self.t.not(same);
+            let end_a = self.days_in_month(a.0, a.1);
+            let end_b = self.days_in_month(b.0, b.1);
+            let equal = self.t.eq(end_a, end_b);
+            self.axioms.push(self.t.or([different, equal]));
+        }
     }
 
     /// Year in -9999..=9999, month 1..=12, day within the month (Gregorian leap years).
     fn valid_date(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
+        let min = self.t.int(-value::MAX_YEAR);
+        let max = self.t.int(value::MAX_YEAR);
+        let lo = self.t.le(min, y);
+        let hi = self.t.le(y, max);
+        let valid = self.valid_month_day(y, m, d);
+        self.t.and([lo, hi, valid])
+    }
+
+    fn valid_month_day(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
         let t = &mut self.t;
         let mut conds = Vec::new();
-        for (lo, x, hi) in [(-9999, y, 9999), (1, m, 12), (1, d, 31)] {
+        for (lo, x, hi) in [(1, m, 12), (1, d, 31)] {
             let lo = t.int(lo);
             let hi = t.int(hi);
             conds.push(t.le(lo, x));
@@ -2343,28 +2540,40 @@ impl<'p> Ctx<'p> {
     }
 
     /// `add_months(d, n)`: same day `n` months later, clamped to the end of a shorter month.
-    fn add_months(&mut self, date: TermId, n: TermId) -> TermId {
+    fn add_months(&mut self, date: TermId, n: TermId, span: Span) -> TermId {
         let (y, m, d) = self.civil_from_days(date);
         let t = &mut self.t;
-        let y12 = t.mul_int(y, 12);
-        let total = t.add(y12, m);
-        let total = t.add_int(total, -1);
+        let total = t.add_int(m, -1);
         let total = t.add(total, n);
-        let y2 = t.idiv(total, 12);
+        let years = t.idiv(total, 12);
+        let y2 = t.add(y, years);
+        let min = t.int(-value::MAX_YEAR);
+        let max = t.int(value::MAX_YEAR);
+        let low = t.lt(y2, min);
+        let high = t.lt(max, y2);
+        let bad = t.or([low, high]);
         let m2 = t.imod(total, 12);
         let m2 = t.add_int(m2, 1);
+        self.fail(ErrorKind::Date, span, bad);
         let dim = self.days_in_month(y2, m2);
         let shorter = self.t.lt(dim, d);
         let d2 = self.t.ite(shorter, dim, d);
-        self.days_from_civil(y2, m2, d2)
+        let days = self.days_from_civil(y2, m2, d2);
+        self.calendar.insert(days, (y2, m2, d2));
+        days
     }
 
     // ---- values ----
 
     /// A leaf of an input: a constant, or a function of the dict keys it sits under.
     fn leaf(&mut self, name: &str, args: &[TermId], ty: &Type) -> TermId {
-        let sort = sort_of(ty);
+        let cents = *ty == Type::Money && !name.starts_with('!');
+        let sort = if cents { Sort::Int } else { sort_of(ty) };
         let (t, new) = if args.is_empty() { self.t.var(name, sort) } else { self.t.uf(name, args.to_vec(), sort) };
+        if cents {
+            let cent = self.t.real(BigRational::new(1.into(), value::CENTS.into()));
+            return self.t.mul(t, cent);
+        }
         if new {
             let axiom = match ty {
                 Type::Enum(id) => {
@@ -2408,6 +2617,7 @@ impl<'p> Ctx<'p> {
             }
             Type::Dict(_, v) => Val::Dict(Rc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
             Type::Unit | Type::Error => Val::Unit,
+            Type::Norm => Val::Norm,
             _ => Val::Prim(self.leaf(name, args, ty)),
         }
     }
@@ -2550,6 +2760,11 @@ impl<'p> Ctx<'p> {
                 self.t.and(eqs)
             }
             (Val::Unit, Val::Unit) => self.tt(),
+            (Val::Norm, Val::Norm) => {
+                let tt = self.tt();
+                self.approx(tt, "comparing Norm values");
+                self.fresh_prim(&Type::Bool)
+            }
             _ => {
                 let tt = self.tt();
                 self.approx(tt, "comparing dicts");
@@ -2568,16 +2783,13 @@ impl<'p> Ctx<'p> {
             Type::List(_) => Val::List { len: self.t.int(0), items: Rc::new(vec![]), exact: true },
             Type::Dict(..) => Val::Dict(Rc::new(Dict::Empty)),
             Type::Unit | Type::Error => Val::Unit,
+            Type::Norm => Val::Norm,
             _ => {
                 let sort = sort_of(ty);
                 Val::Prim(self.t.zero(sort))
             }
         }
     }
-}
-
-fn factor_inverse(d: i64, scale: &BigRational) -> BigRational {
-    if d >= 0 { scale.recip() } else { scale.clone() }
 }
 
 impl Terms {
@@ -2683,7 +2895,7 @@ impl SymFunc {
                         continue;
                     }
                     seen.push(key.clone());
-                    let key_text = render_prim(program, kty, Some(&key));
+                    let key_text = render_prim(program, kty, Some(&key), self.currency);
                     let mut a = args.to_vec();
                     a.push(key);
                     let value = match model.bool(&self.terms, l.has) {
@@ -2696,8 +2908,11 @@ impl SymFunc {
             }
             Type::Unit | Type::Error => "None".into(),
             _ => {
-                let v = self.leaf_value(model, name, args);
-                render_prim(program, ty, v.as_ref())
+                let v = match self.leaf_value(model, name, args) {
+                    Some(MVal::Num(r)) if *ty == Type::Money && !name.starts_with('!') => Some(MVal::Num(r / BigInt::from(value::CENTS))),
+                    other => other,
+                };
+                render_prim(program, ty, v.as_ref(), self.currency)
             }
         }
     }
@@ -2707,7 +2922,7 @@ impl SymFunc {
         match (v, ty) {
             (Val::Prim(t), _) => {
                 let m = model.eval(&self.terms, *t);
-                render_prim(program, ty, m.as_ref())
+                render_prim(program, ty, m.as_ref(), self.currency)
             }
             (Val::Record(fields), Type::Record(id)) => {
                 let info = program.record(*id);
@@ -2740,6 +2955,7 @@ impl SymFunc {
                 None => "?".into(),
             },
             (Val::Unit, _) => "None".into(),
+            (Val::Norm, _) => "<norm>".into(),
             _ => "?".into(),
         }
     }
@@ -2747,7 +2963,7 @@ impl SymFunc {
 
 /// A primitive value in Stone syntax: `$350,004`, `27.5%`, `2025-01-01`, `MARRIED_SEPARATE`.
 /// `None` (a part the law never read) shows the type's default.
-pub fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>) -> String {
+fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>, currency: char) -> String {
     let zero = MVal::Num(BigRational::zero());
     let v = match (v, ty) {
         (Some(v), _) => v.clone(),
@@ -2758,7 +2974,7 @@ pub fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>) -> String {
     match (ty, v) {
         (_, MVal::Bool(b)) => if b { "True" } else { "False" }.into(),
         (_, MVal::Str(s)) => format!("{s:?}"),
-        (Type::Money, MVal::Num(r)) => format_money(&r),
+        (Type::Money, MVal::Num(r)) => value::format_money(&r, Some(currency)),
         (Type::Percent, MVal::Num(r)) => format!("{}%", value::format_rational(&(r * BigRational::from_integer(100.into())))),
         (Type::Date, MVal::Num(r)) => match r.to_integer().to_i64() {
             Some(d) if (min_date()..=max_date()).contains(&d) => value::format_date(d),
@@ -2773,28 +2989,6 @@ pub fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>) -> String {
         }
         (Type::Norm, _) => "<norm>".into(),
         (_, MVal::Num(r)) => value::format_rational(&r),
-    }
-}
-
-/// `$350,004`, `-$1,250.50`, `$1/3`.
-pub fn format_money(r: &BigRational) -> String {
-    let sign = if r.is_negative() { "-" } else { "" };
-    let text = value::format_rational(&r.abs());
-    if text.contains('/') {
-        return format!("{sign}${text}");
-    }
-    let (int, frac) = text.split_once('.').unwrap_or((&text, ""));
-    let mut grouped = String::new();
-    for (i, ch) in int.chars().enumerate() {
-        if i > 0 && (int.len() - i) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    match frac.len() {
-        0 => format!("{sign}${grouped}"),
-        1 => format!("{sign}${grouped}.{frac}0"),
-        _ => format!("{sign}${grouped}.{frac}"),
     }
 }
 
@@ -2844,12 +3038,4 @@ mod tests {
         assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
     }
 
-    #[test]
-    fn money_format() {
-        let r = |n: i64, d: i64| BigRational::new(n.into(), d.into());
-        assert_eq!(format_money(&r(350_004, 1)), "$350,004");
-        assert_eq!(format_money(&r(-12_505, 10)), "-$1,250.50");
-        assert_eq!(format_money(&r(1, 3)), "$1/3");
-        assert_eq!(format_money(&r(999, 1)), "$999");
-    }
 }

@@ -70,6 +70,7 @@ class Taxpayer:                                 # record (like a dataclass); fie
 LIMIT = $10_000                                 # constant, evaluated at build time
 
 @check                                          # property checked for every input
+@explore                                        # minimum and maximum of a returned value
 @amends(target)                                 # adds this function's rules to `target` (another law)
 def name(param: Type, ...) -> Type:
     """optional docstring"""
@@ -83,9 +84,9 @@ A module may start with a docstring. Item order does not matter. Names are uniqu
 | Type | Values |
 | --- | --- |
 | `Bool`, `Int`, `Number`, `Text` | as in Python; `Number` is an exact rational, never a float |
-| `Money` | exact rational amount; one currency per program (the symbol is kept for display) |
+| `Money` | exact rational amount; inputs have whole cents and each module uses one currency |
 | `Percent` | exact rational fraction |
-| `Date` | a calendar day; built with `date(2025, 4, 15)` |
+| `Date` | a Gregorian calendar day in years -9999 through 9999 |
 | `Norm` | a duty, permission or prohibition, built with `must`, `may`, `must_not` |
 | `Optional[T]` | `None` or a `T` (a `T` value converts to `Optional[T]` implicitly) |
 | `list[T]` | finite list |
@@ -197,18 +198,21 @@ Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons < `+ -` 
 | Builtin | Meaning |
 | --- | --- |
 | `min(a, b, ...)`, `max(a, b, ...)` | same numeric type |
-| `abs(x)`, `floor(x)`, `ceil(x)` | `floor`/`ceil` of `Number` give `Int`; of `Money` give `Money` (whole units) |
-| `round(x, digits)` | half away from zero; for `Percent`, digits count percentage points (`round(24.567%, 1)` is `24.6%`) |
+| `abs(x)` | absolute value in the input's type |
+| `floor(x, digits)`, `ceil(x, digits)` | round down or up with `digits` decimal places. Without `digits`, `Int` and `Number` inputs give `Int`. With `digits`, they give `Number`. `Money` and `Percent` retain their types |
+| `round(x, digits)` | round half away from zero |
 | `len(xs)` | `Int` |
 | `range(a, b)` | `list[Int]` from `a` to `b - 1` |
-| `add_months(d, n)` | same day `n` months later; clamped to the last day of a shorter month (31 Jan + 1 month is 28 or 29 Feb) |
+| `add_months(d, n)` | same day `n` months later, up to 120,000 months in either direction. Clamps to the last day of a shorter month. Fails if the result is out of the date range |
 | `date(y, m, d)`, `year(d)`, `month(d)`, `day(d)` | dates; arguments may be any `Int` expressions, an invalid date is a run-time error |
 | `must(who, action, by=date, else_=value)` | a duty; `by` and `else_` are optional |
 | `may(who, action)`, `must_not(who, action, else_=value)` | permission, prohibition |
 
+Rounding defaults to zero decimal places. The magnitude of `digits` must be at most 1000. Negative digits round to the left of the decimal point. For `Percent`, digits count percentage points. For example, `floor(24.567%, 1)` gives `24.5%`.
+
 ## 7. Recursion
 
-Direct recursion is allowed only when one `Int` argument of every recursive call is the parameter minus a positive constant (`year - 1`) and the call is inside a branch or rule that a base case can stop. Mutual recursion is an error (**cycle**).
+Direct recursion is allowed only when one `Int` argument of every recursive call is the parameter minus a positive constant (`year - 1`) and the call is inside a branch or rule that a base case can stop. Mutual recursion is a compile-time **cycle** error, including calls inside merged amendments. At run time, call nesting deeper than 1024 calls fails with a **recursion** error.
 
 ## 8. Running (the judge)
 
@@ -218,7 +222,7 @@ Direct recursion is allowed only when one `Int` argument of every recursive call
 | --- | --- |
 | `Bool`, `Text` | `true`, `"text"` |
 | `Int` | `2025` |
-| `Number`, `Money`, `Percent` | a number or a string with an exact decimal: `40000`, `"1.75"`; `Percent` as a fraction (`0.24`) or `"24%"` |
+| `Number`, `Money`, `Percent` | a number or a string with an exact decimal: `40000`, `"1.75"`. `Money` inputs must be in whole cents. `Percent` accepts a fraction (`0.24`) or `"24%"` |
 | `Date` | `"2025-04-15"` |
 | enum | `"JOINT"` |
 | record | object with every field |
@@ -227,19 +231,35 @@ Direct recursion is allowed only when one `Int` argument of every recursive call
 
 Output: the value as JSON. With `--trace`, Stone also prints each rule group, its arguments, the applicable rules, the winning cites, quotes and result. Identical calls appear once with a count, for example `law.rate(income=1) = 23% (2 calls)`. Stone compares full values before shortening long arguments for display.
 
+Money results stay exact. A terminating amount prints as an exact decimal. A non-terminating amount prints as a decimal rounded to cents followed by the exact fraction, for example `"230.67 (692/3)"`. Money witnesses use the currency symbol of the module that defines the function.
+
+Both `stone run` and `stone check` compile the requested files, their imports, and amendments targeting any included module. The imports of each amendment are included too. Errors outside this set do not stop the command.
+
 ## 9. Checking (the drafter)
 
-`stone check file.stone` runs, in order:
+`stone check file.stone` checks definitions in the named files. The solver includes callee bodies when a check needs them. It runs these steps:
 
 1. Parse, resolve names, type check (errors stop here).
 2. **Cycles** in the call graph (section 7).
 3. For every rule group, with the solver, over all inputs that satisfy the parameter types:
    - **conflict**: two rules can both remain after `beats` and return different values. The report shows a witness input.
    - **gap**: no rule applies and there is no `else`.
-   - **dead rule**: a rule's condition can never be true, or it is always beaten.
+   - **dead rule**: a rule can never win. If it is always beaten, the finding names its beaters. Rule return values do not determine deadness.
 4. Every **missing dict key** and **list index out of range** the solver can reach (a gap in the facts).
-5. Every `@check` function: the solver searches inputs that satisfy all `assume`s and break an `assert`. `unsat` means proved for all inputs within the encoding.
+5. Every `@check` function: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error. A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
+6. Every `@explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
 
 Results are `proved`, `failed` (with a witness) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
 
 The checker models up to three items per symbolic list input by default. Longer inputs can make a comprehension, concatenation or aggregate `unknown`. A check can use `assume len(xs) <= 3` when that bound fits the law. Constant rule tables expand in full.
+
+### Explore a result
+
+```python
+@explore
+def worst_increase(l: Lease):
+    assume l.rent <= $10_000
+    return max_increase(l)
+```
+
+`@explore` accepts `Int`, `Number`, `Money`, `Percent`, and `Date` results. You can omit the return type when the function ends in `return expr`. Recursive functions need an explicit type. An `assume` restricts the inputs. The bounds cover inputs for which the function returns a value.

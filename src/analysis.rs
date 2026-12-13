@@ -281,21 +281,27 @@ enum Outcome {
 /// approximations, polish a witness, or a query waiting for an unsat answer) while other
 /// queries still run, so a slow query delays only its own follow-ups.
 fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outcome>, Option<String>) {
-    // Every term a query can assert, made before the solver threads share the units.
-    let base: Vec<Vec<TermId>> = queries
+    // Every term a query can assert, made before the solver threads share the units. A query
+    // reads its goal, the axioms and its approximations, plus the definitions those reach.
+    let (base, leaves): (Vec<Vec<TermId>>, Vec<Vec<TermId>>) = queries
         .iter()
         .map(|q| {
             let sym = &mut units[q.unit].sym;
             let goal = sym.terms.or(q.goals.iter().copied());
+            let mut roots = sym.axioms.clone();
+            roots.push(goal);
+            roots.extend(sym.approx[..q.approximations].iter().map(|p| p.reached));
+            let (definitions, leaves) = sym.cone(&roots);
             let mut a = sym.axioms.clone();
+            a.extend(definitions);
             a.push(goal);
-            a
+            (a, leaves)
         })
-        .collect();
+        .unzip();
     let extras: Vec<Extras> = units.iter_mut().map(extras).collect();
     let units: &[Unit] = units;
     // What the solver threads read (a `Unit` holds `Rc` values and cannot be shared).
-    let shared: Vec<(&smt::Terms, &[TermId], &str)> = units.iter().map(|u| (&u.sym.terms, u.leaves.as_slice(), u.owner.qualified.as_str())).collect();
+    let shared: Vec<(&smt::Terms, &str)> = units.iter().map(|u| (&u.sym.terms, u.owner.qualified.as_str())).collect();
     let mut waiting: Vec<Vec<usize>> = vec![vec![]; queries.len()];
     for (d, query) in queries.iter().enumerate() {
         if let Some(q) = query.after {
@@ -310,12 +316,13 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
     std::thread::scope(|s| {
         for _ in 0..workers {
             let done_tx = done_tx.clone();
-            let (job_rx, dumped, shared) = (&job_rx, &dumped, &shared);
+            let (job_rx, dumped, shared, leaves) = (&job_rx, &dumped, &shared, &leaves);
             s.spawn(move || {
                 loop {
                     let job = job_rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
                     let Ok((id, q, asserts)) = job else { break };
-                    let (terms, leaves, name) = shared[queries[q].unit];
+                    let (terms, name) = shared[queries[q].unit];
+                    let leaves = &leaves[q];
                     let script = terms.script(&asserts, leaves, options.timeout_ms);
                     if options.dump_smt.is_some() {
                         dump_script(options, &format!("{:04}-{name}-{}", dumped.fetch_add(1, Ordering::Relaxed), queries[q].label), &script);
@@ -327,7 +334,7 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
                 }
             });
         }
-        let mut p = Pipeline { units, queries, base: &base, extras: &extras, waiting: &waiting, job_tx, jobs: vec![], ready: VecDeque::new(), in_flight: 0, outcomes: queries.iter().map(|_| None).collect(), missing: None };
+        let mut p = Pipeline { units, queries, base: &base, leaves: &leaves, extras: &extras, waiting: &waiting, job_tx, jobs: vec![], ready: VecDeque::new(), in_flight: 0, outcomes: queries.iter().map(|_| None).collect(), missing: None };
         for (q, query) in queries.iter().enumerate() {
             if query.after.is_none() {
                 p.start(q, Stage::Main, base[q].clone());
@@ -383,6 +390,8 @@ struct Pipeline<'a> {
     units: &'a [Unit],
     queries: &'a [Query],
     base: &'a [Vec<TermId>],
+    /// The leaves each query reads: the values its model holds.
+    leaves: &'a [Vec<TermId>],
     extras: &'a [Extras],
     /// Queries that start when this one is unsat (`Query::after`).
     waiting: &'a [Vec<usize>],
@@ -423,7 +432,7 @@ impl Pipeline<'_> {
                     self.missing = Some(m.clone());
                     self.settle(q, Outcome::Unknown(m));
                 }
-                Answer::Sat(values) => match classify(unit, n, &asserts, values) {
+                Answer::Sat(values) => match classify(unit, &self.leaves[q], n, &asserts, values) {
                     Ok(model) => self.polish(q, model),
                     Err(Classified::Bad(r)) => self.settle(q, Outcome::Unknown(r)),
                     Err(Classified::Approximate(reasons)) => {
@@ -439,7 +448,7 @@ impl Pipeline<'_> {
                 match answer {
                     Answer::Unsat => self.settle(q, Outcome::Unknown(needs)),
                     Answer::Unknown(r) | Answer::NoSolver(r) => self.settle(q, Outcome::Unknown(r)),
-                    Answer::Sat(values) => match classify(unit, n, &asserts, values) {
+                    Answer::Sat(values) => match classify(unit, &self.leaves[q], n, &asserts, values) {
                         Ok(model) => self.polish(q, model),
                         Err(Classified::Bad(r)) => self.settle(q, Outcome::Unknown(r)),
                         Err(Classified::Approximate(_)) => self.settle(q, Outcome::Unknown(needs)),
@@ -448,7 +457,7 @@ impl Pipeline<'_> {
             }
             Stage::Polish(model) => {
                 let better = match answer {
-                    Answer::Sat(values) => classify(unit, n, &asserts, values).ok(),
+                    Answer::Sat(values) => classify(unit, &self.leaves[q], n, &asserts, values).ok(),
                     _ => None,
                 };
                 self.settle(q, Outcome::Sat(better.unwrap_or(model)));
@@ -463,7 +472,7 @@ impl Pipeline<'_> {
         let unit = &self.units[query.unit];
         let extras = &self.extras[query.unit];
         let fractional: Vec<TermId> = if query.witness {
-            unit.leaves
+            self.leaves[q]
                 .iter()
                 .filter(|t| extras.whole.contains_key(t))
                 .filter(|&&t| matches!(model.eval(&unit.sym.terms, t), Some(smt::MVal::Num(r)) if !r.is_integer()))
@@ -501,12 +510,12 @@ enum Classified {
 }
 
 /// Self-check the model on the query (Cedar's decoder does the same) and look for approximations.
-fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<Option<MVal>>) -> Result<Model, Classified> {
+fn classify(unit: &Unit, leaves: &[TermId], approximations: usize, asserts: &[TermId], values: Vec<Option<MVal>>) -> Result<Model, Classified> {
     let terms = &unit.sym.terms;
     if values.iter().any(|v| v.is_none()) {
         return Err(Classified::Bad("the solver's model has values that are not rational numbers".into()));
     }
-    let mut model = Model::new(&unit.leaves, values);
+    let mut model = Model::new(leaves, values);
     if asserts.iter().any(|a| model.bool(terms, *a) != Some(true)) {
         return Err(Classified::Bad("internal: the solver's model does not satisfy the query".into()));
     }
@@ -537,6 +546,7 @@ fn dump_script(options: &Options, name: &str, script: &str) {
 fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, options: &Options) -> Result<Status, String> {
     let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an @explore function");
     let mut asserts = unit.sym.axioms.clone();
+    asserts.extend(unit.sym.definitions.iter().map(|d| d.axiom));
     asserts.push(returned);
     let unknown = |reason: &str| Ok(Status::Unknown { reason: reason.into() });
     let name = if maximize { "maximum" } else { "minimum" };
@@ -552,7 +562,7 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
         Answer::Unknown(reason) => return unknown(&reason),
         Answer::NoSolver(reason) => return Err(reason),
     };
-    let mut model = match classify(unit, unit.sym.approx.len(), &asserts, values) {
+    let mut model = match classify(unit, &unit.leaves, unit.sym.approx.len(), &asserts, values) {
         Ok(model) => model,
         Err(Classified::Bad(reason)) => return unknown(&reason),
         Err(Classified::Approximate(reasons)) => return unknown(&format!("the solver's model needs {}", reasons.join(" and "))),

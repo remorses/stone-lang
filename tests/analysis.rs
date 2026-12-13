@@ -1100,6 +1100,7 @@ fn divisions(c: &stone::Compiled, name: &str) -> String {
     let mut sym = stone::smt::compile(&c.program, f.id, &cfg);
     let guards: Vec<_> = sym.sites.iter().map(|s| s.guard).collect();
     let mut asserts = sym.axioms.clone();
+    asserts.extend(sym.definitions.iter().map(|d| d.axiom));
     asserts.push(sym.terms.or(guards));
     let script = sym.terms.script(&asserts, &[], 1000);
     format!("div {}, mod {}", script.matches("(div ").count(), script.matches("(mod ").count())

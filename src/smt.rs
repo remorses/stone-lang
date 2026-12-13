@@ -680,6 +680,17 @@ impl Terms {
         }
     }
 
+    /// Mark every term reachable from `roots`.
+    fn mark(&self, roots: &[TermId], seen: &mut [bool]) {
+        let mut stack: Vec<TermId> = roots.iter().copied().filter(|t| !seen[t.0 as usize]).collect();
+        while let Some(t) = stack.pop() {
+            if std::mem::replace(&mut seen[t.0 as usize], true) {
+                continue;
+            }
+            stack.extend(self.children(t).iter().copied().filter(|c| !seen[c.0 as usize]));
+        }
+    }
+
     /// Reachable terms, children before parents. Iterative: terms can be deep.
     fn post_order(&self, roots: impl Iterator<Item = TermId>) -> Vec<TermId> {
         let mut seen = vec![false; self.nodes.len()];
@@ -1360,8 +1371,18 @@ pub struct SymFunc {
     pub lookups: Vec<Lookup>,
     /// Domain constraints of the inputs (enum ranges, date range, list lengths).
     pub axioms: Vec<TermId>,
+    /// Axioms that hold for any input: a query needs one only when it reads what it is about.
+    pub definitions: Vec<Definition>,
     pub list_items: u32,
     pub(crate) objective: Option<(TermId, TermId, Type)>,
+}
+
+/// An axiom that only defines fresh values (the year, month and day of a date) or states a fact
+/// that follows from such definitions. Any value of the inputs satisfies it, so a query that
+/// never reads `about` can leave it out without changing its answer.
+pub struct Definition {
+    pub about: Vec<TermId>,
+    pub axiom: TermId,
 }
 
 /// Deepest inline nesting of any calls.
@@ -1449,6 +1470,7 @@ impl Ctx<'_> {
         approx: cx.approx,
         lookups: cx.lookups,
         axioms: cx.axioms,
+        definitions: cx.definitions,
             list_items: cx.cfg.list_items,
             objective,
     }
@@ -1484,6 +1506,7 @@ struct Ctx<'p> {
     approx: Vec<Approx>,
     lookups: Vec<Lookup>,
     axioms: Vec<TermId>,
+    definitions: Vec<Definition>,
     calendar: HashMap<TermId, (TermId, TermId, TermId)>,
     consts: HashMap<ConstId, (Val, TermId)>,
     consts_running: HashSet<ConstId>,
@@ -1514,6 +1537,7 @@ impl<'p> Ctx<'p> {
             approx: vec![],
             lookups: vec![],
             axioms: vec![],
+            definitions: vec![],
             calendar: HashMap::new(),
             consts: HashMap::new(),
             consts_running: HashSet::new(),
@@ -2844,7 +2868,9 @@ impl<'p> Ctx<'p> {
         let valid = self.valid_month_day(y, m, d);
         let encoded = self.t.days_from_civil(y, m, d);
         let equal = self.t.eq(days, encoded);
-        self.axioms.extend([valid, equal]);
+        // Every day number has a triple: the month and day are valid, the year is any.
+        let axiom = self.t.and([valid, equal]);
+        self.definitions.push(Definition { about: vec![y, m, d], axiom });
         self.calendar.insert(days, (y, m, d));
         (y, m, d)
     }
@@ -2868,14 +2894,16 @@ impl<'p> Ctx<'p> {
             };
             let ((ma, ka), (mb, kb)) = (key(a), key(b));
             let cmp = self.t.compare(ka, kb, strict);
-            self.axioms.push(self.t.eq(TermId(i as u32), cmp));
+            let order = self.t.eq(TermId(i as u32), cmp);
             // Equal month indices imply the same last day, including leap February.
             let same = self.t.eq(ma, mb);
             let different = self.t.not(same);
             let end_a = self.t.days_in_month(a.0, a.1);
             let end_b = self.t.days_in_month(b.0, b.1);
             let equal = self.t.eq(end_a, end_b);
-            self.axioms.push(self.t.or([different, equal]));
+            let month_end = self.t.or([different, equal]);
+            let axiom = self.t.and([order, month_end]);
+            self.definitions.push(Definition { about: vec![TermId(i as u32)], axiom });
         }
     }
 
@@ -3278,6 +3306,30 @@ fn same(a: &Val, b: &Val) -> bool {
 // ---------------------------------------------------------------------------------------------
 
 impl SymFunc {
+    /// What a query over `roots` asserts besides them, and the leaves it reads: the
+    /// definitions about a term it reaches, until no more are reached.
+    pub fn cone(&self, roots: &[TermId]) -> (Vec<TermId>, Vec<TermId>) {
+        let mut seen = vec![false; self.terms.nodes.len()];
+        self.terms.mark(roots, &mut seen);
+        let mut kept = vec![false; self.definitions.len()];
+        let mut asserts = Vec::new();
+        loop {
+            let before = asserts.len();
+            for (i, d) in self.definitions.iter().enumerate() {
+                if !kept[i] && d.about.iter().any(|t| seen[t.0 as usize]) {
+                    kept[i] = true;
+                    self.terms.mark(&[d.axiom], &mut seen);
+                    asserts.push(d.axiom);
+                }
+            }
+            if asserts.len() == before {
+                break;
+            }
+        }
+        let leaves = self.terms.leaves().into_iter().filter(|t| seen[t.0 as usize]).collect();
+        (asserts, leaves)
+    }
+
     /// Every parameter as `name = value`. Parts the law never reads show their default value.
     pub fn witness(&self, program: &Program, model: &mut Model) -> String {
         let mut parts: Vec<String> = self.params.iter().map(|(name, ty)| format!("{name} = {}", self.render_input(program, model, name, &[], ty))).collect();

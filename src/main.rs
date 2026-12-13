@@ -145,16 +145,25 @@ fn root_of(args: &Args) -> PathBuf {
 }
 
 /// Paths given on the command line are relative to the current directory; the loader wants them under root.
-/// A directory stands for every `.stone` file in it.
 fn entry_paths(root: &Path, files: &[String]) -> Vec<PathBuf> {
     let root = absolutize(root);
     files
         .iter()
-        .flat_map(|f| {
+        .map(|f| {
             let p = absolutize(Path::new(f));
-            if p.is_dir() { stone::law_files(&p).into_iter().map(|file| p.join(file)).collect() } else { vec![p] }
+            p.strip_prefix(&root).map(Path::to_path_buf).unwrap_or(p)
         })
-        .map(|p| p.strip_prefix(&root).map(Path::to_path_buf).unwrap_or(p))
+        .collect()
+}
+
+/// `stone check` arguments: a directory stands for every `.stone` file in it.
+fn check_files(files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .flat_map(|f| {
+            let dir = Path::new(f);
+            if dir.is_dir() { stone::law_files(dir).into_iter().map(|file| dir.join(file).display().to_string()).collect() } else { vec![f.clone()] }
+        })
         .collect()
 }
 
@@ -295,7 +304,7 @@ fn check(args: &Args) -> ExitCode {
 impl Plan {
     fn compile(&self) -> Result<(stone::Compiled, Vec<PathBuf>), ExitCode> {
         let root = PathBuf::from(&self.root);
-        let entries = entry_paths(&root, &self.files);
+        let entries = entry_paths(&root, &check_files(&self.files));
         let compiled = stone::compile_files(&root, &entries);
         if compiled.has_errors() {
             eprint!("{}", compiled.sources.render(&compiled.diagnostics));
@@ -493,7 +502,11 @@ fn merge(args: &Args) -> Result<ExitCode, String> {
     for (name, shard) in &shards {
         for record in shard["records"].as_array().into_iter().flatten() {
             let record = analysis::Record::from_json(record).ok_or(format!("`{name}` has a bad record"))?;
-            replay.insert(record.key.clone(), record);
+            // Shards can disagree only through the wall clock: keep the deterministic answer.
+            let kept: Option<&analysis::Record> = replay.get(&record.key);
+            if kept.is_none_or(|kept| !kept.deterministic()) {
+                replay.insert(record.key.clone(), record);
+            }
         }
     }
     options.replay = Some(replay);

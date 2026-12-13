@@ -33,10 +33,14 @@ fn merged_shards_print_the_unsharded_report() {
     let dir = examples();
     let whole = stone(&dir, &[&FILES[..], &["--no-cache"]].concat());
     let mut merge_args = vec!["--merge".to_string()];
+    // `N queries: ...`, the last line of a report.
+    let queries = |stdout: &str| stdout.lines().last().and_then(|l| l.split(' ').next()?.parse::<usize>().ok()).unwrap_or(0);
+    let mut shard_queries = 0;
     for i in 0..3 {
         let json = out.join(format!("shard-{i}.json")).display().to_string();
-        let (_, stderr, _) = stone(&dir, &[&FILES[..], &["--no-cache", "--shard", &format!("{i}/3"), "--json", &json]].concat());
+        let (stdout, stderr, _) = stone(&dir, &[&FILES[..], &["--no-cache", "--shard", &format!("{i}/3"), "--json", &json]].concat());
         assert!(stderr.starts_with(&format!("shard {i}/3: ")), "{stderr}");
+        shard_queries += queries(&stdout);
         merge_args.push(json);
     }
     let merged_json = out.join("merged.json").display().to_string();
@@ -44,6 +48,7 @@ fn merged_shards_print_the_unsharded_report() {
     let merge_args: Vec<&str> = merge_args.iter().map(String::as_str).collect();
     let merged = stone(&dir, &merge_args);
     assert_eq!(merged, whole);
+    assert_eq!(shard_queries, queries(&whole.0));
     insta::assert_snapshot!(merged.0.lines().filter(|l| l.contains("] Error:") || l.contains("] Warning:") || l.contains("queries:") || l.starts_with("proved")).collect::<Vec<_>>().join("\n"), @r#"
     [missing-key] Error: a dict key can be missing in `alive`
     [missing-key] Error: a dict key can be missing in `alive`

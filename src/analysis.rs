@@ -136,6 +136,10 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     let mut out = call_graph(program);
     out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
     version_gaps(program, &selected, &mut out);
+    // Cycles and version gaps need no solver: shard 0 reports them, so a merge counts them once.
+    if options.shard.as_ref().is_some_and(|s| s.index != 0) {
+        out = Analysis::default();
+    }
     let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items, today: options.today };
     let defs = definitions(program, &selected);
     let ids = ids_of(&defs);
@@ -171,7 +175,8 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     let mut costs = costs.into_iter();
     out.units = ids.into_iter().zip(solved).map(|(id, solved)| UnitRun { id, solved, cost: if solved { costs.next().unwrap_or(0) } else { 0 } }).collect();
     let mut records: Vec<Record> = used.into_iter().map(|(_, r)| r).collect();
-    records.sort_by(|a, b| a.key.cmp(&b.key));
+    // One record per key; a deterministic answer wins over a timeout or crash of the same script.
+    records.sort_by(|a, b| a.key.cmp(&b.key).then(b.deterministic().cmp(&a.deterministic())));
     records.dedup_by(|a, b| a.key == b.key);
     out.records = records;
     out
@@ -663,6 +668,11 @@ pub struct Record {
 }
 
 impl Record {
+    /// Decided by z3 and the work limit, not by the wall clock or a crash: the same on every machine.
+    pub fn deterministic(&self) -> bool {
+        self.output.is_ok() && !self.timed_out
+    }
+
     pub fn to_json(&self) -> serde_json::Value {
         let mut v = serde_json::json!({ "key": self.key, "rlimit": self.rlimit });
         match &self.output {
@@ -740,8 +750,7 @@ impl Solver<'_> {
             let rlimit = output.as_deref().ok().and_then(smt::rlimit_used).unwrap_or(options.rlimit as u64);
             let record = Record { key, output, timed_out, rlimit };
             if let Some(dir) = &options.cache
-                && record.output.is_ok()
-                && !record.timed_out
+                && record.deterministic()
             {
                 write_cached(dir, &record);
             }

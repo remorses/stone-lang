@@ -132,6 +132,7 @@ Four shards of one pack, then the merge. The example assumes `stone` is on the `
 jobs:
   check:
     strategy:
+      fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
     runs-on: ubuntu-latest

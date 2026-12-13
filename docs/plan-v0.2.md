@@ -27,12 +27,12 @@ Rule: keep the language small and Pythonic. Prefer a decorator, a builtin or an 
 9. **Money in cents**: Money inputs and witnesses are whole cents; `round(x, 2)`/`floor(x, 2)` with digits; outputs never print fractions like `"100/3"` (it-civil, contracts, us-tax).
 10. **Optional narrowing**: `x != None and x > y` and `if x is not None:` narrow the type (contracts-commercial, it-civil: 12 helper functions).
 11. **`in`** for enums and lists: `filing in [JOINT, SURVIVING]`.
-12. **comptime rule loops**: `for row in TABLE: rule row.cite if ...: return ...` at the top of a rule group, unrolled at build time.
+12. **Done: comptime rule loops**. `for row in TABLE: rule row.cite if ...: return ...` expands at build time.
 13. **`@explore`**: report min/max of a returned value with witnesses (Z3 Optimize) instead of tuning bounds by hand (us-tax).
-14. **Source ranking across functions** (contracts-work): a statute overrides contract clauses everywhere (art. 2077 c.c.) without copying the rule into each function. Possible design: `@amends` already merges rules; allow `@amends` on several targets or a module-level `overrides` list.
-15. **Lists**: list comprehensions `[e for x in xs if c]`, `+` on lists and text, `fold`/running balances over dated events (contracts-work, contracts-commercial).
+14. **Done: shared amendments** (contracts-work). `@amends(pay, bonus)` applies one statute to named clauses with matching signatures. Each target resolves its own `beats` cites.
+15. **Lists**: done for comprehensions `[e for x in xs if c]` and `+` on lists and text. Open: `fold` for running balances over dated events (contracts-work, contracts-commercial).
 16. Norm lifecycle (fulfilled / breached / excused), conditional duties, daily penalties (contracts). Bigger design; after the above.
-17. Smaller: `**` power, `min`/`max` on dates, `by=` on `may`, modulo, durations (`days`, `months_between`, `end_of_month`), dict literals, trace shows call arguments and dedups.
+17. Smaller: `**` power, `min`/`max` on dates, `by=` on `may`, modulo, durations (`days`, `months_between`, `end_of_month`), dict literals. Done: trace shows call arguments and groups repeated calls.
 
 ## Checker output
 

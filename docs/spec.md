@@ -1,9 +1,9 @@
 ---
-title: Stone language reference (v0.1)
+title: Stone language reference (v0.2)
 description: Syntax, types and semantics of Stone, a Python-syntax language for laws, contracts and norms. The contract between the frontend, type checker, interpreter and SMT checker.
 ---
 
-# Stone v0.1
+# Stone v0.2
 
 Stone looks like Python. A law is a set of **pure functions** over **facts** (the inputs a judge or a party supplies). Running a function is what a judge does: facts in, outcome out (a tax, a penalty, a duty), with a trace of which rules applied. Checking a program is what a careful drafter does: the checker looks for conflicting rules, gaps, cycles and failed properties, and shows a concrete case for each.
 
@@ -99,6 +99,7 @@ A module may start with a docstring. Item order does not matter. Names are uniqu
 | Expression | Result |
 | --- | --- |
 | `T + T`, `T - T` for `T` in `Int, Number, Money, Percent` | `T` (`Int` with `Number` gives `Number`) |
+| `Text + Text`, `list[T] + list[T]` | concatenate left then right, preserving duplicates |
 | `Money * Int/Number/Percent` (either order) | `Money` |
 | `Percent * Percent` | `Percent` |
 | `Percent * Int/Number` (either order) | `Number` ("96 percent of the length" is a length, not a percent) |
@@ -142,6 +143,32 @@ Every rule condition is evaluated, so a run-time error in any condition fails th
 
 Rules with the same cite are allowed (one paragraph with several cases). Every `beats` cite must name a rule of the same group (after amendments are merged).
 
+### Rule tables
+
+At build time, `for` in a rule group copies its rules once per row. The table must name a nonempty module constant of type `list[T]`. A loop can appear before, between or after ordinary rules.
+
+```python
+class Bracket:
+    cite: Text
+    low: Money
+    high: Money
+    rate: Percent
+
+BRACKETS = [
+    Bracket(cite="13 a", low=$0, high=$28_000, rate=23%),
+    Bracket(cite="13 b", low=$28_000, high=$50_000, rate=35%),
+]
+
+def rate(income: Money) -> Percent:
+    assume income > $0
+    for b in BRACKETS:
+        rule b.cite if b.low < income <= b.high:
+            return b.rate
+    rule "13 c" else: return 43%
+```
+
+Rows have **no priority**. Overlapping ranges can conflict. `rule` and `beats` citations must evaluate to constant `Text`, such as `b.cite` or `"art. " + b.cite`. Tables and citations can use builtins but cannot call user functions. Diagnostics number rows from zero.
+
 ### Amendments
 
 ```python
@@ -151,7 +178,7 @@ def cares_limit(case: Case) -> Money:
         return $7_500_000
 ```
 
-The function must have the same parameter types and return type as the target and contain only a rule group. Its rules are added to the target's rule group (parameters renamed by position). The function itself cannot be called.
+`@amends(pay, bonus)` adds the same rules to both targets. The amendment must contain only a rule group. Its parameter types and return type must match every target. Stone binds parameters by position and resolves `beats` in each target separately. For example, `beats "contract"` requires a `"contract"` rule in both groups. The amendment itself cannot be called.
 
 ## 6. Expressions
 
@@ -162,7 +189,8 @@ Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons < `+ -` 
 - `Filing.JOINT` or `JOINT`: an enum variant (bare names work when unambiguous).
 - `xs[i]` (list, `Int` index from 0), `d[k]` (dict).
 - `[a, b, c]`: list.
-- Aggregates over a generator, the only form of iteration: `sum(e for x in xs if c)`, `any(...)`, `all(...)`, `min(...)`, `max(...)`, `count(x for x in xs if c)`.
+- `[e for x in xs if c]`: a list in input order. For each item, evaluate `c` first. Evaluate `e` only if `c` holds. The filter is optional. For example, `["pay " + p.name for p in people if p.eligible]` produces a `list[Text]`.
+- Aggregates over a generator: `sum(e for x in xs if c)`, `any(...)`, `all(...)`, `min(...)`, `max(...)`, `count(x for x in xs if c)`. Each generator or comprehension has one `for` clause.
 
 ### Builtins
 
@@ -197,7 +225,7 @@ Direct recursion is allowed only when one `Int` argument of every recursive call
 | `Optional[T]` | `null` or the `T` |
 | `list[T]`, `dict[K, V]` | array; dict as an array of `[key, value]` pairs or, for `Text`/`Int` keys, an object |
 
-Output: the value as JSON plus a **trace**: every rule group evaluated, with the applicable rules, the winning cite, its quote and its value.
+Output: the value as JSON. With `--trace`, Stone also prints each rule group, its arguments, the applicable rules, the winning cites, quotes and result. Identical calls appear once with a count, for example `law.rate(income=1) = 23% (2 calls)`. Stone compares full values before shortening long arguments for display.
 
 ## 9. Checking (the drafter)
 
@@ -213,3 +241,5 @@ Output: the value as JSON plus a **trace**: every rule group evaluated, with the
 5. Every `@check` function: the solver searches inputs that satisfy all `assume`s and break an `assert`. `unsat` means proved for all inputs within the encoding.
 
 Results are `proved`, `failed` (with a witness) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
+
+The checker models up to three items per symbolic list input by default. Longer inputs can make a comprehension, concatenation or aggregate `unknown`. A check can use `assume len(xs) <= 3` when that bound fits the law. Constant rule tables expand in full.

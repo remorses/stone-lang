@@ -84,6 +84,9 @@ enum Node {
     App(Op, Vec<TermId>),
 }
 
+/// Most constant leaves of an `ite` a product is distributed over.
+const MAX_DISTRIBUTED: usize = 16;
+
 #[derive(Default)]
 pub struct Terms {
     nodes: Vec<Node>,
@@ -419,7 +422,44 @@ impl Terms {
             (Some(x), _) | (_, Some(x)) if x.is_zero() => self.zero(sort),
             (Some(x), _) if x.is_one() => b,
             (_, Some(y)) if y.is_one() => a,
-            _ => self.app(Op::Mul, vec![a, b], sort),
+            _ => {
+                // A factor picked from constants (a rate from a table) keeps the product linear
+                // in each branch: `ite(c, 15%, 20%) * x` is `ite(c, 15% * x, 20% * x)`.
+                for (k, x) in [(a, b), (b, a)] {
+                    if self.constant_leaves(k, MAX_DISTRIBUTED) {
+                        return self.map_leaves(k, &mut |t, leaf| t.mul(leaf, x));
+                    }
+                }
+                self.app(Op::Mul, vec![a, b], sort)
+            }
+        }
+    }
+
+    /// `t` is a tree of `ite` with at most `limit` leaves, all of them constants.
+    fn constant_leaves(&self, t: TermId, limit: usize) -> bool {
+        fn count(terms: &Terms, t: TermId, left: &mut usize) -> bool {
+            match terms.node(t) {
+                Node::Int(_) | Node::Real(_) if *left > 0 => {
+                    *left -= 1;
+                    true
+                }
+                Node::App(Op::Ite, xs) => count(terms, xs[1], left) && count(terms, xs[2], left),
+                _ => false,
+            }
+        }
+        let mut left = limit;
+        matches!(self.node(t), Node::App(Op::Ite, _)) && count(self, t, &mut left)
+    }
+
+    /// The `ite` tree `t` with `f` applied to each leaf.
+    fn map_leaves(&mut self, t: TermId, f: &mut impl FnMut(&mut Terms, TermId) -> TermId) -> TermId {
+        match self.node(t).clone() {
+            Node::App(Op::Ite, xs) => {
+                let a = self.map_leaves(xs[1], f);
+                let b = self.map_leaves(xs[2], f);
+                self.ite(xs[0], a, b)
+            }
+            _ => f(self, t),
         }
     }
 
@@ -432,6 +472,8 @@ impl Terms {
                 let inv = self.real(y.recip());
                 self.mul(a, inv)
             }
+            // A divisor picked from constants: a division by a constant in each branch.
+            None if self.constant_leaves(b, MAX_DISTRIBUTED) => self.map_leaves(b, &mut |t, leaf| t.div(a, leaf)),
             _ => self.app(Op::Div, vec![a, b], Sort::Real),
         }
     }
@@ -511,6 +553,9 @@ impl Terms {
         }
         if let Some(x) = self.as_num(a) {
             return self.real(x);
+        }
+        if self.constant_leaves(a, MAX_DISTRIBUTED) {
+            return self.map_leaves(a, &mut |t, leaf| t.to_real(leaf));
         }
         self.app(Op::ToReal, vec![a], Sort::Real)
     }
@@ -3423,6 +3468,31 @@ mod tests {
         // Division by a constant is a multiplication.
         let d = t.div(r, half);
         assert!(matches!(t.node(d), Node::App(Op::Mul, _)));
+    }
+
+    #[test]
+    fn products_with_a_rate_table_stay_linear() {
+        let mut t = Terms::default();
+        let (x, _) = t.var("x", Sort::Real);
+        let (c, _) = t.var("c", Sort::Bool);
+        let (d, _) = t.var("d", Sort::Bool);
+        let rate = |r: i64| BigRational::new(r.into(), 100.into());
+        let (low, high, top) = (t.real(rate(15)), t.real(rate(20)), t.real(rate(50)));
+        let inner = t.ite(d, high, top);
+        let table = t.ite(c, low, inner);
+        let product = t.mul(table, x);
+        assert!(t.is_linear([product].into_iter()));
+        // Int tables reach Real arithmetic through `to_real`, and divisors can be tables too.
+        let (n, _) = t.var("n", Sort::Int);
+        let (k1, k2) = (t.int(168), t.int(182));
+        let hours = t.ite(c, k1, k2);
+        let quota = t.div(x, hours);
+        let steps = t.mul(n, table);
+        assert!(t.is_linear([quota, steps].into_iter()));
+        assert_eq!(t.as_num(quota), None);
+        // Two symbolic factors stay a product.
+        let square = t.mul(x, x);
+        assert!(!t.is_linear([square].into_iter()));
     }
 
     #[test]

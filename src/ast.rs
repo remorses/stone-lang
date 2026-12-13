@@ -113,6 +113,7 @@ pub enum Stmt {
     If { branches: Vec<(Expr, Vec<Stmt>)>, else_: Option<Vec<Stmt>>, span: Span },
     Match { scrutinee: Expr, cases: Vec<Case>, span: Span },
     Rule(Rule),
+    RuleLoop { var: Ident, iter: Expr, body: Vec<Stmt>, span: Span },
     Assert { cond: Expr, span: Span },
     Assume { cond: Expr, span: Span },
     Pass { span: Span },
@@ -125,6 +126,7 @@ impl Stmt {
             | Stmt::Return { span, .. }
             | Stmt::If { span, .. }
             | Stmt::Match { span, .. }
+            | Stmt::RuleLoop { span, .. }
             | Stmt::Assert { span, .. }
             | Stmt::Assume { span, .. }
             | Stmt::Pass { span } => *span,
@@ -171,9 +173,9 @@ pub enum RuleCond {
 /// `rule "cite" if cond, beats "a", "b":` then a block whose first statement may be a quote string.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
-    pub cite: StrLit,
+    pub cite: Expr,
     pub cond: RuleCond,
-    pub beats: Vec<StrLit>,
+    pub beats: Vec<Expr>,
     pub quote: Option<StrLit>,
     pub body: Vec<Stmt>,
     pub span: Span,

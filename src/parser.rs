@@ -439,7 +439,7 @@ impl Parser<'_> {
     /// With `allow_doc`, a leading string line is returned apart (docstring or rule quote).
     fn suite(&mut self, allow_doc: bool) -> PResult<(Option<StrLit>, Vec<Stmt>)> {
         if !self.at(T::Newline) {
-            if matches!(self.kind(), T::If | T::Match | T::Rule) {
+            if matches!(self.kind(), T::If | T::Match | T::Rule | T::For) {
                 return Err(self.expected("end of line and an indented block"));
             }
             return Ok((None, vec![self.statement()?]));
@@ -501,6 +501,15 @@ impl Parser<'_> {
             T::If => self.if_stmt(),
             T::Match => self.match_stmt(),
             T::Rule => self.rule().map(Stmt::Rule),
+            T::For => {
+                self.bump();
+                let var = self.ident("a loop variable name")?;
+                self.expect(T::In, "`in`")?;
+                let iter = self.expr()?;
+                self.expect(T::Colon, "`:`")?;
+                let body = self.block()?;
+                Ok(Stmt::RuleLoop { var, iter, body, span: self.span_from(start) })
+            }
             T::String => Err(self.error_here("a string line is only allowed first in a `def` (docstring) or a `rule` block (quote)")),
             T::Def | T::Class | T::From | T::At => Err(self.error_here("definitions are only allowed at the top level")),
             T::Elif | T::Else => Err(self.error_here("`elif` and `else` need a matching `if` just before")),
@@ -572,7 +581,10 @@ impl Parser<'_> {
 
     fn rule(&mut self) -> PResult<Rule> {
         let start = self.bump().span;
-        let cite = self.strlit("the rule's citation string, like `rule \"77.1\":`")?;
+        if !self.at_name() && !matches!(self.kind(), T::String | T::LParen) {
+            return Err(self.expected("the rule's citation string, like `rule \"77.1\":`"));
+        }
+        let cite = self.expr_bp(Prec::IfElse)?;
         let cond = if self.eat(T::If) {
             RuleCond::If(self.expr()?)
         } else if self.eat(T::Else) {
@@ -584,7 +596,7 @@ impl Parser<'_> {
         if self.eat(T::Comma) {
             let keyword = self.expect(T::Beats, "`beats`")?;
             loop {
-                beats.push(self.strlit("a citation string")?);
+                beats.push(self.expr()?);
                 if !self.eat(T::Comma) {
                     break;
                 }
@@ -921,8 +933,12 @@ fn dump_stmts(out: &mut String, depth: usize, stmts: &[Stmt]) {
                     dump_stmts(out, depth + 2, &c.body);
                 }
             }
+            Stmt::RuleLoop { var, iter, body, .. } => {
+                line(out, depth, format!("for {} in {}", var.name, expr(iter)));
+                dump_stmts(out, depth + 1, body);
+            }
             Stmt::Rule(r) => {
-                let mut head = format!("rule {:?}", r.cite.value);
+                let mut head = format!("rule {}", expr(&r.cite));
                 match &r.cond {
                     RuleCond::Always => {}
                     RuleCond::If(c) => {
@@ -931,7 +947,7 @@ fn dump_stmts(out: &mut String, depth: usize, stmts: &[Stmt]) {
                     RuleCond::Else => head.push_str(" else"),
                 }
                 if !r.beats.is_empty() {
-                    let beats: Vec<String> = r.beats.iter().map(|b| format!("{:?}", b.value)).collect();
+                    let beats: Vec<String> = r.beats.iter().map(expr).collect();
                     let _ = write!(head, " beats {}", beats.join(" "));
                 }
                 line(out, depth, head);

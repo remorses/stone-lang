@@ -94,6 +94,8 @@ struct Body {
     ret: Type,
     locals: Vec<ir::Local>,
     scopes: Vec<HashMap<String, LocalId>>,
+    /// Substitute the current rule-loop binding before emitting IR.
+    row: Option<(LocalId, ir::Expr)>,
     /// No statement other than `assume` or `pass` was lowered yet (preconditions go here).
     at_start: bool,
 }
@@ -127,6 +129,13 @@ enum MatchKind {
     Error,
 }
 
+#[derive(Clone)]
+struct Citations {
+    span: Span,
+    beats: Vec<ast::StrLit>,
+    row: Option<(Span, usize)>,
+}
+
 struct Checker<'a> {
     modules: &'a [ast::Module],
     module_index: HashMap<String, usize>,
@@ -138,7 +147,7 @@ struct Checker<'a> {
     funcs: Vec<FuncSlot<'a>>,
     record_defs: Vec<(&'a ast::RecordDef, usize)>,
     /// `beats` cites of each function's rule group, parallel to its rules; resolved after amendments.
-    beats: Vec<Vec<(Span, Vec<&'a ast::StrLit>)>>,
+    beats: Vec<Vec<Citations>>,
     /// Currency of each module, keyed by file.
     currency: std::collections::HashMap<crate::diag::FileId, (ast::Currency, Span)>,
     p: ir::Program,
@@ -551,7 +560,7 @@ impl<'a> Checker<'a> {
         }
         self.consts[i].state = ConstState::Busy;
         let (def, mi) = (self.consts[i].def, self.consts[i].module);
-        let mut b = Body { module: mi, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], at_start: false };
+        let mut b = Body { module: mi, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false };
         let value = match &def.ty {
             Some(t) => {
                 let ty = self.resolve_type(mi, t);
@@ -579,7 +588,7 @@ impl<'a> Checker<'a> {
         let f = &self.p.funcs[fi];
         let ctx = if f.is_check { Ctx::Check } else { Ctx::Func };
         let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
-        let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], at_start: true };
+        let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], row: None, at_start: true };
         let body = if f.is_amendment {
             self.lower_amendment_body(&mut b, fi, def)
         } else {
@@ -597,7 +606,7 @@ impl<'a> Checker<'a> {
     /// A function body: statements, or bindings followed by a rule group.
     fn lower_body(&mut self, b: &mut Body, fi: usize, stmts: &'a [ast::Stmt]) -> (ir::Block, bool) {
         b.scopes.push(HashMap::new());
-        let result = match stmts.iter().position(|s| matches!(s, ast::Stmt::Rule(_))) {
+        let result = match stmts.iter().position(is_rule) {
             None => self.lower_stmts(b, stmts),
             Some(k) => {
                 for s in &stmts[..k] {
@@ -622,12 +631,12 @@ impl<'a> Checker<'a> {
     fn lower_amendment_body(&mut self, b: &mut Body, fi: usize, def: &'a ast::FuncDef) -> ir::Block {
         let mut ok = true;
         for s in &def.body {
-            if !matches!(s, ast::Stmt::Rule(_)) {
+            if !is_rule(s) {
                 self.err("amend", "an amendment may contain only rules", head(s));
                 ok = false;
             }
         }
-        if !def.body.iter().any(|s| matches!(s, ast::Stmt::Rule(_))) {
+        if !def.body.iter().any(is_rule) {
             if ok {
                 self.err("amend", format!("amendment `{}` has no rules", def.name.name), def.name.span);
             }
@@ -642,13 +651,50 @@ impl<'a> Checker<'a> {
     }
 
     fn lower_rule_group(&mut self, b: &mut Body, fi: usize, stmts: &'a [ast::Stmt]) -> ir::RuleGroup {
-        let origin = self.p.funcs[fi].qualified.clone();
         let mut rules = vec![];
         for s in stmts {
             match s {
-                ast::Stmt::Rule(r) => {
-                    rules.push(self.lower_rule(b, r, &origin));
-                    self.beats[fi].push((r.cite.span, r.beats.iter().collect()));
+                ast::Stmt::Rule(r) => rules.push(self.lower_rule(b, fi, r, None)),
+                ast::Stmt::RuleLoop { var, iter, body, .. } => {
+                    if let Some(other) = body.iter().find(|stmt| !matches!(stmt, ast::Stmt::Rule(_))) {
+                        self.err("rule", "a rule loop may contain only rules", head(other));
+                        continue;
+                    }
+                    let table = self.infer(b, iter);
+                    let (K::Const(_), Type::List(elem)) = (&table.kind, &table.ty) else {
+                        self.err("rule", "a rule loop needs a module constant of type `list[T]`", iter.span);
+                        continue;
+                    };
+                    let Some(value::Value::List(rows)) = self.comptime(&table) else { continue };
+                    let header = head(s);
+                    if rows.is_empty() {
+                        self.err("rule", "a rule table cannot be empty", header);
+                        continue;
+                    }
+                    b.scopes.push(HashMap::new());
+                    self.check_unbound(b, var);
+                    let id = b.bind(&var.name, *elem.clone(), var.span);
+                    for (i, row) in rows.into_iter().enumerate() {
+                        let item = row_literal(&self.p, row, elem, var.span).unwrap_or_else(|| {
+                            let index = mk(K::Lit(Lit::Int(i.into())), Type::Int, var.span);
+                            mk(K::Index { base: Box::new(table.clone()), index: Box::new(index) }, *elem.clone(), var.span)
+                        });
+                        b.row = Some((id, item));
+                        let start = self.diags.len();
+                        for stmt in body {
+                            if let ast::Stmt::Rule(r) = stmt {
+                                rules.push(self.lower_rule(b, fi, r, Some((header, i))));
+                            }
+                        }
+                        if self.diags.len() > start {
+                            for d in &mut self.diags[start..] {
+                                d.labels.push((header, format!("rule loop row {i}")));
+                            }
+                            break;
+                        }
+                    }
+                    b.row = None;
+                    b.scopes.pop();
                 }
                 other => self.err("rule", "rules must be the last statements of a function; nothing may follow them", head(other)),
             }
@@ -657,8 +703,33 @@ impl<'a> Checker<'a> {
         ir::RuleGroup { rules, span }
     }
 
-    fn lower_rule(&mut self, b: &mut Body, r: &'a ast::Rule, origin: &str) -> ir::Rule {
+    fn comptime(&mut self, expr: &ir::Expr) -> Option<value::Value> {
+        match crate::eval::comptime(&self.p, expr) {
+            Ok(value) => Some(value),
+            Err(e) => {
+                self.diags.push(e.diagnostic().clone());
+                None
+            }
+        }
+    }
+
+    fn citation(&mut self, b: &mut Body, e: &'a ast::Expr) -> Option<String> {
+        if let A::Str(s) = &e.kind {
+            return Some(s.clone());
+        }
+        let expr = self.check(b, e, &Type::Text);
+        if has_error(&expr.ty) {
+            return None;
+        }
+        let value::Value::Text(s) = self.comptime(&expr)? else { return None };
+        Some(s)
+    }
+
+    fn lower_rule(&mut self, b: &mut Body, fi: usize, r: &'a ast::Rule, row: Option<(Span, usize)>) -> ir::Rule {
         b.at_start = false;
+        let cite = self.citation(b, &r.cite).unwrap_or_default();
+        let beats = r.beats.iter().filter_map(|e| self.citation(b, e).map(|value| ast::StrLit { value, span: e.span })).collect();
+        self.beats[fi].push(Citations { span: r.cite.span, beats, row });
         let (cond, is_else) = match &r.cond {
             ast::RuleCond::Always => (None, false),
             ast::RuleCond::If(e) => (Some(self.check(b, e, &Type::Bool)), false),
@@ -671,16 +742,16 @@ impl<'a> Checker<'a> {
         let (body, done) = self.lower_stmts(b, &r.body);
         b.scopes.pop();
         if !done {
-            self.err("return", format!("rule \"{}\" does not return a value on every path", r.cite.value), r.cite.span);
+            self.err("return", format!("rule \"{cite}\" does not return a value on every path"), r.cite.span);
         }
         ir::Rule {
-            cite: r.cite.value.clone(),
+            cite,
             cond,
             is_else,
             beats: vec![],
             quote: r.quote.as_ref().map(|q| q.value.clone()),
             body,
-            origin: origin.to_string(),
+            origin: self.p.funcs[fi].qualified.clone(),
             span: r.span,
         }
     }
@@ -757,8 +828,8 @@ impl<'a> Checker<'a> {
                 done
             }
             ast::Stmt::Match { scrutinee, cases, span } => self.lower_match(b, scrutinee, cases, *span, out),
-            ast::Stmt::Rule(r) => {
-                self.err("rule", "a rule group must be at the top level of a function body", r.span);
+            ast::Stmt::Rule(_) | ast::Stmt::RuleLoop { .. } => {
+                self.err("rule", "a rule group must be at the top level of a function body", s.span());
                 false
             }
             ast::Stmt::Assert { cond, span } => {
@@ -966,15 +1037,18 @@ impl<'a> Checker<'a> {
             }
             let Some(ir::Stmt::Rules(g)) = f.body.last_mut() else { continue };
             let cites: Vec<String> = g.rules.iter().map(|r| r.cite.clone()).collect();
-            for (i, (_, cs)) in pending.iter().enumerate().take(g.rules.len()) {
+            for (i, cites_to_resolve) in pending.iter().enumerate().take(g.rules.len()) {
                 let mut beats = vec![];
-                for c in cs {
+                for c in &cites_to_resolve.beats {
                     let found: Vec<usize> = cites.iter().enumerate().filter(|(j, x)| *j != i && **x == c.value).map(|(j, _)| j).collect();
                     if found.is_empty() {
                         let mut known: Vec<String> = cites.iter().map(|c| format!("\"{c}\"")).collect();
                         known.dedup();
-                        let d = Diagnostic::error("rule", format!("no rule \"{}\" in this rule group", c.value), c.span)
+                        let mut d = Diagnostic::error("rule", format!("no rule \"{}\" in this rule group", c.value), c.span)
                             .with_note(format!("rules of `{}`: {}", f.name, known.join(", ")));
+                        if let Some((header, row)) = cites_to_resolve.row {
+                            d.labels.push((header, format!("rule loop row {row}")));
+                        }
                         self.diags.push(d);
                     }
                     beats.extend(found);
@@ -983,9 +1057,12 @@ impl<'a> Checker<'a> {
                 beats.dedup();
                 g.rules[i].beats = beats;
             }
-            let elses: Vec<Span> = g.rules.iter().zip(&pending).filter(|(r, _)| r.is_else).map(|(_, (cite, _))| *cite).collect();
+            let elses: Vec<_> = g.rules.iter().zip(&pending).filter(|(r, _)| r.is_else).map(|(_, c)| c).collect();
             if elses.len() > 1 {
-                let d = Diagnostic::error("rule", "a rule group has at most one `else` rule", elses[1]).with_label(elses[0], "first `else` rule");
+                let mut d = Diagnostic::error("rule", "a rule group has at most one `else` rule", elses[1].span).with_label(elses[0].span, "first `else` rule");
+                if let Some((header, row)) = elses[1].row {
+                    d.labels.push((header, format!("rule loop row {row}")));
+                }
                 self.diags.push(d);
             }
         }
@@ -1290,6 +1367,9 @@ impl<'a> Checker<'a> {
 
     fn name_expr(&mut self, b: &mut Body, id: &ast::Ident) -> ir::Expr {
         let span = id.span;
+        if let Some((local, row)) = &b.row && b.lookup(&id.name) == Some(*local) {
+            return row.clone();
+        }
         match self.resolve_name(b, &id.name) {
             Resolved::Local(l) => mk(K::Local(l), b.locals[l.0 as usize].ty.clone(), span),
             Resolved::Def(d) => self.def_expr(d, &id.name, span),
@@ -1940,12 +2020,40 @@ fn idents_span(ids: &[ast::Ident], fallback: Span) -> Span {
     }
 }
 
+fn is_rule(s: &ast::Stmt) -> bool {
+    matches!(s, ast::Stmt::Rule(_) | ast::Stmt::RuleLoop { .. })
+}
+
+/// Bake table data into rules so each field read need not copy the whole table.
+/// For values without literal syntax (e.g. Norm), retain the constant index instead.
+fn row_literal(p: &ir::Program, row: value::Value, ty: &Type, span: Span) -> Option<ir::Expr> {
+    use value::Value::*;
+    let kind = match (row, ty) {
+        (Bool(x), _) => K::Lit(Lit::Bool(x)),
+        (Int(x), _) => K::Lit(Lit::Int(x)),
+        (Num(x), _) => K::Lit(Lit::Num(x)),
+        (Text(x), _) => K::Lit(Lit::Text(x)),
+        (Date(x), _) => K::Lit(Lit::Date(x)),
+        (Enum(enum_id, index), _) => K::Variant { enum_id, index },
+        (Record(record, xs), _) => {
+            let fields = xs.into_iter().zip(&p.record(record).fields).map(|(x, (_, t))| row_literal(p, x, t, span)).collect::<Option<_>>()?;
+            K::Record { record, fields }
+        }
+        (List(xs), Type::List(t)) => K::List(xs.into_iter().map(|x| row_literal(p, x, t, span)).collect::<Option<_>>()?),
+        (Opt(None), _) => K::NoneLit,
+        (Opt(Some(x)), Type::Optional(t)) => K::Some(Box::new(row_literal(p, *x, t, span)?)),
+        _ => return None,
+    };
+    Some(mk(kind, ty.clone(), span))
+}
+
 /// First line of a statement, for diagnostics (multi-line spans render poorly).
 fn head(s: &ast::Stmt) -> Span {
     match s {
         ast::Stmt::If { branches, span, .. } => branches.first().map_or(*span, |(c, _)| c.span),
         ast::Stmt::Match { scrutinee, .. } => scrutinee.span,
         ast::Stmt::Rule(r) => r.cite.span,
+        ast::Stmt::RuleLoop { iter, span, .. } => Span { end: iter.span.end, ..*span },
         other => other.span(),
     }
 }

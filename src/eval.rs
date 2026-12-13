@@ -79,6 +79,13 @@ pub fn constant(program: &Program, id: ConstId) -> Result<Value, EvalError> {
     Evaluator::new(program).constant(id)
 }
 
+/// Rule tables and citations are needed before functions and amendments are lowered.
+pub(crate) fn comptime(program: &Program, expr: &Expr) -> R<Value> {
+    let mut ev = Evaluator::new(program);
+    ev.comptime = true;
+    ev.on_big_stack(|ev| ev.eval(expr, &mut Frame { func: None, locals: vec![] }))
+}
+
 #[derive(Clone)]
 enum ConstState {
     Todo,
@@ -92,6 +99,7 @@ pub struct Evaluator<'p> {
     consts: Vec<ConstState>,
     trace: Trace,
     depth: usize,
+    comptime: bool,
 }
 
 struct Frame {
@@ -117,7 +125,7 @@ enum Flow {
 
 impl<'p> Evaluator<'p> {
     pub fn new(program: &'p Program) -> Evaluator<'p> {
-        Evaluator { program, consts: vec![ConstState::Todo; program.consts.len()], trace: Trace::default(), depth: 0 }
+        Evaluator { program, consts: vec![ConstState::Todo; program.consts.len()], trace: Trace::default(), depth: 0, comptime: false }
     }
 
     /// Run `func` with `args` and return its value and the trace of this call.
@@ -373,6 +381,7 @@ impl<'p> Evaluator<'p> {
             },
             ExprKind::Local(id) => match frame.locals.get(id.0 as usize) {
                 Some(Some(v)) => Ok(v.clone()),
+                _ if self.comptime => Err(fail("rule", "a citation must be constant Text, not a local or parameter", span)),
                 _ => Err(internal(format!("local {} read before it was bound", id.0), span)),
             },
             ExprKind::Const(id) => self.const_value(*id, span),
@@ -381,6 +390,9 @@ impl<'p> Evaluator<'p> {
                 other => Err(internal(format!("field {index} of {other:?}"), span)),
             },
             ExprKind::Call { func, args } => {
+                if self.comptime {
+                    return Err(fail("rule", "rule tables and citations cannot call user functions", span));
+                }
                 let args = args.iter().map(|a| self.eval(a, frame)).collect::<R<Vec<_>>>()?;
                 self.invoke(*func, args, span)
             }

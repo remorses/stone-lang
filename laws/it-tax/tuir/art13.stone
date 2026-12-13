@@ -123,7 +123,7 @@ def detraction_falls_with_income(x: Money, y: Money):
     assert full_year_amount(x) + bonus_65(x) >= full_year_amount(y) + bonus_65(y)
 
 
-@expect("check-failed", "For a short fixed-term job the €690 minimum is not reduced for the days worked and stops at €15,000, while lett. b) is reduced by the days worked.")
+@expect("check-failed", "For a short job the minimum of lett. a) (€690, or €1,380 for a fixed term) is not reduced for the days worked and stops at €15,000, while lett. b) is reduced by the days worked.")
 @check
 def no_drop_at_15000(a: Worker, b: Worker):
     """€1 more income never costs more than €1 of detraction. Fails for short jobs: the €690

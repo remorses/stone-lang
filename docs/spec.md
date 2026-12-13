@@ -178,7 +178,7 @@ Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons < `+ -` 
 | `add_months(d, n)` | same day `n` months later; clamped to the last day of a shorter month (31 Jan + 1 month is 28 or 29 Feb) |
 | `months_between(a, b)` | whole months from `a` to `b`, see below |
 | `end_of_month(d)` | the last day of `d`'s month |
-| `today()` | the date of application (section 10); not allowed in constants |
+| `today()` | the date of application (section 10); a constant may not use it, nor call a function that does or that has a window |
 | `date(y, m, d)`, `year(d)`, `month(d)`, `day(d)` | dates; arguments may be any `Int` expressions, an invalid date is a run-time error |
 | `must(who, action, by=date, else_=value)` | a duty; `by` and `else_` are optional |
 | `may(who, action)`, `must_not(who, action, else_=value)` | permission, prohibition |
@@ -274,7 +274,7 @@ def postponed() -> Date:
         return date(2027, 1, 1)
 ```
 
-A call evaluates every repeal date of the callee first (their errors are errors of the call), then picks the version whose window contains `today()`.
+A call evaluates every repeal date of the callee first (their errors are errors of the call), then picks the version whose window contains `today()`. Repeals cannot end each other (`a` repeals `b` and `b` repeals `a` is a type error), and a function has at most one `@repeals`.
 
 The checker analyzes each function, and each version, only on the days it is in force (like an `assume` at its start). So a function whose own window ends before a repeal does not cite a repealed law (dead letter, no finding), and a `@check` that calls a dated function either covers every day with versions or restricts the date: `assume today() >= date(2024, 7, 1)`.
 

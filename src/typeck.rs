@@ -33,6 +33,7 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
     }
     c.apply_amendments();
     c.resolve_beats();
+    c.check_timeless_consts();
     (c.p, c.diags)
 }
 
@@ -291,6 +292,7 @@ impl<'a> Checker<'a> {
                 },
                 "in_force" if in_force.is_some() => self.err("syntax", "`@in_force` is given twice", d.span),
                 "in_force" => in_force = Some(d),
+                "repeals" if repeals.is_some() => self.err("syntax", "`@repeals` is given twice; write one repeal function per repealed function", d.span),
                 "repeals" => match d.args.as_slice() {
                     [arg] if arg.name.is_none() => repeals = Some(&arg.value),
                     _ => self.err("syntax", "`@repeals` takes one function name: `@repeals(module.function)`", d.span),
@@ -508,7 +510,10 @@ impl<'a> Checker<'a> {
             let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
             let (a_sig, t_sig) = (sig(a), sig(tf));
             let broken = a_sig.0.iter().chain(t_sig.0.iter()).chain([&a_sig.1, &t_sig.1]).any(has_error);
-            if a_sig != t_sig && !broken {
+            if a_sig != t_sig && broken {
+                continue;
+            }
+            if a_sig != t_sig {
                 let shown = format!(
                     "({}) -> {}",
                     t_sig.0.iter().map(|t| self.ty_name(t)).collect::<Vec<_>>().join(", "),
@@ -586,6 +591,28 @@ impl<'a> Checker<'a> {
                 self.resolve_repeal(fi, e);
             }
         }
+        self.check_repeal_cycles();
+    }
+
+    /// Deciding whether `f` is in force evaluates its repeal dates first, so repeals that end
+    /// each other (`a` repeals `b`, `b` repeals `a`) never finish.
+    fn check_repeal_cycles(&mut self) {
+        for start in 0..self.p.funcs.len() {
+            let mut stack: Vec<FuncId> = self.p.funcs[start].in_force.repealed_by.clone();
+            let mut seen: Vec<FuncId> = Vec::new();
+            while let Some(r) = stack.pop() {
+                if r.0 as usize == start {
+                    let name = &self.p.funcs[start].name;
+                    let msg = format!("the repeal of `{name}` depends on its own repeal: repeals cannot end each other");
+                    self.err("repeal", msg, self.funcs[start].def.name.span);
+                    break;
+                }
+                if !seen.contains(&r) {
+                    seen.push(r);
+                    stack.extend(self.p.funcs[r.0 as usize].in_force.repealed_by.iter().copied());
+                }
+            }
+        }
     }
 
     fn resolve_window(&mut self, fi: usize, d: &'a ast::Decorator) {
@@ -656,12 +683,16 @@ impl<'a> Checker<'a> {
         for &fi in &group[1..] {
             let this = sig(&self.p.funcs[fi]);
             let broken = this.0.iter().chain(first_sig.0.iter()).chain([&this.1, &first_sig.1]).any(has_error);
-            if this != first_sig && !broken {
+            if this == first_sig {
+                continue;
+            }
+            // A type error already reported; the versions stay unlinked either way.
+            ok = false;
+            if !broken {
                 let shown = format!("({}) -> {}", first_sig.0.iter().map(|t| self.ty_name(t)).collect::<Vec<_>>().join(", "), self.ty_name(&first_sig.1));
                 let d = Diagnostic::error("version", format!("every version of `{name}` must have the same parameter types and return type"), self.funcs[fi].def.name.span)
                     .with_label(self.funcs[first].def.name.span, format!("first version: {shown}"));
                 self.diags.push(d);
-                ok = false;
             }
         }
         for (i, &a) in group.iter().enumerate() {
@@ -1141,6 +1172,49 @@ impl<'a> Checker<'a> {
                 }
                 self.beats[ti].extend(pending.iter().cloned());
             }
+        }
+    }
+
+    /// Constants do not change in time: none may reach `today()` or a function with a window,
+    /// versions or repeals, also through helper functions. Runs after amendments are merged.
+    fn check_timeless_consts(&mut self) {
+        let funcs = &self.p.funcs;
+        let dated = |f: FuncId| {
+            let f = &funcs[f.0 as usize];
+            !f.in_force.always() || !f.versions.is_empty()
+        };
+        let mut timed: Vec<bool> = funcs.iter().map(|f| !f.in_force.always()).collect();
+        let mut calls: Vec<Vec<usize>> = vec![vec![]; funcs.len()];
+        for (i, f) in funcs.iter().enumerate() {
+            each_expr(&f.body, &mut |e| match &e.kind {
+                K::Builtin { op: Builtin::Today, .. } => timed[i] = true,
+                K::Call { func, .. } if dated(*func) => timed[i] = true,
+                K::Call { func, .. } => calls[i].push(func.0 as usize),
+                _ => {}
+            });
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for i in 0..funcs.len() {
+                if !timed[i] && calls[i].iter().any(|&c| timed[c]) {
+                    timed[i] = true;
+                    changed = true;
+                }
+            }
+        }
+        let mut bad: Vec<Span> = Vec::new();
+        for c in &self.p.consts {
+            each_sub(&c.value, &mut |e| {
+                if let K::Call { func, .. } = &e.kind
+                    && timed[func.0 as usize]
+                {
+                    bad.push(e.span);
+                }
+            });
+        }
+        for span in bad {
+            self.err("type", "a constant cannot depend on the date of application; this call uses `today()` or a law in force only part of the time", span);
         }
     }
 
@@ -2305,6 +2379,58 @@ fn promote(e: ir::Expr) -> ir::Expr {
     match e.kind {
         K::Lit(Lit::Int(n)) => mk(K::Lit(Lit::Num(BigRational::from_integer(n))), Type::Number, span),
         kind => mk(K::IntToNum(Box::new(ir::Expr { kind, ty: Type::Int, span })), Type::Number, span),
+    }
+}
+
+/// Visit every expression of `block` and their subexpressions.
+fn each_expr(block: &ir::Block, f: &mut impl FnMut(&ir::Expr)) {
+    for s in block {
+        match s {
+            ir::Stmt::Let { value: e, .. } | ir::Stmt::Return(e) | ir::Stmt::Assert { cond: e, .. } | ir::Stmt::Assume { cond: e, .. } => each_sub(e, f),
+            ir::Stmt::If { cond, then, else_ } => {
+                each_sub(cond, f);
+                each_expr(then, f);
+                each_expr(else_, f);
+            }
+            ir::Stmt::Match { scrutinee, arms, .. } => {
+                each_sub(scrutinee, f);
+                arms.iter().for_each(|a| each_expr(&a.body, f));
+            }
+            ir::Stmt::Rules(g) => {
+                for r in &g.rules {
+                    if let Some(c) = &r.cond {
+                        each_sub(c, f);
+                    }
+                    each_expr(&r.body, f);
+                }
+            }
+        }
+    }
+}
+
+/// Visit `e` and its subexpressions.
+fn each_sub(e: &ir::Expr, f: &mut impl FnMut(&ir::Expr)) {
+    f(e);
+    match &e.kind {
+        K::Local(_) | K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } => each_sub(x, f),
+        K::Call { args, .. } | K::Builtin { args, .. } | K::List(args) | K::Record { fields: args, .. } => args.iter().for_each(|a| each_sub(a, f)),
+        K::Binary { lhs, rhs, .. } | K::Index { base: lhs, index: rhs } => {
+            each_sub(lhs, f);
+            each_sub(rhs, f);
+        }
+        K::If { cond, then, else_ } => {
+            each_sub(cond, f);
+            each_sub(then, f);
+            each_sub(else_, f);
+        }
+        K::Aggregate { iter, cond, elem, .. } => {
+            each_sub(iter, f);
+            if let Some(c) = cond {
+                each_sub(c, f);
+            }
+            each_sub(elem, f);
+        }
     }
 }
 

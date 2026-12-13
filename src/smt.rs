@@ -1154,6 +1154,7 @@ const EXACT_RANGE: usize = 64;
 /// Same limits as `eval.rs`.
 const MAX_RANGE: usize = 1_000_000;
 const MAX_ROUND_DIGITS: i64 = 1000;
+const MAX_ADD_MONTHS: i64 = 120_000;
 /// z3 strings hold code points up to U+2FFFF.
 const MAX_Z3_CHAR: u32 = 0x2FFFF;
 
@@ -2145,6 +2146,12 @@ impl<'p> Ctx<'p> {
             Builtin::AddMonths => {
                 let date = self.arg(args, 0, &Type::Date);
                 let n = self.arg(args, 1, &Type::Int);
+                let lo = self.t.int(-MAX_ADD_MONTHS);
+                let hi = self.t.int(MAX_ADD_MONTHS);
+                let below = self.t.lt(n, lo);
+                let above = self.t.lt(hi, n);
+                let too_far = self.t.or([below, above]);
+                self.fail(ErrorKind::Range, span, too_far);
                 let r = self.add_months(date, n);
                 let ok = self.date_in_range(r);
                 let bad = self.t.not(ok);

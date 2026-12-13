@@ -20,6 +20,8 @@ const STACK_SIZE: usize = 1 << 30;
 pub const MAX_RANGE: usize = 1_000_000;
 /// Largest `|digits|` accepted by `round`.
 const MAX_ROUND_DIGITS: u32 = 1000;
+/// Largest `|n|` accepted by `add_months`.
+const MAX_ADD_MONTHS: u64 = 120_000;
 
 /// One evaluated rule group.
 #[derive(Clone, Debug, PartialEq)]
@@ -593,7 +595,7 @@ impl<'p> Evaluator<'p> {
                     return Err(internal("add_months of a non-date", span));
                 };
                 let n = self.eval_int(arg(1)?, frame)?;
-                let Some(n) = n.to_i64().filter(|n| n.unsigned_abs() <= 120_000) else {
+                let Some(n) = n.to_i64().filter(|n| n.unsigned_abs() <= MAX_ADD_MONTHS) else {
                     return Err(fail("range", format!("add_months by {n} months is out of range"), span));
                 };
                 checked_date(Some(value::add_months(d, n)), span)

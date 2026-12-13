@@ -475,3 +475,71 @@ def months_in_year(b: Date):
     check law.months_in_year check: proved
     ");
 }
+
+#[test]
+fn repeal_and_constant_errors() {
+    let src = r#"
+@repeals(b)
+def a() -> Date:
+    return date(2026, 1, 1)
+
+@repeals(a)
+def b() -> Date:
+    return date(2027, 1, 1)
+
+@repeals(a)
+@repeals(b)
+def both() -> Date:
+    return date(2020, 1, 1)
+
+def now() -> Date:
+    return today()
+
+def helper() -> Date:
+    return now() + 1
+
+FROZEN = helper()
+
+@in_force(until=date(2020, 1, 1))
+def v(x: Int) -> Int:
+    rule "one":
+        return x
+
+@in_force(since=date(2020, 1, 1))
+def v() -> Oops:
+    rule "two":
+        return 2
+
+@amends(v)
+def extra(x: Int) -> Int:
+    rule "three":
+        return x
+"#;
+    insta::assert_snapshot!(errors(&[("law", src)]), @"
+    [syntax] Error: `@repeals` is given twice; write one repeal function per repealed function
+        ╭─[ law.stone:11:1 ]
+        │
+     11 │ @repeals(b)
+    ────╯
+    [name] Error: unknown type `Oops`
+        ╭─[ law.stone:29:12 ]
+        │
+     29 │ def v() -> Oops:
+    ────╯
+    [repeal] Error: the repeal of `a` depends on its own repeal: repeals cannot end each other
+       ╭─[ law.stone:3:5 ]
+       │
+     3 │ def a() -> Date:
+    ───╯
+    [repeal] Error: the repeal of `b` depends on its own repeal: repeals cannot end each other
+       ╭─[ law.stone:7:5 ]
+       │
+     7 │ def b() -> Date:
+    ───╯
+    [type] Error: a constant cannot depend on the date of application; this call uses `today()` or a law in force only part of the time
+        ╭─[ law.stone:21:10 ]
+        │
+     21 │ FROZEN = helper()
+    ────╯
+    ");
+}

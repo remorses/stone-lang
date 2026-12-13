@@ -103,18 +103,18 @@ stone run us/usc/t26/s164.stone salt_deduction --input us/usc/t26/s164.single-20
 ```
 
 ```text
-  us.usc.t26.s164.salt_cap = 26900
-    applicable: "(6)(B)"
-    by "(6)(B)": "shall not exceed the applicable limitation amount (half the applicable limitation amount in the case of a married individual filing a separate return)"
-    us.usc.t26.s164.phased_limitation = 26900
-      applicable: "(7)(B)(i)"
-      by "(7)(B)(i)": "reduced by 30 percent of the excess (if any) of the taxpayer's modified adjusted gross income over the threshold amount"
-      us.usc.t26.s164.threshold_amount = 505000
-        applicable: "(7)(B)(ii)(II)"
-        by "(7)(B)(ii)(II)"
-      us.usc.t26.s164.limitation_amount = 40400
-        applicable: "(7)(A)(ii)"
-        by "(7)(A)(ii)": "in the case of any taxable year beginning in calendar year 2026, $40,400"
+us.usc.t26.s164.salt_cap(t=Taxpayer(filing=Filing.SINGLE, magi=550000, salt_paid=45000), year=2026) = 26900
+  applicable: "(6)(B)"
+  by "(6)(B)": "shall not exceed the applicable limitation amount (half the applicable limitation amount in the case of a married individual filing a separate return)"
+  us.usc.t26.s164.phased_limitation(t=Taxpayer(filing=Filing.SINGLE, magi=550000, salt_paid=45000), year=2026) = 26900
+    applicable: "(7)(B)(i)"
+    by "(7)(B)(i)": "reduced by 30 percent of the excess (if any) of the taxpayer's modified adjusted gross income over the threshold amount"
+    us.usc.t26.s164.threshold_amount(year=2026) = 505000
+      applicable: "(7)(B)(ii)(II)"
+      by "(7)(B)(ii)(II)"
+    us.usc.t26.s164.limitation_amount(year=2026) = 40400
+      applicable: "(7)(A)(ii)"
+      by "(7)(A)(ii)": "in the case of any taxable year beginning in calendar year 2026, $40,400"
 "26900"
 ```
 
@@ -152,8 +152,9 @@ stone check us/usc/t26/s164.stone
     │     ──────────────────────────────────┬──────────────────────────────────
     │                                       ╰──────────────────────────────────── this assert fails
     │
-    │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564, salt_paid=$0), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,152, salt_paid=$0), year = 2029
+    │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.86, salt_paid=$0), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151.01, salt_paid=$0), year = 2029
 ────╯
+proved: cap_floor
 29 queries: 26 proved, 3 failed, 0 unknown
 ```
 

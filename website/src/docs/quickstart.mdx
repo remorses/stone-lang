@@ -99,9 +99,9 @@ stone run parking.stone parking_fee --input parking.weekday.json --trace
 ```
 
 ```text
-  parking.hourly_rate = 3
-    applicable: "§4.1"
-    by "§4.1": "Standard metered parking is $3 per hour."
+parking.hourly_rate(v=Visit(day=Day.WEEKDAY, hours=4, resident_permit=False)) = 3
+  applicable: "§4.1"
+  by "§4.1": "Standard metered parking is $3 per hour."
 "12"
 ```
 
@@ -112,9 +112,9 @@ stone run parking.stone parking_fee --input parking.resident.json --trace
 ```
 
 ```text
-  parking.hourly_rate = 0
-    applicable: "§4.1", "§4.3"
-    by "§4.3": "Resident permit holders park free every day."
+parking.hourly_rate(v=Visit(day=Day.WEEKDAY, hours=4, resident_permit=True)) = 0
+  applicable: "§4.1", "§4.3"
+  by "§4.3": "Resident permit holders park free every day."
 "0"
 ```
 
@@ -129,6 +129,7 @@ stone check parking.stone
 ```
 
 ```text
+proved: fee_never_exceeds_daily_cap
 6 queries: 6 proved, 0 failed, 0 unknown
 ```
 

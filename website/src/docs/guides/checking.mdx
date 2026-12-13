@@ -2,25 +2,30 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Reading stone check results and fixing faults"
 sidebarTitle: Reading stone check
-description: "Understand every stone check finding — conflict, gap, dead-rule, missing-key, check-failed, precondition, cycle, and unknown — and how to fix each one."
+description: "Understand every stone check finding — conflict, gap, dead-rule, missing-key, check-failed, precondition, invariant, time faults, cycle, and explore."
 icon: "lucide:search-check"
 prompt: |
-  Write the guide on reading stone check output from @/src/analysis.rs, @/docs/spec.md section 9,
-  and @/website/snippets/checking/faults.stone. Show real stone check output for conflict, gap,
-  dead-rule, missing-key, check-failed, precondition, cycle, and unknown, with clear fixes for each.
+  Write the guide on reading stone check output for Stone v0.2 from @/src/analysis.rs,
+  @/docs/spec.md sections 9 and 10, and @/website/snippets/checking/faults.stone.
+  Cover proved check listings, dead-rule beater reporting, compile-time cycle errors,
+  named-files-only checking, invariant, time findings, and @explore results.
 ---
 
-When you run **`stone check <file>`**, Stone parses and type-checks the whole module root, checks the call graph for cycles, and translates every rule group, runtime error site, precondition, and `@check` into Z3 queries. At the end, it prints a summary line:
+When you run **`stone check <file>`**, Stone compiles the entry closure (the named files, their imports, and amendments/repeals targeting them), checks for **compile-time cycles**, and analyzes **definitions in the named files** with Z3 (inlining callees only as needed).
+
+At the end, `stone check` lists every **proved `@check` by name**, prints any **`@explore` bounds**, and finishes with a summary line:
 
 ```text
-17 queries: 10 proved, 7 failed, 0 unknown
+proved: tax_is_monotone
+proved: tax_never_exceeds_income
+8 queries: 8 proved, 0 failed, 0 unknown
 ```
 
-Every `failed` query produces an error (or warning) pointing at the exact span, plus a **witness** — a concrete input that reproduces the fault.
+Every `failed` query produces an error or warning pointing at the exact span, plus a **witness** — a concrete input in whole cents and the module's currency (`$` or `€`) that reproduces the fault.
 
-## All eight `stone check` findings
+## Rule, data, and check findings
 
-### 1. `[conflict]` — overlapping rules disagree
+### `[conflict]` — overlapping rules disagree
 
 Two or more rules can apply to the same input without one beating the other, and they return **different values** (or all applicable rules beat each other).
 
@@ -39,130 +44,94 @@ def has_conflict(score: Int) -> Text:
     │ Note: witness: score = 90
 ```
 
-**How to fix:** Add **`beats "pass"`** on rule `"honors"`, or tighten `"pass"` to `50 <= score < 90` if the cases are meant to be disjoint.
+**How to fix:** Add **`beats "pass"`** on rule `"honors"`, or tighten `"pass"` to `50 <= score < 90` if the cases are disjoint.
 
-### 2. `[gap]` — no rule applies
+### `[gap]` — no rule applies
 
 There is an input for which **no non-`else` rule condition holds** and there is no `else` fallback.
-
-```stone
-def has_gap(age: Int) -> Money:
-    rule "child" if age < 18:
-        return $0
-    rule "adult" if age > 18:
-        return $10
-```
 
 ```text
 [gap] Error: no rule of `has_gap` applies
     │ Note: witness: age = 18
 ```
 
-**How to fix:** Fix the boundary (`age >= 18`), add a rule for the missing case, or add a `rule "..." else:` fallback. If the input cannot occur in reality (e.g. `year >= 2018` in a post-2017 law), add an `assume` precondition.
+**How to fix:** Fix the boundary (`age >= 18`), add a rule for the missing case, add `rule "..." else:`, or add an `assume` precondition / class invariant if the witness is outside the valid domain.
 
-### 3. `[dead-rule]` — rule can never win
+### `[dead-rule]` — rule can never win
 
-A **warning** reporting a rule whose condition can never be true where the group is reached, or that is always beaten by another applicable rule.
-
-```stone
-def has_dead_rule(x: Int) -> Int:
-    rule "always":
-        return 1
-    rule "never" if x > 10 and x < 5:
-        return 2
-```
+A **warning** reporting a rule whose condition can never hold where reached, or that is **always beaten** by another applicable rule. In Stone v0.2, when a rule is always beaten, the diagnostic **names its beaters**, and deadness is decided from conditions and `beats` alone (so it works on `Norm`-returning groups too):
 
 ```text
-[dead-rule] Warning: rule "never" of `has_dead_rule` never applies
-    │                     ╰────────────────── its condition is never true where the group is reached
+[dead-rule] Warning: rule "base" of `dead_beaten` can never win
+    ╭─[ time_faults.stone:13:5 ]
+    │
+ 13 │     rule "base":
+    │     ──────┬─────
+    │           ╰─────── rule "always_wins" beats it whenever it applies
+────╯
 ```
 
-**How to fix:** Check whether a condition is contradictory, shadowed by a broader `beats`, or rendered unreachable by an earlier `if` / `assume`.
+**How to fix:** Remove unreachable conditions or narrow the beating rule's `if` condition.
 
 <Aside>
 <Info>
-A `[dead-rule]` finding is a **Warning** (it does not cause `stone check` to exit non-zero on its own), while `[conflict]`, `[gap]`, `[missing-key]`, `[precondition]`, `[cycle]`, and `[check-failed]` are **Errors** (exit code `1`).
+Warnings (`[dead-rule]`, `[version-gap]`, `[spent-amendment]`, `[unknown]`) do **not** cause `stone check` to exit non-zero. Errors (`[conflict]`, `[gap]`, `[missing-key]`, `[precondition]`, `[invariant]`, `[repealed-reference]`, `[cycle]`, `[check-failed]`) exit with code `1`.
 </Info>
 </Aside>
 
-### 4. `[missing-key]` — dict lookup may miss
+### `[missing-key]` — dict lookup or list index may miss
 
-Z3 found a dict and key where **`d[k]` has no entry**.
-
-```stone
-def has_missing_key(rates: dict[Int, Percent], year: Int) -> Percent:
-    return rates[year]
-```
+Z3 found a dict and key where `d[k]` has no entry (or a list index `xs[i]` out of bounds):
 
 ```text
 [missing-key] Error: a dict key can be missing in `has_missing_key`
     │ Note: witness: rates = {0: missing}, year = 0
 ```
 
-**How to fix:** Decide whether this is a **real drafting defect** (as in Italian TUIR art. 84 for a company founded less than two years before a sale), or guard the lookup with an `if` / helper condition so the lookup only runs when the key exists.
+**How to fix:** Guard the lookup with `if year in rates:`, add a precondition/invariant, or keep it visible if it reveals a real drafting omission.
 
-### 5. `[precondition]` — caller can break callee's `assume`
+### `[precondition]` and `[invariant]` — broken domain contract
 
-A function calls another function without guaranteeing that the callee's **`assume` precondition** holds.
+- **`[precondition]`** — A caller can invoke a function when the callee's `assume` precondition does not hold (`witness: price = -€0.01`). Propagate `assume` to the caller or check the value before calling.
+- **`[invariant]`** — Code constructs a record (`Lease(...)` or `replace(...)`) that can violate one of its class `assume` invariants. Fix the expression or add a precondition guaranteeing the invariant holds.
 
-```stone
-def needs_positive(x: Int) -> Int:
-    assume x > 0
-    return x
+### `[check-failed]` — `@check` assertion or callee error
 
-def breaks_precondition(x: Int) -> Int:
-    return needs_positive(x)
-```
-
-```text
-[precondition] Error: `breaks_precondition` can call `needs_positive` when its precondition does not hold
-    │ Note: witness: x = 0
-```
-
-**How to fix:** Propagate `assume x > 0` to the caller if the domain limit applies to the caller too, or clamp/check `x` before calling `needs_positive`.
-
-### 6. `[check-failed]` — `@check` assertion broken
-
-Z3 found inputs satisfying every `assume` in a **`@check`** function that make an `assert` false.
-
-```stone
-@check
-def broken_property(x: Int):
-    assume x >= 0
-    assert x < 100
-```
+Z3 found inputs satisfying every `assume` in a `@check` that either break an `assert` **or trigger a reachable runtime error** (such as a callee conflict, gap, precondition, or invariant failure — or an error inside an `assume` itself).
 
 ```text
 [check-failed] Error: check `broken_property` fails
     │ Note: witness: x = 100
 ```
 
-**How to fix:** Plug the witness into `stone run` to confirm whether the **law has a real bug** (such as the SALT cap marriage bonus in [26 U.S.C. 164](../examples/us-salt-cap.mdx)) or whether the `@check`'s `assume` was too loose.
+**How to fix:** Run the witness through `stone run` to decide whether the statute has a genuine bug or the `@check`'s assumptions need tightening.
 
-### 7. `[cycle]` — disallowed recursion
+## Time and version findings
 
-Detected before Z3 runs on the **call graph**: either mutual recursion (`ping -> pong -> ping`) or self-recursion that does not strictly decrease an `Int` parameter by a positive constant under a guarded branch.
+When functions use `@in_force` or `@repeals`, `stone check` checks temporal consistency across every day from `1900-01-01` to `2200-12-31` (or the fixed day given with `--at`):
 
-```text
-[cycle] Error: mutual recursion: `ping` -> `pong` -> `ping`
-    │ Note: only a function calling itself on a smaller `Int` (like `year - 1`) is allowed
-```
-
-**How to fix:** Inline one helper or rewrite the recursion as direct self-recursion on a decreasing `Int` parameter (`n - 1` or `year - 1`) with a base case.
-
-### 8. `[unknown]` — solver could not decide
-
-A **warning** emitted when Z3 times out or hits a symbolic approximation bound (lists longer than **3 items**, recursion deeper than **8 calls**, or unencoded `Norm` values).
+- **`[version-overlap]`** (compile error) — Two versions of the same function are in force on the same day. Make `until` match the next version's `since` (`until` is exclusive).
+- **`[version-gap]`** (warning) — No version is in force on days between the first `since` and last `until`:
 
 ```text
-[unknown] Warning: could not decide precondition (call) in `installments_due`
-    │ Note: a witness may need lists longer than 3 items
+[version-gap] Warning: no version of `gap_fn` is in force from 2024-01-01 to 2024-06-30
 ```
 
-**How to fix:**
+- **`[repealed-reference]`** (error) — A function in force on day `t` can call a function not in force on `t`:
 
-- Raise `--timeout <ms>` if Z3 timed out on complex arithmetic (default is `10000` ms).
-- Factor arithmetic helpers out of `Norm`-returning functions so Z3 verifies the math cleanly.
-- For state machines and folds over lists, write inductive `@check` invariants on the **single-step function** rather than on the full event list.
+```text
+[repealed-reference] Error: `caller_always` can call `gap_fn` when it is not in force
+    │ Note: witness: x = 0, today() = 2024-06-25
+```
 
-See the complete list of compile-time, runtime, and checker codes in [Diagnostic codes](../reference/diagnostics.mdx).
+- **`[spent-amendment]`** (warning, compile time) — A dated `@amends` stays in force on days when its target is not in force.
+
+See [Law in time](./law-in-time.mdx) for details on fixing time findings.
+
+## Call-graph `[cycle]`, `[unknown]`, and `@explore`
+
+- **`[cycle]`** — **Mutual recursion** (`ping -> pong -> ping`, including through merged `@amends`) is now rejected at **compile time** before Z3 or `stone run` starts. Direct self-recursion must pass a strictly decreasing `Int` argument (`n - 1`) under a guarded branch.
+- **`[unknown]`** — A warning emitted when Z3 times out or hits a symbolic bound (symbolic list inputs default to **3 items**; recursion unrolls **8 times**). Constant rule tables expand in full. Increase `--timeout <ms>` or add `assume len(xs) <= 3` when appropriate.
+- **`explore`** — `@explore` functions print minimum and maximum bounds with witnesses (`explored: $25`, `explored: unbounded`, or `unknown`), counted as `N explored` in the summary. See [Exploring values](./explore.mdx).
+
+See the complete list of codes in [Diagnostic codes](../reference/diagnostics.mdx).

@@ -42,12 +42,12 @@ Run `stone check discount.stone`:
     │     ─────────┬────────
     │              ╰────────── precondition of `apply_discount`
     │
-    │ Note: witness: price = -$1
+    │ Note: witness: price = -€0.01
 ────╯
 1 queries: 0 proved, 1 failed, 0 unknown
 ```
 
-`member_price` passes because it states the same `assume price >= €0` precondition; `broken_caller` fails with witness `price = -$1`.
+`member_price` passes because it states the same `assume price >= €0` precondition; `broken_caller` fails with witness `price = -€0.01`.
 
 ## How `assume` behaves in two contexts
 
@@ -64,22 +64,11 @@ Passing a bad input to `stone run` — such as `"price": -50` in `discount.inval
 </Warning>
 </Aside>
 
-## Shared domain helpers
+## Shared domain helpers vs class invariants
 
-When several functions share the same domain limits (such as valid statutory dates or lease terms), put the predicate in a **helper function returning `Bool`** and call it inside `assume`:
+When a constraint belongs to a **record type itself** (such as `rent > $0` or `date(1900, 1, 1) <= start <= date(2200, 1, 1)`), write `assume` directly inside the `class` body so you never have to repeat it on every function — see [Invariants and records](./invariants.mdx).
 
-```stone
-def realistic(l: Lease) -> Bool:
-    return (date(1900, 1, 1) <= l.start <= date(2200, 1, 1)
-            and date(1900, 1, 1) <= l.first_due <= date(2200, 1, 1)
-            and 0 <= l.term_months <= 360)
-
-def due_date(l: Lease, k: Int) -> Date:
-    assume realistic(l)
-    assume 0 <= k <= l.term_months
-    rule "Contract §3":
-        return add_months(l.first_due, k)
-```
+Use function-level `assume` preconditions for **relationships between parameters** (such as `0 <= k <= l.term_months`) or domain rules specific to one function. When a `@check` calls a function whose precondition can fail, `stone check` fails the `@check` as well.
 
 ## Good precondition hygiene
 

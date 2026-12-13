@@ -1,0 +1,6 @@
+from statute.repeal import repeal_date
+
+@amends(repeal_date)
+def postponed() -> Date:
+    rule "D.L. 200/2025", beats "D.Lgs. 33/2025":
+        return date(2027, 1, 1)

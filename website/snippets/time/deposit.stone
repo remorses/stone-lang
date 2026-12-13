@@ -1,0 +1,32 @@
+class Lease:
+    rent: Money
+    furnished: Bool
+    start: Date
+    assume rent > $0
+    assume date(1900, 1, 1) <= start <= date(2200, 1, 1)
+
+@in_force(until=date(2024, 7, 1))
+def deposit_cap(l: Lease) -> Money:
+    rule "1950.5(c) (2020)" if l.furnished:
+        "Up to three months' rent for a furnished unit."
+        return l.rent * 3
+    rule "1950.5(c) (2020)" else:
+        "Up to two months' rent for an unfurnished unit."
+        return l.rent * 2
+
+@in_force(since=date(2024, 7, 1))
+def deposit_cap(l: Lease) -> Money:
+    rule "1950.5(c)(1) (AB 12)":
+        "No more than one month's rent."
+        return l.rent
+
+def months_elapsed(l: Lease) -> Int:
+    return months_between(l.start, today())
+
+def next_statement_date(l: Lease) -> Date:
+    return end_of_month(today())
+
+@check
+def ab12_caps_at_one_month(l: Lease):
+    assume today() >= date(2024, 7, 1)
+    assert deposit_cap(l) == l.rent

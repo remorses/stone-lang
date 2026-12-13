@@ -2,70 +2,82 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Diagnostic codes reference"
 sidebarTitle: Diagnostic codes
-description: "Complete table of every compile-time, runtime, and Z3 checker diagnostic code emitted by Stone, its severity, cause, and fix."
+description: "Complete table of every compile-time, runtime, and Z3 checker diagnostic code in Stone v0.2, including time, invariant, and explore diagnostics."
 icon: "lucide:alert-triangle"
 prompt: |
-  Write the Diagnostic codes reference from @/src/diag.rs, @/src/lexer.rs, @/src/parser.rs,
-  @/src/loader.rs, @/src/typeck.rs, @/src/eval.rs, and @/src/analysis.rs.
-  List every diagnostic code grouped by phase (compile, runtime, static check) with severity and fix.
+  Write the Diagnostic codes reference for Stone v0.2 from @/src/diag.rs, @/src/typeck.rs,
+  @/src/eval.rs, @/src/smt.rs, and @/src/analysis.rs. Include repealed, repealed-reference,
+  version-gap, version-overlap, version, spent-amendment, in-force, repeal, invariant,
+  explore, compile-time cycle, and the 1024 runtime recursion limit.
 ---
 
 Every phase of Stone reports structured diagnostics formatted as `[code] Severity: message` with source spans and notes.
 
 ## Compile-time diagnostics
 
-Errors during lexing, parsing, module loading, and type checking stop both `stone run` and `stone check` (exit code `1`).
+Errors during lexing, parsing, module loading, and type checking stop both `stone run` and `stone check` (exit code `1`). Warnings do not stop execution.
 
-| Code           | Severity | Cause                                                                                                                                                                                        |
-| -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `syntax`       | Error    | Invalid token, tab indentation, unclosed bracket, malformed expression, or bad decorator argument count                                                                                      |
-| `import-cycle` | Error    | Circular `from ... import ...` chain between modules                                                                                                                                         |
-| `name`         | Error    | Unknown identifier/module/field/variant/decorator, duplicate top-level definition, rebinding a local variable, or ambiguous bare enum variant                                                |
-| `type`         | Error    | Type or unit mismatch, invalid currency mix in one module, invalid literal `date(...)`, calling a `@check` function, record self-containment, or invalid comparison                          |
-| `match`        | Error    | Non-exhaustive `match` missing one or more enum variants or `None` / value cases                                                                                                             |
-| `rule`         | Error    | `beats` references a cite that does not exist in the merged rule group, more than one `else` rule in a group, or `rule` inside `@check`                                                      |
-| `amend`        | Error    | `@amends` targets a function without a rule group, targets a `@check` or another `@amends`, signature mismatch, calling an `@amends` function directly, or combining `@check` with `@amends` |
-| `return`       | Error    | Missing `return` on a control-flow path, or `return` inside a `@check` function                                                                                                              |
+| Code              | Severity | Cause                                                                                                                                                                                                              |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `syntax`          | Error    | Invalid token, tab indentation, unclosed bracket, malformed expression, or bad decorator arguments                                                                                                                 |
+| `import-cycle`    | Error    | Circular `from ... import ...` chain between modules                                                                                                                                                               |
+| `cycle`           | Error    | **Mutual recursion** (`a -> b -> a`, including across merged `@amends`) or invalid self-recursion without a guarded decreasing `Int` argument                                                                      |
+| `name`            | Error    | Unknown identifier/module/field/variant/decorator, duplicate top-level definition (non-versioned), rebinding a local variable, or ambiguous bare enum variant                                                      |
+| `type`            | Error    | Type or unit mismatch, invalid currency mix in one module, invalid literal `date(...)`, calling a `@check`/`@explore` function, record self-containment, invalid `**` or `is` usage, or invalid comparison         |
+| `match`           | Error    | Non-exhaustive `match` missing one or more enum variants or `None` / value cases                                                                                                                                   |
+| `rule`            | Error    | `beats` references a cite missing in the merged rule group, more than one `else` rule, `rule` inside `@check`, non-constant citation in a rule loop, or user function called in a rule table/citation              |
+| `amend`           | Error    | `@amends` targets a function without a rule group, targets `@check`/`@explore`/another `@amends`, signature mismatch with any target, calling an `@amends` function directly, or combining incompatible decorators |
+| `in-force`        | Error    | Invalid `@in_force` window (non-constant dates, `since >= until`, or dated `@amends` with an `else` rule)                                                                                                          |
+| `version`         | Error    | Multiple versions of a function in one module have mismatched parameter types or return types                                                                                                                      |
+| `version-overlap` | Error    | Two `@in_force` versions of the same function are both in force on the same day                                                                                                                                    |
+| `spent-amendment` | Warning  | A dated `@amends` is in force on days when its target is not in force                                                                                                                                              |
+| `repeal`          | Error    | Invalid `@repeals` signature (must take no parameters and return `Date`), multiple `@repeals` on one function, or mutual repeal cycle                                                                              |
+| `return`          | Error    | Missing `return` on a control-flow path, or `return` inside a `@check` function                                                                                                                                    |
 
 ## Static checker diagnostics (`stone check`)
 
 Emitted by `src/analysis.rs` after compilation succeeds.
 
-| Code           | Severity | Meaning                                                                                                  | Typical fix                                                                                 |
-| -------------- | -------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `conflict`     | Error    | Two or more surviving rules in a group return different values, or all applicable rules beat one another | Add `beats "cite"` or make rule conditions disjoint                                         |
-| `gap`          | Error    | No rule in a group applies for the witness input and there is no `else` rule                             | Add the missing rule, fix boundary `<`/`<=`, add `else:`, or add a domain `assume`          |
-| `dead-rule`    | Warning  | A rule's condition is unsatisfiable where reached, or another applicable rule always beats it            | Remove dead condition or fix precedence                                                     |
-| `check-failed` | Error    | A `@check` assertion is false for the witness input                                                      | Fix the law or tighten the `@check`'s `assume`                                              |
-| `precondition` | Error    | A function can call a callee when the callee's `assume` precondition is false                            | Propagate `assume` to the caller or guard the call                                          |
-| `cycle`        | Error    | Mutual recursion (`a -> b -> a`) or self-recursion without a guarded decreasing `Int` argument (`n - 1`) | Rewrite as guarded direct recursion on `param - k`                                          |
-| `missing-key`  | Error    | Reachable dict lookup `d[k]` where key `k` may be absent                                                 | Guard lookup or report the drafting omission                                                |
-| `index`        | Error    | Reachable list index `xs[i]` out of bounds (`i < 0` or `i >= len(xs)`)                                   | Add `assume 0 <= i < len(xs)` or guard with `len(xs)`                                       |
-| `division`     | Error    | Reachable division by zero                                                                               | Guard divisor `!= 0` or add `assume`                                                        |
-| `empty`        | Error    | Reachable `min(...)` or `max(...)` aggregate over an empty sequence                                      | Guard with `len(xs) > 0` or `any(...)`                                                      |
-| `date`         | Error    | Reachable invalid calendar date or date arithmetic outside years `-9999..=9999`                          | Constrain date inputs with `assume` (e.g. `1900..2200`)                                     |
-| `range`        | Error    | Reachable out-of-range argument to `range`, `round`, or `add_months`                                     | Constrain bounds with `assume`                                                              |
-| `assert`       | Error    | Reachable failing `assert` inside a regular (non-`@check`) function                                      | Fix logic or strengthen precondition                                                        |
-| `unknown`      | Warning  | Z3 timed out or hit a symbolic bound (`list_items = 3`, `unroll = 8`, or unencoded `Norm`)               | Increase `--timeout`, isolate arithmetic helpers, or check inductive single-step invariants |
-| `z3`           | Error    | The `z3` binary could not be launched                                                                    | Install Z3 (`brew install z3`) or pass `--z3 <path>`                                        |
+| Code                 | Severity        | Meaning                                                                                                                                            | Typical fix                                                                              |
+| -------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `conflict`           | Error           | Two or more surviving rules in a group return different values, or all applicable rules beat one another                                           | Add `beats "cite"` or make rule conditions disjoint                                      |
+| `gap`                | Error           | No rule in a group applies for the witness input and there is no `else` rule                                                                       | Add the missing rule, fix boundary `<`/`<=`, add `else:`, or add an `assume` / invariant |
+| `dead-rule`          | Warning         | A rule can never win; when always beaten, names the beating rules                                                                                  | Remove dead condition or narrow beating rule                                             |
+| `check-failed`       | Error           | A `@check` assertion fails or a reachable runtime error occurs (including callee conflict, gap, precondition, invariant, or error inside `assume`) | Fix the law or tighten `@check`'s `assume`                                               |
+| `precondition`       | Error           | A function can call a callee when the callee's `assume` precondition is false                                                                      | Propagate `assume` to the caller or guard the call                                       |
+| `invariant`          | Error           | Code builds a record (`Record(...)` or `replace(...)`) that can violate one of its class `assume` invariants                                       | Fix the record expression or strengthen preconditions                                    |
+| `repealed-reference` | Error           | A function in force on day `t` can call a function not in force on `t` (witness shows `today() = t`)                                               | Align `@in_force` windows, add a new version, or guard with `today()`                    |
+| `version-gap`        | Warning         | No version of a function is in force on days between its first `since` and last `until`                                                            | Close the gap between `until` and the next `since`                                       |
+| `missing-key`        | Error           | Reachable dict lookup `d[k]` where key `k` may be absent, or reachable list index `xs[i]` out of bounds                                            | Guard with `if k in d:` or `0 <= i < len(xs)`                                            |
+| `division`           | Error           | Reachable division by zero                                                                                                                         | Guard divisor `!= 0` or add `assume`                                                     |
+| `empty`              | Error           | Reachable `min(...)` or `max(...)` aggregate over an empty sequence                                                                                | Guard with `len(xs) > 0` or `any(...)`                                                   |
+| `date`               | Error           | Reachable invalid calendar date or date outside years `-9999..=9999`                                                                               | Constrain dates with class invariants or `assume`                                        |
+| `range`              | Error           | Reachable out-of-range argument to `range`, `round`/`floor`/`ceil` digits, or `add_months`                                                         | Constrain bounds with `assume`                                                           |
+| `assert`             | Error           | Reachable failing `assert` inside a regular (non-`@check`) function                                                                                | Fix logic or strengthen precondition                                                     |
+| `constant`           | Error           | Reachable runtime error while evaluating a module constant                                                                                         | Fix constant expression                                                                  |
+| `explore`            | Info (`stdout`) | Minimum/maximum results for `@explore` functions (`explored: <val>`, `explored: unbounded`, or `no inputs return a value`)                         | Printed directly before the summary line                                                 |
+| `unknown`            | Warning         | Z3 timed out or hit a symbolic bound (`list_items = 3`, `unroll = 8`, non-linear `@explore`, or unencoded `Norm`)                                  | Increase `--timeout`, add `assume len(xs) <= 3`, or keep `@explore` linear               |
+| `z3`                 | Error           | The `z3` binary could not be launched                                                                                                              | Install Z3 (`brew install z3`) or pass `--z3 <path>`                                     |
 
 ## Runtime diagnostics (`stone run`)
 
 Emitted by the interpreter (`src/eval.rs`) when concrete JSON facts trigger a runtime fault.
 
-| Code          | Severity | Cause                                                                           |        |                        |   |                             |
-| ------------- | -------- | ------------------------------------------------------------------------------- | ------ | ---------------------- | - | --------------------------- |
-| `gap`         | Error    | No rule in a rule group applied to the input facts                              |        |                        |   |                             |
-| `conflict`    | Error    | Surviving rules returned different values (or all applicable rules were beaten) |        |                        |   |                             |
-| `missing-key` | Error    | Dict key missing or list index out of range                                     |        |                        |   |                             |
-| `assume`      | Error    | An `assume` precondition evaluated to `False` on the given input                |        |                        |   |                             |
-| `assert`      | Error    | An `assert` statement evaluated to `False`                                      |        |                        |   |                             |
-| `division`    | Error    | Division by zero                                                                |        |                        |   |                             |
-| `empty`       | Error    | `min(...)` or `max(...)` aggregate over an empty sequence                       |        |                        |   |                             |
-| `date`        | Error    | Invalid calendar date or date shifted outside years `-9999..=9999`              |        |                        |   |                             |
-| `range`       | Error    | `range(a, b)` exceeds 1,000,000 items, \`                                       | digits | > 1000`in`round`, or ` | n | > 120\_000`in`add\_months\` |
-| `recursion`   | Error    | Call depth exceeded `10_000` (`MAX_DEPTH`)                                      |        |                        |   |                             |
-| `cycle`       | Error    | Top-level constant depends on itself                                            |        |                        |   |                             |
+| Code          | Severity | Cause                                                                                                |        |                                       |   |                             |
+| ------------- | -------- | ---------------------------------------------------------------------------------------------------- | ------ | ------------------------------------- | - | --------------------------- |
+| `repealed`    | Error    | Calling a function not in force on the date of application (`--at` / `today()`)                      |        |                                       |   |                             |
+| `invariant`   | Error    | A JSON input record or constructed/`replace()`d record violates one of its class `assume` invariants |        |                                       |   |                             |
+| `gap`         | Error    | No rule in a rule group applied to the input facts                                                   |        |                                       |   |                             |
+| `conflict`    | Error    | Surviving rules returned different values (or all applicable rules were beaten)                      |        |                                       |   |                             |
+| `missing-key` | Error    | Dict key missing or list index out of range                                                          |        |                                       |   |                             |
+| `assume`      | Error    | An `assume` precondition evaluated to `False` on the given input                                     |        |                                       |   |                             |
+| `assert`      | Error    | An `assert` statement evaluated to `False`                                                           |        |                                       |   |                             |
+| `division`    | Error    | Division by zero                                                                                     |        |                                       |   |                             |
+| `empty`       | Error    | `min(...)` or `max(...)` aggregate over an empty sequence                                            |        |                                       |   |                             |
+| `date`        | Error    | Invalid calendar date or date shifted outside years `-9999..=9999`                                   |        |                                       |   |                             |
+| `range`       | Error    | `range(a, b)` exceeds 1,000,000 items, \`                                                            | digits | > 1000`in`round`/`floor`/`ceil`, or ` | n | > 120\_000`in`add\_months\` |
+| `recursion`   | Error    | Call depth (or invariant nesting) exceeded **1024** (`MAX_DEPTH`)                                    |        |                                       |   |                             |
+| `cycle`       | Error    | Top-level constant depends on itself                                                                 |        |                                       |   |                             |
 
 <Aside>
 <Note>

@@ -148,10 +148,12 @@ stone check contracts/lease.stone
 ```
 
 ```text
-49 queries: 40 proved, 0 failed, 9 unknown
+proved: late_fee_within_cap
+proved: on_time_costs_nothing
+51 queries: 44 proved, 0 failed, 7 unknown
 ```
 
-Both `@check` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 9 `[unknown]` warnings come from `range(0, l.term_months)` (exceeding the 3-item symbolic list bound) and `Norm`-returning functions.
+Both `@check` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 7 `[unknown]` warnings come from `range(0, l.term_months)` and `min` over `l.payments` (exceeding the 3-item symbolic list bound), and from calls that depend on them.
 
 <Aside>
 <Note>

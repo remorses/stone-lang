@@ -1,0 +1,177 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Versions in time, today(), and repeals"
+sidebarTitle: Law in time
+description: "Model statutory versions with @in_force, set the date of application with today() and --at, repeal laws across files with @repeals, and catch time faults."
+icon: "lucide:clock"
+prompt: |
+  Write the Law in time guide from @/docs/spec.md section 10, @/website/snippets/time/deposit.stone,
+  and @/website/snippets/repeals/. Cover @in_force(since=, until=), function versions, today(),
+  --at on run and check, @repeals, postponing a repeal with @amends, dated @amends,
+  and time diagnostics (repealed, repealed-reference, version-gap, version-overlap, spent-amendment).
+---
+
+Statutes change over time: a new act replaces an old cap on a specific effective date, and another act later repeals or postpones it. In Stone v0.2, every law is evaluated on a **date of application** returned by **`today()`**, and functions can declare when they are in force with **`@in_force`** and **`@repeals`**.
+
+## Multiple versions of a function with `@in_force`
+
+Define multiple versions of the **same function name** in one module by giving each version an `@in_force(since=..., until=...)` window (`since` is inclusive, `until` is exclusive; both arguments are optional).
+
+```stone title="deposit.stone"
+class Lease:
+    rent: Money
+    furnished: Bool
+    start: Date
+    assume rent > $0
+    assume date(1900, 1, 1) <= start <= date(2200, 1, 1)
+
+@in_force(until=date(2024, 7, 1))
+def deposit_cap(l: Lease) -> Money:
+    rule "1950.5(c) (2020)" if l.furnished:
+        "Up to three months' rent for a furnished unit."
+        return l.rent * 3
+    rule "1950.5(c) (2020)" else:
+        "Up to two months' rent for an unfurnished unit."
+        return l.rent * 2
+
+@in_force(since=date(2024, 7, 1))
+def deposit_cap(l: Lease) -> Money:
+    rule "1950.5(c)(1) (AB 12)":
+        "No more than one month's rent."
+        return l.rent
+
+def months_elapsed(l: Lease) -> Int:
+    return months_between(l.start, today())
+
+def next_statement_date(l: Lease) -> Date:
+    return end_of_month(today())
+
+@check
+def ab12_caps_at_one_month(l: Lease):
+    assume today() >= date(2024, 7, 1)
+    assert deposit_cap(l) == l.rent
+```
+
+## Choosing the date with `--at`
+
+Pass **`--at YYYY-MM-DD`** to `stone run` to evaluate the law as it stood on that day (`stone run` defaults to the current UTC date). The trace prints the **effective window** of the version that ran:
+
+```bash
+stone run deposit.stone deposit_cap --input deposit.before.json --at 2024-06-01 --trace
+```
+
+```text
+deposit.deposit_cap(l=Lease(rent=2000, furnished=True, start=2024-01-15)) [in force ..2024-07-01] = 6000
+  applicable: "1950.5(c) (2020)"
+  by "1950.5(c) (2020)": "Up to three months' rent for a furnished unit."
+"6000"
+```
+
+One month later, on `2024-07-01`, the AB 12 version takes over:
+
+```bash
+stone run deposit.stone deposit_cap --input deposit.after.json --at 2024-07-01 --trace
+```
+
+```text
+deposit.deposit_cap(l=Lease(rent=2000, furnished=True, start=2024-01-15)) [in force 2024-07-01..] = 2000
+  applicable: "1950.5(c)(1) (AB 12)"
+  by "1950.5(c)(1) (AB 12)": "No more than one month's rent."
+"2000"
+```
+
+<Aside>
+<Info>
+During `stone check`, `today()` ranges symbolically over **every day from `1900-01-01` to `2200-12-31`** unless you pin a specific day with `stone check --at YYYY-MM-DD`.
+</Info>
+</Aside>
+
+## Repealing a law from another file with `@repeals`
+
+A later statute can repeal a function without editing the original file. Put **`@repeals(target)`** on a zero-parameter function returning `Date` — every version of `target` ceases to be in force from that date onward.
+
+Because the repeal date itself is an ordinary rule group, a **third law can postpone the repeal with `@amends`**:
+
+```stone title="statute/old.stone"
+def old_credit(amount: Money) -> Money:
+    rule "art. 25":
+        return min(amount, €700_000)
+```
+
+```stone title="statute/repeal.stone"
+from statute.old import old_credit
+
+@repeals(old_credit)
+def repeal_date() -> Date:
+    rule "D.Lgs. 33/2025":
+        return date(2026, 1, 1)
+```
+
+```stone title="statute/postpone.stone"
+from statute.repeal import repeal_date
+
+@amends(repeal_date)
+def postponed() -> Date:
+    rule "D.L. 200/2025", beats "D.Lgs. 33/2025":
+        return date(2027, 1, 1)
+```
+
+Running `old_credit` on `2026-06-01` succeeds because `"D.L. 200/2025"` postponed the repeal to 2027:
+
+```bash
+stone run statute/old.stone old_credit --input statute/old.2026.json --at 2026-06-01 --trace
+```
+
+```text
+statute.repeal.repeal_date() = 2027-01-01
+  applicable: "D.Lgs. 33/2025", "D.L. 200/2025"
+  by "D.L. 200/2025"
+statute.old.old_credit(amount=500000) = 500000
+  applicable: "art. 25"
+  by "art. 25"
+"500000"
+```
+
+Running it on `2027-01-01` fails with **`[repealed]`**:
+
+```text
+[repealed] Error: `old_credit` is not in force on 2027-01-01
+   ╭─[ statute/old.stone:1:1 ]
+   │
+ 1 │ def old_credit(amount: Money) -> Money:
+   │
+   │ Note 1: repealed from 2027-01-01 by `statute.repeal.repeal_date`
+   │
+   │ Note 2: set the date of application with `--at YYYY-MM-DD`
+───╯
+```
+
+## Dated amendments (`@in_force` + `@amends`)
+
+You can combine **`@in_force`** and **`@amends(target)`** when a temporary amendment applies only during a window. Its rules join every version of `target` active during that window, with `since <= today() < until` automatically added to each rule condition. A dated amendment cannot have an `else` rule.
+
+## Time findings reported by `stone check`
+
+The type checker and Z3 verify temporal consistency automatically:
+
+| Code                 | Severity                | When it fires                                                                                        |
+| -------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `version-overlap`    | Error (type check)      | Two versions of the same function are both in force on the same day                                  |
+| `version-gap`        | Warning (`stone check`) | No version of a function is in force on a day between its first `since` and last `until`             |
+| `repealed-reference` | Error (`stone check`)   | A function in force on day `t` can call a function not in force on `t` (witness shows `today() = t`) |
+| `spent-amendment`    | Warning (type check)    | A dated `@amends` is in force on days when its target is not in force                                |
+| `repealed`           | Error (`stone run`)     | Calling a function that is not in force on `--at` / `today()`                                        |
+
+<Aside>
+<Tip>
+You do not need `@in_force` for a single clause that only applies after a date — write `rule "c. 65" if today() >= date(2024, 7, 1):` directly inside a rule group.
+</Tip>
+</Aside>
+
+## Date helpers for temporal rules
+
+Stone v0.2 adds three calendar helpers alongside `add_months`:
+
+- **`months_between(a, b)`** — whole calendar months from `a` to `b` anchored at `a` (matching `add_months` and Python `relativedelta`).
+- **`end_of_month(d)`** — the last calendar day of `d`'s month (`end_of_month(date(2024, 2, 10)) == date(2024, 2, 29)`).
+- **`min(d1, d2, ...)` and `max(d1, d2, ...)`** — work on `Date` values as well as numeric types (including generator forms `min(d for ...)`).

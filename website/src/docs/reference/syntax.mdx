@@ -2,51 +2,53 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Keywords, literals, statements, and expressions"
 sidebarTitle: Keywords and statements
-description: "Complete reference of Stone lexical rules, keywords, soft keywords, literals, top-level items, statements, and operator precedence."
+description: "Complete Stone v0.2 reference of lexical rules, keywords, literals, top-level items, rule tables, statements, expressions, narrowing, and recursion."
 icon: "lucide:file-code"
 prompt: |
-  Write the syntax reference from @/docs/spec.md sections 1, 2, 4, 6, and 7,
-  and @/src/lexer.rs. Document lexical structure, every keyword and soft keyword,
-  every literal, top-level items, statements, expressions, and recursion rules.
+  Write the syntax reference for Stone v0.2 from @/docs/spec.md sections 1, 2, 3, 4, 5, 6, and 7,
+  and @/src/lexer.rs. Include the is keyword, {} dict literals, list comprehensions, rule tables,
+  class invariants, ** power, in / not in, list/text +, optional narrowing, and recursion limit 1024.
 ---
 
-Stone uses **Python indentation and expressions** pared down to pure, verifiable legal logic. Every file uses the `.stone` extension.
+Stone v0.2 uses **Python indentation and expressions** pared down to pure, verifiable legal logic. Every file uses the `.stone` extension.
 
 ## Lexical rules
 
-- **Indentation** — Spaces only (`INDENT` / `DEDENT` like Python). Tabs are a syntax error. Newlines inside `()` and `[]` are ignored.
+- **Indentation** — Spaces only (`INDENT` / `DEDENT` like Python). Tabs are a syntax error. Newlines inside `()`, `[]`, and `{}` are ignored.
 - **Line continuation** — A trailing `\` joins physical lines.
 - **Comments** — `#` starts a comment to the end of the line.
 - **Identifiers** — `[A-Za-z_][A-Za-z0-9_]*`.
 - **Single-line suites** — One simple statement may follow `:` on the same line (`case _: return $0`).
-- **String concatenation** — Adjacent string literals join automatically. Trailing commas are allowed in lists, argument lists, and imports.
+- **String concatenation** — Adjacent string literals join automatically. Trailing commas are allowed in lists, dicts, argument lists, and imports.
 
 ## Keywords
 
 ### Hard keywords
 
-These 19 words are **reserved everywhere** and cannot be used as identifiers:
+These **20 words** are reserved everywhere and cannot be used as identifiers:
 
-`class` `def` `return` `if` `elif` `else` `assert` `assume` `from` `import` `and` `or` `not` `True` `False` `None` `pass` `for` `in`
+`class` `def` `return` `if` `elif` `else` `assert` `assume` `from` `import` `and` `or` `not` `True` `False` `None` `pass` `for` `in` `is`
 
 ### Soft keywords
 
-These 4 words are keywords **only where a statement or rule clause expects them**, so you can still use `case` or `rule` as parameter or variable names (for example `def limit(case: Case)`):
+These **4 words** are keywords only where a statement or rule clause expects them, so `case` or `rule` can still name parameters (`def limit(case: Case)`):
 
 `match` `case` `rule` `beats`
 
 ## Literals
 
-| Literal       | Examples                         | Type          | Notes                                                           |
-| ------------- | -------------------------------- | ------------- | --------------------------------------------------------------- |
-| Integer       | `0`, `2311`, `40_000`            | `Int`         | Arbitrary-precision integer; `_` separators allowed             |
-| Decimal       | `1.75`, `0.5`, `3.14159`         | `Number`      | Exact rational, never float                                     |
-| Percent       | `24%`, `3.5%`, `101%`            | `Percent`     | Stored as exact fraction (`24%` = `24/100`); no modulo operator |
-| Money         | `$40_000`, `$1.50`, `€500`       | `Money`       | Exact rational; `$` and `€` supported; one currency per module  |
-| String        | `"84.1"`, `'text'`               | `Text`        | Supports `\n`, `\t`, `\\`, `\"`, `\'`; no f-strings             |
-| Triple string | `"""docstring"""`, `'''quote'''` | `Text`        | Used for module/function docstrings and rule quotes             |
-| Boolean       | `True`, `False`                  | `Bool`        | Logical constants                                               |
-| None          | `None`                           | `Optional[T]` | Empty optional; type inferred from context                      |
+| Literal       | Examples                         | Type          | Notes                                                          |
+| ------------- | -------------------------------- | ------------- | -------------------------------------------------------------- |
+| Integer       | `0`, `2311`, `40_000`            | `Int`         | Arbitrary-precision integer; `_` separators allowed            |
+| Decimal       | `1.75`, `0.5`, `3.14159`         | `Number`      | Exact rational, never float                                    |
+| Percent       | `24%`, `3.5%`, `101%`            | `Percent`     | Exact fraction (`24%` = `24/100`); no modulo operator          |
+| Money         | `$40_000`, `$1.50`, `€500`       | `Money`       | Exact rational; `$` and `€` supported; one currency per module |
+| String        | `"84.1"`, `'text'`               | `Text`        | Supports `\n`, `\t`, `\\`, `\"`, `\'`; no f-strings            |
+| Triple string | `"""docstring"""`, `'''quote'''` | `Text`        | Module/function docstrings and rule quotes                     |
+| Boolean       | `True`, `False`                  | `Bool`        | Logical constants                                              |
+| None          | `None`                           | `Optional[T]` | Empty optional; type inferred from context                     |
+| List          | `[a, b, c]`                      | `list[T]`     | Finite ordered list                                            |
+| Dict          | `{"a": 1, "b": 2}`, `{}`         | `dict[K, V]`  | Empty `{}` needs a known type; duplicate literal keys error    |
 
 <Aside>
 <Note>
@@ -56,53 +58,58 @@ A string literal as the **first statement of a module or function** is its docst
 
 ## Top-level items
 
-Item order inside a module does not matter. Names must be unique per module.
+Item order inside a module does not matter. Names must be unique per module, **except multiple `@in_force` versions of the same function**.
 
-| Item      | Syntax                                                    | Purpose                                                                       |
-| --------- | --------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Import    | `from a.b import X, y`                                    | Import definitions from module `a/b.stone`                                    |
-| Enum      | `class Name(Enum):` followed by variant names             | Closed set of variants (one per line)                                         |
-| Record    | `class Name:` followed by `field: Type` lines             | Immutable typed data record                                                   |
-| Constant  | `NAME = expr`                                             | Build-time constant (cannot call functions with parameters or use aggregates) |
-| Function  | `def name(p: Type, ...) -> Type:`                         | Pure function over facts                                                      |
-| Property  | `@check` above `def name(p: Type, ...):`                  | Z3-verified property (no return type)                                         |
-| Amendment | `@amends(target)` above `def name(p: Type, ...) -> Type:` | Merges a rule group into `target`                                             |
+| Item               | Syntax                                       | Purpose                                                                                                 |
+| ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Import             | `from a.b import X, y`                       | Import definitions from module `a/b.stone`                                                              |
+| Enum               | `class Name(Enum):` + variant names          | Closed set of variants (one per line)                                                                   |
+| Record             | `class Name:` + `field: Type` + `assume ...` | Immutable typed record with optional class invariants                                                   |
+| Constant           | `NAME = expr`                                | Build-time constant (cannot call parameterized functions, aggregates, `today()`, or windowed functions) |
+| Function           | `def name(p: Type, ...) -> Type:`            | Pure function over facts                                                                                |
+| Versioned function | `@in_force(since=, until=)` above `def`      | Function active only in its time window                                                                 |
+| Property           | `@check` above `def name(p: Type, ...):`     | Z3-verified property (no return type)                                                                   |
+| Exploration        | `@explore` above `def name(p: Type, ...):`   | Z3 Optimize min/max search with witnesses                                                               |
+| Amendment          | `@amends(t1, t2)` above `def`                | Merges a rule group into one or more targets                                                            |
+| Repeal             | `@repeals(target)` above `def f() -> Date:`  | Ends all versions of `target` from the returned date                                                    |
 
 ## Statements
 
-| Statement                           | Behavior                                                                                                                                |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `x = expr`                          | Bind a local variable. **Each name is bound once per function** (no reassignment).                                                      |
-| `return expr`                       | Return a value from the function. Every path in a value-returning function must end in `return` or a rule group.                        |
-| `if c:` / `elif c:` / `else:`       | Ordered conditional branching.                                                                                                          |
-| `match e:` / `case P:`              | Exhaustive match on an enum or `Optional[T]`. Patterns: `VARIANT`, `Enum.VARIANT`, `None`, `name`, `_`.                                 |
-| `rule "cite":`                      | Unconditional rule in a rule group.                                                                                                     |
-| `rule "cite" if c:`                 | Conditional rule.                                                                                                                       |
-| `rule "cite" if c, beats "a", "b":` | Conditional rule overriding every rule in the group cited `"a"` or `"b"`.                                                               |
-| `rule "cite" else:`                 | Fallback rule (at most one per group), used only when no non-`else` rule applies.                                                       |
-| `assert c`                          | Must hold. In `@check`, the property to prove; in regular functions, a runtime check (`[assert]`).                                      |
-| `assume c`                          | In `@check`, restricts inputs explored by Z3. In regular functions, a precondition checked on every caller and at runtime (`[assume]`). |
-| `pass`                              | No-op statement.                                                                                                                        |
+| Statement                                 | Behavior                                                                                                                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `x = expr`                                | Bind a local variable. **Each name is bound once per function** (no reassignment).                                                                                                         |
+| `return expr`                             | Return a value. Every path in a value-returning function must end in `return` or a rule group.                                                                                             |
+| `if c:` / `elif c:` / `else:`             | Ordered conditional branching (narrows `Optional` paths).                                                                                                                                  |
+| `match e:` / `case P:`                    | Exhaustive match on an enum or `Optional[T]`. Patterns: `VARIANT`, `Enum.VARIANT`, `None`, `name`, `_`.                                                                                    |
+| `rule "cite":`                            | Unconditional rule in a rule group.                                                                                                                                                        |
+| `rule "cite" if c:`                       | Conditional rule (narrows `Optional` paths in its body).                                                                                                                                   |
+| `rule "cite" if c, beats "a", "b":`       | Conditional rule overriding every rule in the group cited `"a"` or `"b"`.                                                                                                                  |
+| `rule "cite" else:`                       | Fallback rule (at most one per group), used when no non-`else` rule applies.                                                                                                               |
+| `for row in TABLE:` (inside a rule group) | Compile-time rule loop expanding its `rule` statements once per row of a nonempty constant `list[T]`.                                                                                      |
+| `assert c`                                | Must hold. In `@check`, the property to prove; in regular functions, a runtime check (`[assert]`).                                                                                         |
+| `assume c`                                | In `@check`/`@explore`: restricts symbolic inputs. In regular functions: precondition checked on callers and at runtime (`[assume]`). In a `class` body: record invariant (`[invariant]`). |
+| `pass`                                    | No-op statement.                                                                                                                                                                           |
 
 ## Expressions and precedence
 
 Ordered from **lowest** to **highest** precedence (matching Python):
 
 1. Conditional expression: `x if cond else y`
-2. Logical OR: `a or b` (short-circuiting)
-3. Logical AND: `a and b` (short-circuiting)
+2. Logical OR: `a or b` (short-circuiting, narrows right side on `not a`)
+3. Logical AND: `a and b` (short-circuiting, narrows right side on `a`)
 4. Logical NOT: `not a`
-5. Comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=` (chaining supported: `2026 < year < 2030`)
-6. Additive: `+`, `-`
+5. Comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`, `is`, `is not` (`== != < <= > >=` chain; `in` / `not in` do not chain; `is` only compares with `None`)
+6. Additive: `+`, `-` (including `Text + Text` and `list[T] + list[T]`)
 7. Multiplicative: `*`, `/`
 8. Unary negation: `-x`
-9. Postfix & primary: `f(a, key=b)`, `Record(field=v)`, `x.field`, `xs[i]`, `[a, b]`, aggregates (`sum(e for x in xs if c)`)
+9. Exponentiation: `x ** n` (right-associative: `-x ** 2` is `-(x ** 2)`; constant `Int` exponent `0..=1000`)
+10. Postfix & primary: `f(a, key=b)`, `Record(field=v)`, `replace(r, field=v)`, `x.field`, `xs[i]`, `[a, b]`, `{k: v}`, list comprehensions `[e for x in xs if c]`, aggregates (`sum(e for x in xs if c)`)
 
 ## Recursion rules
 
 Direct **self-recursion** is allowed only when:
 
 1. One `Int` parameter strictly decreases by a positive integer constant (`param - k`, `k > 0`, e.g. `year - 1`) in every recursive call.
-2. Every recursive call sits inside a guarded branch (`if`, `match`, conditional `rule`, short-circuit `and`/`or`, or generator body) so a base case can terminate it.
+2. Every recursive call sits inside a guarded branch (`if`, `match`, conditional `rule`, short-circuit `and`/`or`, or generator body) so a base case can stop it.
 
-Mutual recursion (`a -> b -> a`) is always a `[cycle]` error.
+**Mutual recursion** (`a -> b -> a`, including across merged `@amends`) is a **compile-time `[cycle]` error**. At runtime, call nesting deeper than **1024 calls** fails with a `[recursion]` error.

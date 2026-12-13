@@ -52,3 +52,25 @@ def demo(nums: list[Int], prices: dict[Text, Money], start: Date) -> Summary:
         permission=may("Tenant", "renew lease"),
         prohibition=must_not("Tenant", "sublet", else_="termination"),
     )
+
+class V02Demo:
+    months: Int
+    month_end: Date
+    earliest: Date
+    latest: Date
+    floored_cents: Money
+    ceiled_pct: Percent
+    timed_may: Norm
+    app_date: Date
+
+def demo_v02(a: Date, b: Date) -> V02Demo:
+    return V02Demo(
+        months=months_between(a, b),
+        month_end=end_of_month(a),
+        earliest=min(a, b),
+        latest=max(a, b),
+        floored_cents=floor($12.349, 2),
+        ceiled_pct=ceil(24.51%, 1),
+        timed_may=may("Buyer", "cancel order", by=end_of_month(b)),
+        app_date=today(),
+    )

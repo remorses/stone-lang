@@ -60,12 +60,12 @@ stone run notice.stone authority_notice --input notice.breach.json
 | Builtin    | Signature                                        | Meaning                                                                                            |
 | ---------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | `must`     | `must(who, action, by=None, else_=None) -> Norm` | Obligation on `who` to perform `action`, optionally by a `Date` deadline with a breach consequence |
-| `may`      | `may(who, action) -> Norm`                       | Permission or right granted to `who`                                                               |
+| `may`      | `may(who, action, by=None) -> Norm`              | Permission or right granted to `who`, optionally lapsing after `by`                                |
 | `must_not` | `must_not(who, action, else_=None) -> Norm`      | Prohibition on `who`, with an optional breach consequence                                          |
 
 - **`who`** can be any Stone value (typically a `Text` party name, a record, or an enum).
 - **`action`** must be `Text`.
-- **`by`** (on `must` only) accepts `Date` or `Optional[Date]`.
+- **`by`** (on `must` and `may`) accepts `Date` or `Optional[Date]` — a deadline for `must`, or a lapse date after which a `may` permission expires.
 - **`else_`** (on `must` and `must_not`) accepts any value — a `Money` fine, a `Text` remedy, or an `Optional[...]` — and prints under the JSON key `"else"`. Notice the trailing underscore in `else_` because `else` is a keyword.
 
 <Aside>
@@ -83,4 +83,4 @@ Two common patterns show up across contracts and regulations:
 
 ## Checker behavior for `Norm`
 
-Z3 currently does **not** encode `Norm` values symbolically. Functions that return `Norm` or compare `Norm` values can report `[unknown]` warnings (`Norm values are not encoded`) during `stone check` while still checking preconditions and non-norm helper functions normally. Keep pure calculations (like `fine_cap` or `amount_owed`) in separate functions so Z3 proves all arithmetic properties cleanly.
+Z3 currently does **not** encode `Norm` values symbolically, though in Stone v0.2 **dead-rule analysis** still works cleanly on `Norm`-returning rule groups because deadness depends only on conditions and `beats`. Functions that compare or branch on `Norm` values may still emit `[unknown]` warnings; keep pure calculations (like `fine_cap` or `amount_owed`) in separate functions so Z3 proves all arithmetic properties cleanly.

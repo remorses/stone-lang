@@ -1,0 +1,19 @@
+class Lease:
+    rent: Money
+    subsidized: Bool
+    assume $500 <= rent <= $5_000
+
+def max_increase(l: Lease) -> Money:
+    rule "cap" if l.subsidized:
+        return min(l.rent * 5%, $200)
+    rule "standard" else:
+        return min(l.rent * 10%, $400)
+
+@explore
+def increase_range(l: Lease):
+    return max_increase(l)
+
+@explore
+def unbounded_rent(rent: Money):
+    assume rent >= $500
+    return rent * 10%

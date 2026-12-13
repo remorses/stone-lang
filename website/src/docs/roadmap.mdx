@@ -2,76 +2,60 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Planned language and checker roadmap"
 sidebarTitle: Roadmap
-description: "Upcoming Stone features motivated by real law packs: temporal validity, class invariants, replace(), comptime rule loops, and @explore."
+description: "What is still planned after Stone v0.2: norm lifecycle, fold for running balances, at(d, expr), @in_force on classes, provision-level repeals, durations, and a Lean model."
 icon: "lucide:milestone"
 prompt: |
-  Write the Roadmap page from @/docs/stone-vs-lean.md section 6.
-  Clearly mark every planned feature as not yet available, explain the problem from real law packs
-  that motivates it, and list constructs intentionally left out of Stone.
+  Write the post-v0.2 Roadmap page from @/docs/plan-v0.2.md and @/docs/stone-vs-lean.md.
+  Remove everything shipped in v0.2 and list only features still planned, clearly marked
+  not yet available.
 ---
 
 <Warning>
-Every feature on this page is **planned and not yet available** in Stone v0.1. Do not use these decorators or builtins in `.stone` files today.
+Every feature listed under **Planned features** below is **not yet available** in Stone v0.2. Features shipped in v0.2 — `@in_force` versions, `today()`, `--at`, `@repeals`, class invariants, `replace()`, `Optional` narrowing, comptime rule loops, list comprehensions, dict literals, `in`, `**`, multi-target `@amends`, and `@explore` — are documented in the guides and reference.
 </Warning>
 
-Stone's roadmap is driven by friction encountered while encoding real statutes and contracts. Each planned addition reuses **existing Python syntax** or a single keyword rather than growing the core language.
+Stone's post-v0.2 roadmap focuses on the remaining gaps observed while encoding multi-year contracts, tax packs, and civil codes.
 
 ## Planned features
 
-### Temporal versions (`@in_force` and repeals)
+### Norm lifecycle, conditional duties, and daily penalties
 
-**Status: Planned (not yet available).** Today, every time-sensitive statute must thread a `year: Int` or `on: Date` parameter manually, and repealed articles cannot be checked structurally.
+**Status: Planned (not yet available).** Today, `must`, `may`, and `must_not` build point-in-time snapshots. Contracts often need duties that activate on a condition (`when=`), accrue a per-day penalty (`else_=per_day(...)`), and transition through **`PENDING` → `FULFILLED` / `BREACHED` / `EXCUSED`** against an event log.
 
-The planned `@in_force(since=date(...), until=date(...))` decorator (and repeal declarations) will let functions and records declare their **effective dates**. Calling a repealed provision from a law still in force will be a static `repealed-reference` error, and `stone run --as-of 2020-01-01` will evaluate the law as it stood on that date.
+### `fold` for running balances over dated events
 
-### Record invariants (`assume` inside `class`)
+**Status: Planned (not yet available).** Today, running balances (PTO accruals, TFR severance revaluations, escrow state) are written via `n - 1` recursion over an index. A built-in **`fold`** aggregate over dated events will express stateful histories directly and let Z3 verify step invariants cleanly.
 
-**Status: Planned (not yet available).** Real law packs often repeat `assume realistic(x)` twenty or more times across helper functions.
+### Evaluating an expression at another date (`at(d, expr)`)
 
-Allowing **`assume` lines directly inside a `class` body** will attach domain invariants to the record type itself so every function taking that record inherits them automatically.
+**Status: Planned (not yet available).** Today, `today()` is a single date of application for the whole run (`--at`). Some statutes need to ask *"what was the cap on the signing date while evaluating a breach on today's date?"* — a planned **`at(d, expr)`** form will evaluate `expr` under an explicit date of application.
 
-### Record updates (`replace()`)
+### `@in_force` on classes and provision-level repeals
 
-**Status: Planned (not yet available).** Rebuilding a 12-field record to change a single field in a `@check` or state transition is verbose today.
+**Status: Planned (not yet available).** In v0.2, `@in_force` and `@repeals` operate at function granularity. Planned extensions will support:
 
-A planned **`replace(record, field=value)`** builtin (modeled on Python's `dataclasses.replace`) will construct a modified copy without mutating the original value.
+- **`@in_force` on `class` definitions** for record schemas that change across statutory eras.
+- **Provision-level (cite-level) repeals** to repeal a single paragraph or rule cite inside a larger function without replacing the whole function.
 
-### Compile-time rule loops
+### First-class durations and modulo
 
-**Status: Planned (not yet available).** Tax brackets and fee schedules currently require one `rule` statement per table row.
+**Status: Planned (not yet available).** While v0.2 added `months_between` and `end_of_month` (and `b - a` gives days), contracts that mix calendar days, working days, and months still model custom `Durata` records by hand. A planned duration type (plus integer modulo where statutes need it) will simplify deadline arithmetic.
 
-A planned **comptime `for` loop** over a constant list at the top of a rule group will unroll into ordinary rules at compile time, preserving each row's citation while keeping the solver encoding simple.
+### Lean model of Stone's core semantics
 
-### Extremum search (`@explore`)
-
-**Status: Planned (not yet available).** Finding the worst marginal tax cliff or highest penalty currently requires manually binary-searching bounds inside `@check`.
-
-A planned **`@explore`** decorator on a numeric function will ask Z3 Optimize for the global minimum and maximum values along with concrete witnesses.
-
-### Additional solver and CLI improvements
-
-**Status: Planned (not yet available).**
-
-| Area                         | Planned improvement                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------------------ |
-| Callee soundness in `@check` | Treat callee runtime errors under a check's assumptions as check failures                  |
-| Membership operator          | Support `x in [A, B]` for enums and lists                                                  |
-| Cents-level truncation       | Whole-cent Money witnesses and `floor(x, 2)` / `ceil(x, 2)`                                |
-| Unified currency formatting  | Display the module's currency symbol consistently across `eval` and witnesses              |
-| Targeted checking            | Analyze only the files passed to `stone check` and their transitive callees                |
-| Lean core model              | Formalize Stone's core semantics in Lean to verify the SMT encoder against the interpreter |
+**Status: Planned (not yet available).** Following AWS Cedar's architecture, we plan to formalize Stone's **core semantics in Lean** (rule groups, `beats`, units, time windows), prove the SMT encoder matches the formal semantics, and differential-test the Rust interpreter against the Lean model. Drafters will never need to write Lean while gaining Lean-grade trust in `stone check` proofs.
 
 <Aside>
 <Info>
-Each planned item preserves Stone's **decidable core**: exact arithmetic, pure functions, and automatic Z3 counterexamples.
+Each planned addition keeps Stone small, Pythonic, and automatically checkable with Z3.
 </Info>
 </Aside>
 
 ## Intentionally out of scope
 
-Stone deliberately omits features that make laws harder to read or impossible to verify automatically:
+Stone deliberately omits features that make laws harder to read or verify automatically:
 
 - **Classes with methods and inheritance** — records are pure data; functions operate on them explicitly.
-- **Unbounded runtime loops** — iteration is limited to aggregates over finite lists and bounded `n - 1` recursion.
-- **Exceptions and mutable state** — every function is pure and deterministic; errors are explicit diagnostic events.
+- **Unbounded runtime loops** — iteration stays bounded (comprehensions, aggregates, comptime rule tables, and `n - 1` recursion).
+- **Exceptions and mutable state** — every function is pure and deterministic; errors are explicit diagnostics.
 - **String formatting and regexes** — `Text` is for opaque identifiers, citations, and norm descriptions.

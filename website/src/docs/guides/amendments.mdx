@@ -53,9 +53,9 @@ stone run statute/base.stone eligible --input statute/base.2020.json --trace
 ```
 
 ```text
-  statute.base.debt_limit = 7500000
-    applicable: "(1)(A)", "Pub. L. 116-136 §1113"
-    by "Pub. L. 116-136 §1113": "Temporary debt limit raised to $7,500,000."
+statute.base.debt_limit(c=Case(filed=2020-06-15, debt=5000000)) = 7500000
+  applicable: "(1)(A)", "Pub. L. 116-136 §1113"
+  by "Pub. L. 116-136 §1113": "Temporary debt limit raised to $7,500,000."
 true
 ```
 
@@ -81,14 +81,55 @@ You can refer to the target either by an imported name (`@amends(debt_limit)`) o
 </Note>
 </Aside>
 
+## Amending multiple functions at once
+
+In Stone v0.2, `@amends` accepts **several targets** with matching signatures — for example, one statutory floor that overrides both `pay` and `bonus` clauses of a contract:
+
+```stone title="comp/contract.stone"
+def pay(agreed: Money) -> Money:
+    rule "contract":
+        "Monthly salary as agreed in the contract."
+        return agreed
+
+def bonus(agreed: Money) -> Money:
+    rule "contract":
+        "Annual bonus as agreed in the contract."
+        return agreed
+```
+
+```stone title="comp/law.stone"
+from comp.contract import pay, bonus
+
+STATUTORY_FLOOR = €1_800
+
+@amends(pay, bonus)
+def statutory_floor(agreed: Money) -> Money:
+    rule "art. 2077 c. 2 c.c." if agreed < STATUTORY_FLOOR, beats "contract":
+        "Terms less favorable than the statutory minimum are replaced automatically."
+        return STATUTORY_FLOOR
+```
+
+Stone binds parameters by position and resolves `beats` independently in each target (so `beats "contract"` requires a `"contract"` rule in both `pay` and `bonus`). Running `bonus` on `€1,500` produces:
+
+```text
+comp.contract.bonus(agreed=1500) = 1800
+  applicable: "contract", "art. 2077 c. 2 c.c."
+  by "art. 2077 c. 2 c.c.": "Terms less favorable than the statutory minimum are replaced automatically."
+"1800"
+```
+
+## Dated amendments (`@in_force` + `@amends`)
+
+Combine **`@in_force(since=..., until=...)`** with `@amends(target)` when an amendment applies only during a fixed window. Its rules join every version of `target` active during that window and apply only while `since <= today() < until`. A dated amendment cannot have an `else` rule, and if its window extends past the target's window, the type checker warns **`[spent-amendment]`**. See [Law in time](./law-in-time.mdx).
+
 ## Rules and constraints
 
 The type checker enforces strict invariants so amendments stay safe across files:
 
-- **Target must have a rule group** — You cannot amend a plain `if`/`return` function, a `@check` function, or another `@amends` function (amend the base target directly).
-- **Exact signature match** — The amending function must have the exact same parameter types and return type as the target. Parameter names are remapped by position.
+- **Target must have a rule group** — You cannot amend a plain `if`/`return` function, a `@check` or `@explore` function, or another `@amends` function (amend the base target directly).
+- **Exact signature match** — The amending function must have the exact same parameter types and return type as every target. Parameter names are remapped by position.
 - **Rule group only** — The body of an `@amends` function may contain only a rule group (no leading statements or bare `return`).
 - **Not callable** — Calling `cares_act(c)` directly is an `[amend]` compile error; always call `debt_limit(c)`.
-- **`beats` across files** — Every cite named in `beats` must exist in the merged rule group, so an amendment can beat rules in the base law or in another amendment to the same target.
+- **`beats` across files** — Every cite named in `beats` must exist in each merged target rule group, so an amendment can beat rules in the base law or in another amendment to the same target.
 
 See a real multi-file Italian tax amendment in [Italian IRES (art. 77 & 84)](../examples/italian-ires.mdx).

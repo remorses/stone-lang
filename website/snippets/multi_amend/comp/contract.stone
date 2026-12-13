@@ -1,0 +1,9 @@
+def pay(agreed: Money) -> Money:
+    rule "contract":
+        "Monthly salary as agreed in the contract."
+        return agreed
+
+def bonus(agreed: Money) -> Money:
+    rule "contract":
+        "Annual bonus as agreed in the contract."
+        return agreed

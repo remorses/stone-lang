@@ -56,9 +56,12 @@
               "docs/guides/rules",
               "docs/guides/units",
               "docs/guides/data-types",
+              "docs/guides/invariants",
               "docs/guides/match",
+              "docs/guides/tables",
               "docs/guides/modules",
-              "docs/guides/amendments"
+              "docs/guides/amendments",
+              "docs/guides/law-in-time"
             ]
           },
           {
@@ -67,6 +70,7 @@
             "pages": [
               "docs/guides/preconditions",
               "docs/guides/checks",
+              "docs/guides/explore",
               "docs/guides/duties",
               "docs/guides/contracts",
               "docs/guides/checking"
@@ -124,8 +128,16 @@
             "icon": "lucide:file-signature",
             "pages": [
               "docs/examples/lease",
+              "docs/examples/ca-lease",
               "docs/examples/escrow",
               "docs/examples/employment"
+            ]
+          },
+          {
+            "group": "Mathematics",
+            "icon": "lucide:sigma",
+            "pages": [
+              "docs/examples/math-theorem"
             ]
           }
         ]

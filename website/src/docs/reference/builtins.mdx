@@ -2,29 +2,29 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Builtin functions and generator aggregates"
 sidebarTitle: Builtin functions
-description: "Complete reference of every Stone builtin function and generator aggregate with exact signatures, behavior, edge cases, and examples."
+description: "Complete Stone v0.2 reference of every builtin function (including today, months_between, end_of_month, replace, digits on floor/ceil) and aggregate."
 icon: "lucide:function-square"
 prompt: |
-  Write the complete Builtin functions reference from @/docs/spec.md section 6,
-  @/src/typeck.rs (builtin and aggregate), @/src/eval.rs, and @/website/snippets/builtins/math_dates.stone.
-  Document every builtin (min, max, abs, floor, ceil, round, len, range, date, add_months,
-  year, month, day, must, may, must_not) and every aggregate (sum, any, all, min, max, count)
-  with signature, behavior, edge cases, and example.
+  Write the complete Builtin functions reference for Stone v0.2 from @/docs/spec.md section 6,
+  @/src/typeck.rs, @/src/eval.rs, and @/website/snippets/builtins/math_dates.stone.
+  Cover min, max (numeric + Date), abs, floor/ceil (with digits), round, len, range,
+  date, add_months, months_between, end_of_month, today, year, month, day,
+  must, may (with by=), must_not, replace, and all 6 aggregates (including dict iteration).
 ---
 
 Every Stone builtin is available in every module without importing. Parameters and local variables may shadow a builtin name inside a function (for example, a parameter named `year` hides `year(d)` inside that function).
 
-## Numeric builtins
+## Numeric and date extrema
 
 ### `min(a, b, ...)` and `max(a, b, ...)`
 
-- **Signature:** `min(a: T, b: T, ...) -> T` and `max(a: T, b: T, ...) -> T` where `T` is `Int`, `Number`, `Money`, or `Percent` (`Int` promotes to `Number` when mixed with `Number`).
+- **Signature:** `min(a: T, b: T, ...) -> T` and `max(a: T, b: T, ...) -> T` where `T` is `Int`, `Number`, `Money`, `Percent`, or **`Date`** (`Int` promotes to `Number` when mixed with `Number`).
 - **Behavior:** Takes **two or more positional arguments** (no keyword arguments) and returns the smallest or largest value.
-- **Edge cases:** Passing fewer than 2 arguments or mixing incompatible units (such as `Money` and `Number`) is a compile-time `[type]` error. For a single generator argument, see [Aggregates](#aggregates) below.
+- **Edge cases:** Passing fewer than 2 arguments or mixing incompatible units is a compile-time `[type]` error. For a single generator argument (including `min(d for d in dates)`), see [Aggregates](#aggregates) below.
 
 ```stone
-min($10, $25, $7.50)    # $7.50
-max($10, $25, $7.50)    # $25
+min($10, $25, $7.50)                     # $7.50
+max(date(2025, 1, 31), date(2025, 2, 28)) # 2025-02-28
 ```
 
 ### `abs(x)`
@@ -34,30 +34,28 @@ max($10, $25, $7.50)    # $25
 
 ```stone
 abs(-$42.50)            # $42.50
-abs(-7)                 # 7
 ```
 
-### `floor(x)` and `ceil(x)`
+## Rounding builtins
+
+### `floor(x, digits=0)` and `ceil(x, digits=0)`
 
 - **Signature:**
-  - `floor(x: Int | Number) -> Int` and `ceil(x: Int | Number) -> Int`
-  - `floor(x: Money) -> Money` and `ceil(x: Money) -> Money`
-- **Behavior:** Rounds down (`floor`, toward $-\infty$) or up (`ceil`, toward $+\infty$) to the nearest integer (for `Number`) or whole currency unit (for `Money`).
-- **Edge cases:** Does **not** accept `Percent` (compile-time `[type]` error). For negative values, `floor(-1.2)` is `-2` and `ceil(-1.2)` is `-1`.
+  - Without `digits`: `Int | Number` → `Int`; `Money` → `Money`; `Percent` → `Percent`.
+  - With `digits: Int`: `Int | Number` → `Number`; `Money` → `Money`; `Percent` → `Percent`.
+- **Behavior:** Rounds down (`floor`, toward $-\infty$) or up (`ceil`, toward $+\infty$) to `digits` decimal places (default `0`). Negative `digits` rounds to the left of the decimal point; for `Percent`, `digits` counts **percentage points** (`floor(24.567%, 1)` is `24.5%`).
+- **Edge cases:** `|digits| > 1000` is a runtime `[range]` error.
 
 ```stone
 floor(3.9)              # 3 (Int)
-ceil(3.1)               # 4 (Int)
-floor($12.99)           # $12 (Money)
-ceil($12.01)            # $13 (Money)
+floor($12.349, 2)       # $12.34 (Money)
+ceil(24.51%, 1)         # 24.6% (Percent)
 ```
 
 ### `round(x, digits=0)`
 
 - **Signature:** `round(x: T, digits: Int = 0) -> R` where `T` is `Int` (promoted to `Number`), `Number`, `Money`, or `Percent`, and `R` is `Number`, `Money`, or `Percent`.
-- **Behavior:** Rounds **half away from zero** to `digits` decimal places (`digits` is optional and defaults to `0`).
-  - For **`Percent`**, `digits` counts **percentage points**: `round(24.567%, 1)` is `24.6%`.
-  - Negative `digits` rounds to powers of 10: `round($1250, -2)` is `$1300`.
+- **Behavior:** Rounds **half away from zero** to `digits` decimal places (default `0`). Negative `digits` rounds to powers of 10; for `Percent`, digits count percentage points.
 - **Edge cases:** `|digits| > 1000` is a runtime `[range]` error.
 
 ```stone
@@ -65,100 +63,101 @@ round($12.345, 2)       # $12.35
 round(24.567%, 1)       # 24.6%
 ```
 
-## Collection builtins
+## Record and collection builtins
+
+### `replace(r, field=value, ...)`
+
+- **Signature:** `replace(r: R, field1=v1, ...) -> R` for any record type `R`.
+- **Behavior:** Returns a copy of record `r` with the named fields replaced (like Python's `dataclasses.replace`). All field names and value types are checked at compile time, and all **class invariants** on `R` are re-checked (`[invariant]`).
+
+```stone
+replace(lease, rent=$2_200, end=date(2027, 6, 30))
+```
 
 ### `len(x)`
 
 - **Signature:** `len(x: list[T] | dict[K, V]) -> Int`
 - **Behavior:** Returns the number of elements in a list or entries in a dict.
-- **Edge cases:** Does not accept `Text` in the type checker (compile-time `[type]` error).
-
-```stone
-len([3, 12, 7])         # 3
-len(prices)             # 2
-```
 
 ### `range(start, stop)`
 
 - **Signature:** `range(start: Int, stop: Int) -> list[Int]`
-- **Behavior:** Returns the list `[start, start + 1, ..., stop - 1]`. Both arguments are required (no 1-argument or step form).
-- **Edge cases:** Returns `[]` when `stop <= start`. Fails with runtime error `[range]` if `stop - start > 1_000_000`.
+- **Behavior:** Returns `[start, start + 1, ..., stop - 1]`. Both arguments are required.
+- **Edge cases:** Returns `[]` when `stop <= start`. Fails with `[range]` if `stop - start > 1_000_000`.
 
-```stone
-sum(i for i in range(1, 5))   # 1 + 2 + 3 + 4 = 10
-```
+## Date and time builtins
 
-## Date builtins
+### `today()`
+
+- **Signature:** `today() -> Date`
+- **Behavior:** Returns the **date of application** — set via `stone run --at YYYY-MM-DD` (default: current UTC date), or symbolic across `1900-01-01..=2200-12-31` during `stone check` (unless pinned with `stone check --at`).
+- **Edge cases:** Module constants cannot call `today()` or any function that uses `today()` or `@in_force`.
 
 ### `date(year, month, day)`
 
 - **Signature:** `date(year: Int, month: Int, day: Int) -> Date`
-- **Behavior:** Constructs a proleptic Gregorian calendar date. Arguments may be arbitrary `Int` expressions (or keyword args `year=`, `month=`, `day=`).
-- **Edge cases:**
-  - When all three arguments are integer literals, Stone validates `1 <= year <= 9999` and calendar validity at **compile time** (`invalid date 2025-02-30`).
-  - For computed arguments, invalid calendar dates (such as Feb 29 in a non-leap year) fail at runtime with `[date]`, and `stone check` verifies reachability.
-
-```stone
-date(2026, 1, 31)       # 2026-01-31
-```
+- **Behavior:** Constructs a proleptic Gregorian date (`-9999..=9999`). Literal invalid dates fail at compile time; computed invalid dates fail with `[date]`.
 
 ### `add_months(d, n)`
 
 - **Signature:** `add_months(d: Date, n: Int) -> Date`
-- **Behavior:** Shifts `d` by `n` months (positive or negative). If the target month has fewer days than `day(d)`, the day is **clamped to the last day of the target month**.
-- **Edge cases:** Fails at runtime with `[range]` if `|n| > 120_000`.
+- **Behavior:** Shifts `d` by `n` months (clamped to the last day of shorter months: `add_months(date(2026, 1, 31), 1) == date(2026, 2, 28)`).
+- **Edge cases:** Fails with `[range]` if `|n| > 120_000`, or `[date]` if outside years `-9999..=9999`.
 
-```stone
-add_months(date(2026, 1, 31), 1)   # 2026-02-28
-add_months(date(2024, 1, 31), 1)   # 2024-02-29 (leap year)
-```
+### `months_between(a, b)`
+
+- **Signature:** `months_between(a: Date, b: Date) -> Int`
+- **Behavior:** Whole calendar months from `a` to `b`, truncated toward zero and anchored at `a` (consistent with `add_months` and Python's `dateutil.relativedelta`):
+  - If `a <= b`: largest `n >= 0` with `add_months(a, n) <= b`.
+  - If `b < a`: smallest `n <= 0` with `add_months(a, n) >= b`.
+
+| `a`          | `b`          | `months_between(a, b)` |
+| ------------ | ------------ | ---------------------- |
+| `2025-01-31` | `2025-02-28` | `1`                    |
+| `2025-01-31` | `2025-02-27` | `0`                    |
+| `2020-02-29` | `2021-02-28` | `12`                   |
+| `2025-02-28` | `2025-01-31` | `0`                    |
+| `2025-03-31` | `2025-02-28` | `-1`                   |
+
+### `end_of_month(d)`
+
+- **Signature:** `end_of_month(d: Date) -> Date`
+- **Behavior:** Returns the last calendar day of `d`'s month (`end_of_month(date(2024, 2, 10)) == date(2024, 2, 29)`).
 
 ### `year(d)`, `month(d)`, `day(d)`
 
 - **Signature:** `year(d: Date) -> Int`, `month(d: Date) -> Int`, `day(d: Date) -> Int`
-- **Behavior:** Extract the 4-digit year, month (`1..=12`), or day of month (`1..=31`).
-
-```stone
-year(date(2026, 1, 31))    # 2026
-month(date(2026, 1, 31))   # 1
-day(date(2026, 1, 31))     # 31
-```
+- **Behavior:** Extract the 4-digit year, month (`1..=12`), or day (`1..=31`).
 
 ## Norm builtins
 
 ### `must(who, action, by=None, else_=None)`
 
 - **Signature:** `must(who: Any, action: Text, by: Optional[Date] = None, else_: Optional[Any] = None) -> Norm`
-- **Behavior:** Builds an **obligation** (`kind: "must"`). `by` and `else_` are optional and accept bare values (`Date`, `Money`, `Text`, etc.) or `Optional[...]` values.
+- **Behavior:** Obligation (`kind: "must"`) with optional deadline `by` and breach consequence `else_`.
 
-### `may(who, action)`
+### `may(who, action, by=None)`
 
-- **Signature:** `may(who: Any, action: Text) -> Norm`
-- **Behavior:** Builds a **permission** (`kind: "may"`). Does not accept `by` or `else_`.
+- **Signature:** `may(who: Any, action: Text, by: Optional[Date] = None) -> Norm`
+- **Behavior:** Permission (`kind: "may"`), optionally lapsing after `by`.
 
 ### `must_not(who, action, else_=None)`
 
 - **Signature:** `must_not(who: Any, action: Text, else_: Optional[Any] = None) -> Norm`
-- **Behavior:** Builds a **prohibition** (`kind: "must_not"`). Accepts an optional `else_` breach consequence; does not accept `by`.
-
-```stone
-must("Tenant", "pay rent", by=add_months(start, 1), else_=$50)
-may("Tenant", "renew lease")
-must_not("Tenant", "sublet", else_="termination")
-```
+- **Behavior:** Prohibition (`kind: "must_not"`) with optional breach consequence `else_`.
 
 ## Aggregates
 
-Aggregates are the **only form of iteration** over `list[T]`. Every aggregate takes a single Python-style generator expression `elem for var in list_expr` with an optional `if cond` filter. Constants cannot use aggregates.
+Aggregates take a single generator expression `elem for var in iterable [if cond]` over a `list[T]` or a `dict[K, V]` (iterating a dict yields its keys). Constants cannot use aggregates.
 
-| Aggregate                     | Element type                        | Return type       | Empty sequence behavior                            |
-| ----------------------------- | ----------------------------------- | ----------------- | -------------------------------------------------- |
-| `sum(e for x in xs [if c])`   | `Int`, `Number`, `Money`, `Percent` | Same numeric type | Returns `0` (`$0`, `0%`, `0`)                      |
-| `count(e for x in xs [if c])` | Any type                            | `Int`             | Returns `0`                                        |
-| `any(b for x in xs [if c])`   | `Bool`                              | `Bool`            | Returns `False` (short-circuits on first `True`)   |
-| `all(b for x in xs [if c])`   | `Bool`                              | `Bool`            | Returns `True` (short-circuits on first `False`)   |
-| `min(e for x in xs [if c])`   | `Int`, `Number`, `Money`, `Percent` | Same numeric type | Runtime error `[empty]` (checked by `stone check`) |
-| `max(e for x in xs [if c])`   | `Int`, `Number`, `Money`, `Percent` | Same numeric type | Runtime error `[empty]` (checked by `stone check`) |
+| Aggregate                     | Element type                                | Return type       | Empty sequence behavior                            |
+| ----------------------------- | ------------------------------------------- | ----------------- | -------------------------------------------------- |
+| `sum(e for x in xs [if c])`   | `Int`, `Number`, `Money`, `Percent`         | Same numeric type | Returns `0` (`$0`, `0%`, `0`)                      |
+| `count(e for x in xs [if c])` | Any type                                    | `Int`             | Returns `0`                                        |
+| `any(b for x in xs [if c])`   | `Bool`                                      | `Bool`            | Returns `False` (short-circuits on first `True`)   |
+| `all(b for x in xs [if c])`   | `Bool`                                      | `Bool`            | Returns `True` (short-circuits on first `False`)   |
+| `min(e for x in xs [if c])`   | `Int`, `Number`, `Money`, `Percent`, `Date` | Same type         | Runtime error `[empty]` (checked by `stone check`) |
+| `max(e for x in xs [if c])`   | `Int`, `Number`, `Money`, `Percent`, `Date` | Same type         | Runtime error `[empty]` (checked by `stone check`) |
 
 <Aside>
 <Warning>
@@ -166,6 +165,6 @@ Because `min(...)` and `max(...)` over a generator fail on an empty sequence, gu
 </Warning>
 </Aside>
 
-## Verified all-in-one example
+## Verified all-in-one examples
 
-The snippet `website/snippets/builtins/math_dates.stone` exercises every builtin and aggregate listed above in one runnable function (`demo`) and is tested by `cargo test --test docs_snippets`.
+Both `demo` and `demo_v02` in `website/snippets/builtins/math_dates.stone` exercise every builtin and aggregate above and are verified by `cargo test --test docs_snippets`.

@@ -82,7 +82,7 @@
     },
     "keywords": {
       "name": "keyword.control.stone",
-      "match": "\\b(?:class|def|return|if|elif|else|match|case|rule|beats|assert|assume|from|import|and|or|not|pass|for|in)\\b"
+      "match": "\\b(?:class|def|return|if|elif|else|match|case|rule|beats|assert|assume|from|import|and|or|not|pass|for|in|is)\\b"
     },
     "booleans": {
       "name": "constant.language.stone",
@@ -94,7 +94,7 @@
     },
     "builtins": {
       "name": "support.function.stone",
-      "match": "\\b(?:min|max|abs|floor|ceil|round|len|range|date|add_months|year|month|day|must|may|must_not|sum|any|all|count)\\b(?=\\s*\\()"
+      "match": "\\b(?:min|max|abs|floor|ceil|round|len|range|date|add_months|months_between|end_of_month|today|year|month|day|must|may|must_not|replace|sum|any|all|count)\\b(?=\\s*\\()"
     },
     "literals": {
       "patterns": [
@@ -126,11 +126,11 @@
     },
     "operators": {
       "name": "keyword.operator.stone",
-      "match": "->|==|!=|<=|>=|[+\\-*/=<>]"
+      "match": "->|\\*\\*|==|!=|<=|>=|[+\\-*/=<>]"
     },
     "punctuation": {
       "name": "punctuation.separator.stone",
-      "match": "[\\[\\](),.:]"
+      "match": "[\\[\\]{}(),.:]"
     }
   }
 }

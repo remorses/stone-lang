@@ -1,0 +1,131 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Rule tables, comprehensions, dict literals, and in"
+sidebarTitle: Tables and rule loops
+description: "Expand statutory bracket tables at compile time with rule loops, build lists with comprehensions, write dict literals, and test membership with in."
+icon: "lucide:table-2"
+prompt: |
+  Write the Tables and rule loops guide from @/docs/spec.md sections 3, 5 (Rule tables), and 6,
+  and @/website/snippets/tables/brackets.stone. Cover comptime for loops in rule groups,
+  list comprehensions, dict literals, in / not in, list/text +, and ** power.
+---
+
+Tax schedules, penalty grids, and collective-bargaining wage tables have dozens of rows with identical structure. Stone v0.2 lets you store tables as **constant lists** and expand them into ordinary rules at **compile time**, alongside **list comprehensions**, **dict literals**, **`in`**, **`+`** on lists/text, and **`**`**.
+
+```stone title="brackets.stone"
+class Filing(Enum):
+    SINGLE
+    JOINT
+    SURVIVING
+
+class Bracket:
+    cite: Text
+    low: Money
+    high: Money
+    rate: Percent
+
+BRACKETS = [
+    Bracket(cite="art. 11(a)", low=$0, high=$28_000, rate=23%),
+    Bracket(cite="art. 11(b)", low=$28_000, high=$50_000, rate=35%),
+]
+
+SURCHARGE_BY_FILING = {
+    SINGLE: 0%,
+    JOINT: 0%,
+    SURVIVING: 0%,
+}
+
+def marginal_rate(income: Money, filing: Filing) -> Percent:
+    assume income > $0
+    for b in BRACKETS:
+        rule b.cite if b.low < income <= b.high:
+            return b.rate + SURCHARGE_BY_FILING[filing]
+    rule "art. 11(c)" else:
+        return 43%
+
+def qualifies_for_joint(f: Filing) -> Bool:
+    return f in [JOINT, SURVIVING]
+
+def labels_above(threshold: Money) -> list[Text]:
+    return ["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["top"]
+
+def compound(rate: Percent) -> Percent:
+    return (100% + rate) ** 2 - 100%
+```
+
+## Compile-time rule loops (`for row in TABLE`)
+
+Inside a rule group, a **`for` loop over a nonempty module constant `list[T]`** expands into one ordinary `rule` per row at build time. A loop can appear before, between, or after hand-written rules.
+
+```bash
+stone run brackets.stone marginal_rate --input brackets.mid.json --trace
+```
+
+```text
+brackets.marginal_rate(income=40000, filing=Filing.SINGLE) = 35%
+  applicable: "art. 11(b)"
+  by "art. 11(b)"
+"35%"
+```
+
+Key properties of rule tables:
+
+- **Unordered rows** — Expanded rows have **no priority** over each other. If two table ranges overlap (for example `low <= income <= high` on touching endpoints), `stone check` catches the `[conflict]` and numbers rows from `0`.
+- **Constant citations** — Every `rule` and `beats` cite must evaluate to constant `Text`, such as `b.cite` or `"art. " + b.cite`.
+- **Full expansion in Z3** — Unlike symbolic list inputs (bounded at 3 items), constant rule tables expand **in full** for `stone check`, so a 20-row tax table is checked exhaustively.
+- **No user functions at comptime** — Constant tables and citations may use builtins and operators, not user-defined functions.
+
+<Aside>
+<Tip>
+Running `stone check brackets.stone` proves all 7 queries (conflict, gap, and dead-rule checks across every expanded row plus `SURCHARGE_BY_FILING[filing]`) with **0 failures and 0 unknowns**.
+</Tip>
+</Aside>
+
+## List comprehensions and `+` concatenation
+
+Build derived lists with **`[expr for x in xs if cond]`** (the `if cond` filter is optional; one `for` clause per comprehension). For each element, `cond` runs first and `expr` runs only when `cond` holds.
+
+Concatenate lists or strings with **`+`**:
+
+```stone
+["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["top"]
+```
+
+- `list[T] + list[T]` concatenates left then right, preserving duplicates.
+- `Text + Text` joins two strings (useful for citations and norm descriptions).
+
+## Dict literals and membership (`in` / `not in`)
+
+Write constant or computed dicts directly with **`{k: v, ...}`**:
+
+```stone
+SURCHARGE_BY_FILING = {
+    SINGLE: 0%,
+    JOINT: 0%,
+    SURVIVING: 0%,
+}
+```
+
+- Keys must support `==`. A duplicate literal key is a compile error; a later equal computed key replaces the earlier entry.
+- An empty dict `{}` requires a known type from context (e.g. a function return type or parameter).
+- Iterating a dict in a comprehension or aggregate yields its **keys**.
+
+Test membership in a list or dict keys with **`in`** and **`not in`**:
+
+```stone
+filing in [JOINT, SURVIVING]
+year not in c.revenue
+```
+
+`in` / `not in` cannot be chained with other comparison operators.
+
+## Constant exponentiation (`**`)
+
+Raise `Int`, `Number`, or `Percent` to a constant `Int` power from `0` to `1000` with **`**`**:
+
+```stone
+(100% + rate) ** 2 - 100%   # compound two-year growth
+50% ** 2                    # 25%
+```
+
+Exponentiation binds tighter than unary `-` (`-x ** 2` is `-(x ** 2)`), matching Python. `Money ** n` is a type error.

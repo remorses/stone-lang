@@ -1,0 +1,9 @@
+from comp.contract import pay, bonus
+
+STATUTORY_FLOOR = €1_800
+
+@amends(pay, bonus)
+def statutory_floor(agreed: Money) -> Money:
+    rule "art. 2077 c. 2 c.c." if agreed < STATUTORY_FLOOR, beats "contract":
+        "Terms less favorable than the statutory minimum are replaced automatically."
+        return STATUTORY_FLOOR

@@ -1,16 +1,16 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "Decorators: @check and @amends"
+title: "Decorators: @check, @explore, @amends, @in_force, @repeals"
 sidebarTitle: Decorators
-description: "Complete reference for Stone's two decorators — @check for Z3-verified properties and @amends(target) for cross-file statutory amendments."
+description: "Complete Stone v0.2 reference for all five decorators — @check, @explore, @amends, @in_force, and @repeals — with signatures and rules."
 icon: "lucide:at-sign"
 prompt: |
-  Write the Decorators reference from @/docs/spec.md sections 2 and 5,
-  and @/src/typeck.rs (decorators, resolve_amends, and check/amend validation).
-  Document @check and @amends with syntax, requirements, and compile-time error conditions.
+  Write the Decorators reference for Stone v0.2 from @/docs/spec.md sections 2, 5, 9, and 10,
+  and @/src/typeck.rs. Document @check, @explore, @amends (including multi-target and dated),
+  @in_force(since=, until=), and @repeals(target).
 ---
 
-Stone v0.1 has **two built-in decorators**: **`@check`** and **`@amends(target)`**. Any other decorator name is a compile-time `[name]` error, and a function cannot carry both decorators at once.
+Stone v0.2 has **five built-in decorators**: **`@check`**, **`@explore`**, **`@amends`**, **`@in_force`**, and **`@repeals`**. Any other decorator name is a compile-time `[name]` error.
 
 ## `@check`
 
@@ -23,41 +23,76 @@ def rate_is_bounded(c: Company):
     assert 24% <= tax_rate(c) <= 27.5%
 ```
 
-### Signature and rules
+- **Arguments** — None (`@check(...)` is a `[syntax]` error).
+- **Signature** — Zero or more typed parameters, **no return type** (`-> ...` is a `[type]` error).
+- **Body** — Local bindings, `if`/`elif`/`else`, `match`, `assume`, `assert`, `pass`. No `return` (`[return]`) and no `rule` (`[rule]`).
+- **Verification** — Fails if any input satisfies all `assume`s and either breaks an `assert` or triggers a reachable runtime error (including callee conflicts, gaps, preconditions, invariants, or errors inside an `assume`). Proved checks print `proved: <name>`.
+- **Callable?** — No. Cannot be called or amended.
 
-- **Arguments to decorator** — None (`@check` takes no parentheses or arguments; `@check(...)` is a `[syntax]` error).
-- **Parameters** — Zero or more typed parameters. Each parameter becomes a symbolic input for Z3.
-- **Return type** — Must be omitted (no `-> Type`). Adding `-> ...` is a `[type]` error.
-- **Allowed statements** — Local bindings, `if`/`elif`/`else`, `match`, `assume`, `assert`, `pass`.
-- **Disallowed statements** — `return` (`[return]` error) and `rule` (`[rule]` error).
-- **Callable?** — No. Calling a `@check` function from code is a `[type]` error, and `@amends` cannot target a `@check` function (`[amend]` error).
-- **Verification** — `stone check` searches for inputs satisfying every `assume` that violate any `assert`. Returns `proved` (`unsat`), `[check-failed]` with a witness (`sat`), or `[unknown]`.
+## `@explore`
 
-<Aside>
-<Info>
-Because `@check` functions are skipped during `stone run` execution, you can keep dozens of verification checks alongside your statute with zero runtime overhead.
-</Info>
-</Aside>
-
-## `@amends(target)`
-
-Merges the rule group of the decorated function into **`target`**, which is usually defined in another statute module.
+Asks Z3 Optimize for the **global minimum and maximum** of a returned value, printing witnesses for finite optima and `unbounded` for unbounded linear directions.
 
 ```stone
-from it.tuir.art77 import Company, IRES_RATE, ires_rate
-
-@amends(ires_rate)
-def comma_65(c: Company) -> Percent:
-    rule "L. 208/2015, art. 1, c. 65" if c.credit_or_financial and c.period >= 2017, beats "77.1":
-        return IRES_RATE + 3.5%
+@explore
+def increase_range(l: Lease):
+    return max_increase(l)
 ```
 
-### Signature and rules
+- **Arguments** — None.
+- **Return type** — Must evaluate to `Int`, `Number`, `Money`, `Percent`, or `Date`. You may omit `-> Type` when the function ends in `return expr` (recursive functions need an explicit return type).
+- **Domain** — `assume` statements and class invariants restrict the explored inputs; bounds cover inputs for which the function returns without runtime error.
+- **Callable?** — No. Cannot be called or amended.
 
-- **Arguments to decorator** — Exactly one positional function reference: either an imported name (`@amends(ires_rate)`) or a qualified module path (`@amends(it.tuir.art77.ires_rate)`).
-- **Valid targets** — Must name a regular function whose body contains a rule group. Targeting a function without a rule group, a `@check` function, or another `@amends` function is an `[amend]` error.
-- **Signature match** — Parameter count, parameter types (in order), and return type must exactly match `target`. Parameter names need not match; Stone remaps them by position.
-- **Body constraint** — May contain only a rule group (plus an optional docstring). Leading local bindings or non-rule statements are disallowed.
-- **Callable?** — No. Calling the amending function directly is an `[amend]` error; always call `target`.
-- **Visibility** — `stone run` and `stone check` load every `.stone` file under `--root`, so amendments apply automatically whenever the project root contains them.
-- **Priority resolution** — `beats "cite"` references are resolved **after** all amendments are merged into `target`, so an amendment can beat base rules or rules from another amendment.
+## `@amends(target, ...)`
+
+Merges the decorated function's rule group into **one or more targets** (usually in other modules).
+
+```stone
+@amends(pay, bonus)
+def statutory_floor(agreed: Money) -> Money:
+    rule "art. 2077 c. 2 c.c." if agreed < €1_800, beats "contract":
+        return €1_800
+```
+
+- **Arguments** — One or more positional function references (imported names or qualified module paths like `statute.base.debt_limit`).
+- **Valid targets** — Every target must be a regular function containing a rule group (not a plain function, `@check`, `@explore`, or another `@amends`).
+- **Signature match** — Parameter types (in order) and return type must match **every** target. Parameters are bound by position.
+- **Body constraint** — Rule group only (including optional comptime `for` rule loops).
+- **Priority resolution** — `beats` cites are resolved independently inside each target's merged rule group.
+- **Combining with `@in_force`** — Allowed! When combined with `@in_force(since=, until=)`, the amendment's rules join all versions of `target` active during its window and carry `since <= today() < until`. Dated amendments cannot have an `else` rule, and extending beyond the target's window emits warning `[spent-amendment]`.
+- **Callable?** — No (`[amend]` error).
+
+## `@in_force(since=..., until=...)`
+
+Declares the **effective time window** of a function version or dated amendment: `since` (inclusive) to `until` (exclusive).
+
+```stone
+@in_force(until=date(2024, 7, 1))
+def deposit_cap(l: Lease) -> Money:
+    ...
+
+@in_force(since=date(2024, 7, 1))
+def deposit_cap(l: Lease) -> Money:
+    ...
+```
+
+- **Arguments** — Keyword arguments `since=` and/or `until=` (at least one, both optional). Values must be fixed `date(y, m, d)` literals or module constants holding a `Date`, with `since < until` (`[in-force]` error otherwise).
+- **Function versions** — The same function name may be defined multiple times in one module when every definition has `@in_force`, matching parameter and return types (`[version]`), and non-overlapping windows (`[version-overlap]`).
+- **Runtime & checking** — Calling outside any active window fails with `[repealed]` at runtime and `[repealed-reference]` during `stone check`. Gaps between the first `since` and last `until` warn `[version-gap]`.
+
+## `@repeals(target)`
+
+Placed on a **zero-parameter function returning `Date`** to repeal every version of `target` from the returned date onward.
+
+```stone
+@repeals(it.dlgs241_1997.art25.compensation_limit)
+def from_date() -> Date:
+    rule "D.Lgs. 33/2025":
+        return date(2026, 1, 1)
+```
+
+- **Arguments** — Exactly one function reference (`target`).
+- **Signature** — Must take **no parameters** and return **`Date`** (`[repeal]` error otherwise).
+- **Postponable** — Because the body is an ordinary function/rule group, a later statute can postpone or change the repeal date using `@amends(from_date)`.
+- **Restrictions** — At most one `@repeals` decorator per function; mutual repeal cycles (`a` repeals `b` and `b` repeals `a`) are a compile error (`[repeal]`).

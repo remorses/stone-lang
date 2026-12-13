@@ -17,3 +17,9 @@ def total_due(b: Bill) -> Money:
 
 def share_of_year(days: Int) -> Number:
     return days / 365
+
+def split_three(total: Money) -> Money:
+    return total / 3
+
+def floor_cents(total: Money) -> Money:
+    return floor(total / 3, 2)

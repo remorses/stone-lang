@@ -66,9 +66,9 @@ stone run it/tuir/art77.stone ires --input it/tuir/art77.bank.json --trace
 ```
 
 ```text
-  it.tuir.art77.ires_rate = 27.5%
-    applicable: "77.1", "L. 208/2015, art. 1, c. 65"
-    by "L. 208/2015, art. 1, c. 65": "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
+it.tuir.art77.ires_rate(c=Company(name="Banca Esempio S.p.A.", period=2025, net_income=1000000, credit_or_financial=True)) = 27.5%
+  applicable: "77.1", "L. 208/2015, art. 1, c. 65"
+  by "L. 208/2015, art. 1, c. 65": "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
 "275000"
 ```
 
@@ -80,8 +80,10 @@ stone check it/l208_2015/art1.stone
 ```
 
 ```text
-3 queries: 3 proved, 0 failed, 0 unknown
-3 queries: 3 proved, 0 failed, 0 unknown
+4 queries: 4 proved, 0 failed, 0 unknown
+proved: rate_is_bounded
+proved: banks_pay_more
+2 queries: 2 proved, 0 failed, 0 unknown
 ```
 
 ## Art. 84 TUIR: loss carry-forward
@@ -154,6 +156,7 @@ Running `stone check it/tuir/art84.stone` surfaces **two real drafting issues** 
  113 │     rule "84.3" if hit_by_sale(c, l), beats "84.1":
      │     ───────────────────────┬───────────────────────
      │                            ╰───────────────────────── "84.3" gives False
+proved: losses_never_exceed_income
 29 queries: 22 proved, 7 failed, 0 unknown
 ```
 

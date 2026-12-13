@@ -109,7 +109,7 @@ stone run shift.stone differential --input shift.overlap.json --trace
 ```
 
 ```text
-shift.differential = 10%
+shift.differential(s=Shift(evening_minutes=420, night_minutes=420, total_minutes=720)) = 10%
   applicable: "(f)(1)", "(f)(2)"
   by "(f)(2)": "10 percent for shifts mostly between 11 p.m. and 8 a.m."
 "10%"
@@ -136,6 +136,6 @@ Every `rule` statement takes one of **four shapes**:
 
 <Aside>
 <Tip>
-Reserve **`if` / `else`** inside a function for internal mechanical branching (like checking a boolean flag in a helper). Use **`rule` groups** for legal provisions so you get conflict checks, gap checks, `@amends`, and audit traces.
+Reserve **`if` / `else`** inside a function for internal mechanical branching (like checking a boolean flag in a helper). Use **`rule` groups** (and [compile-time rule tables](./tables.mdx) for bracket schedules) for legal provisions so you get conflict checks, gap checks, `@amends`, and audit traces.
 </Tip>
 </Aside>

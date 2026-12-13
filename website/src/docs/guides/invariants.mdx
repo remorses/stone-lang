@@ -1,0 +1,117 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Record invariants, replace(), and Optional narrowing"
+sidebarTitle: Invariants and records
+description: "Attach assume invariants directly to Stone class records, update fields cleanly with replace(), and narrow Optional paths with is None and is not None."
+icon: "lucide:shield"
+prompt: |
+  Write the Invariants and records guide from @/docs/spec.md section 3 (Record invariants,
+  Optional narrowing) and section 6 (replace), plus @/website/snippets/invariants/lease_inv.stone.
+  Show class assume invariants, runtime and checker [invariant] findings, replace(), and narrowing.
+---
+
+Real statutes reuse the same record types across dozens of functions. Stone v0.2 adds three features that eliminate boilerplate around records: **class invariants** (`assume` inside a `class`), **`replace()`** for immutable field updates, and **`Optional` narrowing** with `is None` / `is not None`.
+
+```stone title="lease_inv.stone"
+class Lease:
+    rent: Money
+    deposit: Money
+    start: Date
+    end: Optional[Date]
+    assume rent > $0
+    assume $0 <= deposit <= rent * 3
+    assume end is None or start < end
+
+def renew(l: Lease, new_rent: Money) -> Lease:
+    assume new_rent >= l.rent
+    return replace(l, rent=new_rent)
+
+def is_expired(l: Lease, on: Date) -> Bool:
+    return l.end is not None and on > l.end
+
+def term_days(l: Lease, fallback: Date) -> Int:
+    if l.end is None:
+        return fallback - l.start
+    return l.end - l.start
+
+@check
+def renewal_keeps_deposit_lawful(l: Lease, raise_pct: Percent):
+    assume 0% <= raise_pct <= 10%
+    updated = renew(l, l.rent * (100% + raise_pct))
+    assert updated.deposit <= updated.rent * 3
+```
+
+## Class invariants (`assume` inside `class`)
+
+Put **`assume`** lines directly inside a `class` body, referring to its fields by bare name. Invariants hold for **every value of that record** everywhere in the program:
+
+- **During `stone check`** — Z3 assumes all invariants hold for every symbolic parameter, nested field, list element, and dict value of that type. You no longer need to repeat `assume realistic(l)` at the top of every function. Whenever code constructs a record (`Lease(...)` or `replace(...)`), Z3 verifies that the invariants still hold and reports **`[invariant]`** with a witness if they can break.
+- **During `stone run`** — Every input fact (at any nesting depth) and every record built in code is checked at runtime. Passing a lease with a $9,000 deposit on $2,000 rent (`lease_inv.bad.json`) fails immediately:
+
+```bash
+stone run lease_inv.stone is_expired --input lease_inv.bad.json
+```
+
+```text
+[invariant] Error: the input `l` breaks an invariant of `Lease`: `$0 <= deposit <= rent * 3`
+   ╭─[ lease_inv.stone:7:5 ]
+   │
+ 7 │     assume $0 <= deposit <= rent * 3
+   │     ────────────────┬───────────────
+   │                     ╰───────────────── invariant of `Lease`
+───╯
+```
+
+Running `stone check lease_inv.stone` proves `renewal_keeps_deposit_lawful` and checks that `replace(l, rent=new_rent)` preserves every invariant of `Lease`:
+
+```bash
+stone check lease_inv.stone
+```
+
+```text
+proved: renewal_keeps_deposit_lawful
+5 queries: 5 proved, 0 failed, 0 unknown
+```
+
+<Aside>
+<Note>
+A class invariant may call helper functions, but an invariant that recursively constructs its own record type fails at runtime with `[recursion]`.
+</Note>
+</Aside>
+
+## Updating records with `replace()`
+
+Records are immutable. Instead of re-listing every field to change one value, use **`replace(record, field=value, ...)`** (like Python's `dataclasses.replace`):
+
+```stone
+updated = replace(l, rent=new_rent)
+```
+
+Every named field is type-checked against the record definition, unknown field names are compile errors, and all class invariants are re-checked on the resulting record by both `stone run` and `stone check`.
+
+## Narrowing `Optional[T]` without `match`
+
+Whenever a condition proves that an **optional path** (a parameter, local, or chain of fields like `l.end` or `c.spouse.income`) is not `None`, Stone narrows its type from `Optional[T]` to `T` automatically — just like Python type checkers.
+
+```stone
+# Right side of `and`
+return l.end is not None and on > l.end
+
+# After an early-return guard
+if l.end is None:
+    return fallback - l.start
+return l.end - l.start
+```
+
+Narrowing works in all six places where control flow proves non-`None`:
+
+| Context                                                          | Narrowed where                                                  |
+| ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| `a and b` / `a or b`                                             | Right operand `b` (from `a` true for `and`, `a` false for `or`) |
+| `x if c else y` and `if`/`elif`/`else`                           | True branch from `c`, else/elif branches from `not c`           |
+| Statements after an `if`                                         | Facts proved on every non-returning branch                      |
+| Statements after `assume c` or `assert c`                        | Facts proved by `c`                                             |
+| Body of `rule "cite" if c:`                                      | Facts proved by `c` (including `row.field` in rule loops)       |
+| Element expression of `sum(e for v in vs if c)` / comprehensions | Facts proved by `c`                                             |
+
+Both `x is None` / `x is not None` and `x == None` / `x != None` narrow paths, and `not`, `and`, `or` combine narrowing facts. `is` only compares with `None`.

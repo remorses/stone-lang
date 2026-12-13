@@ -1,13 +1,13 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "JSON input, output, and trace formats"
+title: "JSON input, output, manifests, and trace formats"
 sidebarTitle: JSON formats
-description: "Exact JSON schema for Stone facts passed via --input, exact rational and Norm outputs printed by stone run, and rule trace formatting."
+description: "Exact JSON schema for Stone v0.2 facts, whole-cent Money inputs, cents+fraction outputs, run manifest \"at\" dates, and grouped trace formatting."
 icon: "lucide:braces"
 prompt: |
-  Write the JSON formats reference from @/docs/spec.md section 8, @/src/value.rs,
-  @/src/main.rs, and @/src/eval.rs. Document every type's JSON input and output representation,
-  optional parameter rules, exact decimal/fraction formatting, Norm JSON, and trace format.
+  Write the JSON formats reference for Stone v0.2 from @/docs/spec.md section 8,
+  @/src/value.rs, @/src/eval.rs, and @/tests/docs_snippets.rs. Document whole-cent Money,
+  non-terminating Money output, record invariants, "at" in run manifests, and grouped trace output.
 ---
 
 `stone run` exchanges data with external systems using **plain JSON** with exact decimal/fraction encoding so rational numbers never pass through binary floats.
@@ -30,24 +30,25 @@ The `--input` file must be a **JSON object** whose keys match the called functio
 - **Unknown keys** fail with an error listing the function's valid parameters.
 - **Missing keys** fail unless the parameter's type is `Optional[T]`, in which case it defaults to `None`.
 - **Functions with no parameters** do not need `--input` (defaults to `{}`).
+- **Class invariants** — Every record in the input (at any nesting depth) is validated against its `assume` invariants; a violation fails with `[invariant]` naming the input path, class, and condition.
 
 ## Type-by-type JSON mapping
 
-| Stone type    | Accepted JSON input                                                                                   | Emitted JSON output                                                              |
-| ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `Bool`        | `true` or `false`                                                                                     | `true` or `false`                                                                |
-| `Int`         | JSON integer (`2025`), exact integer string (`"2025"`), or exact decimal equal to an integer          | JSON number if within `i64`, else decimal string                                 |
-| `Number`      | JSON number (`1.75`), decimal string (`"1.75"`), scientific (`"1.5e3"`), or fraction string (`"1/3"`) | Exact decimal string (`"28.8"`) when terminating, else fraction string (`"1/3"`) |
-| `Money`       | Same as `Number` (`40000`, `"1250.50"`, `"100/3"`) — no currency symbol in JSON                       | Exact decimal or fraction string (`"275000"`, `"14242.3075"`)                    |
-| `Percent`     | Fraction (`0.24`, `"0.24"`), fraction string (`"3/100"`), or percent string (`"24%"`, `"3.5%"`)       | Percent string (`"27.5%"`)                                                       |
-| `Date`        | Strict `"YYYY-MM-DD"` string (invalid dates like `"2025-02-30"` are rejected)                         | `"YYYY-MM-DD"` string                                                            |
-| `Text`        | JSON string                                                                                           | JSON string                                                                      |
-| `Enum`        | Variant name `"JOINT"` or qualified `"Filing.JOINT"`                                                  | Bare variant name `"JOINT"`                                                      |
-| `Record`      | JSON object containing **every** field (unknown or missing fields error with the full field path)     | JSON object with all fields                                                      |
-| `Optional[T]` | `null` or valid input for `T`                                                                         | `null` or output for `T`                                                         |
-| `list[T]`     | JSON array of `T`                                                                                     | JSON array of `T`                                                                |
-| `dict[K, V]`  | Array of `[key, value]` pairs, OR JSON object when `K` is `Text` or `Int` (duplicate keys error)      | JSON object when `K` is `Text` or `Int`, else array of `[key, value]` pairs      |
-| `Norm`        | **Not accepted** (`a Norm cannot be a fact`)                                                          | Object `{ "kind", "who", "action", "by", "else" }`                               |
+| Stone type    | Accepted JSON input                                                                                   | Emitted JSON output                                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `Bool`        | `true` or `false`                                                                                     | `true` or `false`                                                                                                                  |
+| `Int`         | JSON integer (`2025`), exact integer string (`"2025"`), or exact decimal equal to an integer          | JSON number if within `i64`, else decimal string                                                                                   |
+| `Number`      | JSON number (`1.75`), decimal string (`"1.75"`), scientific (`"1.5e3"`), or fraction string (`"1/3"`) | Exact decimal string (`"28.8"`) when terminating, else fraction string (`"1/3"`)                                                   |
+| `Money`       | Same number/decimal string forms, **must be in whole cents** (no currency symbol in JSON)             | Exact decimal (`"275000"`, `"1525.61"`) when terminating; rounded cents + exact fraction (`"230.67 (692/3)"`) when non-terminating |
+| `Percent`     | Fraction (`0.24`, `"0.24"`), fraction string (`"3/100"`), or percent string (`"24%"`, `"3.5%"`)       | Percent string (`"27.5%"`)                                                                                                         |
+| `Date`        | Strict `"YYYY-MM-DD"` string (invalid dates like `"2025-02-30"` are rejected)                         | `"YYYY-MM-DD"` string                                                                                                              |
+| `Text`        | JSON string                                                                                           | JSON string                                                                                                                        |
+| `Enum`        | Variant name `"JOINT"` or qualified `"Filing.JOINT"`                                                  | Bare variant name `"JOINT"`                                                                                                        |
+| `Record`      | JSON object containing **every** field, satisfying all class invariants                               | JSON object with all fields                                                                                                        |
+| `Optional[T]` | `null` or valid input for `T`                                                                         | `null` or output for `T`                                                                                                           |
+| `list[T]`     | JSON array of `T`                                                                                     | JSON array of `T`                                                                                                                  |
+| `dict[K, V]`  | Array of `[key, value]` pairs, OR JSON object when `K` is `Text` or `Int` (duplicate keys error)      | JSON object when `K` is `Text` or `Int`, else array of `[key, value]` pairs                                                        |
+| `Norm`        | **Not accepted** (`a Norm cannot be a fact`)                                                          | Object `{ "kind", "who", "action", "by", "else" }`                                                                                 |
 
 <Aside>
 <Warning>
@@ -55,39 +56,48 @@ JSON numbers like `1e999999999` are rejected if the decimal exponent exceeds `10
 </Warning>
 </Aside>
 
+## Run manifests (`"at"` date)
+
+Test manifests (`runs.json` in example packs and `<stem>.<case>.expected.json` in `website/snippets/`) accept an optional **`"at"`** date string (`"YYYY-MM-DD"`) that sets the date of application (`today()` and `@in_force` versions), matching `--at` on the CLI:
+
+```json
+{
+  "function": "deposit_cap",
+  "at": "2024-07-01",
+  "expected": "2000"
+}
+```
+
+When `"at"` is omitted, runs default to the current UTC date. Expected runtime errors use `"error": "repealed"` (or `"invariant"`, `"gap"`, `"assume"`, etc.) instead of `"expected"`.
+
 ## `Norm` JSON output
 
 Every `must`, `may`, and `must_not` value serializes as an object with **five keys**:
 
 ```json
 {
-  "action": "notify the supervisory authority",
-  "by": "2026-05-04",
-  "else": "16000000",
-  "kind": "must",
-  "who": "Acme S.r.l."
+  "action": "cancel order",
+  "by": "2025-02-28",
+  "else": null,
+  "kind": "may",
+  "who": "Buyer"
 }
 ```
 
 - `kind` is `"must"`, `"may"`, or `"must_not"`.
-- `by` is `"YYYY-MM-DD"` or `null`.
+- `by` is `"YYYY-MM-DD"` or `null` (supported on both `must` and `may`).
 - `else` is the serialized consequence value or `null`.
 
 ## `--trace` text format
 
-When `--trace` is passed to `stone run`, Stone prints one block per **evaluated rule group** to stderr, indented by 2 spaces per call depth:
+When `--trace` is passed to `stone run`, Stone prints each **evaluated rule group** to stderr, indented by 2 spaces per enclosing rule group. In Stone v0.2, each header includes:
+
+- **Call arguments** — `module.func(param=val, ...)` (full values are compared for deduplication before long arguments are shortened for display).
+- **Effective window** — `[in force 2024-07-01..]` when the function uses `@in_force`.
+- **Call grouping** — Identical calls to the same function with equal arguments appear **once with a count**, e.g. `law.rate(income=1) = 23% (2 calls)`.
 
 ```text
-  us.usc.t26.s164.salt_cap = 26900
-    applicable: "(6)(B)"
-    by "(6)(B)": "shall not exceed the applicable limitation amount (...)"
-    us.usc.t26.s164.phased_limitation = 26900
-      applicable: "(7)(B)(i)"
-      by "(7)(B)(i)": "reduced by 30 percent of the excess (...)"
+deposit.deposit_cap(l=Lease(rent=2000, furnished=True, start=2024-01-15)) [in force 2024-07-01..] = 2000
+  applicable: "1950.5(c)(1) (AB 12)"
+  by "1950.5(c)(1) (AB 12)": "No more than one month's rent."
 ```
-
-Each block shows:
-
-1. **Qualified function name and return value** (`module.func = value`).
-2. **`applicable:`** — every rule cite whose condition evaluated to `True` (before `beats`), or the `else` cite if fallback was used.
-3. **`by "cite": "quote"`** — every surviving winning rule, along with its quoted legal text if present.

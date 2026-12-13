@@ -38,21 +38,25 @@ stone check brackets.stone
 ```
 
 ```text
-7 queries: 7 proved, 0 failed, 0 unknown
+proved: tax_is_monotone
+proved: tax_never_exceeds_income
+8 queries: 8 proved, 0 failed, 0 unknown
 ```
 
-Z3 proved both `@check` properties alongside the rule group's conflict, gap, and dead-rule checks across **all non-negative `Money` values**.
+Z3 lists every **proved `@check` by name** alongside the rule group's conflict, gap, and dead-rule checks across **all non-negative `Money` values**.
 
 ## How `@check` works
 
 When `stone check` runs on a `@check` function:
 
-1. Every parameter becomes an **unconstrained symbolic variable** of its type.
-2. Every `assume` statement restricts the search space to inputs where the condition is true.
-3. Z3 asks: *"Is there any input satisfying all `assume`s that makes any `assert` false?"*
-   - **`unsat`** — No counterexample exists; the property is **proved**.
-   - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness (preferring whole numbers when possible).
+1. Every parameter becomes an **unconstrained symbolic variable** of its type (satisfying all class invariants, with `Money` in whole cents).
+2. Every `assume` statement restricts the search space to inputs where the condition is true. A runtime error while evaluating an `assume` also fails the check.
+3. Z3 asks: *"Is there any input satisfying all `assume`s that makes any `assert` false **or causes a reachable runtime error** (such as a callee conflict, gap, precondition, or invariant failure)?"*
+   - **`unsat`** — No counterexample exists; the property is printed under `proved: <name>`.
+   - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness.
    - **`unknown`** — The solver timed out or hit a symbolic bound (such as lists longer than 3 items).
+
+Need to discover the minimum or maximum of a function rather than test a fixed bound? Use [`@explore`](./explore.mdx).
 
 <Aside>
 <Info>

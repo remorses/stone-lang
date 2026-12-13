@@ -1,0 +1,26 @@
+class Lease:
+    rent: Money
+    deposit: Money
+    start: Date
+    end: Optional[Date]
+    assume rent > $0
+    assume $0 <= deposit <= rent * 3
+    assume end is None or start < end
+
+def renew(l: Lease, new_rent: Money) -> Lease:
+    assume new_rent >= l.rent
+    return replace(l, rent=new_rent)
+
+def is_expired(l: Lease, on: Date) -> Bool:
+    return l.end is not None and on > l.end
+
+def term_days(l: Lease, fallback: Date) -> Int:
+    if l.end is None:
+        return fallback - l.start
+    return l.end - l.start
+
+@check
+def renewal_keeps_deposit_lawful(l: Lease, raise_pct: Percent):
+    assume 0% <= raise_pct <= 10%
+    updated = renew(l, l.rent * (100% + raise_pct))
+    assert updated.deposit <= updated.rent * 3

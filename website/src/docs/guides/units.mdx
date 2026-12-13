@@ -32,6 +32,12 @@ def total_due(b: Bill) -> Money:
 
 def share_of_year(days: Int) -> Number:
     return days / 365
+
+def split_three(total: Money) -> Money:
+    return total / 3
+
+def floor_cents(total: Money) -> Money:
+    return floor(total / 3, 2)
 ```
 
 Run `total_due` on a €1,250.50 invoice with 22% VAT:
@@ -66,16 +72,19 @@ Every `Number`, `Money`, and `Percent` value is an **exact arbitrary-precision r
 
 <Aside>
 <Note>
-In JSON output, `Money` and `Number` values print as exact decimal strings when they terminate (`"1525.61"`, `"14242.3075"`) or exact fractions like `"1/3"` when they repeat.
+In JSON output, terminating `Money` values print as exact decimals (`"1525.61"`). Non-terminating `Money` results print rounded to cents followed by the exact fraction — for example `€692 / 3` prints as **`"230.67 (692/3)"`** (`stone run invoice.stone split_three --input invoice.split.json`).
 </Note>
 </Aside>
 
-## Money and currency rules
+## Money, whole cents, and rounding digits
 
 Write money literals with **`$` or `€`** and optional `_` digit separators: `$40_000`, `$1.50`, `€500`, `€0`.
 
+- **Whole-cent inputs and witnesses** — In Stone v0.2, `Money` JSON inputs and Z3 witnesses are restricted to **whole cents** (so you see `-$0.01`, never `-$2708722/255`), while intermediate calculations remain exact rationals.
+- **Module currency in witnesses** — `stone check` witnesses display the currency symbol of the module that defines the function (`$` or `€`).
 - **One currency per module** — Mixing `$` and `€` in the same module is a compile-time type error (`a module uses one currency`).
-- **Dimensional safety** — You can add `Money + Money`, multiply `Money * Percent` or `Money * Number`, and divide `Money / Money` (producing a dimensionless `Number`). Multiplying `Money * Money` or adding `Money + Percent` is rejected at compile time.
+- **Dimensional safety** — You can add `Money + Money`, multiply `Money * Percent` or `Money * Number`, and divide `Money / Money` (producing a dimensionless `Number`). Multiplying `Money * Money`, adding `Money + Percent`, or raising `Money ** 2` is rejected at compile time.
+- **Digit-aware `floor`, `ceil`, and `round`** — `floor(x, digits)`, `ceil(x, digits)`, and `round(x, digits)` all accept an optional `digits` argument (up to ±1000). For example, `floor($692 / 3, 2)` truncates to cents (`€230.66`), and `floor(24.567%, 1)` gives `24.5%`.
 
 ## Percent literals
 
@@ -93,6 +102,8 @@ Build dates with **`date(year, month, day)`** using proleptic Gregorian calendar
 - **Adding/subtracting days** — `d + 30` and `d - 7` shift a `Date` by an `Int` number of days.
 - **Difference between dates** — `d2 - d1` returns an `Int` count of days.
 - **Adding months** — `add_months(d, n)` advances by `n` months and clamps to the last day of shorter months: `add_months(date(2026, 1, 31), 1)` is `2026-02-28`, matching civil-code end-of-month rules (such as art. 2963 c. 4 c.c.).
+- **Whole months & month ends** — `months_between(a, b)` counts whole calendar months anchored at `a`, and `end_of_month(d)` returns the last day of `d`'s month.
+- **Min/max on dates** — `min(d1, d2, ...)` and `max(d1, d2, ...)` (plus generator forms) work directly on `Date` values.
 - **Inspecting fields** — `year(d)`, `month(d)`, and `day(d)` return `Int`.
 
 <Aside>

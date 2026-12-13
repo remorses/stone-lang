@@ -1,0 +1,235 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Proving IMO 2000 Problem 2 and Induction Limits"
+sidebarTitle: "IMO 2000 & Induction"
+description: "See Stone prove IMO 2000 Problem 2 automatically with Z3, and compare it against Lean 4 on an unbounded induction lemma."
+icon: "lucide:calculator"
+prompt: |
+  Explain the mathematics example in @/examples/math/README.md, @/examples/math/imo2000-p2.stone, and @/examples/math/sum-of-squares.stone, comparing Stone's automatic Z3 proofs with Compfiles Lean 4 proofs and explaining bounded recursion and the meaning of proved.
+---
+
+Stone is built for laws and contracts, not mathematics — yet the same **Z3 backend** that checks statutory caps can prove real olympiad inequalities automatically, and cleanly reveals where SMT stops and **interactive proof assistants like Lean** take over.
+
+Source files on GitHub: [examples/math](https://github.com/remorses/stone-lang/tree/main/examples/math). Both problems are translated line by line from [Compfiles](https://github.com/dwrensha/compfiles), a collection of olympiad problems formalized in Lean 4 (Apache 2.0, Copyright 2023–2024 David Renshaw).
+
+## Problem 1: IMO 2000, Problem 2
+
+Let `a`, `b`, `c` be positive real numbers with `a * b * c = 1`. Prove:
+
+```text
+(a - 1 + 1/b) * (b - 1 + 1/c) * (c - 1 + 1/a) <= 1
+```
+
+In [examples/math/imo2000-p2.stone](https://github.com/remorses/stone-lang/blob/main/examples/math/imo2000-p2.stone), you write only the **statement**, with no proof tactics at all:
+
+```stone
+"""IMO 2000, problem 2. Compare with Imo2000P2.imo2000_p2 in Compfiles."""
+
+def lhs(a: Number, b: Number, c: Number) -> Number:
+    assume a > 0 and b > 0 and c > 0
+    return (a - 1 + 1 / b) * (b - 1 + 1 / c) * (c - 1 + 1 / a)
+
+
+@check
+def imo2000_p2(a: Number, b: Number, c: Number):
+    assume a > 0          # Lean ha
+    assume b > 0          # Lean hb
+    assume c > 0          # Lean hc
+    assume a * b * c == 1 # Lean habc
+    assert lhs(a, b, c) <= 1  # Lean conclusion
+
+
+@check
+def without_abc_eq_one(a: Number, b: Number, c: Number):
+    assume a > 0 and b > 0 and c > 0
+    assert lhs(a, b, c) <= 1
+
+
+@check
+def gap_on_c_one(b: Number):
+    assume b > 0
+    assert 1 - lhs(1 / b, b, 1) == (b - 1) ** 2
+
+
+@explore
+def distance_to_equality_on_c_one(b: Number):
+    # On c = 1 and a = 1/b, the gap is this distance squared.
+    assume b > 0
+    return abs(b - 1)
+```
+
+Stone maps `Number` to Z3's **real arithmetic (`Real`)**, where Z3's nonlinear real solver (`nlsat`) decides polynomial and rational inequalities over all real numbers. Dropping `assume a * b * c == 1` in `without_abc_eq_one` produces an immediate **counterexample witness** (`a = 3, b = 2, c = 3`), and `@explore` finds the exact equality point (`b = 1`) and confirms the gap is unbounded above.
+
+<Accordion title="Compare with the Compfiles Lean 4 proof (51 lines, 14 in the main declaration)">
+
+The [Compfiles Lean source](https://github.com/dwrensha/compfiles/blob/03f9525a489c95e730bbe22a85f0ae08bc595fc0/Compfiles/Imo2000P2.lean#L29-L84) takes 51 lines across four declarations. The proof writes `a = x/y`, `b = y/z`, and `c = z/x`, clears the positive denominators, and then needs Schur's inequality for the cubic bound. Copyright (c) 2024 David Renshaw. Released under the [Apache 2.0 license in Compfiles](https://github.com/dwrensha/compfiles/blob/03f9525a489c95e730bbe22a85f0ae08bc595fc0/LICENSE). `problem` is Compfiles' declaration command.
+
+```lean
+lemma schur (a b c : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) :
+    a^2 * b + a^2 * c + b^2 * a + b^2 * c + c^2 * a + c^2 * b ≤
+    a^3 + b^3 + c^3 + 3 * a * b * c := by
+  wlog Hcb : c ≤ b with h1
+  · have h3 : b ≤ c := le_of_not_ge Hcb
+    linarith [h1 a c b ha hc hb h3]
+  wlog Hba : b ≤ a with h2
+  · have h4 : a ≤ b := le_of_not_ge Hba
+    obtain hca | hac : c ≤ a ∨ a ≤ c := le_total c a
+    · have := h2 b a c hb ha hc hca h4
+      linarith only [this]
+    · have := h2 b c a hb hc ha hac Hcb
+      linarith only [this]
+  have h5 : a * (a - b) * (a - c) + b * (b - a) * (b - c) =
+            (a - b) * (a * (a - c) - b * (b - c)) := by ring
+
+  have h6 : 0 ≤ (a - b) * (a * (a - c) - b * (b - c)) := by
+    apply mul_nonneg
+    · exact sub_nonneg_of_le Hba
+    · nlinarith
+
+  rw [← h5] at h6
+  have h12 : 0 ≤ (c - a) * (c - b) := by nlinarith only [Hba, Hcb]
+  have h13 : 0 ≤ c * (c - a) * (c - b) := by nlinarith only [hc, h12]
+  linarith
+
+lemma lemma1 (x y z : ℝ) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) :
+    (-x + y + z) * (x - y + z) * (x + y - z) ≤ x * y * z := by
+  linarith [schur x y z (le_of_lt hx) (le_of_lt hy) (le_of_lt hz)]
+
+lemma lemma2 (a b c : ℝ) (ha : 0 < a) (hb : 0 < b)
+    (habc : a * b * c = 1) :
+    ∃ x y z : ℝ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+                 a = x / y ∧ b = y / z ∧ c = z / x := by
+  refine ⟨a, 1, (1/b), ha, zero_lt_one, ?_, ?_, ?_, ?_⟩
+  · exact one_div_pos.mpr hb
+  · exact (div_one a).symm
+  · exact (one_div_one_div b).symm
+  · field_simp; linarith
+
+problem imo2000_p2 (a b c : ℝ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
+    (habc : a * b * c = 1) :
+    (a - 1 + 1 / b) * (b - 1 + 1 / c) * (c - 1 + 1 / a) ≤ 1 := by
+  -- we follow the solution from
+  -- https://web.evanchen.cc/exams/IMO-2000-notes.pdf
+
+  -- Let a = x/y, b = y/z, c = z/x for x, y, z > 0.
+  obtain ⟨x,y,z, hx, hy, hz, rfl, rfl, rfl⟩ := lemma2 a b c ha hb habc
+  have h1 := lemma1 x y z hx hy hz
+  have h2 : 0 < y * z * x := by positivity
+  suffices H : (x - y + z) * (y - z + x) * (z - x + y) ≤ (y * z * x) by
+    field_simp
+    grind
+  linarith
+```
+
+</Accordion>
+
+## Problem 2: where Stone stops (induction)
+
+Now take the sum-of-squares identity from Hungary 1998, Problem 6 (`sum_range_square_mul_six` in Compfiles):
+
+```text
+6 * (1^2 + 2^2 + ... + n^2) = n * (n + 1) * (2n + 1)    for all natural n
+```
+
+In [examples/math/sum-of-squares.stone](https://github.com/remorses/stone-lang/blob/main/examples/math/sum-of-squares.stone), the recursive helper `sum_squares` is checked both with a bound (`n <= 7`) and without one:
+
+```stone
+"""The sum_range_square_mul_six lemma from Hungary 1998, problem 6, in Compfiles."""
+
+def sum_squares(n: Int) -> Int:
+    assume n >= 0  # Lean n : ℕ
+    if n == 0:
+        return 0
+    return sum_squares(n - 1) + n ** 2  # Lean Finset.sum_range_succ
+
+
+@check
+def sum_range_square_mul_six_bounded(n: Int):
+    assume n >= 0  # Lean n : ℕ
+    assume n <= 7  # Stone needs n + 1 calls, including the base case.
+    assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)  # Lean conclusion
+
+
+@check
+def sum_range_square_mul_six_unbounded(n: Int):
+    assume n >= 0  # Lean n : ℕ; no upper bound in the original lemma
+    assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)
+```
+
+Stone does not do **mathematical induction**. It unrolls self-recursion up to **8 calls** (`n = 0..7`), proves the bounded check completely, and honestly reports **`unknown`** for the unbounded check — never silently assuming the tail holds. Lean proves the formula for every natural number in seven lines, including the statement, using `induction n`:
+
+```lean
+lemma sum_range_square_mul_six (n : ℕ) :
+    (∑i ∈ Finset.range n, (i + 1)^2) * 6 = n * (n + 1) * (2 * n + 1) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [Finset.sum_range_succ, add_mul, ih]
+    ring
+```
+
+## Real CLI output
+
+Running `stone check` on both files proves `imo2000_p2`, `gap_on_c_one`, and `sum_range_square_mul_six_bounded`, finds the counterexample for `without_abc_eq_one`, reports `unknown` for unbounded recursion, and evaluates the `@explore` bounds:
+
+```bash
+cd examples
+stone check math/imo2000-p2.stone math/sum-of-squares.stone
+```
+
+```text
+[check-failed] Error: check `without_abc_eq_one` fails
+    ╭─[ math/imo2000-p2.stone:20:5 ]
+    │
+ 20 │     assert lhs(a, b, c) <= 1
+    │     ────────────┬───────────  
+    │                 ╰───────────── this assert fails
+    │ 
+    │ Note: witness: a = 3, b = 2, c = 3
+────╯
+[unknown] Warning: could not decide check `sum_range_square_mul_six_unbounded`
+    ╭─[ math/sum-of-squares.stone:17:1 ]
+    │
+ 17 │ @check
+    │ ───┬──  
+    │    ╰──── not verified
+    │ 
+    │ Note: a witness may need recursion deeper than 8 calls
+────╯
+proved: imo2000_p2
+proved: gap_on_c_one
+proved: sum_range_square_mul_six_bounded
+explore math.imo2000-p2.distance_to_equality_on_c_one minimum: explored: 0 (witness: b = 1)
+explore math.imo2000-p2.distance_to_equality_on_c_one maximum: explored: unbounded
+17 queries: 13 proved, 1 failed, 1 unknown, 2 explored
+```
+
+Checking the counterexample and the first unrolled step past 7 with `stone run`:
+
+```bash
+stone run math/imo2000-p2.stone lhs --input math/imo2000-p2.witness.json
+# "70/9"
+
+stone run math/sum-of-squares.stone sum_squares --input math/sum-of-squares.eight.json
+# 204
+```
+
+At `a = 3, b = 2, c = 3`, `lhs` evaluates to **70/9 (about 7.78), which is greater than 1**, confirming the witness. At `n = 8`, `stone run` has no 8-call cap and evaluates `sum_squares(8) = 204` (`204 * 6 = 8 * 9 * 17 = 1224`).
+
+## What `proved` means in Stone vs Lean
+
+<Aside>
+<Note>
+**Same math, different trust bases.** A `proved` result in Stone means Z3 returned `unsat` for the negated assertion over all real/integer/date values under the stated assumptions — without a human writing a proof, and with Z3 plus Stone's encoder in the trusted computing base.
+</Note>
+</Aside>
+
+| Aspect             | Stone (`stone check`)                                   | Lean 4                                                 |
+| ------------------ | ------------------------------------------------------- | ------------------------------------------------------ |
+| Proof effort       | None — write `assume` and `assert`                      | Human (or tactic script) builds a proof term           |
+| Trusted base       | Stone's Z3 encoder + Z3 (~500k LOC of C++)              | Small type-checking kernel (~10k LOC), checkable independently |
+| Counterexamples    | Automatic concrete witness (`a = 3, b = 2, c = 3`)      | None by default; proof simply fails to close           |
+| Induction / loops  | Bounded unrolling (8 calls, 3 list elements) → `unknown` | Full induction over arbitrary natural numbers and lists   |
+| Best fit           | Statutes, contracts, rule tables, bounded invariants    | General mathematics, unbounded inductive theorems      |
+
+For the broader legal-engineering comparison, see [Stone vs Lean](../stone-vs-lean.mdx).

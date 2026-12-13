@@ -62,14 +62,30 @@ stone run it/contratti/assunzione.stone retribuzione --input it/contratti/assunz
 ```
 
 ```text
-it.contratti.assunzione.retribuzione = 1858.75
+it.contratti.assunzione.retribuzione(c=Contratto(datore="Esempio Commercio S.r.l.", lavoratrice="Giulia Verdi", livello=Level.IV, assun…), d=2027-02-15) = 1858.75
   applicable: "Contratto §3", "art. 2077 c. 2 c.c."
   by "art. 2077 c. 2 c.c.": "Le clausole difformi dei contratti individuali, preesistenti o successivi al contratto collettivo, sono sostituite di diritto da quelle del contratto collettivo, salvo che contengano speciali condizioni più favorevoli ai prestatori di lavoro."
-      it.ccnl_terziario.retribuzione.tranche_novembre = 35
-      it.ccnl_terziario.retribuzione.paga_base_marzo_2025 = 1222.46
-      it.ccnl_terziario.retribuzione.tranche_febbraio_2027 = 40
-    it.ccnl_terziario.retribuzione.contingenza = 524.22
-    it.ccnl_terziario.retribuzione.altri_elementi = 2.07
+  it.ccnl_terziario.retribuzione.tranche_novembre(l=Level.IV) = 35 (2 calls)
+    applicable: "Accordo 22/3/2024, aumenti 1/11/2025 e 1/11/2026"
+    by "Accordo 22/3/2024, aumenti 1/11/2025 e 1/11/2026": "Aumento 1/11/2025 [...] Aumento 1/11/2026"
+  it.ccnl_terziario.retribuzione.paga_base_marzo_2025(l=Level.IV) = 1222.46 (2 calls)
+    applicable: "art. 212; Accordo 22/3/2024"
+    by "art. 212; Accordo 22/3/2024": "Paga base 1/03/2025"
+  it.ccnl_terziario.retribuzione.tranche_febbraio_2027(l=Level.IV) = 40 (2 calls)
+    applicable: "Accordo 22/3/2024, aumento 1/02/2027"
+    by "Accordo 22/3/2024, aumento 1/02/2027": "Aumento 1/02/2027"
+  it.ccnl_terziario.retribuzione.contingenza(l=Level.IV) = 524.22 (2 calls)
+    applicable: "art. 206 lett. b)"
+    by "art. 206 lett. b)": "Gli importi dell'indennità di cui alla lettera b) [...] sono riportati nella seguente tabella"
+  it.ccnl_terziario.retribuzione.altri_elementi(l=Level.IV) = 2.07 (2 calls)
+    applicable: "art. 206 lett. c), e)"
+    by "art. 206 lett. c), e)": "terzi elementi nazionali o provinciali ove esistenti; [...] altri elementi derivanti dalla contrattazione collettiva"
+  it.ccnl_terziario.retribuzione.importo_scatto(l=Level.IV) = 20.66
+    applicable: "art. 205 c. 2"
+    by "art. 205 c. 2": "Gli importi degli scatti in cifra fissa sono determinati, per ciascun livello di inquadramento, nelle seguenti misure"
+  it.ccnl_terziario.retribuzione.scatti(hire=2025-09-01, d=2027-02-15) = 0
+    applicable: "art. 205 c. 1, 4"
+    by "art. 205 c. 1, 4": "il personale ha diritto a dieci scatti triennali [...] viene corrisposto con decorrenza dal primo giorno del mese immediatamente successivo a quello in cui si compie il triennio di anzianità"
 "1858.75"
 ```
 
@@ -80,7 +96,10 @@ stone run it/contratti/assunzione.stone prova --input it/contratti/assunzione.pr
 ```
 
 ```text
-it.contratti.assunzione.prova = Durata(amount=60, unit=Unit.WORK_DAYS)
+it.ccnl_terziario.rapporto.prova_massima(l=Level.IV) = Durata(amount=60, unit=Unit.WORK_DAYS) (3 calls)
+  applicable: "art. 121"
+  by "art. 121": "Il periodo indicato per Quadri e Primo livello deve essere computato in giorni di calendario. I giorni indicati per i restanti livelli devono intendersi di lavoro effettivo."
+it.contratti.assunzione.prova(c=Contratto(datore="Esempio Commercio S.r.l.", lavoratrice="Giulia Verdi", livello=Level.IV, assun…)) = Durata(amount=60, unit=Unit.WORK_DAYS)
   applicable: "Contratto §5", "art. 2077 c. 2 c.c."
   by "art. 2077 c. 2 c.c.": "Le clausole difformi dei contratti individuali [...] sono sostituite di diritto da quelle del contratto collettivo"
 {

@@ -1,0 +1,20 @@
+{
+  "function": "demo_v02",
+  "at": "2026-12-08",
+  "expected": {
+    "app_date": "2026-12-08",
+    "ceiled_pct": "24.6%",
+    "earliest": "2025-01-31",
+    "floored_cents": "12.34",
+    "latest": "2025-02-28",
+    "month_end": "2025-01-31",
+    "months": 1,
+    "timed_may": {
+      "action": "cancel order",
+      "by": "2025-02-28",
+      "else": null,
+      "kind": "may",
+      "who": "Buyer"
+    }
+  }
+}

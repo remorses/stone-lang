@@ -80,6 +80,8 @@ An **enum** defines a closed set of legal categories, one variant per line.
 A **record** groups typed fields like a Python `@dataclass`, with no methods and no inheritance.
 
 - **Named construction** — Construct records with keyword arguments for every field: `Claim(id="C-1", amount=$400, status=APPROVED, reviewer=None)`. Positional arguments are not allowed on record constructors.
+- **Updating fields** — Use [`replace(record, field=value)`](./invariants.mdx) to build a copy with selected fields changed.
+- **Class invariants** — Attach `assume` lines directly inside a `class` body so every value of that record satisfies them automatically. See [Invariants and records](./invariants.mdx).
 - **No direct self-recursion** — A record cannot contain itself directly, but `Optional[Taxpayer]` or `list[Node]` is allowed.
 
 ## Optional values (`Optional[T]`)
@@ -87,8 +89,8 @@ A **record** groups typed fields like a Python `@dataclass`, with no methods and
 Use **`Optional[T]`** for facts that may be absent (a spouse, a notification date, an appraisal).
 
 - Any `T` value converts implicitly to `Optional[T]`, so you can write `return None` or `return $500` in a function returning `Optional[Money]`.
-- You cannot access fields on `Optional[Record]` directly; unwrap it with [`match`](./match.mdx) first.
-- Comparing with `== None` and `!= None` is allowed on optionals.
+- You cannot access fields on `Optional[Record]` directly; unwrap it with [`match`](./match.mdx) or narrow it with `is not None` / `!= None` (see [Invariants and records](./invariants.mdx)).
+- Comparing with `== None`, `!= None`, `is None`, and `is not None` is allowed on optionals.
 
 <Aside>
 <Note>
@@ -100,7 +102,7 @@ When calling a function via `stone run`, an `Optional[T]` top-level parameter ma
 
 Lists are finite ordered sequences (`[a, b, c]`), indexed from `0` with `xs[i]`, with length `len(xs)`. Out-of-bounds indexing is a runtime error (`[missing-key]`) and checked statically by `stone check` (`[index]`).
 
-Stone has **no runtime `for` loops**. Instead, iterate over lists with **six generator aggregates**:
+Stone has **no runtime `for` loops**. Instead, transform lists with **list comprehensions** (`[e for x in xs if c]`), concatenate lists with `+`, test membership with `in` / `not in`, or summarize them with **six generator aggregates** (see also [Tables and rule loops](./tables.mdx)):
 
 | Aggregate                   | Empty list result           | Example                                                   |
 | --------------------------- | --------------------------- | --------------------------------------------------------- |
@@ -113,8 +115,8 @@ Stone has **no runtime `for` loops**. Instead, iterate over lists with **six gen
 
 ## Dicts (`dict[K, V]`)
 
-A **dict** is a finite lookup map from keys `K` to values `V`, supplied as input facts (there is no dict literal syntax).
+A **dict** is a finite lookup map from keys `K` to values `V`, either supplied as input facts or built with a **dict literal** (`{"2026": $1_000}`, or empty `{}` when the type is known from context).
 
-- Look up a value with `d[k]`; check its size with `len(d)`.
+- Look up a value with `d[k]`; check membership with `k in d` / `k not in d`; check its size with `len(d)`; iterate its keys in any comprehension or aggregate (`for k in d`).
 - If `k` is absent at runtime, Stone reports `[missing-key]`. `stone check` actively searches for missing keys — for example a young company lacking `revenue[year - 2]` in [Italian IRES art. 84](../examples/italian-ires.mdx).
 - In JSON, dicts with `Text` or `Int` keys accept either a JSON object (`{"2026": 1000}`) or an array of `[key, value]` pairs (`[[2026, 1000]]`). Other key types use `[key, value]` pairs.

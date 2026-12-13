@@ -41,9 +41,9 @@ stone run tax.stone tax_due --input tax.bank.json --trace
 ```
 
 ```text
-  tax.tax_rate = 27.5%
-    applicable: "art. 77", "art. 1 c. 65"
-    by "art. 1 c. 65": "Banks pay an additional 3.5 percentage points."
+tax.tax_rate(c=Company(net_income=1000000, is_bank=True)) = 27.5%
+  applicable: "art. 77", "art. 1 c. 65"
+  by "art. 1 c. 65": "Banks pay an additional 3.5 percentage points."
 "275000"
 ```
 
@@ -54,6 +54,7 @@ stone check tax.stone
 ```
 
 ```text
+proved: rate_is_bounded
 5 queries: 5 proved, 0 failed, 0 unknown
 ```
 
@@ -86,10 +87,10 @@ Stone uses **exact rational arithmetic** (`num-rational`) everywhere — never f
 
 Laws are full of **exceptions**, **amendments**, and **units** that ordinary programming languages hide or get wrong.
 
-- **Unordered rule groups** — `if`/`elif` silently picks the first matching branch. Stone `rule` groups treat overlapping cases as a **conflict** unless one rule explicitly `beats` another.
-- **Cross-file amendments** — another statute can add rules to an existing function with `@amends(target)` without editing the original file.
-- **Built-in legal units** — `Money`, `Percent`, and `Date` are first-class types with compile-time dimensional checking. Multiplying money by money is a type error; multiplying `Percent * Money` produces `Money`.
-- **First-class duties** — `must`, `may`, and `must_not` return structured norms with optional deadlines (`by=`) and consequences (`else_=`).
+- **Unordered rule groups & rule tables** — `if`/`elif` silently picks the first matching branch. Stone `rule` groups (and compile-time `for row in TABLE` rule loops) treat overlapping cases as a **conflict** unless one rule explicitly `beats` another.
+- **Versions in time & amendments** — Statutes evolve with `@in_force(since=, until=)`, `@repeals(target)`, `today()` (`--at`), and cross-file `@amends(target)` without editing the original file.
+- **Built-in legal units & invariants** — `Money` (exact rationals with whole-cent inputs), `Percent`, and `Date` are checked at compile time, and `assume` lines inside a `class` enforce record invariants automatically.
+- **First-class duties & exploration** — `must`, `may`, and `must_not` return structured norms, `@check` proves properties across all inputs, and `@explore` finds exact minimums and maximums with witnesses.
 
 ## Where to go next
 

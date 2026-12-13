@@ -1,0 +1,74 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Finding minimums and maximums with @explore"
+sidebarTitle: Exploring values
+description: "Use @explore to ask Z3 Optimize for the global minimum and maximum of a numeric or Date function along with concrete witnesses."
+icon: "lucide:compass"
+prompt: |
+  Write the Exploring values guide from @/docs/spec.md section 9 (Explore a result),
+  @/src/analysis.rs, and @/website/snippets/explore/increase.stone.
+  Show @explore with finite bounds and witnesses, unbounded results, and solver limits.
+---
+
+`@check` verifies a bound you already guessed. **`@explore`** goes the other direction: give it a function returning a number, money amount, percentage, or date, and **`stone check` uses Z3 Optimize to discover the exact minimum and maximum values** together with a concrete witness for each.
+
+```stone title="increase.stone"
+class Lease:
+    rent: Money
+    subsidized: Bool
+    assume $500 <= rent <= $5_000
+
+def max_increase(l: Lease) -> Money:
+    rule "cap" if l.subsidized:
+        return min(l.rent * 5%, $200)
+    rule "standard" else:
+        return min(l.rent * 10%, $400)
+
+@explore
+def increase_range(l: Lease):
+    return max_increase(l)
+
+@explore
+def unbounded_rent(rent: Money):
+    assume rent >= $500
+    return rent * 10%
+```
+
+Run `stone check increase.stone`:
+
+```bash
+stone check increase.stone
+```
+
+```text
+explore increase.increase_range minimum: explored: $25 (witness: l = Lease(rent=$500, subsidized=True))
+explore increase.increase_range maximum: explored: $400 (witness: l = Lease(rent=$4,000, subsidized=False))
+explore increase.unbounded_rent minimum: explored: $50 (witness: rent = $500)
+explore increase.unbounded_rent maximum: explored: unbounded
+8 queries: 4 proved, 0 failed, 0 unknown, 4 explored
+```
+
+## How `@explore` reports results
+
+Each `@explore` function generates **two optimization queries** — `minimum` and `maximum` — over all inputs that satisfy parameter types, class invariants, `assume` statements, and return without a runtime error.
+
+| Outcome                              | Meaning                                                                                             |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `explored: <value> (witness: ...)`   | Exact optimum attained and cross-checked with Z3 (no better input exists)                           |
+| `explored: unbounded`                | Linear arithmetic proves the output grows without bound in that direction                           |
+| `explored: no inputs return a value` | No input satisfies all assumptions without triggering a runtime error                               |
+| `unknown: ...`                       | Z3 timed out, hit a non-linear or open bound, or needed an approximated construct (lists > 3 items) |
+
+<Aside>
+<Info>
+**Keep objectives linear for fast proofs.** Multiplying two symbolic variables (like `l.rent * l.cpi`) makes the optimization non-linear and can time out (`unknown: canceled`). Fixing one side or capping with linear terms lets Z3 find exact extrema in milliseconds.
+</Info>
+</Aside>
+
+## Rules for `@explore` functions
+
+- **Supported return types** — `Int`, `Number`, `Money`, `Percent`, and `Date`.
+- **Optional return annotation** — You may omit `-> Type` when the function ends in `return expr` (recursive functions still require an explicit return type).
+- **Restricting the domain** — Use `assume` statements inside the `@explore` function (or class invariants on its parameters) to bound the realistic search region.
+- **Not callable** — Like `@check`, an `@explore` function cannot be called by other functions or targeted by `@amends`.
+- **Exit code** — `@explore` queries are informational (counted as `N explored` in the summary) and do not cause `stone check` to fail unless another error occurs.

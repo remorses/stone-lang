@@ -105,6 +105,12 @@ stone run late_fee.stone late_charge --input late_fee.overdue.json --trace
 ```
 
 ```text
+late_fee.late_charge(inv=Invoice(debtor=Debtor.BUSINESS, amount=10000, due_date=2026-03-01, paid_on=2026-04-06, grace_day…)) = 143.56
+  applicable: "art. 6(1)"
+  by "art. 6(1)": "Creditor is entitled to a fixed minimum recovery sum of EUR 40 plus daily interest."
+  late_fee.interest_rate(inv=Invoice(debtor=Debtor.BUSINESS, amount=10000, due_date=2026-03-01, paid_on=2026-04-06, grace_day…)) = 10.5%
+    applicable: "art. 3(1)"
+    by "art. 3(1)": "Statutory interest for late payment is the ECB reference rate plus 8 percentage points."
 "143.56"
 ```
 

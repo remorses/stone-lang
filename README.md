@@ -76,6 +76,15 @@ What it finds:
 | A property the drafter expects (`assert ...` for every input) | **check-failed** with a witness |
 | A helper called outside its precondition (`assume`) | **precondition** |
 
+A deterministic Z3 work limit (`--rlimit`) decides every answer, so answers are **cached** (`~/.cache/stone`) and a check after a small edit solves only the queries that changed. Large packs can be **split across machines** and merged into the same report:
+
+```bash
+stone check it/ --shard 0/4 --json out/shard-0.json       # on each of 4 machines
+stone check --merge out/*.json                           # same output and exit code as one run
+```
+
+Details and a GitHub Actions example: [CLI reference](https://stonelang.org/docs/reference/cli).
+
 ## The language in one table
 
 | Construct | Example |

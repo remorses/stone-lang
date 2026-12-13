@@ -1,0 +1,145 @@
+"""CCNL Terziario (Confcommercio): trial period, notice, holidays, paid leave, sick pay.
+
+Same text and article numbers as `retribuzione.stone` (testo unico vigente 31/10/2024, read
+2026-12-13). Sick pay: art. 186-187, INPS share under art. 74 L. 833/1978 as quoted in art. 187.
+"""
+
+from it.ccnl_terziario.retribuzione import Level, in_range
+
+
+class Unit(Enum):
+    CALENDAR_MONTHS
+    WORK_DAYS                       # "giorni di lavoro effettivo"
+
+
+class Durata:
+    amount: Int
+    unit: Unit
+
+
+def prova_massima(l: Level) -> Durata:
+    rule "art. 121":
+        "Il periodo indicato per Quadri e Primo livello deve essere computato in giorni di calendario. I giorni indicati per i restanti livelli devono intendersi di lavoro effettivo."
+        match l:
+            case QUADRO: return Durata(amount=6, unit=CALENDAR_MONTHS)
+            case I: return Durata(amount=6, unit=CALENDAR_MONTHS)
+            case VI: return Durata(amount=45, unit=WORK_DAYS)
+            case VII: return Durata(amount=45, unit=WORK_DAYS)
+            case _: return Durata(amount=60, unit=WORK_DAYS)
+
+
+class Fascia(Enum):
+    FINO_5                          # "fino a cinque anni di servizio compiuti"
+    DA_5_A_10                       # "oltre i cinque anni e fino a dieci anni di servizio compiuti"
+    OLTRE_10                        # "oltre i dieci anni di servizio compiuti"
+
+
+def fascia(hire: Date, on: Date) -> Fascia:
+    """Seniority band on the day notice is given. Read as time served: "oltre i cinque anni"
+    starts the day after the 5th anniversary. Read as whole years ("anni compiuti"), 5 years
+    and 3 months would still be band a). The text supports both."""
+    assume in_range(hire) and in_range(on)
+    rule "art. 247 a)" if on <= add_months(hire, 60):
+        return FINO_5
+    rule "art. 247 b)" if add_months(hire, 60) < on <= add_months(hire, 120):
+        return DA_5_A_10
+    rule "art. 247 c)" if on > add_months(hire, 120):
+        return OLTRE_10
+
+
+def per_gruppo(l: Level, q_i: Int, ii_iii: Int, iv_v: Int, vi_vii: Int) -> Int:
+    match l:
+        case QUADRO: return q_i
+        case I: return q_i
+        case II: return ii_iii
+        case III: return ii_iii
+        case IV: return iv_v
+        case V: return iv_v
+        case VI: return vi_vii
+        case VII: return vi_vii
+
+
+def preavviso_licenziamento(l: Level, f: Fascia) -> Int:
+    rule "art. 247 a)" if f == FINO_5:
+        "a) fino a cinque anni di servizio compiuti: quadri e I livello: 60 giorni di calendario; II e III livello: 30 giorni di calendario; IV e V livello: 20 giorni di calendario; VI e VII livello: 15 giorni di calendario"
+        return per_gruppo(l, 60, 30, 20, 15)
+    rule "art. 247 b)" if f == DA_5_A_10:
+        "b) oltre i cinque anni e fino a dieci anni di servizio compiuti: quadri e I livello: 90 giorni di calendario; II e III livello: 45 giorni di calendario; IV e V livello: 30 giorni di calendario; VI e VII livello: 20 giorni di calendario"
+        return per_gruppo(l, 90, 45, 30, 20)
+    rule "art. 247 c)" if f == OLTRE_10:
+        "c) oltre i dieci anni di servizio compiuti: quadri e I livello: 120 giorni di calendario; II e III livello: 60 giorni di calendario; IV e V livello: 45 giorni di calendario; VI e VII livello: 20 giorni di calendario"
+        return per_gruppo(l, 120, 60, 45, 20)
+
+
+def preavviso_dimissioni(l: Level, f: Fascia) -> Int:
+    rule "art. 254 a)" if f == FINO_5:
+        "Le dimissioni devono essere rassegnate in ogni caso per iscritto [...] con rispetto dei seguenti termini di preavviso a decorrere dal primo o dal sedicesimo giorno di ciascun mese: a) fino a cinque anni di servizio compiuti"
+        return per_gruppo(l, 45, 20, 15, 10)
+    rule "art. 254 b)" if f == DA_5_A_10:
+        return per_gruppo(l, 60, 30, 20, 15)
+    rule "art. 254 c)" if f == OLTRE_10:
+        return per_gruppo(l, 90, 45, 30, 15)
+
+
+def decorrenza_preavviso(given: Date) -> Date:
+    """Arts. 247, 254: notice runs "a decorrere dal primo o dal sedicesimo giorno di ciascun
+    mese". Read as: from the next 1st or 16th, or the same day when it is one of them."""
+    assume in_range(given)
+    if day(given) == 1 or day(given) == 16:
+        return given
+    elif day(given) < 16:
+        return date(year(given), month(given), 16)
+    else:
+        return add_months(date(year(given), month(given), 1), 1)
+
+
+FERIE_ANNUE = 26                    # working days, 6-day week (art. 159)
+
+
+def ferie_maturate(mesi: Int) -> Number:
+    """Holiday days earned in a year with `mesi` months of service (art. 162 on termination)."""
+    assume 0 <= mesi <= 12
+    rule "art. 159; art. 162":
+        "un periodo di ferie annuali nella misura di ventisei giorni lavorativi [...] tanti dodicesimi del periodo di ferie al quale ha diritto, quanti sono i mesi di effettivo servizio prestato"
+        return FERIE_ANNUE * mesi / 12
+
+
+def permessi_mese(hire: Date, dipendenti: Int, mese: Date) -> Number:
+    """Hours of paid leave earned in one whole month of service (art. 158): 1/12 of 32 hours
+    for the 4 abolished holidays, plus 1/12 of 56 (72 above 15 employees) hours, the latter
+    reduced to 0, 50%, 100% in the first 2, 2-4, 4+ years for staff hired after 1/3/2011."""
+    assume in_range(hire) and in_range(mese)
+    ex_festivita = 32
+    rol = 72 if dipendenti > 15 else 56
+    return (ex_festivita + rol * quota_rol(hire, mese)) / 12
+
+
+def quota_rol(hire: Date, mese: Date) -> Percent:
+    assume in_range(hire) and in_range(mese)
+    rule "art. 158 c. 3, 4":
+        "per complessive 56 ore annuali per le aziende fino a 15 dipendenti. Per le aziende con più di 15 dipendenti i permessi individuali retribuiti sono incrementati di 16 ore"
+        return 100%
+    rule "art. 158 c. 7" if hire > date(2011, 3, 1) and mese < add_months(hire, 24), beats "art. 158 c. 3, 4":
+        "per tutti i lavoratori assunti successivamente alla data dell'1/3/2011 [...] le ulteriori ore di permesso [...] verranno riconosciute in misura pari al 50%, decorsi due anni dall'assunzione e in misura pari al 100% decorsi quattro anni dall'assunzione"
+        return 0%
+    rule "art. 158 c. 7" if hire > date(2011, 3, 1) and add_months(hire, 24) <= mese < add_months(hire, 48), beats "art. 158 c. 3, 4":
+        return 50%
+
+
+@check
+def dimissioni_never_longer(l: Level, f: Fascia):
+    """The worker who resigns never owes more notice than the employer who dismisses."""
+    assert preavviso_dimissioni(l, f) <= preavviso_licenziamento(l, f)
+
+
+@check
+def notice_grows_with_seniority(l: Level, hire: Date, a: Date, b: Date):
+    assume in_range(hire) and in_range(a) and in_range(b) and a <= b
+    assert preavviso_licenziamento(l, fascia(hire, a)) <= preavviso_licenziamento(l, fascia(hire, b))
+    assert preavviso_dimissioni(l, fascia(hire, a)) <= preavviso_dimissioni(l, fascia(hire, b))
+
+
+@check
+def notice_starts_within_16_days(given: Date):
+    assume in_range(given)
+    assert given <= decorrenza_preavviso(given) <= given + 16

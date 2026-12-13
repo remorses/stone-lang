@@ -1,0 +1,216 @@
+"""CCNL Terziario, Distribuzione e Servizi (Confcommercio, CNEL H011): pay.
+
+Text: "Testo unico vigente 31/10/2024" of the CCNL (print of 19/02/2025, copy published by
+ATM S.p.A.), read 2026-12-13. Article numbers follow that text; a 2026 consolidation renumbers
+them (art. 208 "retribuzione di fatto" becomes art. 212, art. 247 becomes art. 251).
+Pay tables: Accordo di rinnovo 22 marzo 2024, tranches as published by FILCAMS-CGIL
+("TERZIARIO - MINIMI DAL 1/11/2025, 1/11/2026, 01/02/2027"), read 2026-12-13.
+Art. 259: the economic part runs to 31/3/2027 and stays in force until a new CCNL replaces it,
+so the last tranche applies after that date.
+"""
+
+
+class Level(Enum):
+    QUADRO
+    I
+    II
+    III
+    IV
+    V
+    VI
+    VII
+
+
+FIRST_TABLE = date(2025, 3, 1)          # first table modeled: paga base from 1/03/2025
+
+
+def paga_base_marzo_2025(l: Level) -> Money:
+    rule "art. 212; Accordo 22/3/2024":
+        "Paga base 1/03/2025"
+        match l:
+            case QUADRO: return €2122.33
+            case I: return €1911.80
+            case II: return €1653.69
+            case III: return €1413.47
+            case IV: return €1222.46
+            case V: return €1104.45
+            case VI: return €991.55
+            case VII: return €848.91
+
+
+def tranche_novembre(l: Level) -> Money:
+    """The same amount is added on 1/11/2025 and again on 1/11/2026."""
+    rule "Accordo 22/3/2024, aumenti 1/11/2025 e 1/11/2026":
+        "Aumento 1/11/2025 [...] Aumento 1/11/2026"
+        match l:
+            case QUADRO: return €60.76
+            case I: return €54.74
+            case II: return €47.35
+            case III: return €40.47
+            case IV: return €35.00
+            case V: return €31.62
+            case VI: return €28.39
+            case VII: return €24.31
+
+
+def tranche_febbraio_2027(l: Level) -> Money:
+    rule "Accordo 22/3/2024, aumento 1/02/2027":
+        "Aumento 1/02/2027"
+        match l:
+            case QUADRO: return €69.44
+            case I: return €62.56
+            case II: return €54.11
+            case III: return €46.25
+            case IV: return €40.00
+            case V: return €36.14
+            case VI: return €32.44
+            case VII: return €27.78
+
+
+def paga_base(l: Level, d: Date) -> Money:
+    assume d >= FIRST_TABLE
+    nov = tranche_novembre(l)
+    return (paga_base_marzo_2025(l)
+            + (nov if d >= date(2025, 11, 1) else €0)
+            + (nov if d >= date(2026, 11, 1) else €0)
+            + (tranche_febbraio_2027(l) if d >= date(2027, 2, 1) else €0))
+
+
+def contingenza(l: Level) -> Money:
+    rule "art. 206 lett. b)":
+        "Gli importi dell'indennità di cui alla lettera b) [...] sono riportati nella seguente tabella"
+        match l:
+            case QUADRO: return €540.37
+            case I: return €537.52
+            case II: return €532.54
+            case III: return €527.90
+            case IV: return €524.22
+            case V: return €521.94
+            case VI: return €519.76
+            case VII: return €517.51
+
+
+def altri_elementi(l: Level) -> Money:
+    """Terzo elemento nazionale (all levels), indennità di funzione (Quadri), elemento
+    aggiuntivo della paga base (VII), as listed in the FILCAMS tables."""
+    rule "art. 206 lett. c), e)":
+        "terzi elementi nazionali o provinciali ove esistenti; [...] altri elementi derivanti dalla contrattazione collettiva"
+        match l:
+            case QUADRO: return €2.07 + €260.76
+            case VII: return €2.07 + €5.16
+            case _: return €2.07
+
+
+def minimo(l: Level, d: Date) -> Money:
+    """Minimo tabellare: the monthly gross minimum of the level on a date, without seniority."""
+    assume d >= FIRST_TABLE
+    return paga_base(l, d) + contingenza(l) + altri_elementi(l)
+
+
+def importo_scatto(l: Level) -> Money:
+    rule "art. 205 c. 2":
+        "Gli importi degli scatti in cifra fissa sono determinati, per ciascun livello di inquadramento, nelle seguenti misure"
+        match l:
+            case QUADRO: return €25.46
+            case I: return €24.84
+            case II: return €22.83
+            case III: return €21.95
+            case IV: return €20.66
+            case V: return €20.30
+            case VI: return €19.73
+            case VII: return €19.47
+
+
+def in_range(d: Date) -> Bool:
+    """Dates of a real employment: 1900 to 2200. Outside it the solver finds day-number overflows."""
+    return date(1900, 1, 1) <= d <= date(2200, 1, 1)
+
+
+def primo_del_mese_dopo(d: Date) -> Date:
+    assume date(1900, 1, 1) <= d <= date(2300, 1, 1)     # wider: called on hire + 30 years
+    return add_months(date(year(d), month(d), 1), 1)
+
+
+def scatti(hire: Date, d: Date) -> Int:
+    """Number of seniority steps paid on `d` (staff hired after the CCNL of 28/3/1987)."""
+    assume in_range(hire) and in_range(d)
+    rule "art. 205 c. 1, 4":
+        "il personale ha diritto a dieci scatti triennali [...] viene corrisposto con decorrenza dal primo giorno del mese immediatamente successivo a quello in cui si compie il triennio di anzianità"
+        return count(n for n in range(1, 11) if primo_del_mese_dopo(add_months(hire, 36 * n)) <= d)
+
+
+def normale_retribuzione(l: Level, hire: Date, d: Date) -> Money:
+    """Art. 206: paga base, contingenza, terzi elementi, scatti, other collective elements.
+    An individual superminimo is not part of it (it is not collective)."""
+    assume d >= FIRST_TABLE and in_range(hire) and in_range(d)
+    return minimo(l, d) + importo_scatto(l) * scatti(hire, d)
+
+
+def quota_giornaliera(mensile: Money) -> Money:
+    rule "art. 210":
+        "dividendo l'importo mensile per il divisore convenzionale 26"
+        return mensile / 26
+
+
+def quota_oraria(mensile: Money, ore_settimanali: Int) -> Money:
+    assume ore_settimanali == 40 or ore_settimanali == 42 or ore_settimanali == 45
+    rule "art. 211 a)" if ore_settimanali == 40:
+        "168, per il personale la cui durata normale di lavoro è di 40 ore settimanali"
+        return mensile / 168
+    rule "art. 211 b)" if ore_settimanali == 42:
+        return mensile / 182
+    rule "art. 211 c)" if ore_settimanali == 45:
+        return mensile / 195
+
+
+class Straordinario:
+    ora_settimanale: Int            # 41 = the 41st hour worked in the week
+    festivo: Bool                   # on a public holiday or a Sunday
+    notturno: Bool                  # between 22:00 and 6:00, not a regular night shift
+
+
+def maggiorazione(s: Straordinario) -> Percent:
+    """Overtime surcharge. "Le varie maggiorazioni [...] non sono cumulabili tra loro" says
+    only one applies, not which one: a night hour on a Sunday gets both 30% and 50%."""
+    assume s.ora_settimanale > 40         # art. 149: overtime = hours beyond the 40 of art. 130
+    rule "art. 149 c. 1" if not s.festivo and not s.notturno and s.ora_settimanale <= 48:
+        "15% (quindici per cento) per le prestazioni di lavoro dalla 41.ma alla 48.ma ora settimanale"
+        return 15%
+    rule "art. 149 c. 1" if not s.festivo and not s.notturno and s.ora_settimanale > 48:
+        "20% (venti per cento) per le prestazioni di lavoro eccedenti la 48.ma ora settimanale"
+        return 20%
+    rule "art. 149 c. 2" if s.festivo:
+        "le ore straordinarie di lavoro prestato nei giorni festivi o la domenica [...] con la maggiorazione del 30%"
+        return 30%
+    rule "art. 149 c. 3" if s.notturno:
+        "Le ore straordinarie di lavoro prestate per la notte [...] con la maggiorazione del 50%"
+        return 50%
+
+
+def in_servizio_fino(fine: Optional[Date], d: Date) -> Bool:
+    """Still employed on `d`: no end date, or the end comes on or after `d`."""
+    match fine:
+        case None: return True
+        case f: return d <= f
+
+
+def mesi_interi(hire: Date, fine: Optional[Date], da: Date) -> Int:
+    """Whole calendar months of service in the 12 months from `da` (arts. 220, 221: "tanti
+    dodicesimi [...] quanti sono i mesi interi di servizio prestato")."""
+    assume in_range(hire) and in_range(da)
+    return count(k for k in range(0, 12)
+                 if hire <= add_months(da, k) and in_servizio_fino(fine, add_months(da, k + 1) - 1))
+
+
+@check
+def minimo_never_falls(l: Level, a: Date, b: Date):
+    """No tranche lowers a minimum: a later date never pays less."""
+    assume FIRST_TABLE <= a <= b
+    assert minimo(l, a) <= minimo(l, b)
+
+
+@check
+def surcharge_at_most_half(s: Straordinario):
+    assume s.ora_settimanale > 40
+    assume not (s.festivo and s.notturno)
+    assert 15% <= maggiorazione(s) <= 50%

@@ -1,0 +1,203 @@
+"""At-will offer letter, California: salary, bonus, PTO, equity, severance, non-compete.
+
+Wording written for this example after common startup offer letter templates; its clauses
+are cited "Offer §N". Two clauses are drafted the way California law does not allow, to show
+the law winning: §4(c) forfeits unused PTO (Lab. Code §227.3) and §8 is a non-compete
+(Bus. & Prof. Code §§16600, 16600.5). Equity vesting is in `stock_grant.stone`.
+"""
+
+from us.ca.labor import Leaving, at_will, exempt_salary_floor, final_wages_due, waiting_time_penalty, vacation_payout
+from us.ca.bpc16600 import Restraint, void, employer_duty
+from us.contracts.stock_grant import Grant, Termination, months_elapsed, vested_at_termination
+
+
+class Offer:
+    company: Text
+    employee: Text
+    start: Date
+    salary: Money                       # §2: yearly base
+    bonus_target: Percent               # §3: of base salary
+    pto_hours_per_month: Number         # §4(a)
+    pto_cap_hours: Number               # §4(b)
+    grant: Grant                        # §5
+    severance_weeks: Int                # §6(a)
+    noncompete_months: Int              # §8
+    sold_business_to_company: Bool      # facts for §16601
+    noncompete_within_area_of_business: Bool
+
+
+class PtoUse:
+    month: Int                          # 1 = first month of employment
+    hours: Number
+
+
+class Separation:
+    last_day: Date
+    how: Leaving
+    for_cause: Bool                     # only for DISCHARGE
+    notice_hours: Int                   # only for QUIT
+    release_signed: Bool                # §6(b)
+
+
+class Settlement:
+    wages_due_by: Date
+    pto_payout: Money
+    severance: Money
+    shares_kept: Int
+    noncompete_binding: Bool
+
+
+MAX_DAYS = 18_250                       # 50 years of employment, below the 600 months of `pto_balance`
+
+
+def realistic(o: Offer) -> Bool:
+    return (date(2025, 1, 1) <= o.start <= date(2027, 12, 31) and o.salary >= $0
+            and 0 <= o.pto_hours_per_month <= o.pto_cap_hours and o.grant.shares >= 0
+            and date(1900, 1, 1) <= o.grant.vesting_start <= date(2200, 1, 1))
+
+
+def hourly_rate(o: Offer) -> Money:
+    return o.salary / 2080              # 40 hours x 52 weeks
+
+
+def exempt(o: Offer, on: Date) -> Bool:
+    assume 2025 <= year(on) <= 2027
+    rule "Offer §2":
+        "Your annual base salary will be paid semi-monthly. This is an exempt position; you will not be eligible for overtime pay."
+        return True
+    rule "Lab. Code §515(a)" if o.salary < exempt_salary_floor(year(on)), beats "Offer §2":
+        "earns a monthly salary equivalent to no less than two times the state minimum wage for full-time employment"
+        return False
+
+
+def bonus(o: Offer, multiplier: Percent, employed_on_payout: Bool) -> Money:
+    assume 0% <= multiplier <= 200%
+    rule "Offer §3" if employed_on_payout:
+        "You are eligible for an annual bonus with a target of the stated percentage of your base salary, multiplied by a company performance factor between 0% and 200%. You must be employed on the payment date to earn it."
+        return round(o.salary * o.bonus_target * multiplier, 2)
+    rule "Offer §3" else:
+        return $0
+
+
+def pto_step(o: Offer, before: Number, used: Number) -> Number:
+    """Balance at the end of a month: accrue, stop at the cap, then subtract the hours used."""
+    rule "Offer §4(a), (b)":
+        "You will accrue paid time off each month. Once your balance reaches the cap, you will not accrue more until your balance falls below it."
+        return min(before + o.pto_hours_per_month, o.pto_cap_hours) - used
+
+
+def pto_balance(o: Offer, uses: list[PtoUse], n: Int) -> Number:
+    """Balance after `n` months of employment. A fold written as recursion on `n - 1`."""
+    assume 0 <= n <= 600
+    if n == 0:
+        return 0
+    else:
+        return pto_step(o, pto_balance(o, uses, n - 1), sum(u.hours for u in uses if u.month == n))
+
+
+def pto_payout(o: Offer, uses: list[PtoUse], s: Separation) -> Money:
+    assume realistic(o) and o.start <= s.last_day <= o.start + MAX_DAYS
+    hours = pto_balance(o, uses, months_elapsed(o.start, s.last_day))
+    rule "Offer §4(c)":
+        "Accrued but unused paid time off is forfeited when your employment ends."
+        return $0
+    rule "Lab. Code §227.3", beats "Offer §4(c)":
+        "an employment contract or employer policy shall not provide for forfeiture of vested vacation time upon termination"
+        return round(vacation_payout(hours, hourly_rate(o)), 2)
+
+
+def without_cause(s: Separation) -> Bool:
+    return s.how == DISCHARGE and not s.for_cause
+
+
+def severance(o: Offer, s: Separation) -> Money:
+    rule "Offer §6(a), (b)" if without_cause(s) and s.release_signed:
+        "If the Company terminates your employment without Cause, and you sign and do not revoke a general release of claims, you will receive a lump sum equal to the stated number of weeks of your base salary."
+        return round(o.salary * o.severance_weeks / 52, 2)
+    rule "Offer §6(a), (b)" else:
+        return $0
+
+
+def noncompete(o: Offer) -> Restraint:
+    return Restraint(restrains_trade=o.noncompete_months > 0, sale_of_business=o.sold_business_to_company,
+                     within_area_of_business=o.noncompete_within_area_of_business, buyer_carries_on=True)
+
+
+def noncompete_enforceable(o: Offer) -> Bool:
+    rule "Offer §8":
+        "For the stated number of months after your employment ends, you will not work for or advise any business that competes with the Company anywhere in the United States."
+        return True
+    rule "B&P Code §16600.5(a)" if void(noncompete(o)), beats "Offer §8":
+        "Any contract that is void under this chapter is unenforceable regardless of where and when the contract was signed."
+        return False
+
+
+def settlement(o: Offer, uses: list[PtoUse], s: Separation) -> Settlement:
+    """What the employee gets when the employment ends."""
+    assume realistic(o) and o.start <= s.last_day <= o.start + MAX_DAYS
+    return Settlement(
+        wages_due_by=final_wages_due(s.how, s.last_day, s.notice_hours),
+        pto_payout=pto_payout(o, uses, s),
+        severance=severance(o, s),
+        shares_kept=vested_at_termination(o.grant, Termination(on=s.last_day, without_cause=without_cause(s))),
+        noncompete_binding=noncompete_enforceable(o),
+    )
+
+
+def late_final_pay_penalty(o: Offer, s: Separation, paid: Date) -> Money:
+    """§203 at "the same rate": the daily rate is taken as salary / 260 working days (assumption)."""
+    assume realistic(o) and o.start <= s.last_day <= o.start + MAX_DAYS
+    return round(waiting_time_penalty(o.salary / 260, final_wages_due(s.how, s.last_day, s.notice_hours), paid, True), 2)
+
+
+def duties_while_employed(o: Offer) -> list[Norm]:
+    rule "Offer §1":
+        "Your employment is at will: you or the Company may end it at any time, with or without cause or notice."
+        return [at_will(o.company), at_will(o.employee)]
+
+
+def duties_on_separation(o: Offer, uses: list[PtoUse], s: Separation) -> list[Norm]:
+    """Duties when the employment ends. A list cannot hold an optional item, so each
+    optional duty doubles the branches."""
+    assume realistic(o) and o.start <= s.last_day <= o.start + MAX_DAYS and o.noncompete_months > 0
+    st = settlement(o, uses, s)
+    wages = must(o.company, "pay all earned wages and the PTO payout (Lab. Code §§201, 202, 227.3)", by=st.wages_due_by, else_=round(o.salary / 260 * 30, 2))
+    sev = must(o.company, "pay the severance lump sum (Offer §6), no later than 60 days after the last day", by=s.last_day + 60, else_=st.severance)
+    match employer_duty(o.company, noncompete(o)):
+        case None:
+            if st.severance > $0:
+                return [wages, sev, must_not(o.employee, "work for a competitor in the area of the business sold (§16601)")]
+            else:
+                return [wages, must_not(o.employee, "work for a competitor in the area of the business sold (§16601)")]
+        case nc:
+            if st.severance > $0:
+                return [wages, sev, nc, may(o.employee, "work for a competitor at once (§16600)")]
+            else:
+                return [wages, nc, may(o.employee, "work for a competitor at once (§16600)")]
+
+
+@check
+def noncompete_never_enforceable(o: Offer):
+    """For an employee who did not sell a business to the company, §8 never binds."""
+    assume o.noncompete_months > 0 and not o.sold_business_to_company
+    assert not noncompete_enforceable(o)
+
+
+@check
+def noncompete_never_enforceable_any_facts(o: Offer):
+    """Expected to fail: §16601 keeps a non-compete given by a seller of the business."""
+    assert not noncompete_enforceable(o)
+
+
+@check
+def pto_never_above_cap(o: Offer, before: Number, used: Number):
+    """One month never takes the balance above the cap or below zero (induction step)."""
+    assume 0 <= o.pto_hours_per_month and 0 <= before <= o.pto_cap_hours
+    assume 0 <= used <= min(before + o.pto_hours_per_month, o.pto_cap_hours)
+    assert 0 <= pto_step(o, before, used) <= o.pto_cap_hours
+
+
+@check
+def exempt_only_above_floor(o: Offer, on: Date):
+    assume 2025 <= year(on) <= 2027
+    assert not exempt(o, on) or o.salary >= exempt_salary_floor(year(on))

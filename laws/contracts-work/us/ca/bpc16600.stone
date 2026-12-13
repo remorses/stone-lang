@@ -1,0 +1,41 @@
+"""California Business and Professions Code §§16600-16601: contracts in restraint of trade.
+
+Text from the leginfo chapter display (Division 7, Part 2, Chapter 1), read 2026-12-13 through
+search excerpts: §16600 as amended by AB 1076 (Stats. 2023, ch. 828), §16600.1 (AB 1076),
+§16600.5 (SB 699, Stats. 2023, ch. 157), §16601 (Stats. 2006, ch. 495). Not modeled: §16602
+(partners), §16602.5 (LLC members), the notice duty of §16600.1(b) for contracts made before 2024.
+"""
+
+
+class Restraint:
+    restrains_trade: Bool           # keeps someone from a lawful profession, trade or business
+    sale_of_business: Bool          # the restrained person sells the goodwill, or all of their ownership interest, to the other party
+    within_area_of_business: Bool   # limited to the area where the business sold was carried on
+    buyer_carries_on: Bool          # the buyer carries on a like business there
+
+
+def void(r: Restraint) -> Bool:
+    rule "§16600(a)" if r.restrains_trade:
+        "Except as provided in this chapter, every contract by which anyone is restrained from engaging in a lawful profession, trade, or business of any kind is to that extent void."
+        return True
+    rule "§16601" if r.restrains_trade and r.sale_of_business and r.within_area_of_business and r.buyer_carries_on, beats "§16600(a)":
+        "Any person who sells the goodwill of a business, or any owner of a business entity selling or otherwise disposing of all of his or her ownership interest in the business entity [...] may agree with the buyer to refrain from carrying on a similar business within a specified geographic area in which the business so sold [...] has been carried on, so long as the buyer [...] carries on a like business therein."
+        return False
+    rule "§16600(a)" else:
+        return False
+
+
+def employer_duty(employer: Text, r: Restraint) -> Optional[Norm]:
+    """What the employer must not do about a restraint the chapter voids."""
+    rule "§16600.5(b)-(e); §16600.1(a)" if void(r):
+        "An employer shall not enter into a contract with an employee or prospective employee that includes a provision that is void under this chapter. [...] An employer that enters into a contract that is void under this chapter or attempts to enforce a contract that is void under this chapter commits a civil violation."
+        return must_not(employer, "include or attempt to enforce the noncompete clause, wherever the contract was signed", else_="civil violation: injunction, actual damages, attorney's fees and costs (§16600.5(d), (e))")
+    rule "§16600(a)" else:
+        return None
+
+
+@check
+def employee_noncompete_always_void(r: Restraint):
+    """§16600(b)(1): void "no matter how narrowly tailored", unless an exception applies."""
+    assume r.restrains_trade and not r.sale_of_business
+    assert void(r)

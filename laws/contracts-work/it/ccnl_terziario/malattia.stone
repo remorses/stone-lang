@@ -1,0 +1,118 @@
+"""CCNL Terziario (Confcommercio): sick leave, art. 186 (comporto) and art. 187 (pay).
+
+Same text as `retribuzione.stone` (testo unico vigente 31/10/2024, read 2026-12-13).
+Simplifications, all marked: one daily base for INPS and employer (the CCNL integrates up to a
+share of the *net* daily pay, art. 190 takes the daily base "applicando i criteri adottati
+dall'INPS"); each event falls inside one calendar year; a relapse is entered as one event
+(dichiarazione a verbale n. 1); the unpaid leave of art. 192 is not modeled.
+"""
+
+from it.ccnl_terziario.retribuzione import in_range
+
+
+COMPORTO = 180                      # days per calendar year (art. 186)
+
+
+class Malattia:
+    inizio: Date
+    giorni: Int                     # calendar days of the event
+    prognosi_iniziale: Int          # days on the first certificate
+    ricovero: Bool                  # hospital stay, day hospital, dialysis
+    gravidanza: Bool
+    patologia_grave: Bool           # multiple sclerosis, progressive or art. 192 c. 3 pathologies
+
+
+class Quota:
+    inps: Money                     # art. 187 a): advanced by the employer, offset against INPS contributions
+    datore: Money                   # art. 187 b): the employer's own integration
+
+
+def certificati_validi(eventi: list[Malattia]) -> Bool:
+    """Real certificates: dates 1900-2200, an event lasts 1 to 366 days."""
+    return all(in_range(x.inizio) and 1 <= x.giorni <= 366 and x.prognosi_iniziale >= 0 for x in eventi)
+
+
+def esclusa(m: Malattia) -> Bool:
+    rule "art. 187 c. 3":
+        "Non sono computabili, ai soli fini dell'applicazione della disciplina prevista al precedente comma, gli eventi morbosi dovuti alle seguenti cause: ricovero ospedaliero, day hospital, emodialisi; evento di malattia certificato con prognosi iniziale non inferiore a 12 giorni; sclerosi multipla [...]; gli eventi morbosi delle lavoratrici verificatisi durante il periodo di gravidanza."
+        return m.ricovero or m.prognosi_iniziale >= 12 or m.patologia_grave or m.gravidanza
+
+
+def numero_evento(eventi: list[Malattia], k: Int) -> Int:
+    """Rank of event `k` among the countable events of its calendar year (1 = first)."""
+    assume certificati_validi(eventi) and 0 <= k < len(eventi)
+    e = eventi[k]
+    return count(x for x in eventi if year(x.inizio) == year(e.inizio) and x.inizio <= e.inizio and not esclusa(x))
+
+
+def integrazione_carenza(eventi: list[Malattia], k: Int) -> Percent:
+    """Employer's share of the daily pay for days 1-3 (INPS pays nothing in the carenza)."""
+    assume certificati_validi(eventi) and 0 <= k < len(eventi)
+    e = eventi[k]
+    n = numero_evento(eventi, k)
+    rule "art. 187 b) 1)":
+        "100% (cento per cento) per primi tre giorni (periodo di carenza)"
+        return 100%
+    rule "art. 187 c. 2" if not esclusa(e) and n == 3, beats "art. 187 b) 1)":
+        "l'integrazione di cui al punto 1) della lettera b) [...] viene corrisposta al 100% per i primi due eventi di malattia, al 66% per il terzo evento ed al 50% per il quarto evento, mentre cesserà di essere corrisposta a partire dal quinto evento"
+        return 66%
+    rule "art. 187 c. 2" if not esclusa(e) and n == 4, beats "art. 187 b) 1)":
+        return 50%
+    rule "art. 187 c. 2" if not esclusa(e) and n >= 5, beats "art. 187 b) 1)":
+        return 0%
+
+
+def giorno(base: Money, j: Int, carenza: Percent, gia_nell_anno: Int) -> Quota:
+    """Pay for day `j` (from 1) of an event, after `gia_nell_anno` sick days earlier in the year."""
+    assume j >= 1 and gia_nell_anno >= 0
+    assume 0% <= carenza <= 100%
+    rule "art. 187 b) 1)" if j <= 3:
+        "100% (cento per cento) per primi tre giorni (periodo di carenza)"
+        return Quota(inps=€0, datore=carenza * base)
+    rule "art. 187 a), b) 2)" if 4 <= j <= 20:
+        "una indennità pari al cinquanta per cento della retribuzione giornaliera per i giorni di malattia dal quarto al ventesimo [...] 75% (settantacinque per cento) per i giorni dal 4° al 20°"
+        return Quota(inps=50% * base, datore=(75% - 50%) * base)
+    rule "art. 187 a), b) 3)" if j >= 21:
+        "pari a due terzi della retribuzione stessa per i giorni di malattia dal ventunesimo in poi [...] 100% (cento per cento) per i giorni dal 21° in poi"
+        return Quota(inps=base * 2 / 3, datore=base - base * 2 / 3)
+    rule "art. 186" if gia_nell_anno + j > COMPORTO, beats "art. 187 b) 1)", "art. 187 a), b) 2)", "art. 187 a), b) 3)":
+        "il lavoratore non in prova ha diritto alla conservazione del posto per un periodo massimo di 180 giorni in un anno solare"
+        return Quota(inps=€0, datore=€0)
+
+
+def giorni_prima(eventi: list[Malattia], k: Int) -> Int:
+    """Sick days in the same calendar year before event `k` starts."""
+    assume certificati_validi(eventi) and 0 <= k < len(eventi)
+    e = eventi[k]
+    return sum(x.giorni for x in eventi if year(x.inizio) == year(e.inizio) and x.inizio < e.inizio)
+
+
+def indennita(base: Money, eventi: list[Malattia], k: Int) -> Quota:
+    """Total sick pay of event `k`, split between INPS and the employer."""
+    assume certificati_validi(eventi) and 0 <= k < len(eventi)
+    e = eventi[k]
+    c = integrazione_carenza(eventi, k)
+    prima = giorni_prima(eventi, k)
+    return Quota(inps=sum(giorno(base, j, c, prima).inps for j in range(1, e.giorni + 1)),
+                 datore=sum(giorno(base, j, c, prima).datore for j in range(1, e.giorni + 1)))
+
+
+def oltre_comporto(eventi: list[Malattia], k: Int) -> Bool:
+    """Art. 186: past 180 days in the year the employer may dismiss (artt. 248, 249 apply)."""
+    assume certificati_validi(eventi) and 0 <= k < len(eventi)
+    return giorni_prima(eventi, k) + eventi[k].giorni > COMPORTO
+
+
+@check
+def never_more_than_full_pay(base: Money, j: Int, carenza: Percent, prima: Int):
+    """INPS and employer together never pay more than the daily pay, nor less than nothing."""
+    assume base >= €0 and j >= 1 and prima >= 0 and 0% <= carenza <= 100%
+    q = giorno(base, j, carenza, prima)
+    assert q.inps >= €0 and q.datore >= €0
+    assert q.inps + q.datore <= base
+
+
+@check
+def employer_pays_whole_carenza_of_first_event(base: Money, prima: Int):
+    assume base >= €0 and prima >= 0 and prima + 3 <= COMPORTO
+    assert giorno(base, 1, 100%, prima).datore == base

@@ -1,0 +1,68 @@
+[
+  { "file": "it/ccnl_terziario/retribuzione.stone", "function": "minimo", "input": "it/ccnl_terziario/retribuzione.vii-feb2027.json", "expected": "1450.05" },
+  { "file": "it/ccnl_terziario/retribuzione.stone", "function": "minimo", "input": "it/ccnl_terziario/retribuzione.quadro-nov2026.json", "expected": "3047.05" },
+  { "file": "it/ccnl_terziario/retribuzione.stone", "function": "minimo", "input": "it/ccnl_terziario/retribuzione.iv-jan2027.json", "expected": "1818.75" },
+  { "file": "it/ccnl_terziario/retribuzione.stone", "function": "minimo", "input": "it/ccnl_terziario/retribuzione.before-tables.json", "error": "assume" },
+  { "file": "it/ccnl_terziario/retribuzione.stone", "function": "maggiorazione", "input": "it/ccnl_terziario/retribuzione.sunday.json", "expected": "30%" },
+  { "file": "it/ccnl_terziario/retribuzione.stone", "function": "maggiorazione", "input": "it/ccnl_terziario/retribuzione.not-overtime.json", "error": "assume" },
+
+  { "file": "it/contratti/assunzione.stone", "function": "retribuzione", "input": "it/contratti/assunzione.nov2025.json", "expected": "1850" },
+  { "file": "it/contratti/assunzione.stone", "function": "retribuzione", "input": "it/contratti/assunzione.feb2027.json", "expected": "1858.75" },
+  { "file": "it/contratti/assunzione.stone", "function": "retribuzione", "input": "it/contratti/assunzione.scatto-before.json", "expected": "1858.75" },
+  { "file": "it/contratti/assunzione.stone", "function": "retribuzione", "input": "it/contratti/assunzione.scatto-first.json", "expected": "1879.41" },
+  { "file": "it/contratti/assunzione.stone", "function": "tredicesima", "input": "it/contratti/assunzione.year2026.json", "expected": "1850" },
+  { "file": "it/contratti/assunzione.stone", "function": "quattordicesima", "input": "it/contratti/assunzione.year2026.json", "expected": "1541.67" },
+  { "file": "it/contratti/assunzione.stone", "function": "retribuzione_annua", "input": "it/contratti/assunzione.year2026.json", "expected": "25591.67" },
+  { "file": "it/contratti/assunzione.stone", "function": "ferie", "input": "it/contratti/assunzione.year2026.json", "expected": "26" },
+  { "file": "it/contratti/assunzione.stone", "function": "permessi", "input": "it/contratti/assunzione.year2026.json", "expected": "32" },
+  { "file": "it/contratti/assunzione.stone", "function": "tfr", "input": "it/contratti/assunzione.tfr2027.json", "expected": "4500.08" },
+  { "file": "it/contratti/assunzione.stone", "function": "tfr", "input": "it/contratti/assunzione.tfr2027-no-istat.json", "error": "missing-key" },
+  { "file": "it/contratti/assunzione.stone", "function": "malattia", "input": "it/contratti/assunzione.sick-third.json", "expected": { "inps": "828.33", "datore": "552.77" } },
+  { "file": "it/contratti/assunzione.stone", "function": "malattia", "input": "it/contratti/assunzione.sick-excluded.json", "expected": { "inps": "420", "datore": "420" } },
+  { "file": "it/contratti/assunzione.stone", "function": "malattia", "input": "it/contratti/assunzione.sick-comporto.json", "expected": { "inps": "8061.67", "datore": "4240.83" } },
+  { "file": "it/contratti/assunzione.stone", "function": "straordinario", "input": "it/contratti/assunzione.overtime-49th.json", "expected": "13.18" },
+  { "file": "it/contratti/assunzione.stone", "function": "straordinario", "input": "it/contratti/assunzione.overtime-sunday-night.json", "error": "conflict" },
+  { "file": "it/contratti/assunzione.stone", "function": "prova", "input": "it/contratti/assunzione.prova.json", "expected": { "amount": 60, "unit": "WORK_DAYS" } },
+  { "file": "it/contratti/assunzione.stone", "function": "prova", "input": "it/contratti/assunzione.prova-quadro.json", "expected": { "amount": 6, "unit": "CALENDAR_MONTHS" } },
+  { "file": "it/contratti/assunzione.stone", "function": "preavviso", "input": "it/contratti/assunzione.dimissioni-dec2026.json", "expected": { "giorni": 15, "decorrenza": "2026-12-16", "ultimo_giorno": "2026-12-30" } },
+  { "file": "it/contratti/assunzione.stone", "function": "preavviso", "input": "it/contratti/assunzione.licenziamento-2031.json", "expected": { "giorni": 30, "decorrenza": "2031-04-01", "ultimo_giorno": "2031-04-30" } },
+  {
+    "file": "it/contratti/assunzione.stone", "function": "doveri", "input": "it/contratti/assunzione.doveri-dec2026.json",
+    "expected": [
+      { "kind": "must", "who": "Esempio Commercio S.r.l.", "action": "pay the salary of this month (Contratto §3)", "by": "2027-01-10", "else": "1850" },
+      { "kind": "must", "who": "Esempio Commercio S.r.l.", "action": "pay the 13a mensilita (art. 220 CCNL)", "by": "2026-12-24", "else": "1850" },
+      { "kind": "must", "who": "Esempio Commercio S.r.l.", "action": "pay the 14a mensilita (art. 221 CCNL)", "by": "2027-07-01", "else": null },
+      { "kind": "must", "who": "Esempio Commercio S.r.l.", "action": "let the worker take at least two weeks of this year's holidays (art. 10 c. 1 D.Lgs. 66/2003)", "by": "2026-12-31", "else": null },
+      { "kind": "must_not", "who": "Esempio Commercio S.r.l.", "action": "pay out the 4 minimum weeks of holiday instead of granting them (art. 10 c. 2 D.Lgs. 66/2003)", "by": null, "else": null },
+      { "kind": "may", "who": "Giulia Verdi", "action": "resign with notice running from the next 1st or 16th (art. 254 CCNL)", "by": null, "else": null },
+      { "kind": "must", "who": "Giulia Verdi", "action": "work the resignation notice, or the employer withholds its pay (art. 254 c. 3 CCNL)", "by": "2026-12-30", "else": null }
+    ]
+  },
+
+  { "file": "us/contracts/stock_grant.stone", "function": "vested", "input": "us/contracts/stock_grant.day-before-cliff.json", "expected": 0 },
+  { "file": "us/contracts/stock_grant.stone", "function": "vested", "input": "us/contracts/stock_grant.cliff.json", "expected": 12000 },
+  { "file": "us/contracts/stock_grant.stone", "function": "vested", "input": "us/contracts/stock_grant.leap-cliff.json", "expected": 12000 },
+  { "file": "us/contracts/stock_grant.stone", "function": "vested", "input": "us/contracts/stock_grant.fully-vested.json", "expected": 48000 },
+
+  { "file": "us/contracts/offer_letter.stone", "function": "settlement", "input": "us/contracts/offer_letter.fired-month20.json", "expected": { "wages_due_by": "2027-09-30", "pto_payout": "10384.62", "severance": "23076.92", "shares_kept": 26000, "noncompete_binding": false } },
+  { "file": "us/contracts/offer_letter.stone", "function": "settlement", "input": "us/contracts/offer_letter.quit-at-cap.json", "expected": { "wages_due_by": "2029-02-03", "pto_payout": "12980.77", "severance": "0", "shares_kept": 36000, "noncompete_binding": false } },
+  { "file": "us/contracts/offer_letter.stone", "function": "settlement", "input": "us/contracts/offer_letter.fired-month8.json", "error": "conflict" },
+  { "file": "us/contracts/offer_letter.stone", "function": "pto_payout", "input": "us/contracts/offer_letter.fired-month20.json", "expected": "10384.62" },
+  { "file": "us/contracts/offer_letter.stone", "function": "late_final_pay_penalty", "input": "us/contracts/offer_letter.late-pay.json", "expected": "17307.69" },
+  { "file": "us/contracts/offer_letter.stone", "function": "exempt", "input": "us/contracts/offer_letter.exempt-2026.json", "expected": true },
+  { "file": "us/contracts/offer_letter.stone", "function": "exempt", "input": "us/contracts/offer_letter.exempt-low-2026.json", "expected": false },
+  { "file": "us/contracts/offer_letter.stone", "function": "exempt", "input": "us/contracts/offer_letter.exempt-71k-2027.json", "expected": false },
+  { "file": "us/contracts/offer_letter.stone", "function": "noncompete_enforceable", "input": "us/contracts/offer_letter.employee.json", "expected": false },
+  { "file": "us/contracts/offer_letter.stone", "function": "noncompete_enforceable", "input": "us/contracts/offer_letter.seller.json", "expected": true },
+  { "file": "us/contracts/offer_letter.stone", "function": "bonus", "input": "us/contracts/offer_letter.bonus-paid.json", "expected": "18000" },
+  { "file": "us/contracts/offer_letter.stone", "function": "bonus", "input": "us/contracts/offer_letter.bonus-left.json", "expected": "0" },
+  {
+    "file": "us/contracts/offer_letter.stone", "function": "duties_on_separation", "input": "us/contracts/offer_letter.fired-month20.json",
+    "expected": [
+      { "kind": "must", "who": "Example Labs, Inc.", "action": "pay all earned wages and the PTO payout (Lab. Code §§201, 202, 227.3)", "by": "2027-09-30", "else": "17307.69" },
+      { "kind": "must", "who": "Example Labs, Inc.", "action": "pay the severance lump sum (Offer §6), no later than 60 days after the last day", "by": "2027-11-29", "else": "23076.92" },
+      { "kind": "must_not", "who": "Example Labs, Inc.", "action": "include or attempt to enforce the noncompete clause, wherever the contract was signed", "by": null, "else": "civil violation: injunction, actual damages, attorney's fees and costs (§16600.5(d), (e))" },
+      { "kind": "may", "who": "Alex Kim", "action": "work for a competitor at once (§16600)", "by": null, "else": null }
+    ]
+  }
+]

@@ -1,0 +1,37 @@
+{
+  "o": {
+    "company": "Example Labs, Inc.",
+    "employee": "Alex Kim",
+    "start": "2026-01-15",
+    "salary": "150000",
+    "bonus_target": "10%",
+    "pto_hours_per_month": 10,
+    "pto_cap_hours": 180,
+    "grant": {
+      "holder": "Alex Kim",
+      "shares": 48000,
+      "vesting_start": "2026-01-15"
+    },
+    "severance_weeks": 8,
+    "noncompete_months": 12,
+    "sold_business_to_company": false,
+    "noncompete_within_area_of_business": false
+  },
+  "uses": [
+    {
+      "month": 3,
+      "hours": 16
+    },
+    {
+      "month": 10,
+      "hours": 40
+    }
+  ],
+  "s": {
+    "last_day": "2026-09-30",
+    "how": "DISCHARGE",
+    "for_cause": false,
+    "notice_hours": 0,
+    "release_signed": true
+  }
+}

@@ -1,0 +1,33 @@
+"""Codice civile, art. 2120: trattamento di fine rapporto (TFR).
+
+Text from Brocardi ("Aggiornato al 31/10/2026"), read 2026-12-13. Art. 2077 c.c. is applied in
+the contract module: its rule must beat a clause, and `beats` only names rules of one group.
+Not modeled: the 0.50% contribution deducted from the yearly quota under L. 297/1982, the 17%
+substitute tax on the revaluation, revaluation for part of a year (c. 5), advances (c. 6-11).
+"""
+
+
+def tfr_quota(retribuzione_annua: Money) -> Money:
+    rule "art. 2120 c. 1 c.c.":
+        "Tale trattamento si calcola sommando per ciascun anno di servizio una quota pari e comunque non superiore all'importo della retribuzione dovuta per l'anno stesso divisa per 13,5."
+        return retribuzione_annua / 13.5
+
+
+def tasso_rivalutazione(istat: Percent) -> Percent:
+    """Yearly revaluation rate; `istat` is the December-on-December rise of the FOI index."""
+    rule "art. 2120 c. 4 c.c.":
+        "è incrementato, su base composta, al 31 dicembre di ogni anno, con l'applicazione di un tasso costituito dall'1,5 per cento in misura fissa e dal 75 per cento dell'aumento dell'indice dei prezzi al consumo per le famiglie di operai ed impiegati, accertato dall'ISTAT"
+        return 1.5% + 75% * istat
+
+
+def tfr_dopo_un_anno(fondo: Money, istat: Percent, retribuzione_annua: Money) -> Money:
+    """The fund at 31 December: last year's fund revalued, plus this year's quota, which
+    is not revalued ("con esclusione della quota maturata nell'anno")."""
+    return fondo + fondo * tasso_rivalutazione(istat) + tfr_quota(retribuzione_annua)
+
+
+@check
+def tfr_never_shrinks(fondo: Money, istat: Percent, r: Money):
+    """With prices not falling more than 2% a year, the fund never shrinks."""
+    assume fondo >= €0 and r >= €0 and istat >= -2%
+    assert tfr_dopo_un_anno(fondo, istat, r) >= fondo

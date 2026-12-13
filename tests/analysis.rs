@@ -7,6 +7,119 @@ use stone::ir::*;
 use num_bigint::BigInt;
 use num_rational::BigRational;
 
+#[test]
+fn check_fails_on_reachable_callee_errors() {
+    let c = stone::compile_sources(&[("law", r#"
+def rate(x: Int) -> Int:
+    rule "a" if x >= 6: return 1
+    rule "b" if x <= 6: return 2
+
+def length(x: Int) -> Int:
+    rule "a" if x > 0: return 1
+    rule "b" if x < 0: return 2
+
+def lookup(d: dict[Int, Int]) -> Int:
+    return d[7]
+
+def positive(x: Int) -> Int:
+    assume x > 0
+    return x
+
+def indirect(x: Int) -> Int:
+    return positive(x)
+
+@check
+def conflict(x: Int):
+    assume x == 6
+    assert rate(x) == 3
+
+@check
+def gap(x: Int):
+    assume x == 0
+    assert length(x) == 3
+
+@check
+def missing(d: dict[Int, Int]):
+    assert lookup(d) == lookup(d)
+
+@check
+def precondition(x: Int):
+    assume x == 0
+    assert indirect(x) == indirect(x)
+
+@check
+def safe(x: Int):
+    assume x > 6
+    assert rate(x) == 1 and indirect(x) > 0
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let a = analyze(&c.program, &Options::default());
+    let checks: Vec<_> = a.findings.into_iter().filter(|f| f.kind == "check").collect();
+    insta::assert_snapshot!(render_findings(&checks), @"
+    check law.conflict check: failed: x = 6
+    check law.gap check: failed: x = 0
+    check law.missing check: failed: d = {7: missing}
+    check law.precondition check: failed: x = 0
+    check law.safe check: proved
+    ");
+}
+
+#[test]
+fn amendment_calls_take_part_in_compile_time_cycles() {
+    let c = stone::compile_sources(&[("law", r#"
+def a() -> Bool:
+    rule "base": return False
+
+def b() -> Bool:
+    rule "calls a": return a()
+
+@amends(a)
+def amend() -> Bool:
+    rule "amendment" if True, beats "base": return b()
+"#)]);
+    let errors: Vec<_> = c.diagnostics.iter().map(|d| format!("[{}] {}", d.code, d.message)).collect();
+    insta::assert_snapshot!(errors.join("\n"), @"[cycle] mutual recursion: `a` -> `b` -> `a`");
+}
+
+#[test]
+fn dead_norm_rules_and_money_cents() {
+    let c = stone::compile_sources(&[("law", r#"
+def duty() -> Norm:
+    permission = may("party", "pay")
+    rule "contract": return permission
+    rule "statute" if True, beats "contract": return must("party", "pay")
+
+def fee(x: Money) -> Money:
+    rule "fee" if x != €0.01:
+        return €1
+
+@check
+def is_whole_cent(x: Money):
+    assert x <= €0 or x >= €0.01
+
+@check
+def directional_rounding(x: Money):
+    assume x == -€0.01
+    assert floor(x / 3, 2) == -€0.01
+    assert ceil(x / 3, 2) == €0
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let a = analyze(&c.program, &Options::default());
+    insta::assert_snapshot!(render_findings(&a.findings), @r#"
+    conflict law.duty rule group: proved
+    gap law.duty rule group: proved
+    dead-rule law.duty rule "contract": failed
+    dead-rule law.duty rule "statute": proved
+    conflict law.fee rule group: proved
+    gap law.fee rule group: failed: x = €0.01
+    dead-rule law.fee rule "fee": proved
+    check law.is_whole_cent check: proved
+    check law.directional_rounding check: proved
+    "#);
+    let d = a.diagnostics.iter().find(|d| d.code == "dead-rule").unwrap();
+    insta::assert_snapshot!(&d.labels[0].1, @r#"rule "statute" beats it whenever it applies"#);
+}
+
 struct B {
     p: Program,
     src: String,
@@ -349,19 +462,19 @@ def tax(c: Company) -> Money:
     dead-rule law.tax rule "c": proved
     dead-rule law.tax rule "d": proved
 
-    [dead-rule] Warning: rule "a" of `tax` never applies
+    [dead-rule] Warning: rule "a" of `tax` can never win
        ╭─[ law.stone:6:5 ]
        │
      6 │     rule "a" if c.income > $100 and c.income < $50:
        │     ───────────────────────┬──────────────────────  
        │                            ╰──────────────────────── its condition is never true where the group is reached
     ───╯
-    [dead-rule] Warning: rule "b" of `tax` never applies
+    [dead-rule] Warning: rule "b" of `tax` can never win
        ╭─[ law.stone:8:5 ]
        │
      8 │     rule "b" if c.financial:
        │     ───────────┬───────────  
-       │                ╰───────────── another applicable rule always beats it
+       │                ╰───────────── rule "c" beats it whenever it applies
     ───╯
     "#);
 }
@@ -673,6 +786,7 @@ def salt_cap(t: Taxpayer, year: Int) -> Money:
 
 @check
 def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
+    assume year >= 2025
     if a.filing == b.filing == MARRIED_SEPARATE:
         joint = Taxpayer(filing=JOINT, magi=a.magi + b.magi)
         assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
@@ -758,7 +872,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     let assert_span = b.at("", "assert salt_cap(a, year)");
     b.body(
         check,
-        vec![Stmt::If {
+        vec![Stmt::Assume { cond: bin(BinOp::Ge, year(2), int(2025)), span: b.at("", "assume year >= 2025") }, Stmt::If {
             cond: both_separate,
             then: vec![Stmt::Let { local: joint, value: joint_value }, Stmt::Assert { cond: property, span: assert_span }],
             else_: vec![],
@@ -785,7 +899,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     conflict law.salt_cap rule group: proved
     gap law.salt_cap rule group: proved
     dead-rule law.salt_cap rule "(6)(B)": proved
-    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$250,000.01), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$278,881), year = 2025
+    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$625,715.90), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.02), year = 2029
 
     [gap] Error: no rule of `limitation_amount` applies
         ╭─[ law.stone:19:5 ]
@@ -806,13 +920,13 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │ Note: witness: year = 0
     ────╯
     [check-failed] Error: check `separate_never_beats_joint` fails
-        ╭─[ law.stone:44:9 ]
+        ╭─[ law.stone:45:9 ]
         │
-     44 │         assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
+     45 │         assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
-        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$250,000.01), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$278,881), year = 2025
+        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$625,715.90), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.02), year = 2029
     ────╯
     "#);
 }
@@ -892,14 +1006,14 @@ def stuck(x: Int) -> Int:
     cycle law.down recursion on `x`: proved
     cycle law.stuck recursion: failed
     division law.BAD division: failed
-    check law.uses_bad check: proved
+    check law.uses_bad check: failed: x = $0
     empty law.tail min/max: unknown: a witness may need lists longer than 3 items
     check law.tail check: unknown: a witness may need lists longer than 3 items
     check law.irrational check: unknown: the solver's model has values that are not rational numbers
     range law.rounded range: failed: x = 0%
     conflict law.stuck rule group: proved
     gap law.stuck rule group: proved
-    dead-rule law.stuck rule "a": unknown: a witness may need recursion deeper than 8 calls
+    dead-rule law.stuck rule "a": proved
     dead-rule law.stuck rule "b": failed
 
     [cycle] Error: the recursive call of `stuck` always runs; put it under an `if` or a rule with a condition so a base case can stop it
@@ -917,6 +1031,19 @@ def stuck(x: Int) -> Int:
        │          ╰──── here
        │ 
        │ Note: this happens for every input
+    ───╯
+    [check-failed] Error: check `uses_bad` fails
+       ╭─[ law.stone:5:1 ]
+       │
+     5 │ def uses_bad(x: Money):
+       │
+       ├─[ law.stone:5:1 ]
+       │
+     2 │ BAD = $1 / 0
+       │ ──────┬─────  
+       │       ╰─────── constant fails here
+       │ 
+       │ Note: witness: x = $0
     ───╯
     [unknown] Warning: could not decide empty (min/max) in `tail`
         ╭─[ law.stone:10:12 ]
@@ -954,16 +1081,7 @@ def stuck(x: Int) -> Int:
         │ 
         │ Note: witness: x = 0%
     ────╯
-    [unknown] Warning: could not decide dead-rule (rule "a") in `stuck`
-        ╭─[ law.stone:25:5 ]
-        │
-     25 │     rule "a":
-        │     ────┬───  
-        │         ╰───── not verified
-        │ 
-        │ Note: a witness may need recursion deeper than 8 calls
-    ────╯
-    [dead-rule] Warning: rule "b" of `stuck` never applies
+    [dead-rule] Warning: rule "b" of `stuck` can never win
         ╭─[ law.stone:27:5 ]
         │
      27 │     rule "b" else:

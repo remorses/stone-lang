@@ -193,6 +193,9 @@ fn check(args: &Args) -> ExitCode {
     let mut diags = compiled.diagnostics;
     diags.extend(result.diagnostics);
     print!("{}", compiled.sources.render(&diags));
+    for check in findings.iter().filter(|f| f.kind == "check" && f.status == analysis::Status::Proved) {
+        println!("proved: {}", check.func.rsplit('.').next().unwrap_or(&check.func));
+    }
     let count = |f: fn(&analysis::Status) -> bool| findings.iter().filter(|x| f(&x.status)).count();
     let proved = count(|s| matches!(s, analysis::Status::Proved));
     let failed = count(|s| matches!(s, analysis::Status::Failed { .. }));

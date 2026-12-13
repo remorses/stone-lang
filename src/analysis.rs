@@ -167,7 +167,7 @@ enum Question {
     Gap { group: usize, q: usize },
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
     Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, q: usize },
-    Check { q: usize, asserts: Vec<(Span, TermId)> },
+    Check { property: usize, errors: usize },
 }
 
 /// Satisfiable iff the asked-for situation can happen: the axioms and one of `goals`.
@@ -175,6 +175,7 @@ struct Query {
     unit: usize,
     goals: Vec<TermId>,
     label: String,
+    approximations: usize,
 }
 
 fn unit(owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> Unit {
@@ -184,26 +185,24 @@ fn unit(owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> U
 }
 
 fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<Question> {
-    let mut add = |goals: Vec<TermId>, label: String| {
-        queries.push(Query { unit, goals, label });
+    let mut add = |goals: Vec<TermId>, label: String, approximations| {
+        queries.push(Query { unit, goals, label, approximations });
         queries.len() - 1
     };
     let mut questions = Vec::new();
     for (gi, g) in sym.groups.iter().enumerate() {
-        questions.push(Question::Conflict { group: gi, q: add(vec![g.conflict], format!("g{gi}-conflict")) });
-        questions.push(Question::Gap { group: gi, q: add(vec![g.gap], format!("g{gi}-gap")) });
+        questions.push(Question::Conflict { group: gi, q: add(vec![g.conflict], format!("g{gi}-conflict"), sym.approx.len()) });
+        questions.push(Question::Gap { group: gi, q: add(vec![g.gap], format!("g{gi}-gap"), g.condition_approximations) });
         for (ri, r) in g.rules.iter().enumerate() {
-            let applicable = add(vec![r.applicable], format!("g{gi}-r{ri}-applicable"));
-            let remaining = add(vec![r.remaining], format!("g{gi}-r{ri}-remaining"));
+            let applicable = add(vec![r.applicable], format!("g{gi}-r{ri}-applicable"), g.condition_approximations);
+            let remaining = add(vec![r.remaining], format!("g{gi}-r{ri}-remaining"), g.condition_approximations);
             questions.push(Question::Dead { group: gi, rule: ri, applicable, remaining });
         }
     }
     // One question per error site; the same site can be reached several times (aggregates).
     let mut errors: Vec<(&smt::Site, Vec<TermId>)> = Vec::new();
-    let mut asserts = Vec::new();
     for site in &sym.sites {
-        if f.is_check && site.kind == ErrorKind::Assert {
-            asserts.push((site.span, site.guard));
+        if !site.report || (f.is_check && site.kind == ErrorKind::Assert) {
             continue;
         }
         let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition;
@@ -213,13 +212,14 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
         }
     }
     for (i, (site, guards)) in errors.into_iter().enumerate() {
-        let q = add(guards, format!("e{i}-{}", site.kind.code()));
+        let q = add(guards, format!("e{i}-{}", site.kind.code()), sym.approx.len());
         questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, q });
     }
     if f.is_check {
-        let guards: Vec<TermId> = asserts.iter().map(|(_, g)| *g).collect();
-        let q = add(guards, "check".into());
-        questions.push(Question::Check { q, asserts });
+        let guards = |property| sym.sites.iter().filter(|s| (s.report && s.kind == ErrorKind::Assert) == property).map(|s| s.guard).collect();
+        let property = add(guards(true), "check-assert".into(), sym.approx.len());
+        let errors = add(guards(false), "check-errors".into(), sym.approx.len());
+        questions.push(Question::Check { property, errors });
     }
     questions
 }
@@ -254,13 +254,13 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
                 missing = Some(m.clone());
                 Outcome::Unknown(m)
             }
-            Some(Answer::Sat(values)) => match classify(unit, &asserts[i], values) {
+            Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &asserts[i], values) {
                 Ok(model) => Outcome::Sat(model),
                 Err(Classified::Bad(r)) => Outcome::Unknown(r),
                 Err(Classified::Approximate(reasons)) => {
                     // Ask again with every approximation excluded: a model then is exact.
                     let mut a = asserts[i].clone();
-                    for p in &unit.sym.approx {
+                    for p in &unit.sym.approx[..queries[i].approximations] {
                         a.push(unit.sym.terms.not(p.reached));
                     }
                     retry.push((i, a, reasons));
@@ -287,7 +287,7 @@ fn refine(units: &mut [Unit], queries: &[Query], outcomes: &mut [Outcome], retry
         outcomes[i] = match answer {
             None | Some(Answer::Unsat) => Outcome::Unknown(needs),
             Some(Answer::Unknown(r) | Answer::NoSolver(r)) => Outcome::Unknown(r),
-            Some(Answer::Sat(values)) => match classify(unit, &a, values) {
+            Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &a, values) {
                 Ok(model) => Outcome::Sat(model),
                 Err(Classified::Bad(r)) => Outcome::Unknown(r),
                 Err(Classified::Approximate(_)) => Outcome::Unknown(needs),
@@ -315,7 +315,7 @@ fn polish(units: &mut [Unit], queries: &[Query], asserts: &[Vec<TermId>], outcom
             continue;
         }
         let mut a = asserts[i].clone();
-        for p in &unit.sym.approx {
+        for p in &unit.sym.approx[..queries[i].approximations] {
             a.push(unit.sym.terms.not(p.reached));
         }
         for t in fractional {
@@ -331,7 +331,7 @@ fn polish(units: &mut [Unit], queries: &[Query], asserts: &[Vec<TermId>], outcom
     let answers = run_batch(&jobs, &refs, options);
     for ((i, a), answer) in todo.into_iter().zip(answers) {
         if let Some(Answer::Sat(values)) = answer
-            && let Ok(model) = classify(&units[queries[i].unit], &a, values)
+            && let Ok(model) = classify(&units[queries[i].unit], queries[i].approximations, &a, values)
         {
             outcomes[i] = Outcome::Sat(model);
         }
@@ -346,7 +346,7 @@ enum Classified {
 }
 
 /// Self-check the model on the query (Cedar's decoder does the same) and look for approximations.
-fn classify(unit: &Unit, asserts: &[TermId], values: Vec<Option<smt::MVal>>) -> Result<Model, Classified> {
+fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<Option<smt::MVal>>) -> Result<Model, Classified> {
     let terms = &unit.sym.terms;
     if values.iter().any(|v| v.is_none()) {
         return Err(Classified::Bad("the solver's model has values that are not rational numbers".into()));
@@ -356,7 +356,7 @@ fn classify(unit: &Unit, asserts: &[TermId], values: Vec<Option<smt::MVal>>) -> 
         return Err(Classified::Bad("internal: the solver's model does not satisfy the query".into()));
     }
     let mut reasons: Vec<String> = Vec::new();
-    for p in &unit.sym.approx {
+    for p in &unit.sym.approx[..approximations] {
         if model.bool(terms, p.reached) != Some(false) && !reasons.contains(&p.reason) {
             reasons.push(p.reason.clone());
         }
@@ -489,13 +489,14 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bo
                     (Outcome::Unknown(reason), _) => (Status::Unknown { reason: reason.clone() }, None),
                     (Outcome::Unsat, applicable) => {
                         let why = match applicable {
-                            Outcome::Unsat if r.is_else => "another rule always applies",
-                            Outcome::Unsat => "its condition is never true where the group is reached",
-                            _ => "another applicable rule always beats it",
+                            Outcome::Unsat if r.is_else => "another rule always applies".into(),
+                            Outcome::Unsat => "its condition is never true where the group is reached".into(),
+                            _ if r.beaters.len() == 1 => format!("rule {:?} beats it whenever it applies", r.beaters[0]),
+                            _ if !r.beaters.is_empty() => format!("always beaten by one of: {}", r.beaters.iter().map(|b| format!("{b:?}")).collect::<Vec<_>>().join(", ")),
+                            _ => "another applicable rule always beats it".into(),
                         };
-                        let mut d = Diagnostic::warning("dead-rule", format!("rule {:?} of `{name}` never applies", r.cite), r.span).with_note(why);
-                        d.labels[0].1 = why.into();
-                        d.notes.clear();
+                        let mut d = Diagnostic::warning("dead-rule", format!("rule {:?} of `{name}` can never win", r.cite), r.span);
+                        d.labels[0].1 = why;
                         (Status::Failed { witness: String::new() }, Some(d))
                     }
                 };
@@ -521,15 +522,28 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bo
                 };
                 push(out, kind.code(), error_subject(*kind).into(), *span, status, diag);
             }
-            Question::Check { q, asserts } => {
-                let (status, diag, span) = match &outcomes[*q] {
+            Question::Check { property, errors } => {
+                let outcome = match (&outcomes[*property], &outcomes[*errors]) {
+                    (sat @ Outcome::Sat(_), _) | (_, sat @ Outcome::Sat(_)) => sat,
+                    (unknown @ Outcome::Unknown(_), _) | (_, unknown @ Outcome::Unknown(_)) => unknown,
+                    (unsat @ Outcome::Unsat, _) => unsat,
+                };
+                let (status, diag, span) = match outcome {
                     Outcome::Sat(model) => {
                         let mut model = model.clone();
                         let witness = sym.witness(program, &mut model);
-                        let span = asserts.iter().find(|(_, g)| model.bool(&sym.terms, *g) == Some(true)).map_or(f.span, |(s, _)| *s);
-                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), span).with_note(witness_note(&witness));
-                        d.labels[0].1 = "this assert fails".into();
-                        (Status::Failed { witness }, Some(d), span)
+                        let site = sym.sites.iter().find(|s| model.bool(&sym.terms, s.guard) == Some(true));
+                        let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
+                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at).with_note(witness_note(&witness));
+                        if let Some(s) = site {
+                            let span = s.precondition.map_or(s.span, |(_, assume)| assume);
+                            if at == span {
+                                d.labels[0].1 = "this assert fails".into();
+                            } else {
+                                d = d.with_label(span, format!("{} fails here", s.kind.code()));
+                            }
+                        }
+                        (Status::Failed { witness }, Some(d), at)
                     }
                     other => (status_of(other), None, f.span),
                 };
@@ -561,6 +575,10 @@ fn error_message(kind: ErrorKind) -> &'static str {
         ErrorKind::Date => "a date can be invalid or out of range (years -9999 to 9999)",
         ErrorKind::Range => "a value can be out of range",
         ErrorKind::Precondition => "a call can break a precondition",
+        ErrorKind::Gap => "no rule applies",
+        ErrorKind::Conflict => "applicable rules conflict",
+        ErrorKind::Constant => "a constant fails",
+        ErrorKind::UnencodedCall => "a call is not fully encoded",
     }
 }
 
@@ -574,6 +592,9 @@ fn error_subject(kind: ErrorKind) -> &'static str {
         ErrorKind::Date => "date",
         ErrorKind::Range => "range",
         ErrorKind::Precondition => "call",
+        ErrorKind::Gap | ErrorKind::Conflict => "rule group",
+        ErrorKind::Constant => "constant",
+        ErrorKind::UnencodedCall => "call",
     }
 }
 

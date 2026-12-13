@@ -1020,6 +1020,7 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
 
 #[derive(Clone, Debug)]
 pub enum Val {
+    Norm,
     Prim(TermId),
     Record(Rc<Vec<Val>>),
     /// `inner` is `None` only when the value is surely `None`.
@@ -1062,6 +1063,10 @@ pub enum ErrorKind {
     Range,
     /// A call that can break the callee's `assume` (a precondition).
     Precondition,
+    Gap,
+    Conflict,
+    Constant,
+    UnencodedCall,
 }
 
 impl ErrorKind {
@@ -1074,17 +1079,23 @@ impl ErrorKind {
             ErrorKind::Date => "date",
             ErrorKind::Range => "range",
             ErrorKind::Precondition => "precondition",
+            ErrorKind::Gap => "gap",
+            ErrorKind::Conflict => "conflict",
+            ErrorKind::Constant => "constant",
+            ErrorKind::UnencodedCall => "call",
         }
     }
 }
 
-/// An error in the analyzed function's own body (not in a callee), with its guard.
+/// A reachable error, with its guard.
 pub struct Site {
     pub kind: ErrorKind,
     pub span: Span,
     /// For `Precondition`: the callee and its `assume`.
     pub precondition: Option<(FuncId, Span)>,
     pub guard: TermId,
+    /// Also report this site as a standalone finding outside a `@check`.
+    pub report: bool,
 }
 
 /// A rule group in the analyzed function's own body.
@@ -1096,6 +1107,8 @@ pub struct GroupSite {
     pub gap: TermId,
     /// Reached and every applicable rule is beaten, or two remaining rules give different values.
     pub conflict: TermId,
+    /// Only approximations before the bodies can affect applicability.
+    pub condition_approximations: usize,
 }
 
 pub struct RuleSite {
@@ -1107,6 +1120,7 @@ pub struct RuleSite {
     /// Group reached and the rule survives `beats`.
     pub remaining: TermId,
     pub value: Option<Val>,
+    pub beaters: Vec<String>,
 }
 
 /// A place where the encoding used a fresh value instead of the exact one.
@@ -1298,6 +1312,10 @@ impl<'p> Ctx<'p> {
         self.frames.len() == 1 && self.in_const == 0
     }
 
+    fn checking(&self) -> bool {
+        self.frames.first().and_then(|f| f.func).is_some_and(|id| self.program.func(id).is_check)
+    }
+
     /// The current point runs: branch path, no error so far, no return yet.
     fn live(&mut self) -> TermId {
         let ret = match self.scopes.last() {
@@ -1315,8 +1333,8 @@ impl<'p> Ctx<'p> {
         if self.t.as_bool(guard) == Some(false) {
             return;
         }
-        if self.root() {
-            self.sites.push(Site { kind, span, precondition: None, guard });
+        if self.root() || (self.checking() && self.in_const == 0) {
+            self.sites.push(Site { kind, span, precondition: None, guard, report: self.root() });
         }
         self.add_err(guard);
     }
@@ -1478,23 +1496,28 @@ impl<'p> Ctx<'p> {
                 self.fail(ErrorKind::Assert, *span, nc);
             }
             Stmt::Assume { cond, span } => {
+                let before = self.err;
                 let c = self.prim(cond);
                 let live = self.live();
                 let nc = self.t.not(c);
                 let guard = self.t.and([live, nc]);
-                if self.t.as_bool(guard) == Some(false) {
-                    return;
-                }
                 // In the analyzed function an `assume` restricts the inputs (execution stops,
                 // unreported). In a function inlined by it, it is an obligation of the call.
-                if self.frames.len() == 2
+                if (self.frames.len() == 2 || (self.frames.len() > 2 && self.checking()))
                     && self.in_const == 0
-                    && let Some(callee) = self.frames[1].func
+                    && let Some(frame) = self.frames.last()
+                    && let Some(callee) = frame.func
                 {
-                    let call = self.frames[1].call;
-                    self.sites.push(Site { kind: ErrorKind::Precondition, span: call, precondition: Some((callee, *span)), guard });
+                    let no_previous_error = self.t.not(before);
+                    let evaluation_error = self.t.and([no_previous_error, self.err]);
+                    let failed = self.t.or([guard, evaluation_error]);
+                    if self.t.as_bool(failed) != Some(false) {
+                        self.sites.push(Site { kind: ErrorKind::Precondition, span: frame.call, precondition: Some((callee, *span)), guard: failed, report: self.frames.len() == 2 });
+                    }
                 }
-                self.add_err(guard);
+                if self.t.as_bool(guard) != Some(false) {
+                    self.add_err(guard);
+                }
             }
         }
     }
@@ -1556,6 +1579,7 @@ impl<'p> Ctx<'p> {
             let r = self.t.and([app[i], nb]);
             rem.push(r);
         }
+        let condition_approximations = self.approx.len();
         let mut vals: Vec<Option<Val>> = vec![None; n];
         for (i, r) in rules.iter().enumerate() {
             if self.t.as_bool(rem[i]) != Some(false) {
@@ -1590,9 +1614,19 @@ impl<'p> Ctx<'p> {
             for (i, r) in rules.iter().enumerate() {
                 let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[i] }]);
                 let remaining = self.t.and([p1, rem[i]]);
-                sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[i].clone() });
+                let beaters = rules.iter().enumerate()
+                    .filter(|&(j, o)| j != i && !o.is_else && o.beats.contains(&i) && self.t.as_bool(app[j]) != Some(false))
+                    .map(|(_, o)| o.cite.clone()).collect();
+                sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[i].clone(), beaters });
             }
-            self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard });
+            self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard, condition_approximations });
+        }
+        if self.checking() && self.in_const == 0 {
+            for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
+                if self.t.as_bool(guard) != Some(false) {
+                    self.sites.push(Site { kind, span: group.span, precondition: None, guard, report: false });
+                }
+            }
         }
         let failed = self.t.or([gap_guard, conflict_guard]);
         self.add_err(failed);
@@ -1704,9 +1738,7 @@ impl<'p> Ctx<'p> {
     /// Constants are compiled once, apart; their errors stop every path that reads them.
     fn constant(&mut self, id: ConstId, ty: &Type) -> Val {
         if let Some((v, e)) = self.consts.get(&id).cloned() {
-            let live = self.live();
-            let g = self.t.and([live, e]);
-            self.add_err(g);
+            self.constant_error(id, e);
             return v;
         }
         if !self.consts_running.insert(id) {
@@ -1726,10 +1758,27 @@ impl<'p> Ctx<'p> {
         self.err = err;
         self.consts_running.remove(&id);
         self.consts.insert(id, (v.clone(), e));
-        let live = self.live();
-        let g = self.t.and([live, e]);
-        self.add_err(g);
+        self.constant_error(id, e);
         v
+    }
+
+    fn constant_error(&mut self, id: ConstId, e: TermId) {
+        let live = self.live();
+        let guard = self.t.and([live, e]);
+        if self.checking() && self.in_const == 0 && self.t.as_bool(guard) != Some(false) {
+            self.sites.push(Site { kind: ErrorKind::Constant, span: self.program.const_(id).span, precondition: None, guard, report: false });
+        }
+        self.add_err(guard);
+    }
+
+    fn unencoded_call(&mut self, ty: &Type, span: Span, reason: &str) -> Val {
+        if self.checking() {
+            let guard = self.live();
+            if self.t.as_bool(guard) != Some(false) {
+                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, guard, report: false });
+            }
+        }
+        self.unknown(ty, reason)
     }
 
     fn call(&mut self, id: FuncId, args: &[Expr], ty: &Type, span: Span) -> Val {
@@ -1739,10 +1788,10 @@ impl<'p> Ctx<'p> {
         let depth = self.frames.iter().filter(|fr| fr.func == Some(id)).count();
         if depth >= self.cfg.unroll as usize {
             let reason = format!("recursion deeper than {} calls", self.cfg.unroll);
-            return self.unknown(ty, &reason);
+            return self.unencoded_call(ty, span, &reason);
         }
         if self.frames.len() >= MAX_INLINE {
-            return self.unknown(ty, &format!("calls nested deeper than {MAX_INLINE}"));
+            return self.unencoded_call(ty, span, &format!("calls nested deeper than {MAX_INLINE}"));
         }
         let mut env = vec![None; f.locals.len()];
         for (p, v) in f.params.iter().zip(vals) {
@@ -2086,7 +2135,7 @@ impl<'p> Ctx<'p> {
                 for a in args {
                     self.expr(a);
                 }
-                return self.unknown(ty, "Norm values are not encoded");
+                return self.fresh(ty);
             }
         };
         Val::Prim(t)
@@ -2384,6 +2433,7 @@ impl<'p> Ctx<'p> {
             }
             Type::Dict(_, v) => Val::Dict(Rc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
             Type::Unit | Type::Error => Val::Unit,
+            Type::Norm => Val::Norm,
             _ => Val::Prim(self.leaf(name, args, ty)),
         }
     }
@@ -2526,6 +2576,11 @@ impl<'p> Ctx<'p> {
                 self.t.and(eqs)
             }
             (Val::Unit, Val::Unit) => self.tt(),
+            (Val::Norm, Val::Norm) => {
+                let tt = self.tt();
+                self.approx(tt, "comparing Norm values");
+                self.fresh_prim(&Type::Bool)
+            }
             _ => {
                 let tt = self.tt();
                 self.approx(tt, "comparing dicts");
@@ -2544,6 +2599,7 @@ impl<'p> Ctx<'p> {
             Type::List(_) => Val::List { len: self.t.int(0), items: Rc::new(vec![]), exact: true },
             Type::Dict(..) => Val::Dict(Rc::new(Dict::Empty)),
             Type::Unit | Type::Error => Val::Unit,
+            Type::Norm => Val::Norm,
             _ => {
                 let sort = sort_of(ty);
                 Val::Prim(self.t.zero(sort))
@@ -2715,6 +2771,7 @@ impl SymFunc {
                 None => "?".into(),
             },
             (Val::Unit, _) => "None".into(),
+            (Val::Norm, _) => "<norm>".into(),
             _ => "?".into(),
         }
     }

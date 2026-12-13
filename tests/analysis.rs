@@ -1092,3 +1092,38 @@ def stuck(x: Int) -> Int:
     ────╯
     "#);
 }
+
+/// Division and remainder terms in the script of a function's axioms and error guards.
+fn divisions(c: &stone::Compiled, name: &str) -> String {
+    let f = c.program.funcs.iter().find(|f| f.name == name).expect("function");
+    let cfg = stone::smt::Config { unroll: 8, list_items: 3, today: None };
+    let mut sym = stone::smt::compile(&c.program, f.id, &cfg);
+    let guards: Vec<_> = sym.sites.iter().map(|s| s.guard).collect();
+    let mut asserts = sym.axioms.clone();
+    asserts.push(sym.terms.or(guards));
+    let script = sym.terms.script(&asserts, &[], 1000);
+    format!("div {}, mod {}", script.matches("(div ").count(), script.matches("(mod ").count())
+}
+
+#[test]
+fn constant_month_and_day_fold() {
+    // `date(y, 6, 30)` is valid for every year in range: its month and day stay constants, so
+    // `add_months` and `month` need no division of the month, only of the year.
+    let c = stone::compile_sources(&[("law", r#"
+@check
+def next_month(y: Int):
+    assume 2000 <= y <= 2100
+    assert month(add_months(date(y, 6, 30), 1)) == 7
+    assert day(add_months(date(y, 1, 31), 1)) >= 28
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    insta::assert_snapshot!(divisions(&c, "next_month"), @"div 0, mod 0");
+    let a = analyze(&c.program, &Options::default());
+    insta::assert_snapshot!(render_findings(&a.findings), @"
+    date law.next_month date: proved
+    date law.next_month date: proved
+    date law.next_month date: proved
+    date law.next_month date: proved
+    check law.next_month check: proved
+    ");
+}

@@ -314,6 +314,19 @@ impl Terms {
                 }
             }
         }
+        // A literal against an `ite` of literals: compare each branch.
+        for (x, y) in [(a, b), (b, a)] {
+            if literal(self.node(x))
+                && let Node::App(Op::Ite, xs) = self.node(y)
+                && literal(self.node(xs[1]))
+                && literal(self.node(xs[2]))
+            {
+                let (c, p, q) = (xs[0], xs[1], xs[2]);
+                let l = self.eq(x, p);
+                let r = self.eq(x, q);
+                return self.ite(c, l, r);
+            }
+        }
         let (a, b) = if a < b { (a, b) } else { (b, a) };
         self.app(Op::Eq, vec![a, b], Sort::Bool)
     }
@@ -468,6 +481,18 @@ impl Terms {
         }
         if let (Some(x), Some(y)) = (self.as_num(a), self.as_num(b)) {
             return self.bool(if strict { x < y } else { x <= y });
+        }
+        // A constant against an `ite` of constants: compare each branch (`1 <= ite(leap, 29, 28)`).
+        for (x, y, flip) in [(a, b, false), (b, a, true)] {
+            if self.as_num(x).is_some()
+                && let Node::App(Op::Ite, xs) = self.node(y)
+                && self.as_num(xs[1]).is_some()
+                && self.as_num(xs[2]).is_some()
+            {
+                let (c, p, q) = (xs[0], xs[1], xs[2]);
+                let (l, r) = if flip { (self.compare(p, x, strict), self.compare(q, x, strict)) } else { (self.compare(x, p, strict), self.compare(x, q, strict)) };
+                return self.ite(c, l, r);
+            }
         }
         self.app(if strict { Op::Lt } else { Op::Le }, vec![a, b], Sort::Bool)
     }
@@ -2525,12 +2550,14 @@ impl<'p> Ctx<'p> {
                 self.fail(ErrorKind::Date, span, bad);
                 // Cache only true calendar triples, including on branches where the
                 // constructor failed. Its value there is unobservable, so use the epoch.
-                let days = self.days_from_civil(y, m, d);
+                // Any year has a true triple: only the month and day decide (constant ones fold).
+                let month_day = self.valid_month_day(y, m, d);
+                let days = self.t.days_from_civil(y, m, d);
                 let zero = self.t.int(0);
                 let epoch = self.t.int(1970);
                 let one = self.t.int(1);
-                let date = self.t.ite(valid, days, zero);
-                let parts = (self.t.ite(valid, y, epoch), self.t.ite(valid, m, one), self.t.ite(valid, d, one));
+                let date = self.t.ite(month_day, days, zero);
+                let parts = (self.t.ite(month_day, y, epoch), self.t.ite(month_day, m, one), self.t.ite(month_day, d, one));
                 self.calendar.insert(date, parts);
                 date
             }
@@ -2553,7 +2580,7 @@ impl<'p> Ctx<'p> {
             Builtin::EndOfMonth => {
                 let d = self.arg(args, 0, &Type::Date);
                 let (y, m, dd) = self.civil_from_days(d);
-                let dim = self.days_in_month(y, m);
+                let dim = self.t.days_in_month(y, m);
                 let rest = self.t.sub(dim, dd);
                 let end = self.t.add(d, rest);
                 self.calendar.insert(end, (y, m, dim));
@@ -2569,7 +2596,7 @@ impl<'p> Ctx<'p> {
                     && matches!(self.t.node(args[1]), Node::Int(n) if n.is_one())
                 {
                     let (y, m, day) = self.civil_from_days(args[0]);
-                    let last = self.days_in_month(y, m);
+                    let last = self.t.days_in_month(y, m);
                     let rollover = self.t.eq(day, last);
                     let first = self.t.int(1);
                     let next = self.t.add_int(day, 1);
@@ -2745,35 +2772,6 @@ impl<'p> Ctx<'p> {
         Val::List { len, items: Rc::new(items), exact: false }
     }
 
-    /// Howard Hinnant's `days_from_civil` (value.rs) with floor division by constants.
-    fn days_from_civil(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
-        let t = &mut self.t;
-        let two = t.int(2);
-        let early = t.le(m, two);
-        let y1 = t.add_int(y, -1);
-        let yy = t.ite(early, y1, y);
-        let era = t.idiv(yy, 400);
-        let era400 = t.mul_int(era, 400);
-        let yoe = t.sub(yy, era400);
-        let m_late = t.add_int(m, -3);
-        let m_early = t.add_int(m, 9);
-        let mp = t.ite(early, m_early, m_late);
-        let mp153 = t.mul_int(mp, 153);
-        let mp153 = t.add_int(mp153, 2);
-        let doy = t.idiv(mp153, 5);
-        let doy = t.add(doy, d);
-        let doy = t.add_int(doy, -1);
-        let y365 = t.mul_int(yoe, 365);
-        let y4 = t.idiv(yoe, 4);
-        let y100 = t.idiv(yoe, 100);
-        let doe = t.add(y365, y4);
-        let doe = t.sub(doe, y100);
-        let doe = t.add(doe, doy);
-        let days = t.mul_int(era, 146_097);
-        let days = t.add(days, doe);
-        t.add_int(days, -719_468)
-    }
-
     /// Invert the forward map once per day term. A valid Gregorian triple is unique.
     /// Never constrain the day itself: even dead branches can contain out-of-range days.
     fn civil_from_days(&mut self, days: TermId) -> (TermId, TermId, TermId) {
@@ -2790,7 +2788,7 @@ impl<'p> Ctx<'p> {
         let m = self.fresh_prim(&Type::Int);
         let d = self.fresh_prim(&Type::Int);
         let valid = self.valid_month_day(y, m, d);
-        let encoded = self.days_from_civil(y, m, d);
+        let encoded = self.t.days_from_civil(y, m, d);
         let equal = self.t.eq(days, encoded);
         self.axioms.extend([valid, equal]);
         self.calendar.insert(days, (y, m, d));
@@ -2820,8 +2818,8 @@ impl<'p> Ctx<'p> {
             // Equal month indices imply the same last day, including leap February.
             let same = self.t.eq(ma, mb);
             let different = self.t.not(same);
-            let end_a = self.days_in_month(a.0, a.1);
-            let end_b = self.days_in_month(b.0, b.1);
+            let end_a = self.t.days_in_month(a.0, a.1);
+            let end_b = self.t.days_in_month(b.0, b.1);
             let equal = self.t.eq(end_a, end_b);
             self.axioms.push(self.t.or([different, equal]));
         }
@@ -2846,38 +2844,9 @@ impl<'p> Ctx<'p> {
             conds.push(t.le(lo, x));
             conds.push(t.le(x, hi));
         }
-        let dim = self.days_in_month(y, m);
+        let dim = self.t.days_in_month(y, m);
         conds.push(self.t.le(d, dim));
         self.t.and(conds)
-    }
-
-    /// Days in month `m` (1..=12) of year `y`, Gregorian leap years.
-    fn days_in_month(&mut self, y: TermId, m: TermId) -> TermId {
-        let t = &mut self.t;
-        let zero = t.int(0);
-        let m4 = t.imod(y, 4);
-        let m100 = t.imod(y, 100);
-        let m400 = t.imod(y, 400);
-        let div4 = t.eq(m4, zero);
-        let div100 = t.eq(m100, zero);
-        let not100 = t.not(div100);
-        let div400 = t.eq(m400, zero);
-        let either = t.or([not100, div400]);
-        let leap = t.and([div4, either]);
-        let (d28, d29, d30, d31) = (t.int(28), t.int(29), t.int(30), t.int(31));
-        let feb_days = t.ite(leap, d29, d28);
-        let short: Vec<TermId> = [4, 6, 9, 11]
-            .iter()
-            .map(|&k| {
-                let k = t.int(k);
-                t.eq(m, k)
-            })
-            .collect();
-        let is_short = t.or(short);
-        let two = t.int(2);
-        let is_feb = t.eq(m, two);
-        let other = t.ite(is_short, d30, d31);
-        t.ite(is_feb, feb_days, other)
     }
 
     /// `add_months(d, n)`: same day `n` months later, clamped to the end of a shorter month.
@@ -2896,10 +2865,10 @@ impl<'p> Ctx<'p> {
         let m2 = t.imod(total, 12);
         let m2 = t.add_int(m2, 1);
         self.fail(ErrorKind::Date, span, bad);
-        let dim = self.days_in_month(y2, m2);
+        let dim = self.t.days_in_month(y2, m2);
         let shorter = self.t.lt(dim, d);
         let d2 = self.t.ite(shorter, dim, d);
-        let days = self.days_from_civil(y2, m2, d2);
+        let days = self.t.days_from_civil(y2, m2, d2);
         self.calendar.insert(days, (y2, m2, d2));
         days
     }
@@ -2913,7 +2882,7 @@ impl<'p> Ctx<'p> {
         let n = self.t.mul_int(years, 12);
         let n = self.t.add(n, mb);
         let n = self.t.sub(n, ma);
-        let dim = self.days_in_month(yb, mb);
+        let dim = self.t.days_in_month(yb, mb);
         let shorter = self.t.lt(dim, da);
         let xd = self.t.ite(shorter, dim, da);
         let forward = self.t.le(a, b);
@@ -3156,6 +3125,66 @@ impl<'p> Ctx<'p> {
     }
 }
 
+/// Calendar arithmetic, for a valid month (1..=12) and day of any year.
+impl Terms {
+    /// Howard Hinnant's `days_from_civil` (value.rs) with floor division by constants.
+    pub(crate) fn days_from_civil(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
+        let t = self;
+        let two = t.int(2);
+        let early = t.le(m, two);
+        let y1 = t.add_int(y, -1);
+        let yy = t.ite(early, y1, y);
+        let era = t.idiv(yy, 400);
+        let era400 = t.mul_int(era, 400);
+        let yoe = t.sub(yy, era400);
+        let m_late = t.add_int(m, -3);
+        let m_early = t.add_int(m, 9);
+        let mp = t.ite(early, m_early, m_late);
+        let mp153 = t.mul_int(mp, 153);
+        let mp153 = t.add_int(mp153, 2);
+        let doy = t.idiv(mp153, 5);
+        let doy = t.add(doy, d);
+        let doy = t.add_int(doy, -1);
+        let y365 = t.mul_int(yoe, 365);
+        let y4 = t.idiv(yoe, 4);
+        let y100 = t.idiv(yoe, 100);
+        let doe = t.add(y365, y4);
+        let doe = t.sub(doe, y100);
+        let doe = t.add(doe, doy);
+        let days = t.mul_int(era, 146_097);
+        let days = t.add(days, doe);
+        t.add_int(days, -719_468)
+    }
+    /// Days in month `m` (1..=12) of year `y`, Gregorian leap years.
+    pub(crate) fn days_in_month(&mut self, y: TermId, m: TermId) -> TermId {
+        let t = self;
+        let zero = t.int(0);
+        let m4 = t.imod(y, 4);
+        let m100 = t.imod(y, 100);
+        let m400 = t.imod(y, 400);
+        let div4 = t.eq(m4, zero);
+        let div100 = t.eq(m100, zero);
+        let not100 = t.not(div100);
+        let div400 = t.eq(m400, zero);
+        let either = t.or([not100, div400]);
+        let leap = t.and([div4, either]);
+        let (d28, d29, d30, d31) = (t.int(28), t.int(29), t.int(30), t.int(31));
+        let feb_days = t.ite(leap, d29, d28);
+        let short: Vec<TermId> = [4, 6, 9, 11]
+            .iter()
+            .map(|&k| {
+                let k = t.int(k);
+                t.eq(m, k)
+            })
+            .collect();
+        let is_short = t.or(short);
+        let two = t.int(2);
+        let is_feb = t.eq(m, two);
+        let other = t.ite(is_short, d30, d31);
+        t.ite(is_feb, feb_days, other)
+    }
+}
+
 impl Terms {
     fn add_int(&mut self, a: TermId, k: impl Into<BigInt>) -> TermId {
         let k = self.int(k);
@@ -3385,6 +3414,25 @@ mod tests {
         // Division by a constant is a multiplication.
         let d = t.div(r, half);
         assert!(matches!(t.node(d), Node::App(Op::Mul, _)));
+    }
+
+    #[test]
+    fn calendar_terms_match_value() {
+        let mut t = Terms::default();
+        for y in [-9999, -401, -400, -100, -1, 0, 1, 4, 100, 1900, 1969, 1970, 2000, 2023, 2024, 2100, 2400, 9999] {
+            for m in 1..=12 {
+                let (yt, mt) = (t.int(y), t.int(m));
+                let dim = t.days_in_month(yt, mt);
+                let expected = value::days_in_month(y, m as u32) as i64;
+                assert_eq!(t.as_num(dim), Some(BigRational::from_integer(expected.into())), "{y}-{m}");
+                for d in [1, expected] {
+                    let dt = t.int(d);
+                    let days = t.days_from_civil(yt, mt, dt);
+                    let expected = value::days_from_civil(y, m as u32, d as u32);
+                    assert_eq!(t.as_num(days), Some(BigRational::from_integer(expected.into())), "{y}-{m}-{d}");
+                }
+            }
+        }
     }
 
     #[test]

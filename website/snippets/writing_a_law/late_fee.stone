@@ -1,0 +1,38 @@
+"""Commercial late-payment interest (inspired by EU Directive 2011/7/EU)."""
+
+ECB_REF_RATE = 2.5%
+
+class Debtor(Enum):
+    BUSINESS
+    PUBLIC_AUTHORITY
+
+class Invoice:
+    debtor: Debtor
+    amount: Money
+    due_date: Date
+    paid_on: Date
+    grace_days: Int
+
+def interest_rate(inv: Invoice) -> Percent:
+    rule "art. 3(1)":
+        "Statutory interest for late payment is the ECB reference rate plus 8 percentage points."
+        return ECB_REF_RATE + 8%
+
+def days_overdue(inv: Invoice) -> Int:
+    return max(inv.paid_on - inv.due_date, 0)
+
+def late_charge(inv: Invoice) -> Money:
+    assume inv.amount >= €0 and inv.grace_days >= 0
+    overdue = days_overdue(inv)
+    rule "art. 6(1)" if overdue > inv.grace_days:
+        "Creditor is entitled to a fixed minimum recovery sum of EUR 40 plus daily interest."
+        interest = round(inv.amount * interest_rate(inv) * overdue / 365, 2)
+        return €40 + interest
+    rule "art. 6(1), on time" else:
+        return €0
+
+@check
+def on_time_pays_zero(inv: Invoice):
+    assume inv.amount >= €0 and inv.grace_days >= 0
+    assume inv.paid_on <= inv.due_date
+    assert late_charge(inv) == €0

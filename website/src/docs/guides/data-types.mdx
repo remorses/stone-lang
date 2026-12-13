@@ -1,0 +1,120 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Records, enums, Optional, lists, and dicts"
+sidebarTitle: Records, enums and collections
+description: "Model structured legal facts in Stone using records, closed enums, Optional values, finite lists, dicts, and generator aggregates."
+icon: "lucide:boxes"
+prompt: |
+  Write the data types guide from @/docs/spec.md sections 2, 3, and 6,
+  and @/website/snippets/data_types/claims.stone. Cover class records, Enum,
+  Optional[T], list[T], dict[K, V], and generator aggregates.
+---
+
+Legal facts rarely fit into single numbers. Stone provides **five structural tools** — enums, records, `Optional`, lists, and dicts — all immutable and directly mapped to JSON.
+
+```stone title="claims.stone"
+class Status(Enum):
+    OPEN
+    APPROVED
+    REJECTED
+
+class Claim:
+    id: Text
+    amount: Money
+    status: Status
+    reviewer: Optional[Text]
+
+class Portfolio:
+    claims: list[Claim]
+    caps_by_year: dict[Int, Money]
+
+def approved_total(p: Portfolio) -> Money:
+    return sum(c.amount for c in p.claims if c.status == APPROVED)
+
+def any_rejected(p: Portfolio) -> Bool:
+    return any(c.status == REJECTED for c in p.claims)
+
+def approved_count(p: Portfolio) -> Int:
+    return count(c for c in p.claims if c.status == APPROVED)
+
+def capped_payout(p: Portfolio, year: Int) -> Money:
+    return min(approved_total(p), p.caps_by_year[year])
+```
+
+Run `capped_payout` on a portfolio with three claims and a 2026 cap of $1,000:
+
+```json title="claims.sample.json"
+{
+  "p": {
+    "claims": [
+      { "id": "C-1", "amount": 400, "status": "APPROVED", "reviewer": "Ada" },
+      { "id": "C-2", "amount": 900, "status": "APPROVED", "reviewer": null },
+      { "id": "C-3", "amount": 250, "status": "REJECTED", "reviewer": "Ada" }
+    ],
+    "caps_by_year": {
+      "2026": 1000
+    }
+  },
+  "year": 2026
+}
+```
+
+```bash
+stone run claims.stone capped_payout --input claims.sample.json
+```
+
+```text
+"1000"
+```
+
+## Enums (`class Name(Enum)`)
+
+An **enum** defines a closed set of legal categories, one variant per line.
+
+- Reference variants as `Status.APPROVED` or bare `APPROVED` (bare names work whenever unambiguous across enums in scope).
+- Enums support `==` and `!=`, plus exhaustive [`match`](./match.mdx) statements.
+- In JSON, enum variants are plain strings (`"APPROVED"`).
+
+## Records (`class Name`)
+
+A **record** groups typed fields like a Python `@dataclass`, with no methods and no inheritance.
+
+- **Named construction** — Construct records with keyword arguments for every field: `Claim(id="C-1", amount=$400, status=APPROVED, reviewer=None)`. Positional arguments are not allowed on record constructors.
+- **No direct self-recursion** — A record cannot contain itself directly, but `Optional[Taxpayer]` or `list[Node]` is allowed.
+
+## Optional values (`Optional[T]`)
+
+Use **`Optional[T]`** for facts that may be absent (a spouse, a notification date, an appraisal).
+
+- Any `T` value converts implicitly to `Optional[T]`, so you can write `return None` or `return $500` in a function returning `Optional[Money]`.
+- You cannot access fields on `Optional[Record]` directly; unwrap it with [`match`](./match.mdx) first.
+- Comparing with `== None` and `!= None` is allowed on optionals.
+
+<Aside>
+<Note>
+When calling a function via `stone run`, an `Optional[T]` top-level parameter may be omitted from the JSON input object and defaults to `None`. Record fields must still be explicitly present (use `null`).
+</Note>
+</Aside>
+
+## Lists (`list[T]`) and aggregates
+
+Lists are finite ordered sequences (`[a, b, c]`), indexed from `0` with `xs[i]`, with length `len(xs)`. Out-of-bounds indexing is a runtime error (`[missing-key]`) and checked statically by `stone check` (`[index]`).
+
+Stone has **no runtime `for` loops**. Instead, iterate over lists with **six generator aggregates**:
+
+| Aggregate                   | Empty list result           | Example                                                   |
+| --------------------------- | --------------------------- | --------------------------------------------------------- |
+| `sum(e for x in xs if c)`   | `0` (in `e`'s numeric type) | `sum(c.amount for c in p.claims if c.status == APPROVED)` |
+| `count(x for x in xs if c)` | `0` (`Int`)                 | `count(c for c in p.claims if c.status == APPROVED)`      |
+| `any(b for x in xs if c)`   | `False`                     | `any(c.status == REJECTED for c in p.claims)`             |
+| `all(b for x in xs if c)`   | `True`                      | `all(c.amount > $0 for c in p.claims)`                    |
+| `min(e for x in xs if c)`   | Runtime error `[empty]`     | `min(c.amount for c in p.claims)`                         |
+| `max(e for x in xs if c)`   | Runtime error `[empty]`     | `max(c.amount for c in p.claims)`                         |
+
+## Dicts (`dict[K, V]`)
+
+A **dict** is a finite lookup map from keys `K` to values `V`, supplied as input facts (there is no dict literal syntax).
+
+- Look up a value with `d[k]`; check its size with `len(d)`.
+- If `k` is absent at runtime, Stone reports `[missing-key]`. `stone check` actively searches for missing keys — for example a young company lacking `revenue[year - 2]` in [Italian IRES art. 84](../examples/italian-ires.mdx).
+- In JSON, dicts with `Text` or `Int` keys accept either a JSON object (`{"2026": 1000}`) or an array of `[key, value]` pairs (`[[2026, 1000]]`). Other key types use `[key, value]` pairs.

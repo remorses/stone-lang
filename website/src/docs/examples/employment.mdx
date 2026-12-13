@@ -1,0 +1,106 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Italian employment contract and CCNL Terziario"
+sidebarTitle: Employment contract
+description: "Walk through an Italian CCNL Terziario shop-assistant contract where art. 2077 c.c. overrides below-minimum pay and excessive trial periods."
+icon: "lucide:briefcase"
+prompt: |
+  Write the Employment contract walkthrough from @/laws/contracts-work/it/contratti/assunzione.stone.
+  Show multi-module imports from CCNL Terziario and art. 2120 c.c., art. 2077 c.c. overriding
+  illegal pay and trial clauses, real stone run --trace outputs, and stone check verification.
+---
+
+`laws/contracts-work/it/contratti/assunzione.stone` models a real Italian **open-ended employment letter** (shop assistant, IV livello, CCNL Terziario Confcommercio). It imports four statutory and collective-bargaining modules (`it.ccnl_terziario.*` and `it.cc.art2120`) and demonstrates **art. 2077 c. 2 c.c.** automatically replacing contract clauses that fall below collective-agreement floors.
+
+## Key clauses in `it/contratti/assunzione.stone`
+
+Two clauses are drafted to trigger mandatory statutory replacement: **§3** sets a fixed €1,850 gross monthly pay that the February 2027 CCNL wage tranche overtakes, and **§5** writes a 90-day trial period where art. 121 CCNL caps IV livello at 60 working days.
+
+```stone title="laws/contracts-work/it/contratti/assunzione.stone (excerpt)"
+from it.ccnl_terziario.retribuzione import Level, Straordinario, in_range, minimo, scatti, importo_scatto, normale_retribuzione, quota_oraria, maggiorazione, mesi_interi, in_servizio_fino, FIRST_TABLE
+from it.ccnl_terziario.rapporto import Durata, prova_massima, fascia, preavviso_licenziamento, preavviso_dimissioni, decorrenza_preavviso, ferie_maturate, permessi_mese
+from it.ccnl_terziario.malattia import Malattia, Quota, indennita, certificati_validi
+from it.cc.art2120 import tfr_dopo_un_anno, tfr_quota
+
+def retribuzione(c: Contratto, d: Date) -> Money:
+    """Monthly gross pay on `d` (retribuzione di fatto, art. 208 CCNL)."""
+    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1)
+    rule "Contratto §3":
+        "La retribuzione mensile lorda è di € 1.850,00 per 14 mensilità, comprensiva del minimo tabellare del livello e di un superminimo individuale assorbibile da futuri aumenti contrattuali; gli scatti di anzianità maturano in aggiunta. La retribuzione è corrisposta entro il giorno 10 del mese successivo."
+        return c.retribuzione_pattuita + importo_scatto(c.livello) * scatti(c.assunzione, d)
+    rule "art. 2077 c. 2 c.c." if c.retribuzione_pattuita < minimo(c.livello, d), beats "Contratto §3":
+        "Le clausole difformi dei contratti individuali, preesistenti o successivi al contratto collettivo, sono sostituite di diritto da quelle del contratto collettivo, salvo che contengano speciali condizioni più favorevoli ai prestatori di lavoro."
+        return normale_retribuzione(c.livello, c.assunzione, d)
+
+def prova(c: Contratto) -> Durata:
+    assume c.prova.unit == prova_massima(c.livello).unit
+    rule "Contratto §5":
+        "L'assunzione è subordinata al superamento di un periodo di prova di 90 giorni di lavoro effettivo."
+        return c.prova
+    rule "art. 2077 c. 2 c.c." if c.prova.amount > prova_massima(c.livello).amount, beats "Contratto §5":
+        "Le clausole difformi dei contratti individuali [...] sono sostituite di diritto da quelle del contratto collettivo"
+        return prova_massima(c.livello)
+
+@check
+def pay_never_below_ccnl_minimum(c: Contratto, d: Date):
+    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1)
+    assert retribuzione(c, d) >= minimo(c.livello, d) + importo_scatto(c.livello) * scatti(c.assunzione, d)
+
+@check
+def trial_never_longer_than_ccnl(c: Contratto):
+    assume c.prova.unit == prova_massima(c.livello).unit
+    assert prova(c).amount <= prova_massima(c.livello).amount
+```
+
+## Running `retribuzione` and `prova` with `--trace`
+
+On February 2027 (`assunzione.feb2027.json`), the new CCNL wage tranche pushes the IV livello minimum to **€1,858.75**, so **art. 2077 c. 2 c.c.** beats `"Contratto §3"` automatically:
+
+```bash
+cd laws/contracts-work
+stone run it/contratti/assunzione.stone retribuzione --input it/contratti/assunzione.feb2027.json --trace
+```
+
+```text
+it.contratti.assunzione.retribuzione = 1858.75
+  applicable: "Contratto §3", "art. 2077 c. 2 c.c."
+  by "art. 2077 c. 2 c.c.": "Le clausole difformi dei contratti individuali, preesistenti o successivi al contratto collettivo, sono sostituite di diritto da quelle del contratto collettivo, salvo che contengano speciali condizioni più favorevoli ai prestatori di lavoro."
+      it.ccnl_terziario.retribuzione.tranche_novembre = 35
+      it.ccnl_terziario.retribuzione.paga_base_marzo_2025 = 1222.46
+      it.ccnl_terziario.retribuzione.tranche_febbraio_2027 = 40
+    it.ccnl_terziario.retribuzione.contingenza = 524.22
+    it.ccnl_terziario.retribuzione.altri_elementi = 2.07
+"1858.75"
+```
+
+Similarly, running `prova` on the 90-day trial clause (`assunzione.prova.json`) cuts it down to **60 working days** under art. 121 CCNL:
+
+```bash
+stone run it/contratti/assunzione.stone prova --input it/contratti/assunzione.prova.json --trace
+```
+
+```text
+it.contratti.assunzione.prova = Durata(amount=60, unit=Unit.WORK_DAYS)
+  applicable: "Contratto §5", "art. 2077 c. 2 c.c."
+  by "art. 2077 c. 2 c.c.": "Le clausole difformi dei contratti individuali [...] sono sostituite di diritto da quelle del contratto collettivo"
+{
+  "amount": 60,
+  "unit": "WORK_DAYS"
+}
+```
+
+<Aside>
+<Info>
+The same file also computes 13th and 14th monthly salaries (`tredicesima`, `quattordicesima`), yearly **TFR severance accrual** by recursion on `y - 1` (`tfr`), overtime surcharges (`straordinario`), sick leave splits (`malattia`), and active party obligations (`doveri -> list[Norm]`).
+</Info>
+</Aside>
+
+## Checking properties
+
+`assunzione.stone` defines three `@check` properties verifying that:
+
+- **`pay_never_below_ccnl_minimum`** — monthly pay on any valid date is at least the CCNL minimum plus seniority steps.
+- **`trial_never_longer_than_ccnl`** — the enforceable trial period never exceeds `prova_massima` for the employee's level.
+- **`overtime_pays_more_than_an_hour`** — an overtime hour always pays at least the ordinary hourly rate.
+
+Notice that because `laws/contracts-work/` also contains California labor statutes and multi-year date/list tables, checking the whole pack takes longer than a single standalone contract; pass `--timeout` (for example `stone check it/contratti/assunzione.stone --timeout 5000`) when iterating on a large multi-jurisdiction folder.

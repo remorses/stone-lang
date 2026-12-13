@@ -1,0 +1,96 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Modules, imports, and project layout"
+sidebarTitle: Modules and imports
+description: "Organize statutes into directories where each .stone file path maps to its dotted module name, and share types and functions with from ... import."
+icon: "lucide:folder-tree"
+prompt: |
+  Write the Modules and imports guide from @/docs/spec.md section 2, @/src/loader.rs,
+  @/src/main.rs, and @/website/snippets/modules/. Explain module path = file path,
+  from ... import ..., --root, and why Stone loads every .stone file under the root.
+---
+
+In Stone, **every `.stone` file is a module** and its **dotted module path is its relative file path** from the project root without `.stone`. There are no `__init__.py` files and no separate manifest.
+
+```diagram
+  --root (project folder)
+    │
+    └── tax/
+         ├── rates.stone   ──> module `tax.rates`
+         └── calc.stone    ──> module `tax.calc`
+                                 `from tax.rates import Category, vat_rate`
+```
+
+## Importing names from another module
+
+Define shared constants, enums, records, and helper functions in one file (`tax/rates.stone`):
+
+```stone title="tax/rates.stone"
+BASE_RATE = 20%
+REDUCED_RATE = 10%
+
+class Category(Enum):
+    STANDARD
+    FOOD
+    BOOKS
+
+def vat_rate(cat: Category) -> Percent:
+    match cat:
+        case STANDARD:
+            return BASE_RATE
+        case _:
+            return REDUCED_RATE
+```
+
+Import them by dotted path in `tax/calc.stone`:
+
+```stone title="tax/calc.stone"
+from tax.rates import Category, vat_rate
+
+def gross_price(net: Money, cat: Category) -> Money:
+    return round(net * (100% + vat_rate(cat)), 2)
+```
+
+Run `gross_price` from the root directory (or pass `--root`):
+
+```bash
+stone run tax/calc.stone gross_price --input tax/calc.sample.json
+```
+
+```text
+"55"
+```
+
+<Aside>
+<Info>
+**Item order inside a module does not matter.** A function can call another function or reference a constant defined lower in the same file.
+</Info>
+</Aside>
+
+## Why Stone loads every file under `--root`
+
+Both `stone run` and `stone check` automatically discover and load **every `.stone` file under `--root`** (defaulting to the current working directory), even files that are not imported by the entry file.
+
+Why? Because in law, an **amending statute** lives in a separate file (for example `it/l208_2015/art1.stone`) and uses [`@amends`](./amendments.mdx) to modify an older statute (`it/tuir/art77.stone`) that never imported it. Loading the whole root ensures amendments are **always active** when you run or check the base law.
+
+## Organizing real statute trees
+
+Mirror the jurisdiction's official citation hierarchy in folders:
+
+```text
+examples/
+  it/
+    tuir/art77.stone          # module it.tuir.art77
+    l208_2015/art1.stone      # module it.l208_2015.art1
+  us/
+    usc/t26/s164.stone        # module us.usc.t26.s164
+  contracts/
+    lease.stone               # module contracts.lease
+```
+
+## Import rules and limits
+
+- **Only `from a.b import x, y` syntax** — wildcard imports (`import *`) are not supported; every imported symbol is explicit.
+- **Unique names per module** — defining or importing two items with the same name in one module is a `[name]` error.
+- **No import cycles** — circular `from ... import ...` dependencies between modules are rejected with `[import-cycle]`.
+- **Single currency per module** — each module uses one currency symbol (`$` or `€`); separate jurisdictions in separate modules can still coexist under the same root.

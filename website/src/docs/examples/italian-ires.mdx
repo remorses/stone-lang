@@ -1,0 +1,164 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Italian corporate tax: TUIR art. 77 and art. 84"
+sidebarTitle: Italian IRES (art. 77 & 84)
+description: "Walk through Italian IRES tax rate amendments (art. 77 TUIR + L. 208/2015) and loss carry-forward conflicts and missing keys (art. 84 TUIR)."
+icon: "lucide:building-2"
+prompt: |
+  Write the Italian IRES example walkthrough from @/examples/it/tuir/art77.stone,
+  @/examples/it/l208_2015/art1.stone, @/examples/it/tuir/art84.stone, and @/examples/README.md.
+  Show the code, real stone run --trace outputs, and real stone check findings.
+---
+
+Italian corporate income tax (**IRES**) showcases two of Stone's signature capabilities: **cross-file statutory amendments** (`@amends` in art. 77 TUIR) and **automatic discovery of real statutory faults** (a rule conflict and missing dict keys in art. 84 TUIR).
+
+## Art. 77 TUIR + L. 208/2015 (`@amends`)
+
+The base statute (`examples/it/tuir/art77.stone`) sets the standard 24% IRES rate and never mentions banks:
+
+```stone title="examples/it/tuir/art77.stone"
+IRES_RATE = 24%
+
+class Company:
+    name: Text
+    period: Int
+    net_income: Money
+    credit_or_financial: Bool
+
+def ires_rate(c: Company) -> Percent:
+    rule "77.1":
+        "L'imposta è commisurata al reddito complessivo netto con l'aliquota del 24 per cento."
+        return IRES_RATE
+
+def ires(c: Company) -> Money:
+    return ires_rate(c) * max(c.net_income, €0)
+```
+
+A separate statute (`examples/it/l208_2015/art1.stone`, the 2016 Stability Law) adds the **3.5 percentage-point bank surcharge** from 2017 onward via `@amends(ires_rate)`:
+
+```stone title="examples/it/l208_2015/art1.stone"
+from it.tuir.art77 import Company, IRES_RATE, ires_rate
+
+@amends(ires_rate)
+def comma_65(c: Company) -> Percent:
+    rule "L. 208/2015, art. 1, c. 65" if c.credit_or_financial and c.period >= 2017, beats "77.1":
+        "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
+        return IRES_RATE + 3.5%
+
+@check
+def rate_is_bounded(c: Company):
+    assert ires_rate(c) <= 27.5%
+
+@check
+def banks_pay_more(bank: Company, other: Company):
+    assume bank.credit_or_financial and bank.period >= 2017
+    assume not other.credit_or_financial
+    assert ires_rate(bank) >= ires_rate(other)
+```
+
+### Running art. 77 on a bank
+
+From `examples/`, running `ires` automatically loads `it/l208_2015/art1.stone` and traces the winning amendment:
+
+```bash
+cd examples
+stone run it/tuir/art77.stone ires --input it/tuir/art77.bank.json --trace
+```
+
+```text
+  it.tuir.art77.ires_rate = 27.5%
+    applicable: "77.1", "L. 208/2015, art. 1, c. 65"
+    by "L. 208/2015, art. 1, c. 65": "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
+"275000"
+```
+
+### Checking art. 77 and art. 1
+
+```bash
+stone check it/tuir/art77.stone
+stone check it/l208_2015/art1.stone
+```
+
+```text
+3 queries: 3 proved, 0 failed, 0 unknown
+3 queries: 3 proved, 0 failed, 0 unknown
+```
+
+## Art. 84 TUIR: loss carry-forward
+
+**Art. 84 TUIR** (`examples/it/tuir/art84.stone`) governs carrying corporate tax losses forward: ordinary losses offset up to 80% of income (comma 1), start-up losses from the first three periods offset 100% (comma 2), a change of control plus activity blocks carry-forward (comma 3), and a vitality test rescues losses when revenue and staff costs exceed 40% of the prior two-year average (comma 3-bis).
+
+Look at two excerpts from `examples/it/tuir/art84.stone`:
+
+```stone title="examples/it/tuir/art84.stone (excerpt)"
+def alive(c: Company, s: Sale) -> Bool:
+    assume plausible(c)
+    assume c.founded <= s.year <= c.period
+    r = reference_year(s)
+    revenue_ok = c.revenue[r] > 40% * ((c.revenue[r - 1] + c.revenue[r - 2]) / 2)
+    staff_ok = c.staff_costs[r] > 40% * ((c.staff_costs[r - 1] + c.staff_costs[r - 2]) / 2)
+    return revenue_ok and staff_ok
+
+def carried(c: Company, l: Loss) -> Bool:
+    assume plausible(c)
+    assume c.founded <= l.year < c.period
+    rule "84.1" if origin(c, l) == ORDINARY:
+        "può essere computata in diminuzione del reddito dei periodi d'imposta successivi"
+        return True
+    rule "84.2" if origin(c, l) == STARTUP:
+        "possono [...] essere computate in diminuzione del reddito complessivo dei periodi d'imposta successivi"
+        return True
+    rule "84.3" if hit_by_sale(c, l), beats "84.1":
+        "Le disposizioni del comma 1 non si applicano se le partecipazioni [...] vengono trasferite [...] e, inoltre, viene modificata l'attività principale"
+        return False
+    rule "84.3-bis" if hit_by_sale(c, l) and survives_sale(c), beats "84.3":
+        "Le disposizioni di cui al comma 3 non si applicano qualora [...] superiore al 40 per cento di quello risultante dalla media degli ultimi due esercizi anteriori"
+        return True
+```
+
+### Running art. 84 on a surviving company
+
+```bash
+stone run it/tuir/art84.stone deduction --input it/tuir/art84.sale-alive.json
+```
+
+```json
+{
+  "ordinary": "50000",
+  "startup": "0"
+}
+```
+
+### What `stone check` finds in art. 84
+
+Running `stone check it/tuir/art84.stone` surfaces **two real drafting issues** in the statute while proving `losses_never_exceed_income`:
+
+1. **`[conflict]` in `carried`** — Because comma 3 literally says *"Le disposizioni del comma 1 non si applicano"* (`beats "84.1"` only), a **start-up loss** (`"84.2"` → `True`) hit by a sale without vitality (`"84.3"` → `False`) causes both rules to survive and disagree!
+2. **`[missing-key]` in `alive`** — A company sold in its first or second year has no `revenue[r - 2]` or `staff_costs[r - 2]` entry for the 2-year average test.
+
+```text
+[missing-key] Error: a dict key can be missing in `alive`
+    ╭─[ it/tuir/art84.stone:88:18 ]
+    │
+ 88 │     revenue_ok = c.revenue[r] > 40% * ((c.revenue[r - 1] + c.revenue[r - 2]) / 2)
+    │                  ──────┬─────
+    │                        ╰─────── here
+...
+[conflict] Error: rules of `carried` give different values: "84.2" gives True, "84.3" gives False
+    ╭─[ it/tuir/art84.stone:106:5 ]
+...
+ 109 │     rule "84.2" if origin(c, l) == STARTUP:
+     │     ───────────────────┬───────────────────
+     │                        ╰───────────────────── "84.2" gives True
+     │
+ 113 │     rule "84.3" if hit_by_sale(c, l), beats "84.1":
+     │     ───────────────────────┬───────────────────────
+     │                            ╰───────────────────────── "84.3" gives False
+29 queries: 22 proved, 7 failed, 0 unknown
+```
+
+<Aside>
+<Info>
+Both faults reflect real Italian tax practice: Agenzia delle Entrate rulings and doctrine had to clarify how comma 3 applies to start-up losses and young companies. Stone surfaces both automatically.
+</Info>
+</Aside>

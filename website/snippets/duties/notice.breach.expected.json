@@ -1,0 +1,10 @@
+{
+  "function": "authority_notice",
+  "expected": {
+    "kind": "must",
+    "who": "Acme S.r.l.",
+    "action": "notify the supervisory authority",
+    "by": "2026-05-04",
+    "else": "16000000"
+  }
+}

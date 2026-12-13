@@ -1,0 +1,136 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Stone",
+  "scopeName": "source.stone",
+  "fileTypes": ["stone"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#decorators" },
+    { "include": "#definitions" },
+    { "include": "#keywords" },
+    { "include": "#booleans" },
+    { "include": "#types" },
+    { "include": "#builtins" },
+    { "include": "#literals" },
+    { "include": "#constants" },
+    { "include": "#type-names" },
+    { "include": "#calls" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "name": "comment.line.number-sign.stone",
+      "match": "#.*$"
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.double.stone",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [
+            { "name": "constant.character.escape.stone", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.triple.single.stone",
+          "begin": "'''",
+          "end": "'''",
+          "patterns": [
+            { "name": "constant.character.escape.stone", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.double.stone",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.stone", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.stone",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.stone", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "decorators": {
+      "name": "entity.name.tag.decorator.stone",
+      "match": "@[A-Za-z_][A-Za-z0-9_]*"
+    },
+    "definitions": {
+      "patterns": [
+        {
+          "match": "(\\bdef\\s+)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "2": { "name": "entity.name.function.stone" }
+          }
+        },
+        {
+          "match": "(\\bclass\\s+)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "2": { "name": "entity.name.class.stone" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "name": "keyword.control.stone",
+      "match": "\\b(?:class|def|return|if|elif|else|match|case|rule|beats|assert|assume|from|import|and|or|not|pass|for|in)\\b"
+    },
+    "booleans": {
+      "name": "constant.language.stone",
+      "match": "\\b(?:True|False|None)\\b"
+    },
+    "types": {
+      "name": "support.type.stone",
+      "match": "\\b(?:Bool|Int|Number|Money|Percent|Date|Text|Norm|Optional|Enum|list|dict)\\b"
+    },
+    "builtins": {
+      "name": "support.function.stone",
+      "match": "\\b(?:min|max|abs|floor|ceil|round|len|range|date|add_months|year|month|day|must|may|must_not|sum|any|all|count)\\b(?=\\s*\\()"
+    },
+    "literals": {
+      "patterns": [
+        {
+          "name": "constant.numeric.money.stone",
+          "match": "[$€]\\d[\\d_]*(?:\\.\\d[\\d_]*)?"
+        },
+        {
+          "name": "constant.numeric.percent.stone",
+          "match": "\\b\\d[\\d_]*(?:\\.\\d[\\d_]*)?%"
+        },
+        {
+          "name": "constant.numeric.stone",
+          "match": "\\b\\d[\\d_]*(?:\\.\\d[\\d_]*)?\\b"
+        }
+      ]
+    },
+    "constants": {
+      "name": "constant.other.stone",
+      "match": "\\b[A-Z][A-Z0-9_]{1,}\\b"
+    },
+    "type-names": {
+      "name": "entity.name.type.stone",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+    },
+    "calls": {
+      "name": "entity.name.function.stone",
+      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    "operators": {
+      "name": "keyword.operator.stone",
+      "match": "->|==|!=|<=|>=|[+\\-*/=<>]"
+    },
+    "punctuation": {
+      "name": "punctuation.separator.stone",
+      "match": "[\\[\\](),.:]"
+    }
+  }
+}

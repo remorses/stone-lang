@@ -1,0 +1,141 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Rules, beats, and else for legal exceptions"
+sidebarTitle: Rules, beats and else
+description: "Model statutory cases and exceptions with unordered Stone rule groups, explicit beats priorities, else fallbacks, and automatic conflict and gap detection."
+icon: "lucide:gavel"
+prompt: |
+  Write the Rules, beats, and else guide from @/docs/spec.md section 5 and @/website/snippets/rules/shift.stone.
+  Explain unordered evaluation, conflicts, gaps, explicit beats priorities, else fallbacks,
+  and how two rules agreeing on the same value do not conflict.
+---
+
+Ordinary programming languages use `if` / `elif` / `else`, where **line order silently resolves overlaps**. Laws do not work that way: statutes declare general rules and then carve out exceptions ("notwithstanding paragraph (1)..."). Stone's **`rule` groups** evaluate cases without order and flag every unresolved overlap or gap.
+
+## How a rule group is evaluated
+
+A function body may end with a **rule group**: one or more consecutive `rule` statements (optionally preceded by `assume` and local variable bindings).
+
+```diagram
+  All rules in group
+         │
+         v
+  1. Evaluate every non-else condition ──> applicable set
+         │
+         ├── empty? ──> use `else` rule (if present), else ERROR: gap
+         │
+         v
+  2. Drop rules beaten by another applicable rule (`beats "cite"`)
+         │
+         ├── empty? ──> ERROR: conflict (all applicable rules beaten)
+         │
+         v
+  3. Run remaining rule bodies
+         │
+         ├── different return values? ──> ERROR: conflict
+         v
+     Single agreed result + trace
+```
+
+<Aside>
+<Info>
+**All conditions are evaluated.** Even if one rule beats another, a runtime error (like a missing dict key or division by zero) in any rule condition fails the group.
+</Info>
+</Aside>
+
+## Catching a conflict before it ships
+
+Consider **5 U.S.C. 5343(f)**, which pays 7.5% for shifts mostly in the evening and 10% for shifts mostly at night. Without a priority between the two rules, a long shift overlapping both windows causes a **conflict**:
+
+```stone title="shift.stone (conflict)"
+class Shift:
+    evening_minutes: Int
+    night_minutes: Int
+    total_minutes: Int
+
+def differential_conflict(s: Shift) -> Percent:
+    assume s.total_minutes > 0
+    rule "(f)(1)" if 2 * s.evening_minutes > s.total_minutes:
+        "7.5 percent for shifts mostly between 3 p.m. and midnight."
+        return 7.5%
+    rule "(f)(2)" if 2 * s.night_minutes > s.total_minutes:
+        "10 percent for shifts mostly between 11 p.m. and 8 a.m."
+        return 10%
+    rule "(f), day work" else:
+        return 0%
+```
+
+Running `stone check shift.stone` reports the overlap and gives a concrete **witness**:
+
+```text
+[conflict] Error: rules of `differential_conflict` give different values: "(f)(1)" gives 7.5%, "(f)(2)" gives 10%
+    ╭─[ shift.stone:8:5 ]
+    │
+  8 │     rule "(f)(1)" if 2 * s.evening_minutes > s.total_minutes:
+    │     ────────────────────────────┬────────────────────────────
+    │                                 ╰────────────────────────────── these rules
+    │                                 │
+    │                                 ╰────────────────────────────── "(f)(1)" gives 7.5%
+    │
+ 11 │     rule "(f)(2)" if 2 * s.night_minutes > s.total_minutes:
+    │     ───────────────────────────┬───────────────────────────
+    │                                ╰───────────────────────────── "(f)(2)" gives 10%
+    │
+    │ Note: witness: s = Shift(evening_minutes=1, night_minutes=1, total_minutes=1)
+────╯
+```
+
+## Resolving conflicts with `beats`
+
+Add **`beats "(f)(1)"`** to state explicitly that the night differential overrides the evening differential when both apply:
+
+```stone title="shift.stone (fixed)"
+def differential(s: Shift) -> Percent:
+    assume s.total_minutes > 0
+    rule "(f)(1)" if 2 * s.evening_minutes > s.total_minutes:
+        "7.5 percent for shifts mostly between 3 p.m. and midnight."
+        return 7.5%
+    rule "(f)(2)" if 2 * s.night_minutes > s.total_minutes, beats "(f)(1)":
+        "10 percent for shifts mostly between 11 p.m. and 8 a.m."
+        return 10%
+    rule "(f), day work" else:
+        return 0%
+```
+
+When run on an overlapping 12-hour shift (`shift.overlap.json`: 420 evening minutes, 420 night minutes, 720 total), the trace records **both applicable rules** and the winner:
+
+```bash
+stone run shift.stone differential --input shift.overlap.json --trace
+```
+
+```text
+shift.differential = 10%
+  applicable: "(f)(1)", "(f)(2)"
+  by "(f)(2)": "10 percent for shifts mostly between 11 p.m. and 8 a.m."
+"10%"
+```
+
+## Four rule forms
+
+Every `rule` statement takes one of **four shapes**:
+
+| Syntax                                 | When it applies                                                             |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| `rule "cite":`                         | Always applicable (unconditional base rule)                                 |
+| `rule "cite" if cond:`                 | Applicable when `cond` is `True`                                            |
+| `rule "cite" if cond, beats "a", "b":` | Applicable when `cond` is `True`, and beats every rule cited `"a"` or `"b"` |
+| `rule "cite" else:`                    | Applicable only when no non-`else` rule applies (at most one per group)     |
+
+## Subtle rules to know
+
+- **Same return value means no conflict** — If two remaining rules both apply and return the **exact same value** (for example both return `True`), there is no conflict. Both cites appear as winners in the trace.
+- **Shared citations** — Multiple rules in the same group may share a citation string (for example two branches of `"33(1)"`). `beats "33(1)"` beats every rule with that citation.
+- **No self-beating** — A rule never beats itself, even if it cites its own name.
+- **Mutual beating is a conflict** — If two applicable rules beat each other and no third rule survives, the group fails with `"every applicable rule ... is beaten by another"`.
+- **Gaps** — If no non-`else` rule applies and there is no `else` rule, `stone check` reports `[gap]` and `stone run` fails at runtime with `[gap]`.
+
+<Aside>
+<Tip>
+Reserve **`if` / `else`** inside a function for internal mechanical branching (like checking a boolean flag in a helper). Use **`rule` groups** for legal provisions so you get conflict checks, gap checks, `@amends`, and audit traces.
+</Tip>
+</Aside>

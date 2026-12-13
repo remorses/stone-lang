@@ -1,0 +1,26 @@
+class Shift:
+    evening_minutes: Int
+    night_minutes: Int
+    total_minutes: Int
+
+def differential_conflict(s: Shift) -> Percent:
+    assume s.total_minutes > 0
+    rule "(f)(1)" if 2 * s.evening_minutes > s.total_minutes:
+        "7.5 percent for shifts mostly between 3 p.m. and midnight."
+        return 7.5%
+    rule "(f)(2)" if 2 * s.night_minutes > s.total_minutes:
+        "10 percent for shifts mostly between 11 p.m. and 8 a.m."
+        return 10%
+    rule "(f), day work" else:
+        return 0%
+
+def differential(s: Shift) -> Percent:
+    assume s.total_minutes > 0
+    rule "(f)(1)" if 2 * s.evening_minutes > s.total_minutes:
+        "7.5 percent for shifts mostly between 3 p.m. and midnight."
+        return 7.5%
+    rule "(f)(2)" if 2 * s.night_minutes > s.total_minutes, beats "(f)(1)":
+        "10 percent for shifts mostly between 11 p.m. and 8 a.m."
+        return 10%
+    rule "(f), day work" else:
+        return 0%

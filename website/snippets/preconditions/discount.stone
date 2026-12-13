@@ -1,0 +1,11 @@
+def apply_discount(price: Money, rate: Percent) -> Money:
+    assume price >= €0
+    assume 0% <= rate <= 100%
+    return price * (100% - rate)
+
+def member_price(price: Money) -> Money:
+    assume price >= €0
+    return apply_discount(price, 15%)
+
+def broken_caller(price: Money) -> Money:
+    return apply_discount(price, 15%)

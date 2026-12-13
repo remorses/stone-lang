@@ -1,0 +1,75 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Types, conversions, and unit arithmetic table"
+sidebarTitle: Types and unit table
+description: "Reference for every built-in and user type in Stone, implicit conversions, the full unit arithmetic table, and comparison rules."
+icon: "lucide:table"
+prompt: |
+  Write the Types and unit arithmetic reference from @/docs/spec.md section 3
+  and @/src/typeck.rs (arith and compare functions). List every type, implicit conversions,
+  exact unit arithmetic combinations, and comparison rules.
+---
+
+Stone is **statically typed** with dimensional checking for money, percentages, and calendar dates. Every type error is caught at compile time before running or invoking Z3.
+
+## Built-in and user types
+
+| Type          | Description                                                                 | JSON form                                              |
+| ------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `Bool`        | `True` or `False`                                                           | `true` / `false`                                       |
+| `Int`         | Arbitrary-precision signed integer                                          | JSON integer (or string if outside `i64`)              |
+| `Number`      | Exact rational number (never float)                                         | Exact decimal or fraction string (`"28.8"`, `"1/3"`)   |
+| `Money`       | Exact rational monetary amount; one currency symbol (`$` or `€`) per module | Exact decimal or fraction string (`"275000"`)          |
+| `Percent`     | Exact rational fraction (`24%` = `0.24`)                                    | Percent string (`"27.5%"`)                             |
+| `Date`        | Proleptic Gregorian calendar day (`-9999-01-01` to `9999-12-31`)            | ISO date string (`"2025-04-15"`)                       |
+| `Text`        | UTF-8 string (citations, party names, labels)                               | JSON string                                            |
+| `Norm`        | Duty, permission, or prohibition (`must`, `may`, `must_not`); output only   | Object `{kind, who, action, by, else}`                 |
+| `Optional[T]` | Either `None` or a `T`                                                      | `null` or the `T` JSON                                 |
+| `list[T]`     | Finite ordered list of `T`                                                  | JSON array                                             |
+| `dict[K, V]`  | Finite key-value map (`d[k]` fails if missing)                              | JSON object (for `Text`/`Int` keys) or `[[k, v], ...]` |
+| `Enum`        | User-defined closed set (`class Name(Enum)`)                                | Variant name string (`"JOINT"`)                        |
+| `Record`      | User-defined immutable struct (`class Name`)                                | JSON object with all fields                            |
+
+## Implicit conversions
+
+Stone performs only **two implicit conversions**:
+
+- **`Int` → `Number`** — An `Int` converts to `Number` wherever a `Number` is expected (including mixed `Int`/`Number` arithmetic and comparisons).
+- **`T` → `Optional[T]`** — Any value of type `T` converts to `Optional[T]` implicitly.
+
+No other implicit conversion exists: `Money`, `Percent`, `Date`, `Int`, and `Number` never silently coerce across units.
+
+## Unit arithmetic table
+
+Exact rules enforced by the type checker (`src/typeck.rs`):
+
+| Operator  | Left operand                        | Right operand                | Result type | Notes                                                         |
+| --------- | ----------------------------------- | ---------------------------- | ----------- | ------------------------------------------------------------- |
+| `+`, `-`  | `Int`                               | `Int`                        | `Int`       | Exact integer arithmetic                                      |
+| `+`, `-`  | `Int` / `Number`                    | `Int` / `Number`             | `Number`    | When at least one side is `Number`                            |
+| `+`, `-`  | `Money`                             | `Money`                      | `Money`     | Same currency within a module                                 |
+| `+`, `-`  | `Percent`                           | `Percent`                    | `Percent`   | E.g. `24% + 3.5% == 27.5%`                                    |
+| `+`, `-`  | `Date`                              | `Int`                        | `Date`      | Shift by days (error if outside `-9999..=9999`)               |
+| `-`       | `Date`                              | `Date`                       | `Int`       | Signed difference in days                                     |
+| `*`       | `Int`                               | `Int`                        | `Int`       | Exact integer product                                         |
+| `*`       | `Int` / `Number`                    | `Int` / `Number`             | `Number`    | When at least one side is `Number`                            |
+| `*`       | `Money`                             | `Int` / `Number` / `Percent` | `Money`     | Commutative (`scale * Money` also gives `Money`)              |
+| `*`       | `Percent`                           | `Percent`                    | `Percent`   | E.g. `50% * 20% == 10%`                                       |
+| `*`       | `Percent`                           | `Int` / `Number`             | `Number`    | Commutative (`96% * length` is a `Number`)                    |
+| `/`       | `Int` / `Number`                    | `Int` / `Number`             | `Number`    | Always exact rational (`1 / 2 == 0.5`); `/ 0` is `[division]` |
+| `/`       | `Money`                             | `Int` / `Number`             | `Money`     | Exact rational split                                          |
+| `/`       | `Money`                             | `Money`                      | `Number`    | Dimensionless ratio                                           |
+| `/`       | `Percent`                           | `Int` / `Number`             | `Percent`   | Exact rational split                                          |
+| unary `-` | `Int`, `Number`, `Money`, `Percent` | —                            | Same type   | Negation                                                      |
+
+<Aside>
+<Warning>
+Combinations not in this table — such as `Money * Money`, `Money + Percent`, `Money / Percent`, `Date + Date`, or `Int + Date` — are **compile-time `[type]` errors**.
+</Warning>
+</Aside>
+
+## Comparisons
+
+- **Equality (`==`, `!=`)** — Supported on values of the same type (with `Int`/`Number` and `T`/`Optional[T]` conversion) for `Bool`, `Int`, `Number`, `Money`, `Percent`, `Date`, `Text`, enums, records, `Optional`, `list`, and `dict`. `x == None` and `x != None` are allowed only when `x` is `Optional[T]`.
+- **Ordering (`<`, `<=`, `>`, `>=`)** — Supported only on `Int`, `Number`, `Money`, `Percent`, and `Date`. Ordering `Text`, `Bool`, enums, or `Optional` is a type error.
+- **Comparison chains** — `a <= b < c` desugars to `a <= b and b < c`, matching Python.

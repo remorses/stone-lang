@@ -1,0 +1,19 @@
+class Bill:
+    subtotal: Money
+    vat_rate: Percent
+    issued_on: Date
+    term_months: Int
+    paid_on: Date
+
+def due_on(b: Bill) -> Date:
+    return add_months(b.issued_on, b.term_months)
+
+def days_between(b: Bill) -> Int:
+    return b.paid_on - due_on(b)
+
+def total_due(b: Bill) -> Money:
+    tax = b.subtotal * b.vat_rate
+    return round(b.subtotal + tax, 2)
+
+def share_of_year(days: Int) -> Number:
+    return days / 365

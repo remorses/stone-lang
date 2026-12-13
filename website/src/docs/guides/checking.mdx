@@ -1,0 +1,168 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Reading stone check results and fixing faults"
+sidebarTitle: Reading stone check
+description: "Understand every stone check finding — conflict, gap, dead-rule, missing-key, check-failed, precondition, cycle, and unknown — and how to fix each one."
+icon: "lucide:search-check"
+prompt: |
+  Write the guide on reading stone check output from @/src/analysis.rs, @/docs/spec.md section 9,
+  and @/website/snippets/checking/faults.stone. Show real stone check output for conflict, gap,
+  dead-rule, missing-key, check-failed, precondition, cycle, and unknown, with clear fixes for each.
+---
+
+When you run **`stone check <file>`**, Stone parses and type-checks the whole module root, checks the call graph for cycles, and translates every rule group, runtime error site, precondition, and `@check` into Z3 queries. At the end, it prints a summary line:
+
+```text
+17 queries: 10 proved, 7 failed, 0 unknown
+```
+
+Every `failed` query produces an error (or warning) pointing at the exact span, plus a **witness** — a concrete input that reproduces the fault.
+
+## All eight `stone check` findings
+
+### 1. `[conflict]` — overlapping rules disagree
+
+Two or more rules can apply to the same input without one beating the other, and they return **different values** (or all applicable rules beat each other).
+
+```stone
+def has_conflict(score: Int) -> Text:
+    rule "pass" if score >= 50:
+        return "pass"
+    rule "honors" if score >= 90:
+        return "honors"
+    rule "fail" else:
+        return "fail"
+```
+
+```text
+[conflict] Error: rules of `has_conflict` give different values: "pass" gives "pass", "honors" gives "honors"
+    │ Note: witness: score = 90
+```
+
+**How to fix:** Add **`beats "pass"`** on rule `"honors"`, or tighten `"pass"` to `50 <= score < 90` if the cases are meant to be disjoint.
+
+### 2. `[gap]` — no rule applies
+
+There is an input for which **no non-`else` rule condition holds** and there is no `else` fallback.
+
+```stone
+def has_gap(age: Int) -> Money:
+    rule "child" if age < 18:
+        return $0
+    rule "adult" if age > 18:
+        return $10
+```
+
+```text
+[gap] Error: no rule of `has_gap` applies
+    │ Note: witness: age = 18
+```
+
+**How to fix:** Fix the boundary (`age >= 18`), add a rule for the missing case, or add a `rule "..." else:` fallback. If the input cannot occur in reality (e.g. `year >= 2018` in a post-2017 law), add an `assume` precondition.
+
+### 3. `[dead-rule]` — rule can never win
+
+A **warning** reporting a rule whose condition can never be true where the group is reached, or that is always beaten by another applicable rule.
+
+```stone
+def has_dead_rule(x: Int) -> Int:
+    rule "always":
+        return 1
+    rule "never" if x > 10 and x < 5:
+        return 2
+```
+
+```text
+[dead-rule] Warning: rule "never" of `has_dead_rule` never applies
+    │                     ╰────────────────── its condition is never true where the group is reached
+```
+
+**How to fix:** Check whether a condition is contradictory, shadowed by a broader `beats`, or rendered unreachable by an earlier `if` / `assume`.
+
+<Aside>
+<Info>
+A `[dead-rule]` finding is a **Warning** (it does not cause `stone check` to exit non-zero on its own), while `[conflict]`, `[gap]`, `[missing-key]`, `[precondition]`, `[cycle]`, and `[check-failed]` are **Errors** (exit code `1`).
+</Info>
+</Aside>
+
+### 4. `[missing-key]` — dict lookup may miss
+
+Z3 found a dict and key where **`d[k]` has no entry**.
+
+```stone
+def has_missing_key(rates: dict[Int, Percent], year: Int) -> Percent:
+    return rates[year]
+```
+
+```text
+[missing-key] Error: a dict key can be missing in `has_missing_key`
+    │ Note: witness: rates = {0: missing}, year = 0
+```
+
+**How to fix:** Decide whether this is a **real drafting defect** (as in Italian TUIR art. 84 for a company founded less than two years before a sale), or guard the lookup with an `if` / helper condition so the lookup only runs when the key exists.
+
+### 5. `[precondition]` — caller can break callee's `assume`
+
+A function calls another function without guaranteeing that the callee's **`assume` precondition** holds.
+
+```stone
+def needs_positive(x: Int) -> Int:
+    assume x > 0
+    return x
+
+def breaks_precondition(x: Int) -> Int:
+    return needs_positive(x)
+```
+
+```text
+[precondition] Error: `breaks_precondition` can call `needs_positive` when its precondition does not hold
+    │ Note: witness: x = 0
+```
+
+**How to fix:** Propagate `assume x > 0` to the caller if the domain limit applies to the caller too, or clamp/check `x` before calling `needs_positive`.
+
+### 6. `[check-failed]` — `@check` assertion broken
+
+Z3 found inputs satisfying every `assume` in a **`@check`** function that make an `assert` false.
+
+```stone
+@check
+def broken_property(x: Int):
+    assume x >= 0
+    assert x < 100
+```
+
+```text
+[check-failed] Error: check `broken_property` fails
+    │ Note: witness: x = 100
+```
+
+**How to fix:** Plug the witness into `stone run` to confirm whether the **law has a real bug** (such as the SALT cap marriage bonus in [26 U.S.C. 164](../examples/us-salt-cap.mdx)) or whether the `@check`'s `assume` was too loose.
+
+### 7. `[cycle]` — disallowed recursion
+
+Detected before Z3 runs on the **call graph**: either mutual recursion (`ping -> pong -> ping`) or self-recursion that does not strictly decrease an `Int` parameter by a positive constant under a guarded branch.
+
+```text
+[cycle] Error: mutual recursion: `ping` -> `pong` -> `ping`
+    │ Note: only a function calling itself on a smaller `Int` (like `year - 1`) is allowed
+```
+
+**How to fix:** Inline one helper or rewrite the recursion as direct self-recursion on a decreasing `Int` parameter (`n - 1` or `year - 1`) with a base case.
+
+### 8. `[unknown]` — solver could not decide
+
+A **warning** emitted when Z3 times out or hits a symbolic approximation bound (lists longer than **3 items**, recursion deeper than **8 calls**, or unencoded `Norm` values).
+
+```text
+[unknown] Warning: could not decide precondition (call) in `installments_due`
+    │ Note: a witness may need lists longer than 3 items
+```
+
+**How to fix:**
+
+- Raise `--timeout <ms>` if Z3 timed out on complex arithmetic (default is `10000` ms).
+- Factor arithmetic helpers out of `Norm`-returning functions so Z3 verifies the math cleanly.
+- For state machines and folds over lists, write inductive `@check` invariants on the **single-step function** rather than on the full event list.
+
+See the complete list of compile-time, runtime, and checker codes in [Diagnostic codes](../reference/diagnostics.mdx).

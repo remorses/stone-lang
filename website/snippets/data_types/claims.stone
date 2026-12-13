@@ -1,0 +1,26 @@
+class Status(Enum):
+    OPEN
+    APPROVED
+    REJECTED
+
+class Claim:
+    id: Text
+    amount: Money
+    status: Status
+    reviewer: Optional[Text]
+
+class Portfolio:
+    claims: list[Claim]
+    caps_by_year: dict[Int, Money]
+
+def approved_total(p: Portfolio) -> Money:
+    return sum(c.amount for c in p.claims if c.status == APPROVED)
+
+def any_rejected(p: Portfolio) -> Bool:
+    return any(c.status == REJECTED for c in p.claims)
+
+def approved_count(p: Portfolio) -> Int:
+    return count(c for c in p.claims if c.status == APPROVED)
+
+def capped_payout(p: Portfolio, year: Int) -> Money:
+    return min(approved_total(p), p.caps_by_year[year])

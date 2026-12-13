@@ -1,0 +1,147 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Escrow sale contract as a state machine"
+sidebarTitle: Escrow contract
+description: "Walk through Stone's escrow contract: state enum, event fold via recursion, payment and delivery deadlines, and four Z3-proved safety invariants."
+icon: "lucide:lock"
+prompt: |
+  Write the Escrow contract walkthrough from @/examples/contracts/escrow.stone and @/examples/README.md.
+  Show the code, running happy/refund/early-refund scenarios with --trace, and the 14/14 proved stone check output.
+---
+
+`examples/contracts/escrow.stone` models a **safe remote-purchase escrow** inspired by Solidity escrow contracts. Every clause is a pure rule in `next_state`, events fold via `n - 1` recursion, and **all 14 verification queries pass with zero unknowns**.
+
+```diagram
+  AWAITING_PAYMENT ──DEPOSIT (exact price, <= pay_by)──► AWAITING_DELIVERY
+                                                             │         │
+                                      CONFIRM_DELIVERY ──────┘         └──► REFUND_REQUEST
+                                              │                            (> deliver_by)
+                                              ▼                                   │
+                                          COMPLETE                                ▼
+                                                                              REFUNDED
+```
+
+## The Stone contract (`examples/contracts/escrow.stone`)
+
+```stone title="examples/contracts/escrow.stone"
+class State(Enum):
+    AWAITING_PAYMENT
+    AWAITING_DELIVERY
+    COMPLETE
+    REFUNDED
+
+class EventKind(Enum):
+    DEPOSIT
+    CONFIRM_DELIVERY
+    REFUND_REQUEST
+
+class Event:
+    kind: EventKind
+    on: Date
+    amount: Money
+
+class Escrow:
+    buyer: Text
+    seller: Text
+    price: Money
+    pay_by: Date
+    deliver_by: Date
+
+class Payout:
+    to_seller: Money
+    to_buyer: Money
+
+def next_state(e: Escrow, s: State, ev: Event) -> State:
+    rule "§1" if s == AWAITING_PAYMENT and ev.kind == DEPOSIT and ev.amount == e.price and ev.on <= e.pay_by:
+        "The buyer pays the exact price into escrow on or before the payment deadline."
+        return AWAITING_DELIVERY
+    rule "§2" if s == AWAITING_DELIVERY and ev.kind == CONFIRM_DELIVERY:
+        "When the buyer confirms delivery, the escrow releases the price to the seller."
+        return COMPLETE
+    rule "§3" if s == AWAITING_DELIVERY and ev.kind == REFUND_REQUEST and ev.on > e.deliver_by:
+        "If the goods are not delivered by the delivery deadline, the buyer may ask for the price back."
+        return REFUNDED
+    rule "§4" else:
+        "Any other event has no effect."
+        return s
+
+def payout(e: Escrow, s: State, ev: Event) -> Payout:
+    after = next_state(e, s, ev)
+    if s == AWAITING_DELIVERY and after == COMPLETE:
+        return Payout(to_seller=e.price, to_buyer=€0)
+    elif s == AWAITING_DELIVERY and after == REFUNDED:
+        return Payout(to_seller=€0, to_buyer=e.price)
+    else:
+        return Payout(to_seller=€0, to_buyer=€0)
+
+def state_after(e: Escrow, events: list[Event], n: Int) -> State:
+    assume 0 <= n <= len(events)
+    if n == 0:
+        return AWAITING_PAYMENT
+    else:
+        return next_state(e, state_after(e, events, n - 1), events[n - 1])
+
+def final_state(e: Escrow, events: list[Event]) -> State:
+    return state_after(e, events, len(events))
+
+@check
+def never_both_released_and_refunded(e: Escrow, s: State, ev: Event):
+    p = payout(e, s, ev)
+    assert p.to_seller == €0 or p.to_buyer == €0
+
+@check
+def complete_stays_complete(e: Escrow, ev: Event):
+    assert next_state(e, COMPLETE, ev) == COMPLETE
+    assert payout(e, COMPLETE, ev).to_buyer == €0
+
+@check
+def refunded_stays_refunded(e: Escrow, ev: Event):
+    assert next_state(e, REFUNDED, ev) == REFUNDED
+    assert payout(e, REFUNDED, ev).to_seller == €0
+
+@check
+def no_refund_before_deadline(e: Escrow, s: State, ev: Event):
+    assume ev.on <= e.deliver_by
+    assert next_state(e, s, ev) != REFUNDED or s == REFUNDED
+```
+
+## Running the happy path with `--trace`
+
+On `examples/contracts/escrow.happy.json` (deposit followed by delivery confirmation):
+
+```bash
+cd examples
+stone run contracts/escrow.stone final_state --input contracts/escrow.happy.json --trace
+```
+
+```text
+      contracts.escrow.next_state = State.AWAITING_DELIVERY
+        applicable: "§1"
+        by "§1": "The buyer pays the exact price into escrow on or before the payment deadline."
+    contracts.escrow.next_state = State.COMPLETE
+      applicable: "§2"
+      by "§2": "When the buyer confirms delivery, the escrow releases the price to the seller."
+"COMPLETE"
+```
+
+Other bundled fixtures demonstrate the edge cases:
+
+- `contracts/escrow.refund.json` — Refund requested on June 2 (after the May 31 deadline) → `"REFUNDED"`.
+- `contracts/escrow.early-refund.json` — Refund requested before the deadline falls through to `"§4"` → `"AWAITING_DELIVERY"`.
+- `contracts/escrow.wrong-amount.json` — Deposit of €1,000 when price is €1,200 has no effect → `"AWAITING_PAYMENT"`.
+
+## Checking all invariants with Z3
+
+```bash
+stone check contracts/escrow.stone
+```
+
+```text
+14 queries: 14 proved, 0 failed, 0 unknown
+```
+
+<Aside>
+<Info>
+Together, `never_both_released_and_refunded`, `complete_stays_complete`, and `refunded_stays_refunded` establish by induction over arbitrary event logs that escrow funds can leave at most once and never to both parties.
+</Info>
+</Aside>

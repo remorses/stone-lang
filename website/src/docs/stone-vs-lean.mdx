@@ -1,0 +1,118 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Stone vs Lean for writing and checking laws"
+sidebarTitle: Stone vs Lean
+description: "Compare Stone and plain Lean 4 on real statutes and contracts: automatic fault finding, rule priorities, units, solver limits, and trust."
+icon: "lucide:git-compare"
+prompt: |
+  Write the Stone vs Lean comparison page from @/docs/stone-vs-lean.md and @/examples/us/usc/t16/s5502.stone.
+  Show side-by-side statute examples, evidence from the law packs, honest tradeoffs where Lean is stronger,
+  and how the two complement each other.
+---
+
+For laws and contracts, **Stone finds errors** automatically; **Lean proves claims** you already suspect. Stone caught every logic fault tested across US Code sections, Italian tax law, and commercial contracts with a concrete witness and zero handwritten proofs. Lean remains stronger at **proof-kernel trust** and **unbounded mathematics**.
+
+## Side-by-side comparison
+
+| Capability                            | Plain Lean 4                                         | Stone                                                     |
+| ------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
+| Primary audience                      | Mathematicians, type theorists                       | Lawyers, drafters, Python developers                      |
+| Syntax                                | Dependent types, `fun`, `⟨⟩`, tactics                | Python syntax (`def`, `class`, `if`, `match`) plus `rule` |
+| Legal exceptions                      | Hand-written `if`/`else` where order hides conflicts | Unordered `rule ... beats "..."` with explicit priorities |
+| Finding rule conflicts                | Must suspect it and write a theorem                  | Automatic for every rule group, with a witness            |
+| Finding gaps                          | Model `Option` by hand, suspect it, prove it         | Automatic for every rule group, with a witness            |
+| Dead rules, missing keys, div-by-zero | Not checked unless proved by hand                    | Automatic                                                 |
+| Properties                            | Theorem + tactic proof (`omega`, `decide`)           | `@check` + `assert`; Z3 proves it or prints a witness     |
+| Money, percent, dates                 | `Rat`/`Int` by hand, no built-in units               | `$40_000`, `24%`, `date(2025, 4, 15)`, `add_months`       |
+| Amending another law                  | Edit the function or wire hooks manually             | `@amends(target)` in the amending law's file              |
+| Running a case                        | `#eval` without explanation                          | `stone run --trace` with winning cites and quotes         |
+| Trust base                            | Small verified kernel with proof certificates        | Z3 solver plus unverified Rust compiler                   |
+| Unbounded math & induction            | Excellent                                            | Bounded (lists up to 3 items, recursion unrolled 8 times) |
+
+## The same provision in both languages
+
+**16 U.S.C. 5502(6)** defines the `"length"` of a high seas fishing vessel built **after** July 18, 1982 and **before** July 18, 1982. A vessel built on that exact day has no defined length.
+
+In **Stone** (`examples/us/usc/t16/s5502.stone`), you transcribe the two clauses directly:
+
+```stone
+def length(v: Vessel) -> Number:
+    rule "(6)(A)" if v.built > date(1982, 7, 18):
+        "for any high seas fishing vessel built after July 18, 1982 [...]"
+        return max(96% * v.waterline_length, v.stem_to_rudder)
+    rule "(6)(B)" if v.built < date(1982, 7, 18):
+        "for any high seas fishing vessel built before July 18, 1982, registered length"
+        return v.registered_length
+```
+
+Running `stone check` finds the **gap** without anyone asking for it:
+
+```text
+[gap] Error: no rule of `length` applies
+    ╭─[ us/usc/t16/s5502.stone:18:5 ]
+    │
+ 18 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
+    │     ──────────────────────┬──────────────────────
+    │                           ╰──────────────────────── no rule applies
+    │
+    │ Note: witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
+────╯
+```
+
+In **plain Lean 4** (core only), you must encode dates as integers, wrap the return type in `Option`, suspect the gap yourself, state the theorem, and provide the witness:
+
+```lean
+structure Vessel where
+  built : Int                -- days since 1970-01-01: no date type in core
+  waterlineLength : Nat      -- centimetres: no exact decimals without Mathlib
+  stemToRudder : Nat
+  registeredLength : Nat
+
+def july18_1982 : Int := 4581
+
+def length (v : Vessel) : Option Nat :=
+  if v.built > july18_1982 then some (max (96 * v.waterlineLength / 100) v.stemToRudder)
+  else if v.built < july18_1982 then some v.registeredLength
+  else none
+
+theorem length_has_a_gap : ∃ v : Vessel, length v = none :=
+  ⟨⟨july18_1982, 0, 0, 0⟩, by simp [length]⟩
+```
+
+<Aside>
+<Info>
+The Lean theorem is easy **once you already know the answer**. Stone is designed to discover faults during drafting before anyone suspects them.
+</Info>
+</Aside>
+
+## Why `if`/`else` hides conflicts
+
+**5 U.S.C. 5343(f)** pays a 7.5% night differential for shifts mostly between 3 p.m. and midnight, and 10% for shifts mostly between 11 p.m. and 8 a.m. Because those windows overlap, an ordinary `if evening ... else if night ...` silently picks whichever branch appears first.
+
+Stone's **unordered rule groups** flag the overlap immediately with a concrete shift witness. Resolving the conflict requires adding one explicit, reviewable clause: `beats "(f)(1)"`.
+
+## Evidence from real law packs
+
+Across the **law packs** in the Stone repository, `stone check` uncovered real statutory and contract issues automatically:
+
+| Law pack                           | Findings surfaced automatically                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| US Code faults (from lean-us-law)  | All 8 logic faults reproduced with witnesses; **42 U.S.C. 7541** proved to be a false alarm |
+| Italian IRES (TUIR art. 77, 84)    | `84.2` vs `84.3` conflict on start-up losses; missing revenue years for young companies     |
+| Italian IRPEF & cuneo fiscale 2025 | Take-home pay drops at €8,501, €15,001, and €35,001; forfettario cliff at €100,001          |
+| US 2025 federal income tax         | EITC investment income cliff, marriage penalties, CTC $50 notch, cents mismatch             |
+| US SALT cap (26 U.S.C. 164)        | Married-separate couples beat joint filers ($25k vs $10k); 2018–2024 statutory gap          |
+| Lease and escrow contracts         | Late-fee cap, mutual exclusion of release/refund, and terminal state invariants proved      |
+
+## Where Lean is still stronger
+
+Be clear about the **tradeoffs** when choosing between Stone and Lean:
+
+- **Trust base** — A Lean proof is verified by a small, audited kernel. A Stone `proved` result trusts both Z3 and Stone's compiler and SMT encoder.
+- **Unbounded reasoning** — Stone models symbolic lists up to **3 items** and unrolls recursion **8 times**, returning `unknown` beyond those bounds. Lean proves properties over arbitrary list lengths and natural numbers by induction.
+- **Hard non-linear arithmetic** — Z3 occasionally times out on nested `floor` or date arithmetic. Interactive tactics in Lean (`omega`, `decide`, Mathlib) let a human guide difficult proofs.
+- **Ecosystem** — Lean has Mathlib and a mature mathematical community.
+
+## Using both together
+
+Stone follows the architecture of **AWS Cedar**: keep Stone small, readable, and automatic for drafters, while planning a future **Lean formalization of Stone's core semantics** (rule groups, `beats`, and units) to verify the SMT encoder and differential-test the Rust interpreter. Drafters never have to write Lean, while the compiler earns Lean-grade confidence.

@@ -1,0 +1,87 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Function preconditions with assume"
+sidebarTitle: Preconditions with assume
+description: "Declare valid input domains with assume so Z3 skips impossible inputs and catches callers that violate a function's precondition."
+icon: "lucide:filter"
+prompt: |
+  Write the Preconditions with assume guide from @/docs/spec.md section 4, @/examples/README.md,
+  and @/website/snippets/preconditions/discount.stone. Explain assume in regular functions vs @check,
+  how callers are checked by Z3, and runtime [assume] errors.
+---
+
+Without domain bounds, an SMT solver will gladly invent witnesses that cannot happen in reality — like a negative invoice price or a lease signed in the year `-9600`. The **`assume` statement** tells both the checker and the runtime what inputs a function expects.
+
+```stone title="discount.stone"
+def apply_discount(price: Money, rate: Percent) -> Money:
+    assume price >= €0
+    assume 0% <= rate <= 100%
+    return price * (100% - rate)
+
+def member_price(price: Money) -> Money:
+    assume price >= €0
+    return apply_discount(price, 15%)
+
+def broken_caller(price: Money) -> Money:
+    return apply_discount(price, 15%)
+```
+
+Run `stone check discount.stone`:
+
+```text
+[precondition] Error: `broken_caller` can call `apply_discount` when its precondition does not hold
+    ╭─[ discount.stone:11:12 ]
+    │
+ 11 │     return apply_discount(price, 15%)
+    │            ─────────────┬────────────
+    │                         ╰────────────── this call
+    │
+    ├─[ discount.stone:11:12 ]
+    │
+  2 │     assume price >= €0
+    │     ─────────┬────────
+    │              ╰────────── precondition of `apply_discount`
+    │
+    │ Note: witness: price = -$1
+────╯
+1 queries: 0 proved, 1 failed, 0 unknown
+```
+
+`member_price` passes because it states the same `assume price >= €0` precondition; `broken_caller` fails with witness `price = -$1`.
+
+## How `assume` behaves in two contexts
+
+The meaning of `assume` depends on where it appears:
+
+| Context                                 | During `stone check`                                                                    | During `stone run`                                    |
+| --------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Regular function (`def f(...) -> T`)    | Assumed true inside `f`; **every caller of `f`** must prove it holds (`[precondition]`) | Checked at runtime; fails with `[assume]` if violated |
+| Property function (`@check def p(...)`) | Restricts the symbolic inputs Z3 explores when testing `assert`                         | `@check` functions are not called at runtime          |
+
+<Aside>
+<Warning>
+Passing a bad input to `stone run` — such as `"price": -50` in `discount.invalid.json` — raises a runtime **`[assume]` error** (`assumption violated`). Preconditions are enforced at runtime, not just assumed away.
+</Warning>
+</Aside>
+
+## Shared domain helpers
+
+When several functions share the same domain limits (such as valid statutory dates or lease terms), put the predicate in a **helper function returning `Bool`** and call it inside `assume`:
+
+```stone
+def realistic(l: Lease) -> Bool:
+    return (date(1900, 1, 1) <= l.start <= date(2200, 1, 1)
+            and date(1900, 1, 1) <= l.first_due <= date(2200, 1, 1)
+            and 0 <= l.term_months <= 360)
+
+def due_date(l: Lease, k: Int) -> Date:
+    assume realistic(l)
+    assume 0 <= k <= l.term_months
+    rule "Contract §3":
+        return add_months(l.first_due, k)
+```
+
+## Good precondition hygiene
+
+- **Cite the legal basis** — Every real precondition should come from the law or physical reality (e.g. `year >= 2018` because 26 U.S.C. 164(b)(6) applies after December 31, 2017; `term_months <= 360` because art. 1573 c.c. caps leases at 30 years).
+- **Never hide real statutory faults** — Do not add `assume` just to silence a genuine `[gap]`, `[conflict]`, or `[missing-key]`. Keep the law faithful and let `stone check` surface the fault.

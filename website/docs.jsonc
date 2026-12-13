@@ -1,0 +1,145 @@
+{
+  "$schema": "https://holocron.so/docs.json",
+  "name": "Stone",
+  "description": "Python-syntax language for writing, running, and formally checking laws, contracts, and norms with Z3.",
+  "colors": {
+    "primary": "#334155",
+    "light": "#94a3b8",
+    "dark": "#1e293b"
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "grammars": ["./grammars/stone.tmLanguage.json"],
+  "navbar": {
+    "links": [
+      {
+        "type": "github",
+        "href": "https://github.com/remorses/stone-lang"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Quickstart",
+      "href": "/docs/quickstart"
+    }
+  },
+  "seo": {
+    "indexing": "navigable"
+  },
+  "footer": {
+    "socials": {
+      "website": "https://stonelang.org",
+      "github": "https://github.com/remorses/stone-lang"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "icon": "lucide:book-open",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "icon": "lucide:rocket",
+            "pages": [
+              "index",
+              "docs/quickstart",
+              "docs/stone-vs-lean"
+            ]
+          },
+          {
+            "group": "Language Guides",
+            "icon": "lucide:compass",
+            "pages": [
+              "docs/guides/writing-a-law",
+              "docs/guides/rules",
+              "docs/guides/units",
+              "docs/guides/data-types",
+              "docs/guides/match",
+              "docs/guides/modules",
+              "docs/guides/amendments"
+            ]
+          },
+          {
+            "group": "Verification & Contracts",
+            "icon": "lucide:shield-check",
+            "pages": [
+              "docs/guides/preconditions",
+              "docs/guides/checks",
+              "docs/guides/duties",
+              "docs/guides/contracts",
+              "docs/guides/checking"
+            ]
+          },
+          {
+            "group": "Project",
+            "icon": "lucide:map",
+            "pages": [
+              "docs/roadmap"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "icon": "lucide:book-marked",
+        "groups": [
+          {
+            "group": "Language Reference",
+            "icon": "lucide:code-2",
+            "pages": [
+              "docs/reference/syntax",
+              "docs/reference/types",
+              "docs/reference/decorators",
+              "docs/reference/builtins"
+            ]
+          },
+          {
+            "group": "CLI & Tooling",
+            "icon": "lucide:terminal-square",
+            "pages": [
+              "docs/reference/cli",
+              "docs/reference/json",
+              "docs/reference/diagnostics"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Examples",
+        "icon": "lucide:library",
+        "groups": [
+          {
+            "group": "Statutes",
+            "icon": "lucide:landmark",
+            "pages": [
+              "docs/examples/italian-ires",
+              "docs/examples/us-salt-cap",
+              "docs/examples/vessel-length"
+            ]
+          },
+          {
+            "group": "Contracts",
+            "icon": "lucide:file-signature",
+            "pages": [
+              "docs/examples/lease",
+              "docs/examples/escrow",
+              "docs/examples/employment"
+            ]
+          }
+        ]
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "GitHub",
+          "href": "https://github.com/remorses/stone-lang",
+          "icon": "lucide:github",
+          "placement": "tabs"
+        }
+      ]
+    }
+  }
+}

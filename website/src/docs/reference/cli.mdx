@@ -1,0 +1,87 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "CLI commands, flags, and exit codes"
+sidebarTitle: CLI commands
+description: "Reference for stone run and stone check, all command-line flags (--input, --root, --trace, --z3, --timeout), module loading, and exit codes."
+icon: "lucide:square-terminal"
+prompt: |
+  Write the CLI reference from @/src/main.rs and @/docs/spec.md sections 8 and 9.
+  Document stone run, stone check, every flag, stdout/stderr behavior, module discovery,
+  and exit codes.
+---
+
+The `stone` CLI has **two subcommands**: **`stone run`** evaluates a function on concrete JSON facts, and **`stone check`** runs static checks and Z3 verification queries.
+
+## `stone run`
+
+Evaluate one function from a `.stone` file against JSON facts.
+
+```bash
+stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace]
+```
+
+### Arguments and flags
+
+| Flag / Arg       | Default                 | Description                                                                                                                        |
+| ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `<file.stone>`   | required                | Path to the entry `.stone` file (preferred when multiple modules define a function with the same name)                             |
+| `<function>`     | required                | Name of the function to run                                                                                                        |
+| `--input <path>` | `{}` (empty object)     | Path to a JSON file mapping each parameter name to its value                                                                       |
+| `--root <dir>`   | `.` (current directory) | Root directory for module resolution (`a/b.stone` → `a.b`). Every `.stone` file under `--root` is loaded so `@amends` always apply |
+| `--trace`        | off                     | Print every evaluated rule group (applicable cites, winning cite, statutory quote, and value) to **stderr**                        |
+
+### Output streams
+
+- **stdout** — Pretty-printed JSON representation of the return value.
+- **stderr** — `--trace` output (when enabled) and compile/runtime diagnostics.
+
+```bash
+cd examples
+stone run it/tuir/art77.stone ires --input it/tuir/art77.bank.json --trace
+```
+
+```text
+  it.tuir.art77.ires_rate = 27.5%
+    applicable: "77.1", "L. 208/2015, art. 1, c. 65"
+    by "L. 208/2015, art. 1, c. 65": "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
+"275000"
+```
+
+<Aside>
+<Tip>
+Because `--trace` prints to **stderr** and the JSON value prints to **stdout**, you can pipe `stone run ... --trace | jq .` while still reading the trace in your terminal.
+</Tip>
+</Aside>
+
+## `stone check`
+
+Verify rule groups, runtime error reachability, preconditions, call-graph cycles, and `@check` properties with Z3.
+
+```bash
+stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms]
+```
+
+### Arguments and flags
+
+| Flag / Arg        | Default                 | Description                                                                                    |
+| ----------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `<file.stone>...` | required (1+)           | One or more `.stone` files whose findings should be reported                                   |
+| `--root <dir>`    | `.` (current directory) | Module root; every `.stone` file under `--root` is loaded so cross-file `@amends` are included |
+| `--z3 <path>`     | `z3` (from `PATH`)      | Explicit path to the Z3 binary                                                                 |
+| `--timeout <ms>`  | `10000` (10 seconds)    | Per-query Z3 timeout in milliseconds                                                           |
+
+### Output format
+
+`stone check` renders every Error and Warning diagnostic located in the named files to **stdout**, followed by the query summary line:
+
+```text
+29 queries: 26 proved, 3 failed, 0 unknown
+```
+
+## Exit codes
+
+| Code | Meaning                                                                                                                                       |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success (`stone run` returned a value; `stone check` had zero Error diagnostics — warnings like `[dead-rule]` and `[unknown]` still exit `0`) |
+| `1`  | Compile error, runtime error, bad JSON input, missing Z3, or one or more Error diagnostics from `stone check`                                 |
+| `2`  | Invalid CLI usage or unknown option (`-h` / `--help` also prints usage and exits `2`)                                                         |

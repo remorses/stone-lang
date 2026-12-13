@@ -1,0 +1,63 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Decorators: @check and @amends"
+sidebarTitle: Decorators
+description: "Complete reference for Stone's two decorators — @check for Z3-verified properties and @amends(target) for cross-file statutory amendments."
+icon: "lucide:at-sign"
+prompt: |
+  Write the Decorators reference from @/docs/spec.md sections 2 and 5,
+  and @/src/typeck.rs (decorators, resolve_amends, and check/amend validation).
+  Document @check and @amends with syntax, requirements, and compile-time error conditions.
+---
+
+Stone v0.1 has **two built-in decorators**: **`@check`** and **`@amends(target)`**. Any other decorator name is a compile-time `[name]` error, and a function cannot carry both decorators at once.
+
+## `@check`
+
+Marks a top-level function as a **formal property** verified by Z3 during `stone check`.
+
+```stone
+@check
+def rate_is_bounded(c: Company):
+    assume c.net_income >= €0
+    assert 24% <= tax_rate(c) <= 27.5%
+```
+
+### Signature and rules
+
+- **Arguments to decorator** — None (`@check` takes no parentheses or arguments; `@check(...)` is a `[syntax]` error).
+- **Parameters** — Zero or more typed parameters. Each parameter becomes a symbolic input for Z3.
+- **Return type** — Must be omitted (no `-> Type`). Adding `-> ...` is a `[type]` error.
+- **Allowed statements** — Local bindings, `if`/`elif`/`else`, `match`, `assume`, `assert`, `pass`.
+- **Disallowed statements** — `return` (`[return]` error) and `rule` (`[rule]` error).
+- **Callable?** — No. Calling a `@check` function from code is a `[type]` error, and `@amends` cannot target a `@check` function (`[amend]` error).
+- **Verification** — `stone check` searches for inputs satisfying every `assume` that violate any `assert`. Returns `proved` (`unsat`), `[check-failed]` with a witness (`sat`), or `[unknown]`.
+
+<Aside>
+<Info>
+Because `@check` functions are skipped during `stone run` execution, you can keep dozens of verification checks alongside your statute with zero runtime overhead.
+</Info>
+</Aside>
+
+## `@amends(target)`
+
+Merges the rule group of the decorated function into **`target`**, which is usually defined in another statute module.
+
+```stone
+from it.tuir.art77 import Company, IRES_RATE, ires_rate
+
+@amends(ires_rate)
+def comma_65(c: Company) -> Percent:
+    rule "L. 208/2015, art. 1, c. 65" if c.credit_or_financial and c.period >= 2017, beats "77.1":
+        return IRES_RATE + 3.5%
+```
+
+### Signature and rules
+
+- **Arguments to decorator** — Exactly one positional function reference: either an imported name (`@amends(ires_rate)`) or a qualified module path (`@amends(it.tuir.art77.ires_rate)`).
+- **Valid targets** — Must name a regular function whose body contains a rule group. Targeting a function without a rule group, a `@check` function, or another `@amends` function is an `[amend]` error.
+- **Signature match** — Parameter count, parameter types (in order), and return type must exactly match `target`. Parameter names need not match; Stone remaps them by position.
+- **Body constraint** — May contain only a rule group (plus an optional docstring). Leading local bindings or non-rule statements are disallowed.
+- **Callable?** — No. Calling the amending function directly is an `[amend]` error; always call `target`.
+- **Visibility** — `stone run` and `stone check` load every `.stone` file under `--root`, so amendments apply automatically whenever the project root contains them.
+- **Priority resolution** — `beats "cite"` references are resolved **after** all amendments are merged into `target`, so an amendment can beat base rules or rules from another amendment.

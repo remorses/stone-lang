@@ -1,0 +1,31 @@
+"""City parking ordinance (example)."""
+
+class Day(Enum):
+    WEEKDAY
+    SATURDAY
+    SUNDAY
+
+class Visit:
+    day: Day
+    hours: Int
+    resident_permit: Bool
+
+def hourly_rate(v: Visit) -> Money:
+    rule "§4.1":
+        "Standard metered parking is $3 per hour."
+        return $3
+    rule "§4.2" if v.day == SUNDAY, beats "§4.1":
+        "Metered parking is free on Sundays."
+        return $0
+    rule "§4.3" if v.resident_permit, beats "§4.1", "§4.2":
+        "Resident permit holders park free every day."
+        return $0
+
+def parking_fee(v: Visit) -> Money:
+    assume v.hours >= 0
+    return min(hourly_rate(v) * v.hours, $18)
+
+@check
+def fee_never_exceeds_daily_cap(v: Visit):
+    assume v.hours >= 0
+    assert parking_fee(v) <= $18

@@ -1,0 +1,7 @@
+{
+  "r": {
+    "filing": "JOINT",
+    "income": 80000,
+    "spouse": { "income": 50000 }
+  }
+}

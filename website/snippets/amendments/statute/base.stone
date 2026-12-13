@@ -1,0 +1,11 @@
+class Case:
+    filed: Date
+    debt: Money
+
+def debt_limit(c: Case) -> Money:
+    rule "(1)(A)":
+        "Aggregate noncontingent liquidated debts of not more than $2,725,625."
+        return $2_725_625
+
+def eligible(c: Case) -> Bool:
+    return c.debt <= debt_limit(c)

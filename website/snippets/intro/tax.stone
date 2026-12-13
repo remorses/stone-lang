@@ -1,0 +1,18 @@
+class Company:
+    net_income: Money
+    is_bank: Bool
+
+def tax_rate(c: Company) -> Percent:
+    rule "art. 77":
+        "Standard corporate rate is 24 percent."
+        return 24%
+    rule "art. 1 c. 65" if c.is_bank, beats "art. 77":
+        "Banks pay an additional 3.5 percentage points."
+        return 27.5%
+
+def tax_due(c: Company) -> Money:
+    return tax_rate(c) * max(c.net_income, €0)
+
+@check
+def rate_is_bounded(c: Company):
+    assert 24% <= tax_rate(c) <= 27.5%

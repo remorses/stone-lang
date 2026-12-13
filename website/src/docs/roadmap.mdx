@@ -1,0 +1,77 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Planned language and checker roadmap"
+sidebarTitle: Roadmap
+description: "Upcoming Stone features motivated by real law packs: temporal validity, class invariants, replace(), comptime rule loops, and @explore."
+icon: "lucide:milestone"
+prompt: |
+  Write the Roadmap page from @/docs/stone-vs-lean.md section 6.
+  Clearly mark every planned feature as not yet available, explain the problem from real law packs
+  that motivates it, and list constructs intentionally left out of Stone.
+---
+
+<Warning>
+Every feature on this page is **planned and not yet available** in Stone v0.1. Do not use these decorators or builtins in `.stone` files today.
+</Warning>
+
+Stone's roadmap is driven by friction encountered while encoding real statutes and contracts. Each planned addition reuses **existing Python syntax** or a single keyword rather than growing the core language.
+
+## Planned features
+
+### Temporal versions (`@in_force` and repeals)
+
+**Status: Planned (not yet available).** Today, every time-sensitive statute must thread a `year: Int` or `on: Date` parameter manually, and repealed articles cannot be checked structurally.
+
+The planned `@in_force(since=date(...), until=date(...))` decorator (and repeal declarations) will let functions and records declare their **effective dates**. Calling a repealed provision from a law still in force will be a static `repealed-reference` error, and `stone run --as-of 2020-01-01` will evaluate the law as it stood on that date.
+
+### Record invariants (`assume` inside `class`)
+
+**Status: Planned (not yet available).** Real law packs often repeat `assume realistic(x)` twenty or more times across helper functions.
+
+Allowing **`assume` lines directly inside a `class` body** will attach domain invariants to the record type itself so every function taking that record inherits them automatically.
+
+### Record updates (`replace()`)
+
+**Status: Planned (not yet available).** Rebuilding a 12-field record to change a single field in a `@check` or state transition is verbose today.
+
+A planned **`replace(record, field=value)`** builtin (modeled on Python's `dataclasses.replace`) will construct a modified copy without mutating the original value.
+
+### Compile-time rule loops
+
+**Status: Planned (not yet available).** Tax brackets and fee schedules currently require one `rule` statement per table row.
+
+A planned **comptime `for` loop** over a constant list at the top of a rule group will unroll into ordinary rules at compile time, preserving each row's citation while keeping the solver encoding simple.
+
+### Extremum search (`@explore`)
+
+**Status: Planned (not yet available).** Finding the worst marginal tax cliff or highest penalty currently requires manually binary-searching bounds inside `@check`.
+
+A planned **`@explore`** decorator on a numeric function will ask Z3 Optimize for the global minimum and maximum values along with concrete witnesses.
+
+### Additional solver and CLI improvements
+
+**Status: Planned (not yet available).**
+
+| Area                         | Planned improvement                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| Callee soundness in `@check` | Treat callee runtime errors under a check's assumptions as check failures                  |
+| Membership operator          | Support `x in [A, B]` for enums and lists                                                  |
+| Cents-level truncation       | Whole-cent Money witnesses and `floor(x, 2)` / `ceil(x, 2)`                                |
+| Unified currency formatting  | Display the module's currency symbol consistently across `eval` and witnesses              |
+| Targeted checking            | Analyze only the files passed to `stone check` and their transitive callees                |
+| Lean core model              | Formalize Stone's core semantics in Lean to verify the SMT encoder against the interpreter |
+
+<Aside>
+<Info>
+Each planned item preserves Stone's **decidable core**: exact arithmetic, pure functions, and automatic Z3 counterexamples.
+</Info>
+</Aside>
+
+## Intentionally out of scope
+
+Stone deliberately omits features that make laws harder to read or impossible to verify automatically:
+
+- **Classes with methods and inheritance** — records are pure data; functions operate on them explicitly.
+- **Unbounded runtime loops** — iteration is limited to aggregates over finite lists and bounded `n - 1` recursion.
+- **Exceptions and mutable state** — every function is pure and deterministic; errors are explicit diagnostic events.
+- **String formatting and regexes** — `Text` is for opaque identifiers, citations, and norm descriptions.

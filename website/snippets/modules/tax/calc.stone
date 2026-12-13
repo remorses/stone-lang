@@ -1,0 +1,4 @@
+from tax.rates import Category, vat_rate
+
+def gross_price(net: Money, cat: Category) -> Money:
+    return round(net * (100% + vat_rate(cat)), 2)

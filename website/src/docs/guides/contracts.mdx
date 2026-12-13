@@ -1,0 +1,110 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Modeling contracts as state machines"
+sidebarTitle: Contracts and state machines
+description: "Write stateful contracts in Stone using state enums, event logs folded by bounded recursion, deadlines, and proved safety invariants."
+icon: "lucide:workflow"
+prompt: |
+  Write the Contracts and state machines guide from @/examples/contracts/escrow.stone,
+  @/docs/spec.md section 7, and @/website/snippets/contracts/subscription.stone.
+  Explain state enums, transition rule groups, folding event lists via n - 1 recursion,
+  deadlines, and inductive @check invariants.
+---
+
+Because Stone is a **pure functional language**, a contract is not a mutable object — it is a **pure transition function** `step(contract, state, event) -> State` folded over a chronological list of events. That makes contracts trivial to replay on real histories and easy for Z3 to verify.
+
+```stone title="subscription.stone"
+class State(Enum):
+    TRIAL
+    ACTIVE
+    CANCELLED
+
+class EventKind(Enum):
+    PAY
+    CANCEL
+
+class Event:
+    kind: EventKind
+    on: Date
+    amount: Money
+
+class Plan:
+    price: Money
+    trial_ends: Date
+
+def step(p: Plan, s: State, ev: Event) -> State:
+    rule "§1" if s == TRIAL and ev.kind == PAY and ev.amount == p.price and ev.on <= p.trial_ends:
+        "Paying the full price before the trial ends activates the subscription."
+        return ACTIVE
+    rule "§2" if (s == TRIAL or s == ACTIVE) and ev.kind == CANCEL:
+        "Either party may cancel an open subscription."
+        return CANCELLED
+    rule "§3" else:
+        return s
+
+def state_after(p: Plan, events: list[Event], n: Int) -> State:
+    assume 0 <= n <= len(events)
+    if n == 0:
+        return TRIAL
+    else:
+        return step(p, state_after(p, events, n - 1), events[n - 1])
+
+def final_state(p: Plan, events: list[Event]) -> State:
+    return state_after(p, events, len(events))
+
+@check
+def cancelled_stays_cancelled(p: Plan, ev: Event):
+    assert step(p, CANCELLED, ev) == CANCELLED
+
+@check
+def late_payment_cannot_activate(p: Plan, ev: Event):
+    assume ev.on > p.trial_ends
+    assert step(p, TRIAL, ev) != ACTIVE
+```
+
+## Folding events with `n - 1` recursion
+
+Stone allows **direct self-recursion** when one `Int` parameter strictly decreases by a positive constant (such as `n - 1`) inside a guarded branch. That gives you an exact left fold over any `list[Event]`:
+
+```diagram
+  events: [PAY(Apr 10), CANCEL(May 1)]
+     │
+     v  n = 0
+   TRIAL ──step(PAY)──> ACTIVE ──step(CANCEL)──> CANCELLED
+```
+
+Run `final_state` on `subscription.lifecycle.json`:
+
+```bash
+stone run subscription.stone final_state --input subscription.lifecycle.json
+```
+
+```text
+"CANCELLED"
+```
+
+## Why single-step `@check` invariants scale
+
+Stone's symbolic checker models lists up to **3 items** and unrolls recursion **8 times**. Rather than checking properties on `final_state(p, events)` (which hits those bounds), state **inductive invariants on `step(p, s, ev)`** for an arbitrary state `s` and event `ev`:
+
+- **Terminal states** — `cancelled_stays_cancelled` proves that once `CANCELLED`, no event can ever leave `CANCELLED`.
+- **Deadline guards** — `late_payment_cannot_activate` proves no payment after `trial_ends` ever transitions `TRIAL` to `ACTIVE`.
+- **Mutual exclusion** — In [Escrow contract](../examples/escrow.mdx), `never_both_released_and_refunded` proves a single transition never pays both buyer and seller.
+
+Run `stone check subscription.stone`:
+
+```bash
+stone check subscription.stone
+```
+
+```text
+11 queries: 11 proved, 0 failed, 0 unknown
+```
+
+<Aside>
+<Tip>
+Because `step` is a **rule group**, every contract clause gets conflict detection, dead-rule detection, and a step-by-step audit trace when run with `--trace`. Invalid events fall through to the `else` rule (`return s`), just like a reverted transaction in a smart contract.
+</Tip>
+</Aside>
+
+See full real-world contract walkthroughs in [Residential lease](../examples/lease.mdx), [Escrow contract](../examples/escrow.mdx), and [Employment contract](../examples/employment.mdx).

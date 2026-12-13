@@ -1,0 +1,86 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Duties, permissions, and prohibitions with Norm"
+sidebarTitle: Duties and norms
+description: "Return structured legal obligations, permissions, and prohibitions using must, may, and must_not with optional deadlines and consequences."
+icon: "lucide:clipboard-check"
+prompt: |
+  Write the Duties and norms guide from @/docs/spec.md section 6, @/src/typeck.rs, @/src/value.rs,
+  and @/website/snippets/duties/notice.stone. Cover must, may, must_not, by=, else_=,
+  Optional[Norm], list[Norm], JSON output, and solver notes.
+---
+
+Not every legal provision returns a number — many laws state what a party **must do**, **may do**, or **must not do**, by what deadline, and with what consequence on breach. Stone models these directly with the **`Norm` type** and three builtins: **`must`**, **`may`**, and **`must_not`**.
+
+```stone title="notice.stone"
+class Incident:
+    company: Text
+    aware_on: Date
+    high_risk: Bool
+    turnover: Money
+
+def fine_cap(i: Incident) -> Money:
+    return max(€10_000_000, 2% * i.turnover)
+
+def authority_notice(i: Incident) -> Optional[Norm]:
+    assume date(2018, 5, 25) <= i.aware_on <= date(2200, 1, 1)
+    rule "art. 33(1)":
+        "Notify the supervisory authority within 72 hours of awareness."
+        return must(i.company, "notify the supervisory authority", by=i.aware_on + 3, else_=fine_cap(i))
+    rule "art. 33(1), low risk" if not i.high_risk, beats "art. 33(1)":
+        return None
+
+def all_norms(i: Incident) -> list[Norm]:
+    assume date(2018, 5, 25) <= i.aware_on <= date(2200, 1, 1)
+    return [
+        must(i.company, "document the incident", by=i.aware_on + 3, else_=fine_cap(i)),
+        must_not(i.company, "conceal the incident from auditors", else_="administrative sanction"),
+        may(i.company, "submit supplementary information in phases"),
+    ]
+```
+
+Run `authority_notice` on a high-risk incident (`notice.breach.json`, turnover €800M, aware on `2026-05-01`):
+
+```bash
+stone run notice.stone authority_notice --input notice.breach.json
+```
+
+```json
+{
+  "action": "notify the supervisory authority",
+  "by": "2026-05-04",
+  "else": "16000000",
+  "kind": "must",
+  "who": "Acme S.r.l."
+}
+```
+
+## The three norm constructors
+
+| Builtin    | Signature                                        | Meaning                                                                                            |
+| ---------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `must`     | `must(who, action, by=None, else_=None) -> Norm` | Obligation on `who` to perform `action`, optionally by a `Date` deadline with a breach consequence |
+| `may`      | `may(who, action) -> Norm`                       | Permission or right granted to `who`                                                               |
+| `must_not` | `must_not(who, action, else_=None) -> Norm`      | Prohibition on `who`, with an optional breach consequence                                          |
+
+- **`who`** can be any Stone value (typically a `Text` party name, a record, or an enum).
+- **`action`** must be `Text`.
+- **`by`** (on `must` only) accepts `Date` or `Optional[Date]`.
+- **`else_`** (on `must` and `must_not`) accepts any value — a `Money` fine, a `Text` remedy, or an `Optional[...]` — and prints under the JSON key `"else"`. Notice the trailing underscore in `else_` because `else` is a keyword.
+
+<Aside>
+<Info>
+A `Norm` is an **output-only** value: functions return `Norm`, `Optional[Norm]`, or `list[Norm]`, and JSON inputs cannot contain a `Norm`.
+</Info>
+</Aside>
+
+## Combining norms with `Optional` and `list`
+
+Two common patterns show up across contracts and regulations:
+
+- **Conditional duty (`Optional[Norm]`)** — Return `None` when an exemption applies (such as a low-risk GDPR breach in `examples/eu/gdpr/art33.stone`).
+- **Party checklist (`list[Norm]`)** — Return every active obligation, permission, and prohibition for a given date (such as `duties(l, on)` in [Residential lease](../examples/lease.mdx) and `doveri(c, on)` in [Employment contract](../examples/employment.mdx)).
+
+## Checker behavior for `Norm`
+
+Z3 currently does **not** encode `Norm` values symbolically. Functions that return `Norm` or compare `Norm` values can report `[unknown]` warnings (`Norm values are not encoded`) during `stone check` while still checking preconditions and non-norm helper functions normally. Keep pure calculations (like `fine_cap` or `amount_owed`) in separate functions so Z3 proves all arithmetic properties cleanly.

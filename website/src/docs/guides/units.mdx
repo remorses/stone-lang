@@ -1,0 +1,104 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Money, Percent, Date, and exact arithmetic"
+sidebarTitle: Units and arithmetic
+description: "Use Stone's built-in Money, Percent, and Date types with exact rational arithmetic and compile-time dimensional checks."
+icon: "lucide:coins"
+prompt: |
+  Write the Units and arithmetic guide from @/docs/spec.md section 3, @/src/typeck.rs,
+  and @/website/snippets/units/invoice.stone. Cover Money, Percent, Date, exact rationals,
+  single currency per module, rounding, and date arithmetic.
+---
+
+Legal calculations fail silently in general-purpose languages because **floats lose cents** and **raw numbers mix units**. Stone builds `Money`, `Percent`, and `Date` into the type checker and uses **exact rational numbers** everywhere.
+
+```stone title="invoice.stone"
+class Bill:
+    subtotal: Money
+    vat_rate: Percent
+    issued_on: Date
+    term_months: Int
+    paid_on: Date
+
+def due_on(b: Bill) -> Date:
+    return add_months(b.issued_on, b.term_months)
+
+def days_between(b: Bill) -> Int:
+    return b.paid_on - due_on(b)
+
+def total_due(b: Bill) -> Money:
+    tax = b.subtotal * b.vat_rate
+    return round(b.subtotal + tax, 2)
+
+def share_of_year(days: Int) -> Number:
+    return days / 365
+```
+
+Run `total_due` on a €1,250.50 invoice with 22% VAT:
+
+```json title="invoice.standard.json"
+{
+  "b": {
+    "subtotal": "1250.50",
+    "vat_rate": "22%",
+    "issued_on": "2026-01-31",
+    "term_months": 1,
+    "paid_on": "2026-03-10"
+  }
+}
+```
+
+```bash
+stone run invoice.stone total_due --input invoice.standard.json
+```
+
+```text
+"1525.61"
+```
+
+## Exact rational arithmetic (no floats)
+
+Every `Number`, `Money`, and `Percent` value is an **exact arbitrary-precision rational** (`num-rational`), never IEEE-754 floating point.
+
+- `10 / 3` stays exact (`10/3`), never `3.3333333333333335`.
+- `101% * $40_400` equals `$40_804` with zero precision loss.
+- Nothing is rounded unless the statute explicitly calls `floor`, `ceil`, or `round`.
+
+<Aside>
+<Note>
+In JSON output, `Money` and `Number` values print as exact decimal strings when they terminate (`"1525.61"`, `"14242.3075"`) or exact fractions like `"1/3"` when they repeat.
+</Note>
+</Aside>
+
+## Money and currency rules
+
+Write money literals with **`$` or `€`** and optional `_` digit separators: `$40_000`, `$1.50`, `€500`, `€0`.
+
+- **One currency per module** — Mixing `$` and `€` in the same module is a compile-time type error (`a module uses one currency`).
+- **Dimensional safety** — You can add `Money + Money`, multiply `Money * Percent` or `Money * Number`, and divide `Money / Money` (producing a dimensionless `Number`). Multiplying `Money * Money` or adding `Money + Percent` is rejected at compile time.
+
+## Percent literals
+
+Attach **`%` directly to a number** with no space: `24%`, `3.5%`, `101%`. Stone stores `24%` as the exact fraction `24/100`. There is no modulo operator in Stone.
+
+- `Percent + Percent` and `Percent - Percent` give `Percent`.
+- `Percent * Money` gives `Money`.
+- `Percent * Number` gives `Number` (so `96% * v.waterline_length` is a length, not a percent).
+- `round(24.567%, 1)` rounds to **percentage points**, returning `24.6%`.
+
+## Calendar dates
+
+Build dates with **`date(year, month, day)`** using proleptic Gregorian calendar rules.
+
+- **Adding/subtracting days** — `d + 30` and `d - 7` shift a `Date` by an `Int` number of days.
+- **Difference between dates** — `d2 - d1` returns an `Int` count of days.
+- **Adding months** — `add_months(d, n)` advances by `n` months and clamps to the last day of shorter months: `add_months(date(2026, 1, 31), 1)` is `2026-02-28`, matching civil-code end-of-month rules (such as art. 2963 c. 4 c.c.).
+- **Inspecting fields** — `year(d)`, `month(d)`, and `day(d)` return `Int`.
+
+<Aside>
+<Warning>
+Literal dates like `date(2025, 2, 30)` fail at **compile time**. Computed dates like `date(y, m, d)` fail at **runtime** (`[date]`) if invalid or outside years `-9999..=9999`, and `stone check` verifies reachability.
+</Warning>
+</Aside>
+
+See the full [Types and unit table](../reference/types.mdx) for every valid operator combination.

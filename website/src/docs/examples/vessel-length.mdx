@@ -1,0 +1,92 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Vessel length gap: 16 U.S.C. 5502(6)"
+sidebarTitle: Vessel length (16 USC 5502)
+description: "How Stone automatically catches a real one-day statutory gap in 16 U.S.C. 5502(6) for fishing vessels built on July 18, 1982."
+icon: "lucide:ship"
+prompt: |
+  Write the 16 USC 5502(6) walkthrough from @/examples/us/usc/t16/s5502.stone and @/examples/README.md.
+  Show the code, running both a modern vessel and the July 18, 1982 gap day, and the stone check witness.
+---
+
+**16 U.S.C. 5502(6)** defines the `"length"` of a high seas fishing vessel in two subparagraphs: **(6)(A)** for vessels built **after** July 18, 1982, and **(6)(B)** for vessels built **before** July 18, 1982. Neither subparagraph covers a vessel built **on** July 18, 1982.
+
+## The Stone statute (`examples/us/usc/t16/s5502.stone`)
+
+```stone title="examples/us/usc/t16/s5502.stone"
+class Vessel:
+    built: Date
+    waterline_length: Number
+    stem_to_rudder: Number
+    registered_length: Number
+
+def length(v: Vessel) -> Number:
+    """(6) The term "length" means..."""
+    rule "(6)(A)" if v.built > date(1982, 7, 18):
+        "for any high seas fishing vessel built after July 18, 1982, 96 percent of the total length on a waterline at 85 percent of the least molded depth [...] or the length from the foreside of the stem to the axis of the rudder stock on that waterline, if that is greater"
+        return max(96% * v.waterline_length, v.stem_to_rudder)
+    rule "(6)(B)" if v.built < date(1982, 7, 18):
+        "for any high seas fishing vessel built before July 18, 1982, registered length as entered on the vessel's documentation"
+        return v.registered_length
+```
+
+Notice the unit multiplication `96% * v.waterline_length`: multiplying `Percent * Number` produces a **`Number`** (meters), so `max(96% * v.waterline_length, v.stem_to_rudder)` type-checks cleanly.
+
+## Running on a modern vessel vs the gap day
+
+On a modern vessel built after 1982 (`examples/us/usc/t16/s5502.modern.json`):
+
+```bash
+cd examples
+stone run us/usc/t16/s5502.stone length --input us/usc/t16/s5502.modern.json --trace
+```
+
+```text
+us.usc.t16.s5502.length = 28.8
+  applicable: "(6)(A)"
+  by "(6)(A)": "for any high seas fishing vessel built after July 18, 1982, 96 percent of the total length on a waterline at 85 percent of the least molded depth [...] or the length from the foreside of the stem to the axis of the rudder stock on that waterline, if that is greater"
+"28.8"
+```
+
+On a vessel built on **`1982-07-18`** (`examples/us/usc/t16/s5502.gap-day.json`), `stone run` refuses to invent an answer and reports `[gap]`:
+
+```bash
+stone run us/usc/t16/s5502.stone length --input us/usc/t16/s5502.gap-day.json
+```
+
+```text
+[gap] Error: no rule of `length` applies
+    ╭─[ us/usc/t16/s5502.stone:18:5 ]
+    │
+ 18 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
+    │
+    │ Note: rules considered: "(6)(A)", "(6)(B)"
+────╯
+```
+
+## Finding the gap automatically with `stone check`
+
+Without any `@check` function or manual test case, `stone check` discovers **`1982-07-18`** on its own:
+
+```bash
+stone check us/usc/t16/s5502.stone
+```
+
+```text
+[gap] Error: no rule of `length` applies
+    ╭─[ us/usc/t16/s5502.stone:18:5 ]
+    │
+ 18 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
+    │     ──────────────────────┬──────────────────────
+    │                           ╰──────────────────────── no rule applies
+    │
+    │ Note: witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
+────╯
+4 queries: 3 proved, 1 failed, 0 unknown
+```
+
+<Aside>
+<Info>
+This 23-line example is why Stone avoids `if`/`else` for statutory clauses: an `else` branch would have silently assigned July 18, 1982 to `(6)(B)` and hidden the omission in the US Code.
+</Info>
+</Aside>

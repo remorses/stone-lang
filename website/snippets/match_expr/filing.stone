@@ -1,0 +1,32 @@
+class Filing(Enum):
+    SINGLE
+    JOINT
+    MARRIED_SEPARATE
+    HEAD_OF_HOUSEHOLD
+
+class Spouse:
+    income: Money
+
+class Return:
+    filing: Filing
+    income: Money
+    spouse: Optional[Spouse]
+
+def standard_deduction(f: Filing) -> Money:
+    match f:
+        case JOINT:
+            return $30_000
+        case HEAD_OF_HOUSEHOLD:
+            return $22_500
+        case _:
+            return $15_000
+
+def household_income(r: Return) -> Money:
+    match r.spouse:
+        case None:
+            return r.income
+        case s:
+            return r.income + s.income
+
+def taxable_income(r: Return) -> Money:
+    return max(household_income(r) - standard_deduction(r.filing), $0)

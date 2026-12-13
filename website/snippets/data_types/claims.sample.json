@@ -1,0 +1,13 @@
+{
+  "p": {
+    "claims": [
+      { "id": "C-1", "amount": 400, "status": "APPROVED", "reviewer": "Ada" },
+      { "id": "C-2", "amount": 900, "status": "APPROVED", "reviewer": null },
+      { "id": "C-3", "amount": 250, "status": "REJECTED", "reviewer": "Ada" }
+    ],
+    "caps_by_year": {
+      "2026": 1000
+    }
+  },
+  "year": 2026
+}

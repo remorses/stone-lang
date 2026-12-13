@@ -1,0 +1,10 @@
+{
+  "p": {
+    "price": 29,
+    "trial_ends": "2026-04-15"
+  },
+  "events": [
+    { "kind": "PAY", "on": "2026-04-10", "amount": 29 },
+    { "kind": "CANCEL", "on": "2026-05-01", "amount": 0 }
+  ]
+}

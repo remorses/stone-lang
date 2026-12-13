@@ -1,0 +1,152 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Install Stone and run your first law"
+sidebarTitle: Quickstart
+description: "Install Stone and Z3, write a parking ordinance in .stone syntax, run it on JSON facts with --trace, and verify it with stone check."
+icon: "lucide:terminal"
+prompt: |
+  Write the Quickstart guide from @/README.md, @/src/main.rs, and @/website/snippets/quickstart/parking.stone.
+  Cover installing Z3 and Stone, creating a first .stone file, running with JSON input and --trace,
+  and running stone check to read a witness.
+---
+
+Install **Z3** and the **Stone CLI**, write a small parking ordinance, run it on concrete facts, and verify it with the solver in under five minutes.
+
+## 1. Install Stone and Z3
+
+Stone's static checker delegates verification queries to the **Z3 binary** on your `PATH`. Install Z3 first, then build the `stone` binary from the repository with Cargo.
+
+```bash
+brew install z3
+cargo install --path .
+```
+
+<Aside>
+<Tip>
+If `z3` is installed in a non-standard location, pass `--z3 /path/to/z3` to `stone check`.
+</Tip>
+</Aside>
+
+Verify both tools are available:
+
+```bash
+z3 --version
+stone --help
+```
+
+## 2. Write your first law
+
+Create a new directory and save this **parking ordinance** as `parking.stone`. Each legal clause becomes a `rule` with a citation string and an optional quote of the text.
+
+```stone title="parking.stone"
+"""City parking ordinance (example)."""
+
+class Day(Enum):
+    WEEKDAY
+    SATURDAY
+    SUNDAY
+
+class Visit:
+    day: Day
+    hours: Int
+    resident_permit: Bool
+
+def hourly_rate(v: Visit) -> Money:
+    rule "§4.1":
+        "Standard metered parking is $3 per hour."
+        return $3
+    rule "§4.2" if v.day == SUNDAY, beats "§4.1":
+        "Metered parking is free on Sundays."
+        return $0
+    rule "§4.3" if v.resident_permit, beats "§4.1", "§4.2":
+        "Resident permit holders park free every day."
+        return $0
+
+def parking_fee(v: Visit) -> Money:
+    assume v.hours >= 0
+    return min(hourly_rate(v) * v.hours, $18)
+
+@check
+def fee_never_exceeds_daily_cap(v: Visit):
+    assume v.hours >= 0
+    assert parking_fee(v) <= $18
+```
+
+Notice the three **core primitives** in one short file:
+
+- **Explicit exceptions** — `beats "§4.1"` states that Sunday and resident rules override the standard rate instead of relying on branch order.
+- **Preconditions** — `assume v.hours >= 0` documents the valid input domain for `parking_fee`.
+- **Properties** — `@check` asks Z3 to prove that no valid visit ever exceeds the $18 daily cap.
+
+## 3. Run on JSON facts with `--trace`
+
+Create a **JSON facts file** mapping each parameter name of `parking_fee` to its value.
+
+```json title="parking.weekday.json"
+{
+  "v": {
+    "day": "WEEKDAY",
+    "hours": 4,
+    "resident_permit": false
+  }
+}
+```
+
+Run `parking_fee` with `--trace` to print the **decision trace** on stderr and the exact JSON result on stdout:
+
+```bash
+stone run parking.stone parking_fee --input parking.weekday.json --trace
+```
+
+```text
+  parking.hourly_rate = 3
+    applicable: "§4.1"
+    by "§4.1": "Standard metered parking is $3 per hour."
+"12"
+```
+
+Now test a **resident permit holder** (`parking.resident.json` with `"resident_permit": true`):
+
+```bash
+stone run parking.stone parking_fee --input parking.resident.json --trace
+```
+
+```text
+  parking.hourly_rate = 0
+    applicable: "§4.1", "§4.3"
+    by "§4.3": "Resident permit holders park free every day."
+"0"
+```
+
+Both `"§4.1"` and `"§4.3"` were **applicable**, and `"§4.3"` won because it explicitly beats `"§4.1"`.
+
+## 4. Check the law and read a witness
+
+Run `stone check` to verify every rule group and `@check` function across **all possible inputs**:
+
+```bash
+stone check parking.stone
+```
+
+```text
+6 queries: 6 proved, 0 failed, 0 unknown
+```
+
+Now see what happens when a rule is **missing an exception**. If you remove `beats "§4.1"` from rule `"§4.2"`, two rules apply on a Sunday without a resident permit and return different values (`$3` vs `$0`). `stone check` catches the **conflict** immediately and prints a concrete **witness**:
+
+```text
+[conflict] Error: rules of `hourly_rate` give different values: "§4.1" gives $3, "§4.2" gives $0
+    │ Note: witness: v = Visit(day=SUNDAY, hours=0, resident_permit=False)
+```
+
+<Aside>
+<Note>
+A **witness** is a concrete input synthesized by Z3 that triggers the fault. You can copy its field values straight into a `.json` file and reproduce the failure with `stone run`.
+</Note>
+</Aside>
+
+## Next steps
+
+- Learn how to translate real statutes step by step in [Writing a law](./guides/writing-a-law.mdx).
+- Dive deeper into `rule`, `beats`, and `else` in [Rules, beats and else](./guides/rules.mdx).
+- See every fault kind `stone check` can report in [Reading stone check](./guides/checking.mdx).

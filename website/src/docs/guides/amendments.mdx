@@ -1,0 +1,94 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Amending another law with @amends"
+sidebarTitle: Amendments with @amends
+description: "Add new legal rules to an existing statute from a separate file using @amends(target) without editing the original law."
+icon: "lucide:file-diff"
+prompt: |
+  Write the Amendments with @amends guide from @/docs/spec.md section 5, @/src/typeck.rs,
+  and @/website/snippets/amendments/. Show a base statute and a separate amending statute,
+  explain parameter/return matching, rule merging, traces, and check behavior.
+---
+
+Legislatures rarely rewrite an old statute from scratch — they pass a new act that inserts exceptions into an existing section. Stone's **`@amends(target)`** decorator lets an amending file add rules to a base function's rule group **without touching the base file**.
+
+## Base statute and amending statute
+
+Start with a base bankruptcy debt limit in `statute/base.stone`:
+
+```stone title="statute/base.stone"
+class Case:
+    filed: Date
+    debt: Money
+
+def debt_limit(c: Case) -> Money:
+    rule "(1)(A)":
+        "Aggregate noncontingent liquidated debts of not more than $2,725,625."
+        return $2_725_625
+
+def eligible(c: Case) -> Bool:
+    return c.debt <= debt_limit(c)
+```
+
+Now add the temporary CARES Act increase in a separate file, `statute/cares.stone`:
+
+```stone title="statute/cares.stone"
+from statute.base import Case, debt_limit
+
+@amends(debt_limit)
+def cares_act(c: Case) -> Money:
+    rule "Pub. L. 116-136 §1113" if date(2020, 3, 27) <= c.filed <= date(2022, 3, 27), beats "(1)(A)":
+        "Temporary debt limit raised to $7,500,000."
+        return $7_500_000
+
+@check
+def limit_never_below_base(c: Case):
+    assert debt_limit(c) >= $2_725_625
+```
+
+Nothing in `statute/base.stone` references `statute/cares.stone`. Because Stone loads every `.stone` file under `--root`, running `eligible` on a June 2020 filing with $5,000,000 debt automatically applies the amendment:
+
+```bash
+stone run statute/base.stone eligible --input statute/base.2020.json --trace
+```
+
+```text
+  statute.base.debt_limit = 7500000
+    applicable: "(1)(A)", "Pub. L. 116-136 §1113"
+    by "Pub. L. 116-136 §1113": "Temporary debt limit raised to $7,500,000."
+true
+```
+
+On a November 2019 filing (`statute/base.2019.json`), the CARES Act condition is false, rule `"(1)(A)"` wins, and `eligible` returns `false`.
+
+## How `@amends` merges rules
+
+```diagram
+  statute/base.stone                      statute/cares.stone
+  ┌─────────────────────────┐             ┌──────────────────────────────┐
+  │ def debt_limit(c):      │             │ @amends(debt_limit)          │
+  │   rule "(1)(A)": ...    │<───merge────│ def cares_act(c):            │
+  └─────────────────────────┘             │   rule "Pub. L. ..." beats … │
+                                          └──────────────────────────────┘
+               │
+               v
+  Combined rule group checked by Z3 for conflicts, gaps, and dead rules
+```
+
+<Aside>
+<Note>
+You can refer to the target either by an imported name (`@amends(debt_limit)`) or by its qualified module path (`@amends(statute.base.debt_limit)`).
+</Note>
+</Aside>
+
+## Rules and constraints
+
+The type checker enforces strict invariants so amendments stay safe across files:
+
+- **Target must have a rule group** — You cannot amend a plain `if`/`return` function, a `@check` function, or another `@amends` function (amend the base target directly).
+- **Exact signature match** — The amending function must have the exact same parameter types and return type as the target. Parameter names are remapped by position.
+- **Rule group only** — The body of an `@amends` function may contain only a rule group (no leading statements or bare `return`).
+- **Not callable** — Calling `cares_act(c)` directly is an `[amend]` compile error; always call `debt_limit(c)`.
+- **`beats` across files** — Every cite named in `beats` must exist in the merged rule group, so an amendment can beat rules in the base law or in another amendment to the same target.
+
+See a real multi-file Italian tax amendment in [Italian IRES (art. 77 & 84)](../examples/italian-ires.mdx).

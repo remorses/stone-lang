@@ -1,0 +1,40 @@
+def has_gap(age: Int) -> Money:
+    rule "child" if age < 18:
+        return $0
+    rule "adult" if age > 18:
+        return $10
+
+def has_conflict(score: Int) -> Text:
+    rule "pass" if score >= 50:
+        return "pass"
+    rule "honors" if score >= 90:
+        return "honors"
+    rule "fail" else:
+        return "fail"
+
+def has_dead_rule(x: Int) -> Int:
+    rule "always":
+        return 1
+    rule "never" if x > 10 and x < 5:
+        return 2
+
+def has_missing_key(rates: dict[Int, Percent], year: Int) -> Percent:
+    return rates[year]
+
+def needs_positive(x: Int) -> Int:
+    assume x > 0
+    return x
+
+def breaks_precondition(x: Int) -> Int:
+    return needs_positive(x)
+
+def ping(n: Int) -> Int:
+    return pong(n)
+
+def pong(n: Int) -> Int:
+    return ping(n)
+
+@check
+def broken_property(x: Int):
+    assume x >= 0
+    assert x < 100

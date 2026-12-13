@@ -1,0 +1,54 @@
+class Summary:
+    min_val: Money
+    max_val: Money
+    abs_val: Money
+    floored_num: Int
+    ceiled_num: Int
+    floored_money: Money
+    ceiled_money: Money
+    rounded_money: Money
+    rounded_pct: Percent
+    list_len: Int
+    dict_len: Int
+    range_sum: Int
+    next_month: Date
+    y: Int
+    m: Int
+    d: Int
+    any_large: Bool
+    all_pos: Bool
+    count_pos: Int
+    min_item: Int
+    max_item: Int
+    duty: Norm
+    permission: Norm
+    prohibition: Norm
+
+def demo(nums: list[Int], prices: dict[Text, Money], start: Date) -> Summary:
+    assume len(nums) > 0
+    return Summary(
+        min_val=min($10, $25, $7.50),
+        max_val=max($10, $25, $7.50),
+        abs_val=abs(-$42.50),
+        floored_num=floor(3.9),
+        ceiled_num=ceil(3.1),
+        floored_money=floor($12.99),
+        ceiled_money=ceil($12.01),
+        rounded_money=round($12.345, 2),
+        rounded_pct=round(24.567%, 1),
+        list_len=len(nums),
+        dict_len=len(prices),
+        range_sum=sum(i for i in range(1, 5)),
+        next_month=add_months(start, 1),
+        y=year(start),
+        m=month(start),
+        d=day(start),
+        any_large=any(x > 10 for x in nums),
+        all_pos=all(x > 0 for x in nums),
+        count_pos=count(x for x in nums if x > 0),
+        min_item=min(x for x in nums),
+        max_item=max(x for x in nums),
+        duty=must("Tenant", "pay rent", by=add_months(start, 1), else_=$50),
+        permission=may("Tenant", "renew lease"),
+        prohibition=must_not("Tenant", "sublet", else_="termination"),
+    )

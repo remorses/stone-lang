@@ -1,0 +1,16 @@
+def bracket_tax(income: Money) -> Money:
+    assume income >= $0
+    rule "tier 1" if income <= $20_000:
+        return 10% * income
+    rule "tier 2" if income > $20_000:
+        return $2_000 + 20% * (income - $20_000)
+
+@check
+def tax_is_monotone(a: Money, b: Money):
+    assume $0 <= a <= b
+    assert bracket_tax(a) <= bracket_tax(b)
+
+@check
+def tax_never_exceeds_income(income: Money):
+    assume income >= $0
+    assert bracket_tax(income) <= income

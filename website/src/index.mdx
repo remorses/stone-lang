@@ -1,0 +1,109 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Python-syntax language for laws, contracts, and norms"
+sidebarTitle: Home
+description: "Write laws and contracts in Python-like syntax, run them on JSON facts with full rule traces, and check them with Z3 for conflicts and gaps."
+icon: "lucide:scale"
+prompt: |
+  Write the homepage introduction from @/README.md and @/docs/spec.md.
+  Explain running a law like a judge and checking it like a drafter,
+  show a 10-line runnable example with real output, and link to quickstart,
+  guides, reference, and examples.
+---
+
+Stone is a small **Python-syntax language** for writing laws, contracts, and norms. You can run a statute on the facts of a case like a **judge**, and check it like a **careful drafter** with the Z3 solver.
+
+```stone
+class Company:
+    net_income: Money
+    is_bank: Bool
+
+def tax_rate(c: Company) -> Percent:
+    rule "art. 77":
+        "Standard corporate rate is 24 percent."
+        return 24%
+    rule "art. 1 c. 65" if c.is_bank, beats "art. 77":
+        "Banks pay an additional 3.5 percentage points."
+        return 27.5%
+
+def tax_due(c: Company) -> Money:
+    return tax_rate(c) * max(c.net_income, €0)
+
+@check
+def rate_is_bounded(c: Company):
+    assert 24% <= tax_rate(c) <= 27.5%
+```
+
+Pass the facts of a bank with €1,000,000 net income and ask for a **rule trace**:
+
+```bash
+stone run tax.stone tax_due --input tax.bank.json --trace
+```
+
+```text
+  tax.tax_rate = 27.5%
+    applicable: "art. 77", "art. 1 c. 65"
+    by "art. 1 c. 65": "Banks pay an additional 3.5 percentage points."
+"275000"
+```
+
+Then ask the **checker** to verify every rule group and `@check` property across all possible inputs:
+
+```bash
+stone check tax.stone
+```
+
+```text
+5 queries: 5 proved, 0 failed, 0 unknown
+```
+
+## Two ways to use one file
+
+Every `.stone` file feeds both an **interpreter** and a **formal verifier** that implement the exact same semantics over exact rational numbers and calendar dates.
+
+```diagram
+              ┌──────────────┐       ┌───────────────────────────────┐
+  .stone ────>│  Type & Unit │──────>│  stone run (the judge)        │
+  files       │  Checker     │       │  JSON facts ──> value + trace │
+              └──────┬───────┘       └───────────────────────────────┘
+                     │
+                     v               ┌───────────────────────────────┐
+                Typed Core IR ──────>│  stone check (the drafter)    │
+                                     │  SMT-LIB ──> Z3 ──> witnesses │
+                                     └───────────────────────────────┘
+```
+
+<Aside>
+<Info>
+Stone uses **exact rational arithmetic** (`num-rational`) everywhere — never floating-point `f64` — so money and percentages never drift by a cent.
+</Info>
+</Aside>
+
+- **Run like a judge (`stone run`)** — supply JSON facts and get the exact result plus a trace listing every applicable rule, which rule won, and the quoted legal text.
+- **Check like a drafter (`stone check`)** — translate rule groups, preconditions, and `@check` assertions into Z3 queries to find **conflicts**, **gaps**, **dead rules**, **missing keys**, **cycles**, and broken properties, each with a concrete witness case.
+
+## What makes Stone different
+
+Laws are full of **exceptions**, **amendments**, and **units** that ordinary programming languages hide or get wrong.
+
+- **Unordered rule groups** — `if`/`elif` silently picks the first matching branch. Stone `rule` groups treat overlapping cases as a **conflict** unless one rule explicitly `beats` another.
+- **Cross-file amendments** — another statute can add rules to an existing function with `@amends(target)` without editing the original file.
+- **Built-in legal units** — `Money`, `Percent`, and `Date` are first-class types with compile-time dimensional checking. Multiplying money by money is a type error; multiplying `Percent * Money` produces `Money`.
+- **First-class duties** — `must`, `may`, and `must_not` return structured norms with optional deadlines (`by=`) and consequences (`else_=`).
+
+## Where to go next
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="lucide:terminal" href="./docs/quickstart.mdx">
+    Install Stone and Z3, write your first ordinance, run JSON facts with `--trace`, and inspect a Z3 witness.
+  </Card>
+  <Card title="Language guides" icon="lucide:compass" href="./docs/guides/writing-a-law.mdx">
+    Learn how to turn real articles into rules, units, records, amendments, duties, and contracts.
+  </Card>
+  <Card title="Language reference" icon="lucide:book-marked" href="./docs/reference/syntax.mdx">
+    Look up every keyword, type, unit rule, decorator, builtin function, CLI flag, and diagnostic code.
+  </Card>
+  <Card title="Real examples" icon="lucide:library" href="./docs/examples/italian-ires.mdx">
+    Walk through Italian tax law, the US SALT cap, a residential lease, an escrow, and an employment contract.
+  </Card>
+</CardGroup>

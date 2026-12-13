@@ -1,0 +1,160 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Italian 4+4 residential lease contract"
+sidebarTitle: Residential lease
+description: "Walk through an Italian residential lease in Stone: month-end date clamping, arrears and late fees, active duties via must/may/must_not, and Z3 checks."
+icon: "lucide:home"
+prompt: |
+  Write the Residential lease walkthrough from @/examples/contracts/lease.stone and @/examples/README.md.
+  Show the contract code, running amount_owed and duties on lease.march30.json, and stone check output.
+---
+
+`examples/contracts/lease.stone` models an Italian **"4+4" free-rent residential lease** (L. 431/1998, L. 392/1978, and the Codice civile). It combines **month arithmetic** (`add_months`), **late-fee calculations**, **structured duties** (`must`, `may`, `must_not`), and **`@check` invariants**.
+
+## Key clauses in `examples/contracts/lease.stone`
+
+```stone title="examples/contracts/lease.stone (excerpt)"
+class Payment:
+    installment: Int
+    paid_on: Date
+
+class Lease:
+    landlord: Text
+    tenant: Text
+    start: Date
+    term_months: Int
+    monthly_rent: Money
+    first_due: Date
+    grace_days: Int
+    late_fee_per_day: Money
+    late_fee_cap: Money
+    deposit: Money
+    payments: list[Payment]
+
+def due_date(l: Lease, k: Int) -> Date:
+    assume realistic(l)
+    assume 0 <= k <= l.term_months
+    rule "Contract §3":
+        "Il canone è pagato in rate mensili anticipate; ogni rata scade lo stesso giorno del mese della prima."
+        return add_months(l.first_due, k)
+
+def fee_for(l: Lease, late: Int) -> Money:
+    rule "Contract §4" if late > l.grace_days:
+        "Per ogni giorno di ritardo oltre il periodo di tolleranza è dovuta una penale giornaliera, entro il massimo indicato per ciascuna rata."
+        return min(l.late_fee_per_day * (late - l.grace_days), l.late_fee_cap)
+    rule "Contract §4" else:
+        return €0
+
+def landlord_position(l: Lease, on: Date) -> Norm:
+    assume realistic(l)
+    rule "art. 5 L. 392/1978" if in_default(l, on):
+        "il mancato pagamento del canone decorsi venti giorni dalla scadenza prevista [...] costituisce motivo di risoluzione, ai sensi dell'articolo 1455 del codice civile"
+        return may(l.landlord, "ask the court to terminate the lease for non-payment")
+    rule "Contract §2" else:
+        return must_not(l.landlord, "end the lease before the end of the term", else_="damages to the tenant (art. 1218 c.c.)")
+
+def duties(l: Lease, on: Date) -> list[Norm]:
+    assume realistic(l)
+    return [
+        must(l.tenant, "pay the next monthly rent", by=due_date(l, installments_due(l, on)), else_=l.late_fee_cap),
+        must(l.tenant, "pay the arrears and late fees", by=on, else_=amount_owed(l, on)),
+        must_not(l.tenant, "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)", else_="termination for breach (art. 1453 c.c.)"),
+        may(l.tenant, "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)"),
+        landlord_position(l, on),
+        must(l.landlord, "return the deposit with legal interest (Contract §6)", by=lease_end(l) + 30),
+    ]
+
+@check
+def late_fee_within_cap(l: Lease, late: Int):
+    assume l.late_fee_cap >= €0
+    assert fee_for(l, late) <= l.late_fee_cap
+
+@check
+def on_time_costs_nothing(l: Lease):
+    assume l.grace_days >= 0
+    assert fee_for(l, 0) == €0
+```
+
+## Running `amount_owed` and `duties`
+
+On `2026-03-30` (`examples/contracts/lease.march30.json`), March rent (€900) is 25 days overdue (capped at €150 late fee) and February carried a €40 late fee:
+
+```bash
+cd examples
+stone run contracts/lease.stone amount_owed --input contracts/lease.march30.json
+```
+
+```text
+"1090"
+```
+
+Because March rent is more than **20 days overdue** (art. 5 L. 392/1978), `duties` flips the landlord's position from `must_not("end the lease...")` to `may("ask the court to terminate the lease for non-payment")`:
+
+```bash
+stone run contracts/lease.stone duties --input contracts/lease.march30.json
+```
+
+```json
+[
+  {
+    "action": "pay the next monthly rent",
+    "by": "2026-04-05",
+    "else": "150",
+    "kind": "must",
+    "who": "Luca Bianchi"
+  },
+  {
+    "action": "pay the arrears and late fees",
+    "by": "2026-03-30",
+    "else": "1090",
+    "kind": "must",
+    "who": "Luca Bianchi"
+  },
+  {
+    "action": "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)",
+    "by": null,
+    "else": "termination for breach (art. 1453 c.c.)",
+    "kind": "must_not",
+    "who": "Luca Bianchi"
+  },
+  {
+    "action": "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)",
+    "by": null,
+    "else": null,
+    "kind": "may",
+    "who": "Luca Bianchi"
+  },
+  {
+    "action": "ask the court to terminate the lease for non-payment",
+    "by": null,
+    "else": null,
+    "kind": "may",
+    "who": "Maria Rossi"
+  },
+  {
+    "action": "return the deposit with legal interest (Contract §6)",
+    "by": "2030-01-31",
+    "else": null,
+    "kind": "must",
+    "who": "Maria Rossi"
+  }
+]
+```
+
+## Checking with Z3
+
+```bash
+stone check contracts/lease.stone
+```
+
+```text
+49 queries: 40 proved, 0 failed, 9 unknown
+```
+
+Both `@check` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 9 `[unknown]` warnings come from `range(0, l.term_months)` (exceeding the 3-item symbolic list bound) and `Norm`-returning functions.
+
+<Aside>
+<Note>
+Notice `withdrawal_date` on `2026-08-31` (`lease.withdraw.json`): `add_months(date(2026, 8, 31), 6)` returns `"2027-02-28"`, matching **art. 2963 c. 4 c.c.** (last day of a shorter month).
+</Note>
+</Aside>

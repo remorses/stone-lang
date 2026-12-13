@@ -1,0 +1,46 @@
+class State(Enum):
+    TRIAL
+    ACTIVE
+    CANCELLED
+
+class EventKind(Enum):
+    PAY
+    CANCEL
+
+class Event:
+    kind: EventKind
+    on: Date
+    amount: Money
+
+class Plan:
+    price: Money
+    trial_ends: Date
+
+def step(p: Plan, s: State, ev: Event) -> State:
+    rule "§1" if s == TRIAL and ev.kind == PAY and ev.amount == p.price and ev.on <= p.trial_ends:
+        "Paying the full price before the trial ends activates the subscription."
+        return ACTIVE
+    rule "§2" if (s == TRIAL or s == ACTIVE) and ev.kind == CANCEL:
+        "Either party may cancel an open subscription."
+        return CANCELLED
+    rule "§3" else:
+        return s
+
+def state_after(p: Plan, events: list[Event], n: Int) -> State:
+    assume 0 <= n <= len(events)
+    if n == 0:
+        return TRIAL
+    else:
+        return step(p, state_after(p, events, n - 1), events[n - 1])
+
+def final_state(p: Plan, events: list[Event]) -> State:
+    return state_after(p, events, len(events))
+
+@check
+def cancelled_stays_cancelled(p: Plan, ev: Event):
+    assert step(p, CANCELLED, ev) == CANCELLED
+
+@check
+def late_payment_cannot_activate(p: Plan, ev: Event):
+    assume ev.on > p.trial_ends
+    assert step(p, TRIAL, ev) != ACTIVE

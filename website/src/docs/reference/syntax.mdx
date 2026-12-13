@@ -1,0 +1,108 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Keywords, literals, statements, and expressions"
+sidebarTitle: Keywords and statements
+description: "Complete reference of Stone lexical rules, keywords, soft keywords, literals, top-level items, statements, and operator precedence."
+icon: "lucide:file-code"
+prompt: |
+  Write the syntax reference from @/docs/spec.md sections 1, 2, 4, 6, and 7,
+  and @/src/lexer.rs. Document lexical structure, every keyword and soft keyword,
+  every literal, top-level items, statements, expressions, and recursion rules.
+---
+
+Stone uses **Python indentation and expressions** pared down to pure, verifiable legal logic. Every file uses the `.stone` extension.
+
+## Lexical rules
+
+- **Indentation** — Spaces only (`INDENT` / `DEDENT` like Python). Tabs are a syntax error. Newlines inside `()` and `[]` are ignored.
+- **Line continuation** — A trailing `\` joins physical lines.
+- **Comments** — `#` starts a comment to the end of the line.
+- **Identifiers** — `[A-Za-z_][A-Za-z0-9_]*`.
+- **Single-line suites** — One simple statement may follow `:` on the same line (`case _: return $0`).
+- **String concatenation** — Adjacent string literals join automatically. Trailing commas are allowed in lists, argument lists, and imports.
+
+## Keywords
+
+### Hard keywords
+
+These 19 words are **reserved everywhere** and cannot be used as identifiers:
+
+`class` `def` `return` `if` `elif` `else` `assert` `assume` `from` `import` `and` `or` `not` `True` `False` `None` `pass` `for` `in`
+
+### Soft keywords
+
+These 4 words are keywords **only where a statement or rule clause expects them**, so you can still use `case` or `rule` as parameter or variable names (for example `def limit(case: Case)`):
+
+`match` `case` `rule` `beats`
+
+## Literals
+
+| Literal       | Examples                         | Type          | Notes                                                           |
+| ------------- | -------------------------------- | ------------- | --------------------------------------------------------------- |
+| Integer       | `0`, `2311`, `40_000`            | `Int`         | Arbitrary-precision integer; `_` separators allowed             |
+| Decimal       | `1.75`, `0.5`, `3.14159`         | `Number`      | Exact rational, never float                                     |
+| Percent       | `24%`, `3.5%`, `101%`            | `Percent`     | Stored as exact fraction (`24%` = `24/100`); no modulo operator |
+| Money         | `$40_000`, `$1.50`, `€500`       | `Money`       | Exact rational; `$` and `€` supported; one currency per module  |
+| String        | `"84.1"`, `'text'`               | `Text`        | Supports `\n`, `\t`, `\\`, `\"`, `\'`; no f-strings             |
+| Triple string | `"""docstring"""`, `'''quote'''` | `Text`        | Used for module/function docstrings and rule quotes             |
+| Boolean       | `True`, `False`                  | `Bool`        | Logical constants                                               |
+| None          | `None`                           | `Optional[T]` | Empty optional; type inferred from context                      |
+
+<Aside>
+<Note>
+A string literal as the **first statement of a module or function** is its docstring. A string literal as the **first statement inside a `rule` block** is the law's quote printed by `stone run --trace`.
+</Note>
+</Aside>
+
+## Top-level items
+
+Item order inside a module does not matter. Names must be unique per module.
+
+| Item      | Syntax                                                    | Purpose                                                                       |
+| --------- | --------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Import    | `from a.b import X, y`                                    | Import definitions from module `a/b.stone`                                    |
+| Enum      | `class Name(Enum):` followed by variant names             | Closed set of variants (one per line)                                         |
+| Record    | `class Name:` followed by `field: Type` lines             | Immutable typed data record                                                   |
+| Constant  | `NAME = expr`                                             | Build-time constant (cannot call functions with parameters or use aggregates) |
+| Function  | `def name(p: Type, ...) -> Type:`                         | Pure function over facts                                                      |
+| Property  | `@check` above `def name(p: Type, ...):`                  | Z3-verified property (no return type)                                         |
+| Amendment | `@amends(target)` above `def name(p: Type, ...) -> Type:` | Merges a rule group into `target`                                             |
+
+## Statements
+
+| Statement                           | Behavior                                                                                                                                |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `x = expr`                          | Bind a local variable. **Each name is bound once per function** (no reassignment).                                                      |
+| `return expr`                       | Return a value from the function. Every path in a value-returning function must end in `return` or a rule group.                        |
+| `if c:` / `elif c:` / `else:`       | Ordered conditional branching.                                                                                                          |
+| `match e:` / `case P:`              | Exhaustive match on an enum or `Optional[T]`. Patterns: `VARIANT`, `Enum.VARIANT`, `None`, `name`, `_`.                                 |
+| `rule "cite":`                      | Unconditional rule in a rule group.                                                                                                     |
+| `rule "cite" if c:`                 | Conditional rule.                                                                                                                       |
+| `rule "cite" if c, beats "a", "b":` | Conditional rule overriding every rule in the group cited `"a"` or `"b"`.                                                               |
+| `rule "cite" else:`                 | Fallback rule (at most one per group), used only when no non-`else` rule applies.                                                       |
+| `assert c`                          | Must hold. In `@check`, the property to prove; in regular functions, a runtime check (`[assert]`).                                      |
+| `assume c`                          | In `@check`, restricts inputs explored by Z3. In regular functions, a precondition checked on every caller and at runtime (`[assume]`). |
+| `pass`                              | No-op statement.                                                                                                                        |
+
+## Expressions and precedence
+
+Ordered from **lowest** to **highest** precedence (matching Python):
+
+1. Conditional expression: `x if cond else y`
+2. Logical OR: `a or b` (short-circuiting)
+3. Logical AND: `a and b` (short-circuiting)
+4. Logical NOT: `not a`
+5. Comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=` (chaining supported: `2026 < year < 2030`)
+6. Additive: `+`, `-`
+7. Multiplicative: `*`, `/`
+8. Unary negation: `-x`
+9. Postfix & primary: `f(a, key=b)`, `Record(field=v)`, `x.field`, `xs[i]`, `[a, b]`, aggregates (`sum(e for x in xs if c)`)
+
+## Recursion rules
+
+Direct **self-recursion** is allowed only when:
+
+1. One `Int` parameter strictly decreases by a positive integer constant (`param - k`, `k > 0`, e.g. `year - 1`) in every recursive call.
+2. Every recursive call sits inside a guarded branch (`if`, `match`, conditional `rule`, short-circuit `and`/`or`, or generator body) so a base case can terminate it.
+
+Mutual recursion (`a -> b -> a`) is always a `[cycle]` error.

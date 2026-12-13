@@ -1,0 +1,118 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Writing a law from a real article"
+sidebarTitle: Writing a law
+description: "Turn a statutory article into a runnable, checkable Stone module: facts as records, clauses as rules with quotes, and expectations as @check."
+icon: "lucide:scroll-text"
+prompt: |
+  Write the guide on translating a real legal article into Stone from @/docs/spec.md,
+  @/examples/it/tuir/art77.stone, and @/website/snippets/writing_a_law/late_fee.stone.
+  Walk through modeling facts, writing rules with citations and quotes, running JSON cases,
+  and adding checks.
+---
+
+Encoding a legal article in Stone follows a **four-step workflow**: model the facts as records, transcribe each clause as a `rule` with its citation and quote, run concrete test cases, and express your drafting expectations as `@check` properties.
+
+## 1. Identify the facts and legal outputs
+
+Start by separating what the **judge or parties supply** (facts) from what the **article computes** (outcomes). In commercial late-payment law (inspired by EU Directive 2011/7/EU), the facts are the debtor category, invoice amount, due date, payment date, and grace days; the output is the statutory late charge.
+
+```stone title="late_fee.stone"
+"""Commercial late-payment interest (inspired by EU Directive 2011/7/EU)."""
+
+ECB_REF_RATE = 2.5%
+
+class Debtor(Enum):
+    BUSINESS
+    PUBLIC_AUTHORITY
+
+class Invoice:
+    debtor: Debtor
+    amount: Money
+    due_date: Date
+    paid_on: Date
+    grace_days: Int
+```
+
+<Aside>
+<Tip>
+Keep **judgments** ("was the delay justified?", "is this a new activity?") as explicit `Bool` or `Enum` fields on your fact records. Stone computes deterministic consequences once the judge settles the facts.
+</Tip>
+</Aside>
+
+## 2. Transcribe clauses as rules with quotes
+
+Each paragraph of the statute becomes a **`rule`** whose citation string matches the source text. Put the verbatim statutory phrase as a **string literal on the first line** of the rule body so `stone run --trace` prints the legal authority alongside the result.
+
+```stone title="late_fee.stone (continued)"
+def interest_rate(inv: Invoice) -> Percent:
+    rule "art. 3(1)":
+        "Statutory interest for late payment is the ECB reference rate plus 8 percentage points."
+        return ECB_REF_RATE + 8%
+
+def days_overdue(inv: Invoice) -> Int:
+    return max(inv.paid_on - inv.due_date, 0)
+
+def late_charge(inv: Invoice) -> Money:
+    assume inv.amount >= €0 and inv.grace_days >= 0
+    overdue = days_overdue(inv)
+    rule "art. 6(1)" if overdue > inv.grace_days:
+        "Creditor is entitled to a fixed minimum recovery sum of EUR 40 plus daily interest."
+        interest = round(inv.amount * interest_rate(inv) * overdue / 365, 2)
+        return €40 + interest
+    rule "art. 6(1), on time" else:
+        return €0
+```
+
+Notice how `late_charge` stays **close to the statutory wording**:
+
+- **Exact fractions until rounding** — `inv.amount * interest_rate(inv) * overdue / 365` is evaluated as an exact rational and only rounded to cents at `round(..., 2)`.
+- **Explicit fallback** — `rule "art. 6(1), on time" else:` covers payments within the grace period so `stone check` sees no gap.
+- **Preconditions** — `assume inv.amount >= €0 and inv.grace_days >= 0` rules out negative invoice amounts that cannot occur in practice.
+
+## 3. Add a property check
+
+Write a **`@check` function** for every sanity property you expect the article to satisfy. Here, an invoice paid on or before its due date must never owe a late charge.
+
+```stone title="late_fee.stone (continued)"
+@check
+def on_time_pays_zero(inv: Invoice):
+    assume inv.amount >= €0 and inv.grace_days >= 0
+    assume inv.paid_on <= inv.due_date
+    assert late_charge(inv) == €0
+```
+
+## 4. Run real cases and check the whole file
+
+Create JSON fixtures for both an overdue invoice (`late_fee.overdue.json`) and a payment within the grace period (`late_fee.grace.json`):
+
+```json title="late_fee.overdue.json"
+{
+  "inv": {
+    "debtor": "BUSINESS",
+    "amount": 10000,
+    "due_date": "2026-03-01",
+    "paid_on": "2026-04-06",
+    "grace_days": 5
+  }
+}
+```
+
+Run `stone run` with `--trace` and verify the module with `stone check`:
+
+```bash
+stone run late_fee.stone late_charge --input late_fee.overdue.json --trace
+```
+
+```text
+"143.56"
+```
+
+At 36 days late on €10,000 at 10.5% annual interest (`€40 + round(10000 * 0.105 * 36 / 365, 2)`), the exact late charge is **€143.56**, while `late_fee.grace.json` (4 days late with 5 grace days) returns `"0"`.
+
+## Drafting checklist
+
+- **Name the module after the statute** — e.g. `it/tuir/art77.stone` or `us/usc/t26/s164.stone`.
+- **Keep constants at top level** — rates and statutory thresholds belong in module constants so amendments can import them.
+- **Never hide exceptions in `if`/`elif`** — use unordered `rule` groups with `beats` so conflicts stay visible to `stone check`.
+- **Check early and often** — run `stone check` after each function to catch gaps and missing keys immediately.

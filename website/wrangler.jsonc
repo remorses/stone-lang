@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "stone-docs",
+  "account_id": "103e73569e2f6d4aea0fb679ceb8709b",
+  "main": "spiceflow/cloudflare-entrypoint",
+  "compatibility_date": "2026-11-13",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "binding": "ASSETS"
+  },
+  "routes": [
+    { "pattern": "stonelang.org", "custom_domain": true },
+    { "pattern": "www.stonelang.org", "custom_domain": true }
+  ],
+  "env": {
+    "preview": {
+      "name": "stone-docs-preview",
+      "account_id": "103e73569e2f6d4aea0fb679ceb8709b",
+      "assets": {
+        "binding": "ASSETS"
+      },
+      "routes": []
+    }
+  }
+}

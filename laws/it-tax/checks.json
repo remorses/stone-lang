@@ -7,7 +7,7 @@
       { "kind": "check-failed", "func": "detraction_falls_with_income" },
       { "kind": "check-failed", "func": "no_drop_at_15000" }
     ],
-    "proved": ["full_year_bounded"]
+    "proved": ["full_year_bounded", "falls_above_15000"]
   },
   {
     "file": "l207_2024/art1.stone",

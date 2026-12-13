@@ -76,13 +76,18 @@ pub struct Analysis {
 }
 
 pub fn analyze(program: &Program, options: &Options) -> Analysis {
-    let mut out = call_graph(program);
+    analyze_files(program, options, |_| true)
+}
 
+/// Analyze definitions owned by selected files. Calls still see the entire program.
+pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(crate::diag::FileId) -> bool) -> Analysis {
+    let mut out = call_graph(program);
+    out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
     let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items };
     let mut units = Vec::new();
     let mut queries = Vec::new();
     for (i, c) in program.consts.iter().enumerate() {
-        if has_error(&c.ty) {
+        if !selected(c.span.file) || has_error(&c.ty) {
             continue;
         }
         let sym = smt::compile_const(program, ConstId(i as u32), &cfg);
@@ -90,7 +95,7 @@ pub fn analyze(program: &Program, options: &Options) -> Analysis {
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
     for f in &program.funcs {
-        if f.is_amendment || has_error(&f.ret) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+        if !selected(f.span.file) || f.is_amendment || has_error(&f.ret) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
             continue;
         }
         let sym = smt::compile(program, f.id, &cfg);

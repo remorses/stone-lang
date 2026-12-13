@@ -1,9 +1,9 @@
 //! Runs `stone check` on every file listed in `examples/checks.json` and compares the failed
 //! findings `(kind, function)` and the proved `@check` functions with the expected ones.
-//! One analysis of the whole examples root; findings are split by the file of their span.
+//! Analyze only definitions from files listed in the manifest, with imports available to inline.
 //! Unknown results are ignored: they depend on solver limits, not on the law.
 
-use stone::analysis::{Finding, Options, Status, analyze};
+use stone::analysis::{Finding, Options, Status, analyze_files};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -44,14 +44,16 @@ fn check_root(root: &Path) -> Vec<String> {
     if compiled.has_errors() {
         return vec![format!("{}:\n{}", root.display(), compiled.sources.render(&compiled.diagnostics))];
     }
-    let analysis = analyze(&compiled.program, &Options::default());
+    let listed: BTreeSet<_> = entries.iter().filter_map(|entry| entry["file"].as_str()).collect();
+    let analysis = analyze_files(&compiled.program, &Options::default(), |file| listed.contains(compiled.sources.get(file).path.as_str()));
     assert!(!analysis.diagnostics.iter().any(|d| d.code == "z3"), "z3 is not available");
 
     let mut failures = Vec::new();
     for entry in &entries {
         let file = entry["file"].as_str().expect("file");
-        let in_file: Vec<&Finding> =
-            analysis.findings.iter().filter(|f| compiled.sources.get(f.span.file).path == file).collect();
+        let module = stone::loader::module_path(root, Path::new(file));
+        let in_file: Vec<&Finding> = analysis.findings.iter()
+            .filter(|f| f.func.rsplit_once('.').is_some_and(|(owner, _)| owner == module)).collect();
         let failed: BTreeSet<(String, String)> = in_file
             .iter()
             .filter(|f| matches!(f.status, Status::Failed { .. }))

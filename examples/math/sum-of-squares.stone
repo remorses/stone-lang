@@ -1,0 +1,20 @@
+"""The sum_range_square_mul_six lemma from Hungary 1998, problem 6, in Compfiles."""
+
+def sum_squares(n: Int) -> Int:
+    assume n >= 0  # Lean n : ℕ
+    if n == 0:
+        return 0
+    return sum_squares(n - 1) + n ** 2  # Lean Finset.sum_range_succ
+
+
+@check
+def sum_range_square_mul_six_bounded(n: Int):
+    assume n >= 0  # Lean n : ℕ
+    assume n <= 7  # Stone needs n + 1 calls, including the base case.
+    assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)  # Lean conclusion
+
+
+@check
+def sum_range_square_mul_six_unbounded(n: Int):
+    assume n >= 0  # Lean n : ℕ; no upper bound in the original lemma
+    assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)

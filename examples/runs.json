@@ -75,5 +75,11 @@
   { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.small.json", "at": "2025-01-01", "expected": "4000" },
   { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.service-member.json", "at": "2025-01-01", "expected": "2000" },
   { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-06-01", "expected": true },
-  { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-08-01", "expected": false }
+  { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-08-01", "expected": false },
+
+  { "file": "math/imo2000-p2.stone", "function": "lhs", "input": "math/imo2000-p2.equality.json", "expected": "1" },
+  { "file": "math/imo2000-p2.stone", "function": "lhs", "input": "math/imo2000-p2.strict.json", "expected": "0.75" },
+  { "file": "math/imo2000-p2.stone", "function": "lhs", "input": "math/imo2000-p2.witness.json", "expected": "70/9" },
+  { "file": "math/sum-of-squares.stone", "function": "sum_squares", "input": "math/sum-of-squares.seven.json", "expected": 140 },
+  { "file": "math/sum-of-squares.stone", "function": "sum_squares", "input": "math/sum-of-squares.eight.json", "expected": 204 }
 ]

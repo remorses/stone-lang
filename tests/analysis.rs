@@ -167,6 +167,7 @@ impl B {
             ret,
             body: vec![],
             is_check: false,
+            invariant: None,
             is_amendment: false,
             in_force: Window::default(),
             versions: vec![],

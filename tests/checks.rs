@@ -12,9 +12,13 @@ fn short(qualified: &str) -> String {
     qualified.rsplit('.').next().unwrap_or(qualified).to_string()
 }
 
-/// `check` findings that fail are reported as `check-failed`, like the CLI's diagnostics.
+/// `check` and `state-invariant` findings that fail are reported like the CLI's diagnostics.
 fn failed_kind(f: &Finding) -> String {
-    if f.kind == "check" { "check-failed".into() } else { f.kind.into() }
+    match f.kind {
+        "check" => "check-failed".into(),
+        "state-invariant" => "invariant-failed".into(),
+        other => other.into(),
+    }
 }
 
 /// `examples/` plus every pack under `laws/`: each is its own module root with its own manifests.
@@ -72,11 +76,11 @@ fn check_root(root: &Path) -> Vec<String> {
             .filter(|f| matches!(f.status, Status::Failed { .. }))
             .map(|f| (failed_kind(f), short(&f.func)))
             .collect();
-        let checks: BTreeSet<String> = in_file.iter().filter(|f| f.kind == "check").map(|f| short(&f.func)).collect();
+        let checks: BTreeSet<String> = in_file.iter().filter(|f| matches!(f.kind, "check" | "state-invariant")).map(|f| short(&f.func)).collect();
         let proved: BTreeSet<String> = checks
             .into_iter()
             .filter(|name| {
-                in_file.iter().filter(|f| f.kind == "check" && short(&f.func) == *name).all(|f| f.status == Status::Proved)
+                in_file.iter().filter(|f| matches!(f.kind, "check" | "state-invariant") && short(&f.func) == *name).all(|f| f.status == Status::Proved)
             })
             .collect();
 

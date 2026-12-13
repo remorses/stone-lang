@@ -43,6 +43,26 @@ pub enum NormKind {
     MustNot,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum NormStatus {
+    #[default]
+    Pending,
+    Fulfilled,
+    Breached,
+    Excused,
+}
+
+impl NormStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NormStatus::Pending => "pending",
+            NormStatus::Fulfilled => "fulfilled",
+            NormStatus::Breached => "breached",
+            NormStatus::Excused => "excused",
+        }
+    }
+}
+
 /// A duty, permission or prohibition produced by running a law.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct NormValue {
@@ -52,6 +72,7 @@ pub struct NormValue {
     pub by: Option<i64>,
     /// What applies after a violation (`else_=`).
     pub consequence: Option<(ir::Type, Value)>,
+    pub status: NormStatus,
 }
 
 /// Days since 1970-01-01 for a civil date (proleptic Gregorian). Howard Hinnant's `days_from_civil`.
@@ -411,13 +432,19 @@ pub fn to_json(program: &ir::Program, ty: &ir::Type, value: &Value) -> serde_jso
                 NormKind::May => "may",
                 NormKind::MustNot => "must_not",
             };
-            serde_json::json!({
+            let mut obj = serde_json::json!({
                 "kind": kind,
                 "who": to_json(program, &n.who.0, &n.who.1),
                 "action": n.action,
                 "by": n.by.map(format_date),
                 "else": n.consequence.as_ref().map(|(ty, c)| to_json(program, ty, c)),
-            })
+            });
+            if n.status != NormStatus::Pending
+                && let Some(map) = obj.as_object_mut()
+            {
+                map.insert("status".into(), n.status.as_str().into());
+            }
+            obj
         }
         (_, Value::Unit) => J::Null,
     }
@@ -513,7 +540,11 @@ pub fn format_value_with_currency(program: &ir::Program, ty: &ir::Type, value: &
             if let Some((ty, c)) = &n.consequence {
                 args.push(format!("else_={}", format_value_with_currency(program, ty, c, currency)));
             }
-            format!("{kind}({})", list(args))
+            if n.status == NormStatus::Pending {
+                format!("{kind}({})", list(args))
+            } else {
+                format!("{kind}({}) [{}]", list(args), n.status.as_str())
+            }
         }
         (_, Value::Unit) => "None".into(),
     }

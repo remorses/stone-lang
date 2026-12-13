@@ -44,11 +44,13 @@ pub struct Options {
     pub dump_smt: Option<PathBuf>,
     /// `today()` fixed to this date (days since 1970, `stone check --at`); else any day of 1900-2200.
     pub today: Option<i64>,
+    /// Bounded trace depth override (`stone check --depth k`) for `@invariant` properties.
+    pub depth: Option<u32>,
 }
 
 impl Default for Options {
     fn default() -> Options {
-        Options { solver_exe: None, timeout_ms: 30_000, rlimit: 40_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
+        Options { solver_exe: None, timeout_ms: 30_000, rlimit: 40_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None, depth: None }
     }
 }
 
@@ -111,7 +113,7 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
         }
     }
     for f in &program.funcs {
-        if selected(f.span.file) && !f.is_amendment && !has_error(&f.ret) && !f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+        if selected(f.span.file) && !f.is_amendment && f.invariant.is_none() && !has_error(&f.ret) && !f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
             defs.push(Def::Func(f.id));
         }
     }
@@ -139,6 +141,7 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     for (unit, extremes) in units.iter().zip(extrema) {
         report(program, unit, &outcomes, extremes, &mut out);
     }
+    analyze_invariants(program, options, &cfg, &selected, &mut out);
     out
 }
 
@@ -1244,4 +1247,214 @@ fn tarjan(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     }
     s.out.sort_by_key(|scc| scc[0]);
     s.out
+}
+
+// ---------------------------------------------------------------------------------------------
+// State-machine invariants (induction and bounded traces)
+// ---------------------------------------------------------------------------------------------
+
+fn analyze_invariants(
+    program: &Program,
+    options: &Options,
+    cfg: &smt::Config,
+    selected: &impl Fn(crate::diag::FileId) -> bool,
+    out: &mut Analysis,
+) {
+    for f in &program.funcs {
+        let Some(spec) = &f.invariant else { continue };
+        if !selected(f.span.file) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+            continue;
+        }
+        if let Some(d) = spec.depth {
+            let max_d = options.depth.unwrap_or(d);
+            check_bounded_invariant(program, f, max_d, cfg, options, out);
+        } else {
+            check_inductive_invariant(program, f, cfg, options, out);
+        }
+    }
+}
+
+fn solve_invariant_sym(f: &Func, sym: SymFunc, label: &str, options: &Options) -> (Unit, Outcome) {
+    let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: true };
+    let prop_guards: Vec<TermId> = sym.sites.iter().filter(|s| s.report && s.kind == ErrorKind::Assert).map(|s| s.guard).collect();
+    let err_guards: Vec<TermId> = sym.sites.iter().filter(|s| !(s.report && s.kind == ErrorKind::Assert)).map(|s| s.guard).collect();
+    let approx = sym.approx.len();
+    let queries = vec![
+        Query { unit: 0, goals: prop_guards, label: format!("{label}-assert"), approximations: approx, witness: true, after: None },
+        Query { unit: 0, goals: err_guards, label: format!("{label}-errors"), approximations: approx, witness: true, after: None },
+    ];
+    let leaves = sym.terms.leaves();
+    let mut units = vec![Unit { owner, sym, leaves, questions: vec![] }];
+    let outcomes = solve(&mut units, &queries, options);
+    let outcome = match (&outcomes[0], &outcomes[1]) {
+        (Outcome::Sat(m), _) | (_, Outcome::Sat(m)) => Outcome::Sat(m.clone()),
+        (Outcome::Unknown(r), _) | (_, Outcome::Unknown(r)) => Outcome::Unknown(r.clone()),
+        (Outcome::Unsat, Outcome::Unsat) => Outcome::Unsat,
+    };
+    (units.pop().unwrap(), outcome)
+}
+
+fn check_bounded_invariant(
+    program: &Program,
+    f: &Func,
+    max_d: u32,
+    cfg: &smt::Config,
+    options: &Options,
+    out: &mut Analysis,
+) {
+    let subject = format!("bounded (depth {max_d})");
+    let mut first_unknown: Option<String> = None;
+    for d in 0..=max_d {
+        let sym = smt::compile_invariant_bmc(program, f.id, d, cfg);
+        let (unit, outcome) = solve_invariant_sym(f, sym, &format!("bmc-d{d}"), options);
+        match outcome {
+            Outcome::Sat(model) => {
+                report_invariant_failure(program, f, &unit.sym, model, subject, Some(d), None, out);
+                return;
+            }
+            Outcome::Unknown(reason) => {
+                if first_unknown.is_none() {
+                    first_unknown = Some(reason);
+                }
+            }
+            Outcome::Unsat => {}
+        }
+    }
+    match first_unknown {
+        Some(reason) => push_invariant_unknown(f, subject, reason, out),
+        None => out.findings.push(Finding {
+            kind: "state-invariant",
+            func: f.qualified.clone(),
+            subject,
+            span: f.span,
+            status: Status::Proved,
+        }),
+    }
+}
+
+fn check_inductive_invariant(
+    program: &Program,
+    f: &Func,
+    cfg: &smt::Config,
+    options: &Options,
+    out: &mut Analysis,
+) {
+    let subject = "induction".to_string();
+    // 1. Base case: `init` satisfies the invariant.
+    let base_sym = smt::compile_invariant_bmc(program, f.id, 0, cfg);
+    let (base_unit, base_outcome) = solve_invariant_sym(f, base_sym, "ind-base", options);
+    let base_unknown = match base_outcome {
+        Outcome::Sat(model) => {
+            report_invariant_failure(program, f, &base_unit.sym, model, subject, Some(0), None, out);
+            return;
+        }
+        Outcome::Unknown(r) => Some(r),
+        Outcome::Unsat => None,
+    };
+
+    // 2. Inductive step: `Inv(c, s) => Inv(c, step(c, s, ev))`.
+    let step_sym = smt::compile_invariant_step(program, f.id, cfg);
+    let (step_unit, step_outcome) = solve_invariant_sym(f, step_sym, "ind-step", options);
+    match step_outcome {
+        Outcome::Unsat => match base_unknown {
+            Some(reason) => push_invariant_unknown(f, subject, reason, out),
+            None => out.findings.push(Finding {
+                kind: "state-invariant",
+                func: f.qualified.clone(),
+                subject,
+                span: f.span,
+                status: Status::Proved,
+            }),
+        },
+        Outcome::Unknown(reason) => push_invariant_unknown(f, subject, reason, out),
+        Outcome::Sat(ind_model) => {
+            // If `--depth k` was passed, check bounded traces to tell a real bug from a weak invariant.
+            if let Some(max_d) = options.depth
+                && max_d > 0
+            {
+                for d in 1..=max_d {
+                    let sym = smt::compile_invariant_bmc(program, f.id, d, cfg);
+                    let (unit, outcome) = solve_invariant_sym(f, sym, &format!("bmc-d{d}"), options);
+                    if let Outcome::Sat(bmc_model) = outcome {
+                        report_invariant_failure(program, f, &unit.sym, bmc_model, subject, Some(d), None, out);
+                        return;
+                    }
+                }
+                let hint = format!(
+                    "the invariant is not inductive (no counterexample trace within {max_d} step{} from init); this state may be unreachable — strengthen the invariant",
+                    if max_d == 1 { "" } else { "s" }
+                );
+                report_invariant_failure(program, f, &step_unit.sym, ind_model, subject, None, Some(hint), out);
+            } else {
+                let hint = "the invariant is not inductive; this state may be unreachable — strengthen the invariant or check bounded traces with `--depth k` or `depth=k`".to_string();
+                report_invariant_failure(program, f, &step_unit.sym, ind_model, subject, None, Some(hint), out);
+            }
+        }
+    }
+}
+
+fn push_invariant_unknown(f: &Func, subject: String, reason: String, out: &mut Analysis) {
+    let mut d = Diagnostic::warning("unknown", format!("could not decide invariant `{}`", f.name), f.span).with_note(reason.clone());
+    d.labels[0].1 = "not verified".into();
+    out.diagnostics.push(d);
+    out.findings.push(Finding {
+        kind: "state-invariant",
+        func: f.qualified.clone(),
+        subject,
+        span: f.span,
+        status: Status::Unknown { reason },
+    });
+}
+
+fn report_invariant_failure(
+    program: &Program,
+    f: &Func,
+    sym: &SymFunc,
+    mut model: Model,
+    subject: String,
+    trace_depth: Option<u32>,
+    hint: Option<String>,
+    out: &mut Analysis,
+) {
+    let witness = sym.render_trace_witness(program, &mut model).unwrap_or_else(|| sym.witness(program, &mut model));
+    let site = sym.sites.iter().find(|s| model.bool(&sym.terms, s.guard) == Some(true));
+    let msg = site.and_then(|s| site_message(sym, s, &mut model));
+    let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
+    let title = match trace_depth {
+        Some(0) => format!("invariant `{}` fails at init", f.name),
+        Some(1) => format!("invariant `{}` fails after 1 step", f.name),
+        Some(d) => format!("invariant `{}` fails after {d} steps", f.name),
+        None => format!("invariant `{}` is not preserved by a step", f.name),
+    };
+    let mut d = Diagnostic::error("invariant-failed", title, at);
+    if let Some(m) = msg {
+        d = d.with_note(format!("message: {m}"));
+    }
+    if trace_depth.is_some() {
+        d = d.with_note(format!("trace:\n{witness}"));
+    } else {
+        d = d.with_note(witness_note(&witness));
+    }
+    if let Some(h) = hint {
+        d = d.with_note(h);
+    }
+    if let Some(s) = site {
+        let span = match (s.precondition, s.invariant) {
+            (Some((_, assume)), _) | (None, Some((_, assume))) => assume,
+            (None, None) => s.span,
+        };
+        if at == span {
+            d.labels[0].1 = "this assert fails".into();
+        } else {
+            d = d.with_label(span, format!("{} fails here", s.kind.code()));
+        }
+    }
+    out.diagnostics.push(d);
+    out.findings.push(Finding {
+        kind: "state-invariant",
+        func: f.qualified.clone(),
+        subject,
+        span: at,
+        status: Status::Failed { witness },
+    });
 }

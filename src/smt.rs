@@ -1307,8 +1307,19 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
+pub struct SymNorm {
+    /// 0 = must, 1 = may, 2 = must_not
+    pub kind: TermId,
+    pub action: TermId,
+    pub by_some: TermId,
+    pub by_val: TermId,
+    /// 0 = pending, 1 = fulfilled, 2 = breached, 3 = excused
+    pub status: TermId,
+}
+
+#[derive(Clone, Debug)]
 pub enum Val {
-    Norm,
+    Norm(Arc<SymNorm>),
     Prim(TermId),
     Record(Arc<Vec<Val>>),
     /// `inner` is `None` only when the value is surely `None`.
@@ -1451,6 +1462,20 @@ pub const TODAY: &str = "today()";
 /// Years a symbolic `today()` ranges over.
 const TODAY_YEARS: (i64, i64) = (1900, 2200);
 
+/// Recorded states along a state-machine check (base case, induction step, or bounded trace).
+#[derive(Clone, Debug)]
+pub struct SymTrace {
+    pub init_name: String,
+    pub event_name: String,
+    pub ctx_count: usize,
+    pub state_ty: Type,
+    pub event_ty: Type,
+    /// Step `0..=d`: `(event_val_for_step_gt_0, state_val)`.
+    pub steps: Vec<(Option<Val>, Val)>,
+    /// True for an induction step (`steps = [(None, pre_state), (Some(ev), post_state)]`).
+    pub is_induction: bool,
+}
+
 /// One function compiled with its parameters as symbolic inputs.
 pub struct SymFunc {
     currency: char,
@@ -1466,6 +1491,7 @@ pub struct SymFunc {
     pub definitions: Vec<Definition>,
     pub list_items: u32,
     pub(crate) objective: Option<(TermId, TermId, Type)>,
+    pub trace: Option<SymTrace>,
 }
 
 /// An axiom that only defines fresh values (the year, month and day of a date) or states a fact
@@ -1517,7 +1543,7 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
         env[p.0 as usize] = Some(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
         params.push((local.name.clone(), local.ty.clone()));
     }
-    cx.frames.push(Frame { func: Some(func), call: f.span, env, rule_index: None });
+    cx.frames.push(Frame { func: Some(func), call: f.span, env, rule_index: None, assume_as_guard: true });
     // A function (one version) is analyzed while it is in force, like an `assume` at its start.
     if !f.in_force.always() {
         let ok = cx.repeals_ok(func, f.span);
@@ -1532,39 +1558,210 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
         cx.path = returned;
         (cx.prim_of(&result, &f.ret), returned, f.ret.clone())
     });
-    cx.finish(params, objective)
+    cx.finish(params, objective, None)
 }
 
 /// Compile a constant's expression, to find its errors (spec section 2: evaluated at build time).
 pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
     let info = program.const_(id);
     let mut cx = Ctx::new(program, cfg);
-    cx.frames.push(Frame { func: None, call: info.span, env: vec![], rule_index: None });
+    cx.frames.push(Frame { func: None, call: info.span, env: vec![], rule_index: None, assume_as_guard: true });
     let tt = cx.t.bool(true);
     cx.scoped(tt, &info.ty, |cx| {
         let v = cx.expr(&info.value);
         cx.ret(v);
     });
-    cx.finish(vec![], None)
+    cx.finish(vec![], None, None)
+}
+
+/// Compile a bounded trace of exact length `depth` (0 = base case `init`) for `@invariant` function `inv_id`.
+pub fn compile_invariant_bmc(program: &Program, inv_id: FuncId, depth: u32, cfg: &Config) -> SymFunc {
+    let inv = program.func(inv_id);
+    let spec = inv.invariant.as_ref().expect("compile_invariant_bmc called on non-invariant");
+    let init_fn = program.func(spec.init);
+    let step_fn = program.func(spec.step);
+    let m = init_fn.params.len();
+    let state_ty = init_fn.ret.clone();
+    let ev_param = step_fn.local(*step_fn.params.last().expect("step has event param"));
+    let ev_name = ev_param.name.clone();
+    let ev_ty = ev_param.ty.clone();
+
+    let mut cx = Ctx::new(program, cfg);
+    let mut params = Vec::new();
+    let mut ctx_vals = Vec::with_capacity(m);
+    for &p in &inv.params[..m] {
+        let local = inv.local(p);
+        ctx_vals.push(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
+        params.push((local.name.clone(), local.ty.clone()));
+    }
+    let mut ev_vals = Vec::with_capacity(depth as usize);
+    for i in 1..=depth {
+        let mut name = if depth == 1 { ev_name.clone() } else { format!("{ev_name}_{i}") };
+        if params.iter().any(|(n, _)| n == &name) {
+            name = format!("event_{i}");
+        }
+        ev_vals.push(Val::Input(Arc::new(Input { name: name.clone(), args: vec![], ty: ev_ty.clone() })));
+        params.push((name, ev_ty.clone()));
+    }
+
+    let mut env = vec![None; inv.locals.len()];
+    for (i, v) in ctx_vals.iter().enumerate() {
+        env[inv.params[i].0 as usize] = Some(v.clone());
+    }
+    cx.frames.push(Frame { func: Some(inv_id), call: inv.span, env, rule_index: None, assume_as_guard: true });
+    if !inv.in_force.always() {
+        let ok = cx.repeals_ok(inv_id, inv.span);
+        let window = cx.window_holds(&inv.in_force);
+        let in_force = cx.t.and([ok, window]);
+        let out = cx.t.not(in_force);
+        cx.add_err(out);
+    }
+
+    let tt = cx.t.bool(true);
+    let mut steps = Vec::with_capacity(depth as usize + 1);
+    cx.scoped(tt, &Type::Unit, |cx| {
+        // Apply leading context-only `assume`s of `inv` before running `init`/`step`.
+        cx.apply_context_assumes(inv_id);
+        let s0 = cx.call_vals(spec.init, ctx_vals.clone(), &state_ty, spec.span, true);
+        steps.push((None, s0.clone()));
+        let mut cur = s0;
+        for ev in ev_vals {
+            let mut args = ctx_vals.clone();
+            args.push(cur);
+            args.push(ev.clone());
+            let next = cx.call_vals(spec.step, args, &state_ty, spec.span, true);
+            steps.push((Some(ev), next.clone()));
+            cur = next;
+        }
+        let state_local = inv.params[m];
+        cx.bind(state_local, cur);
+        cx.block(&inv.body);
+    });
+    let trace = SymTrace {
+        init_name: init_fn.name.clone(),
+        event_name: ev_name,
+        ctx_count: m,
+        state_ty,
+        event_ty: ev_ty,
+        steps,
+        is_induction: false,
+    };
+    cx.finish(params, None, Some(trace))
+}
+
+/// Compile the inductive step `Inv(c, s) => Inv(c, step(c, s, ev))` for `@invariant` function `inv_id`.
+pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -> SymFunc {
+    let inv = program.func(inv_id);
+    let spec = inv.invariant.as_ref().expect("compile_invariant_step called on non-invariant");
+    let init_fn = program.func(spec.init);
+    let step_fn = program.func(spec.step);
+    let m = init_fn.params.len();
+    let state_ty = init_fn.ret.clone();
+    let state_param = inv.local(inv.params[m]);
+    let ev_param = step_fn.local(*step_fn.params.last().expect("step has event param"));
+    let ev_display_name = ev_param.name.clone();
+    let ev_ty = ev_param.ty.clone();
+
+    let mut cx = Ctx::new(program, cfg);
+    let mut params = Vec::new();
+    let mut ctx_vals = Vec::with_capacity(m);
+    for &p in &inv.params[..m] {
+        let local = inv.local(p);
+        ctx_vals.push(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
+        params.push((local.name.clone(), local.ty.clone()));
+    }
+    let s_val = Val::Input(Arc::new(Input { name: state_param.name.clone(), args: vec![], ty: state_ty.clone() }));
+    params.push((state_param.name.clone(), state_ty.clone()));
+    let ev_input_name = if params.iter().any(|(n, _)| n == &ev_display_name) {
+        format!("{ev_display_name}_event")
+    } else {
+        ev_display_name.clone()
+    };
+    let ev_val = Val::Input(Arc::new(Input { name: ev_input_name.clone(), args: vec![], ty: ev_ty.clone() }));
+    params.push((ev_input_name, ev_ty.clone()));
+
+    let mut env = vec![None; inv.locals.len()];
+    for (i, v) in ctx_vals.iter().enumerate() {
+        env[inv.params[i].0 as usize] = Some(v.clone());
+    }
+    env[inv.params[m].0 as usize] = Some(s_val.clone());
+    cx.frames.push(Frame { func: Some(inv_id), call: inv.span, env, rule_index: None, assume_as_guard: true });
+    if !inv.in_force.always() {
+        let ok = cx.repeals_ok(inv_id, inv.span);
+        let window = cx.window_holds(&inv.in_force);
+        let in_force = cx.t.and([ok, window]);
+        let out = cx.t.not(in_force);
+        cx.add_err(out);
+    }
+
+    let tt = cx.t.bool(true);
+    let mut s_next_out = cx.default(&state_ty);
+    cx.scoped(tt, &Type::Unit, |cx| {
+        // 1. Apply leading context-only `assume`s of `inv` and leading `assume`s of `init`.
+        cx.apply_context_assumes(inv_id);
+        cx.apply_init_assumes(spec.init, &ctx_vals);
+
+        // 2. Hypothesis pass: assume `Inv(c, s)` holds in the pre-state `s`.
+        let saved_err = cx.err;
+        let saved_path = cx.path;
+        let sites_len = cx.sites.len();
+        let groups_len = cx.groups.len();
+        cx.err = cx.ff();
+        let no_saved_err = cx.t.not(saved_err);
+        let hyp_path = cx.t.and([saved_path, no_saved_err]);
+        cx.scoped(hyp_path, &Type::Unit, |cx| cx.block(&inv.body));
+        let hyp_failed = cx.t.or(cx.sites[sites_len..].iter().map(|s| s.guard));
+        cx.sites.truncate(sites_len);
+        cx.groups.truncate(groups_len);
+        cx.path = saved_path;
+        cx.err = cx.t.or([saved_err, hyp_failed]);
+
+        // 3. Take one step `s_next = step(c, s, ev)` (admissible events satisfy `step`'s own `assume`s).
+        let mut step_args = ctx_vals.clone();
+        step_args.push(s_val.clone());
+        step_args.push(ev_val.clone());
+        let s_next = cx.call_vals(spec.step, step_args, &state_ty, spec.span, true);
+        s_next_out = s_next.clone();
+
+        // 4. Reset root locals to `(c, s_next)` and check `Inv(c, s_next)`.
+        let mut next_env = vec![None; inv.locals.len()];
+        for (i, v) in ctx_vals.iter().enumerate() {
+            next_env[inv.params[i].0 as usize] = Some(v.clone());
+        }
+        next_env[inv.params[m].0 as usize] = Some(s_next);
+        cx.frame().env = next_env;
+        cx.block(&inv.body);
+    });
+    let trace = SymTrace {
+        init_name: init_fn.name.clone(),
+        event_name: ev_display_name,
+        ctx_count: m,
+        state_ty,
+        event_ty: ev_ty,
+        steps: vec![(None, s_val), (Some(ev_val), s_next_out)],
+        is_induction: true,
+    };
+    cx.finish(params, None, Some(trace))
 }
 
 impl Ctx<'_> {
-    fn finish(self, params: Vec<(String, Type)>, objective: Option<(TermId, TermId, Type)>) -> SymFunc {
+    fn finish(self, params: Vec<(String, Type)>, objective: Option<(TermId, TermId, Type)>, trace: Option<SymTrace>) -> SymFunc {
         let mut cx = self;
         cx.calendar_order();
         SymFunc {
             currency: cx.frames.first().map_or('$', |f| cx.program.currency(f.call.file)),
-        terms: cx.t,
-        params,
-        sites: cx.sites,
-        groups: cx.groups,
-        approx: cx.approx,
-        lookups: cx.lookups,
-        axioms: cx.axioms,
-        definitions: cx.definitions,
+            terms: cx.t,
+            params,
+            sites: cx.sites,
+            groups: cx.groups,
+            approx: cx.approx,
+            lookups: cx.lookups,
+            axioms: cx.axioms,
+            definitions: cx.definitions,
             list_items: cx.cfg.list_items,
             objective,
-    }
+            trace,
+        }
     }
 }
 
@@ -1590,6 +1787,9 @@ struct Frame {
     env: Vec<Option<Val>>,
     /// Index of the rule currently being evaluated in `func`'s rule group (for `prior`).
     rule_index: Option<usize>,
+    /// When true, `assume` statements in this frame act as guards (unreported execution stop)
+    /// rather than caller precondition obligations.
+    assume_as_guard: bool,
 }
 
 struct Ctx<'p> {
@@ -1664,7 +1864,7 @@ impl<'p> Ctx<'p> {
     }
 
     fn checking(&self) -> bool {
-        self.frames.first().and_then(|f| f.func).is_some_and(|id| self.program.func(id).is_check)
+        self.frames.first().and_then(|f| f.func).is_some_and(|id| self.program.func(id).is_property())
     }
 
     /// The current point runs: branch path, no error so far, no return yet.
@@ -1868,9 +2068,11 @@ impl<'p> Ctx<'p> {
                 let live = self.live();
                 let nc = self.t.not(c);
                 let guard = self.t.and([live, nc]);
-                // In the analyzed function an `assume` restricts the inputs (execution stops,
-                // unreported). In a function inlined by it, it is an obligation of the call.
-                if (self.frames.len() == 2 || (self.frames.len() > 2 && self.checking()))
+                // In the analyzed function (or direct `init`/`step`/`inv` guard frames) an `assume`
+                // restricts the inputs (execution stops, unreported). In a callee it is a call obligation.
+                let is_guard = self.frames.last().is_some_and(|f| f.assume_as_guard);
+                if !is_guard
+                    && (self.frames.len() == 2 || (self.frames.len() > 2 && self.checking()))
                     && self.in_const == 0
                     && let Some(frame) = self.frames.last()
                     && let Some(callee) = frame.func
@@ -2238,7 +2440,7 @@ impl<'p> Ctx<'p> {
         for (slot, v) in env.iter_mut().zip(fields) {
             *slot = Some(v.clone());
         }
-        self.frames.push(Frame { func: None, call: inv.span, env, rule_index: None });
+        self.frames.push(Frame { func: None, call: inv.span, env, rule_index: None, assume_as_guard: false });
         let holds = self.prim(&inv.cond);
         let msg = if eval_msg {
             inv.message.as_ref().and_then(|m| {
@@ -2330,11 +2532,15 @@ impl<'p> Ctx<'p> {
     /// none in force is a `Repealed` error of the caller.
     fn call(&mut self, id: FuncId, args: &[Expr], ty: &Type, span: Span) -> Val {
         let vals: Vec<Val> = args.iter().map(|a| self.expr(a)).collect();
+        self.call_vals(id, vals, ty, span, false)
+    }
+
+    fn call_vals(&mut self, id: FuncId, vals: Vec<Val>, ty: &Type, span: Span, assume_as_guard: bool) -> Val {
         let program = self.program;
         let f = program.func(id);
         if f.versions.is_empty() && f.in_force.always() {
             let tt = self.tt();
-            return self.inline(id, vals, tt, ty, span);
+            return self.inline(id, vals, tt, ty, span, assume_as_guard);
         }
         let ok = self.repeals_ok(id, span);
         let versions = if f.versions.is_empty() { vec![id] } else { f.versions.clone() };
@@ -2359,11 +2565,62 @@ impl<'p> Ctx<'p> {
         let mut out = self.default(ty);
         for (v, c) in picks.into_iter().rev() {
             if self.t.as_bool(c) != Some(false) {
-                let x = self.inline(v, vals.clone(), c, ty, span);
+                let x = self.inline(v, vals.clone(), c, ty, span, assume_as_guard);
                 out = self.merge(c, x, out);
             }
         }
         out
+    }
+
+    /// Execute leading `assume` statements of `inv_id` that do not reference its state parameter,
+    /// so context-level assumptions guard `init` and `step` as well as `inv`.
+    fn apply_context_assumes(&mut self, inv_id: FuncId) {
+        let inv = self.program.func(inv_id);
+        let Some(&state_local) = inv.params.last() else { return };
+        for stmt in &inv.body {
+            match stmt {
+                Stmt::Assume { cond, .. } => {
+                    if !crate::ir::expr_uses_local(cond, state_local) {
+                        let c = self.prim(cond);
+                        let live = self.live();
+                        let nc = self.t.not(c);
+                        let guard = self.t.and([live, nc]);
+                        if self.t.as_bool(guard) != Some(false) {
+                            self.add_err(guard);
+                        }
+                    }
+                }
+                _ => break,
+            }
+        }
+    }
+
+    /// Execute leading `assume` statements of `init_id` on `ctx_vals` silently, so valid-context
+    /// preconditions of `init` also restrict the contexts considered in the inductive step.
+    fn apply_init_assumes(&mut self, init_id: FuncId, ctx_vals: &[Val]) {
+        let init_fn = self.program.func(init_id);
+        let mut env = vec![None; init_fn.locals.len()];
+        for (p, v) in init_fn.params.iter().zip(ctx_vals) {
+            env[p.0 as usize] = Some(v.clone());
+        }
+        let sites_len = self.sites.len();
+        self.frames.push(Frame { func: Some(init_id), call: init_fn.span, env, rule_index: None, assume_as_guard: true });
+        for stmt in &init_fn.body {
+            match stmt {
+                Stmt::Assume { cond, .. } => {
+                    let c = self.prim(cond);
+                    let live = self.live();
+                    let nc = self.t.not(c);
+                    let guard = self.t.and([live, nc]);
+                    if self.t.as_bool(guard) != Some(false) {
+                        self.add_err(guard);
+                    }
+                }
+                _ => break,
+            }
+        }
+        self.frames.pop();
+        self.sites.truncate(sites_len);
     }
 
     /// `today()`: fixed by `Config::today`, else a date in `TODAY_YEARS`.
@@ -2412,7 +2669,7 @@ impl<'p> Ctx<'p> {
     }
 
     /// Inline the body of `id` with `vals` as its parameters, entered where `cond` holds.
-    fn inline(&mut self, id: FuncId, vals: Vec<Val>, cond: TermId, ty: &Type, span: Span) -> Val {
+    fn inline(&mut self, id: FuncId, vals: Vec<Val>, cond: TermId, ty: &Type, span: Span, assume_as_guard: bool) -> Val {
         let program = self.program;
         let f = program.func(id);
         let depth = self.frames.iter().filter(|fr| fr.func == Some(id)).count();
@@ -2429,7 +2686,7 @@ impl<'p> Ctx<'p> {
                 *slot = Some(v);
             }
         }
-        self.frames.push(Frame { func: Some(id), call: span, env, rule_index: None });
+        self.frames.push(Frame { func: Some(id), call: span, env, rule_index: None, assume_as_guard });
         let (v, _) = self.scoped(cond, &f.ret, |cx| cx.block(&f.body));
         self.frames.pop();
         v
@@ -3157,10 +3414,92 @@ impl<'p> Ctx<'p> {
                 }
             }
             Builtin::Must | Builtin::May | Builtin::MustNot => {
-                for a in args {
-                    self.expr(a);
+                // Evaluate `who` and `else_` so any errors inside them are still checked.
+                if let Some(who) = args.first() {
+                    self.expr(who);
                 }
-                return self.fresh(ty);
+                let action = match args.get(1) {
+                    Some(a) => self.prim(a),
+                    None => self.t.str(""),
+                };
+                let (by_some, by_val) = match args.get(2) {
+                    Some(by_expr) => {
+                        let v = self.expr(by_expr);
+                        match self.force(&v) {
+                            Val::Opt { some, inner } => {
+                                let d = match inner {
+                                    Some(x) => self.prim_of(&x, &Type::Date),
+                                    None => self.t.int(0),
+                                };
+                                (some, d)
+                            }
+                            Val::Prim(d) => (self.tt(), d),
+                            _ => (self.ff(), self.t.int(0)),
+                        }
+                    }
+                    None => (self.ff(), self.t.int(0)),
+                };
+                if let Some(else_) = args.get(3) {
+                    self.expr(else_);
+                }
+                let kind = self.t.int(match op {
+                    Builtin::Must => 0,
+                    Builtin::May => 1,
+                    _ => 2,
+                });
+                let status = self.t.int(0);
+                return Val::Norm(Arc::new(SymNorm { kind, action, by_some, by_val, status }));
+            }
+            Builtin::Fulfill | Builtin::Breach | Builtin::Excuse => {
+                let n = self.norm_of(args.first());
+                let status = self.t.int(match op {
+                    Builtin::Fulfill => 1,
+                    Builtin::Breach => 2,
+                    _ => 3,
+                });
+                return Val::Norm(Arc::new(SymNorm { status, ..n }));
+            }
+            Builtin::IsPending | Builtin::IsFulfilled | Builtin::IsBreached | Builtin::IsExcused => {
+                let n = self.norm_of(args.first());
+                let want = self.t.int(match op {
+                    Builtin::IsPending => 0,
+                    Builtin::IsFulfilled => 1,
+                    Builtin::IsBreached => 2,
+                    _ => 3,
+                });
+                self.t.eq(n.status, want)
+            }
+            Builtin::IsOverdue => {
+                let n = self.norm_of(args.first());
+                let on = match args.get(1) {
+                    Some(a) => self.prim(a),
+                    None => self.t.int(0),
+                };
+                let zero = self.t.int(0);
+                let is_must = self.t.eq(n.kind, zero);
+                let is_pending = self.t.eq(n.status, zero);
+                let past = self.t.lt(n.by_val, on);
+                self.t.and([is_must, is_pending, n.by_some, past])
+            }
+            Builtin::NormBy => {
+                let n = self.norm_of(args.first());
+                return Val::Opt { some: n.by_some, inner: Some(Arc::new(Val::Prim(n.by_val))) };
+            }
+            Builtin::NormAction => {
+                let n = self.norm_of(args.first());
+                n.action
+            }
+            Builtin::NormKind => {
+                let n = self.norm_of(args.first());
+                let z = self.t.int(0);
+                let o = self.t.int(1);
+                let is_must = self.t.eq(n.kind, z);
+                let is_may = self.t.eq(n.kind, o);
+                let s_must = self.t.str("must");
+                let s_may = self.t.str("may");
+                let s_must_not = self.t.str("must_not");
+                let rest = self.t.ite(is_may, s_may, s_must_not);
+                self.t.ite(is_must, s_must, rest)
             }
             Builtin::In => return self.membership(args),
             Builtin::Pow => {
@@ -3501,7 +3840,25 @@ impl<'p> Ctx<'p> {
             }
             Type::Dict(_, v) => Val::Dict(Arc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
             Type::Unit | Type::Error => Val::Unit,
-            Type::Norm => Val::Norm,
+            Type::Norm => {
+                let kind = self.leaf(&format!("{name}.kind"), args, &Type::Int);
+                let z = self.t.int(0);
+                let three = self.t.int(3);
+                let k_lo = self.t.le(z, kind);
+                let k_hi = self.t.lt(kind, three);
+                let k_ax = self.t.and([k_lo, k_hi]);
+                self.axioms.push(k_ax);
+                let action = self.leaf(&format!("{name}.action"), args, &Type::Text);
+                let by_some = self.leaf(&format!("{name}.by?"), args, &Type::Bool);
+                let by_val = self.leaf(&format!("{name}.by"), args, &Type::Date);
+                let status = self.leaf(&format!("{name}.status"), args, &Type::Int);
+                let four = self.t.int(4);
+                let s_lo = self.t.le(z, status);
+                let s_hi = self.t.lt(status, four);
+                let s_ax = self.t.and([s_lo, s_hi]);
+                self.axioms.push(s_ax);
+                Val::Norm(Arc::new(SymNorm { kind, action, by_some, by_val, status }))
+            }
             _ => Val::Prim(self.leaf(name, args, ty)),
         }
     }
@@ -3557,6 +3914,13 @@ impl<'p> Ctx<'p> {
                 Val::List { len, items: Arc::new(items), exact }
             }
             (Val::Dict(x), Val::Dict(y)) => Val::Dict(Arc::new(Dict::Ite(c, x, y))),
+            (Val::Norm(x), Val::Norm(y)) => Val::Norm(Arc::new(SymNorm {
+                kind: self.t.ite(c, x.kind, y.kind),
+                action: self.t.ite(c, x.action, y.action),
+                by_some: self.t.ite(c, x.by_some, y.by_some),
+                by_val: self.t.ite(c, x.by_val, y.by_val),
+                status: self.t.ite(c, x.status, y.status),
+            })),
             // Unit, or shapes the type checker rules out.
             (a, _) => a,
         }
@@ -3644,7 +4008,7 @@ impl<'p> Ctx<'p> {
                 self.t.and(eqs)
             }
             (Val::Unit, Val::Unit) => self.tt(),
-            (Val::Norm, Val::Norm) => {
+            (Val::Norm(_), Val::Norm(_)) => {
                 let tt = self.tt();
                 self.approx(tt, "comparing Norm values");
                 self.fresh_prim(&Type::Bool)
@@ -3654,6 +4018,17 @@ impl<'p> Ctx<'p> {
                 self.approx(tt, "comparing dicts");
                 self.fresh_prim(&Type::Bool)
             }
+        }
+    }
+
+    fn norm_of(&mut self, expr: Option<&Expr>) -> SymNorm {
+        let Some(e) = expr else {
+            return SymNorm { kind: self.t.int(0), action: self.t.str(""), by_some: self.ff(), by_val: self.t.int(0), status: self.t.int(0) };
+        };
+        let v = self.expr(e);
+        match self.force(&v) {
+            Val::Norm(n) => (*n).clone(),
+            _ => SymNorm { kind: self.t.int(0), action: self.t.str(""), by_some: self.ff(), by_val: self.t.int(0), status: self.t.int(0) },
         }
     }
 
@@ -3667,7 +4042,13 @@ impl<'p> Ctx<'p> {
             Type::List(_) => Val::List { len: self.t.int(0), items: Arc::new(vec![]), exact: true },
             Type::Dict(..) => Val::Dict(Arc::new(Dict::Empty)),
             Type::Unit | Type::Error => Val::Unit,
-            Type::Norm => Val::Norm,
+            Type::Norm => Val::Norm(Arc::new(SymNorm {
+                kind: self.t.int(0),
+                action: self.t.str(""),
+                by_some: self.ff(),
+                by_val: self.t.int(0),
+                status: self.t.int(0),
+            })),
             _ => {
                 let sort = sort_of(ty);
                 Val::Prim(self.t.zero(sort))
@@ -3765,6 +4146,7 @@ fn same(a: &Val, b: &Val) -> bool {
         (Val::Dict(x), Val::Dict(y)) => Arc::ptr_eq(x, y),
         (Val::Input(x), Val::Input(y)) => Arc::ptr_eq(x, y) || (x.name == y.name && x.args == y.args),
         (Val::Ite(c1, a1, b1), Val::Ite(c2, a2, b2)) => c1 == c2 && Arc::ptr_eq(a1, a2) && Arc::ptr_eq(b1, b2),
+        (Val::Norm(x), Val::Norm(y)) => Arc::ptr_eq(x, y) || (x.kind == y.kind && x.action == y.action && x.by_some == y.by_some && x.by_val == y.by_val && x.status == y.status),
         (Val::Unit, Val::Unit) => true,
         _ => false,
     }
@@ -3797,6 +4179,43 @@ impl SymFunc {
         }
         let leaves = self.terms.leaves().into_iter().filter(|t| seen[t.0 as usize]).collect();
         (asserts, leaves)
+    }
+
+    /// Render a state-machine witness (numbered trace for BMC/base, or pre-state + event -> next-state for induction).
+    pub fn render_trace_witness(&self, program: &Program, model: &mut Model) -> Option<String> {
+        let tr = self.trace.as_ref()?;
+        let mut lines = Vec::new();
+        let mut ctx_parts: Vec<String> = self.params[..tr.ctx_count]
+            .iter()
+            .map(|(name, ty)| format!("{name} = {}", self.render_input(program, model, name, &[], ty)))
+            .collect();
+        if self.terms.find_var(TODAY).is_some() {
+            ctx_parts.push(format!("{TODAY} = {}", self.render_input(program, model, TODAY, &[], &Type::Date)));
+        }
+        if tr.is_induction {
+            let state_name = self.params.get(tr.ctx_count).map_or("state", |(n, _)| n.as_str());
+            let pre = self.render_val(program, model, &tr.steps[0].1, &tr.state_ty);
+            let ev = tr.steps[1].0.as_ref().map_or_else(|| "?".into(), |e| self.render_val(program, model, e, &tr.event_ty));
+            let post = self.render_val(program, model, &tr.steps[1].1, &tr.state_ty);
+            ctx_parts.push(format!("{state_name} = {pre}"));
+            ctx_parts.push(format!("{} = {ev}", tr.event_name));
+            ctx_parts.push(format!("next = {post}"));
+            return Some(ctx_parts.join(", "));
+        }
+        if !ctx_parts.is_empty() {
+            lines.push(ctx_parts.join(", "));
+        }
+        for (i, (ev, st)) in tr.steps.iter().enumerate() {
+            let st_s = self.render_val(program, model, st, &tr.state_ty);
+            match ev {
+                None => lines.push(format!("  {i}. {} -> {st_s}", tr.init_name)),
+                Some(ev) => {
+                    let ev_s = self.render_val(program, model, ev, &tr.event_ty);
+                    lines.push(format!("  {i}. {} = {ev_s} -> {st_s}", tr.event_name));
+                }
+            }
+        }
+        Some(lines.join("\n"))
     }
 
     /// Every parameter as `name = value`. Parts the law never reads show their default value.
@@ -3879,6 +4298,14 @@ impl SymFunc {
                 format!("{{{}}}", entries.join(", "))
             }
             Type::Unit | Type::Error => "None".into(),
+            Type::Norm => {
+                let kind = self.leaf_value(model, &format!("{name}.kind"), args);
+                let action = self.leaf_value(model, &format!("{name}.action"), args);
+                let by_some = self.leaf_value(model, &format!("{name}.by?"), args);
+                let by_val = self.leaf_value(model, &format!("{name}.by"), args);
+                let status = self.leaf_value(model, &format!("{name}.status"), args);
+                render_sym_norm(program, kind.as_ref(), action.as_ref(), by_some.as_ref(), by_val.as_ref(), status.as_ref(), self.currency)
+            }
             _ => {
                 let v = match self.leaf_value(model, name, args) {
                     Some(MVal::Num(r)) if *ty == Type::Money && !name.starts_with('!') => Some(MVal::Num(r / BigInt::from(value::CENTS))),
@@ -3927,9 +4354,51 @@ impl SymFunc {
                 None => "?".into(),
             },
             (Val::Unit, _) => "None".into(),
-            (Val::Norm, _) => "<norm>".into(),
+            (Val::Norm(n), _) => {
+                let kind = model.eval(&self.terms, n.kind);
+                let action = model.eval(&self.terms, n.action);
+                let by_some = model.eval(&self.terms, n.by_some);
+                let by_val = model.eval(&self.terms, n.by_val);
+                let status = model.eval(&self.terms, n.status);
+                render_sym_norm(program, kind.as_ref(), action.as_ref(), by_some.as_ref(), by_val.as_ref(), status.as_ref(), self.currency)
+            }
             _ => "?".into(),
         }
+    }
+}
+
+/// Render a symbolic `Norm` from its component model values.
+fn render_sym_norm(
+    program: &Program,
+    kind: Option<&MVal>,
+    action: Option<&MVal>,
+    by_some: Option<&MVal>,
+    by_val: Option<&MVal>,
+    status: Option<&MVal>,
+    currency: char,
+) -> String {
+    let kind_s = match kind {
+        Some(MVal::Num(n)) if n.to_integer() == BigInt::from(1) => "may",
+        Some(MVal::Num(n)) if n.to_integer() == BigInt::from(2) => "must_not",
+        _ => "must",
+    };
+    let action_s = match action {
+        Some(MVal::Str(s)) => format!("{s:?}"),
+        _ => "\"\"".into(),
+    };
+    let mut args = vec![action_s];
+    if matches!(by_some, Some(MVal::Bool(true))) {
+        args.push(format!("by={}", render_prim(program, &Type::Date, by_val, currency)));
+    }
+    let status_s = match status {
+        Some(MVal::Num(n)) if n.to_integer() == BigInt::from(1) => Some("fulfilled"),
+        Some(MVal::Num(n)) if n.to_integer() == BigInt::from(2) => Some("breached"),
+        Some(MVal::Num(n)) if n.to_integer() == BigInt::from(3) => Some("excused"),
+        _ => None,
+    };
+    match status_s {
+        Some(st) => format!("{kind_s}({}) [{st}]", args.join(", ")),
+        None => format!("{kind_s}({})", args.join(", ")),
     }
 }
 

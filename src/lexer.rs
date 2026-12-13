@@ -1,5 +1,5 @@
 //! Tokens with Python indentation (INDENT/DEDENT), following ruff_python_parser's lexer.
-//! Trivia never reaches the parser: comments, blank lines and newlines inside `()`/`[]`
+//! Trivia never reaches the parser: comments, blank lines and newlines inside `()`/`[]`/`{}`
 //! produce no token. Literal values are read back from the token's span.
 
 use crate::diag::{Diagnostic, FileId, Span};
@@ -23,6 +23,8 @@ pub enum TokenKind {
     RParen,
     LBracket,
     RBracket,
+    LBrace,
+    RBrace,
     Colon,
     Comma,
     Dot,
@@ -38,6 +40,8 @@ pub enum TokenKind {
     Plus,
     Minus,
     Star,
+    /// `**`
+    StarStar,
     Slash,
     Class,
     Def,
@@ -62,6 +66,7 @@ pub enum TokenKind {
     Pass,
     For,
     In,
+    Is,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +118,7 @@ fn keyword(text: &str) -> Option<TokenKind> {
         "pass" => T::Pass,
         "for" => T::For,
         "in" => T::In,
+        "is" => T::Is,
         _ => return None,
     })
 }
@@ -155,7 +161,7 @@ struct Lexer<'s> {
     diags: Vec<Diagnostic>,
     /// Indentation columns of the open blocks; the bottom is always 0.
     indents: Vec<usize>,
-    /// Offsets of the open `(` and `[`. Newlines inside them are not logical.
+    /// Offsets of the open `(`, `[` and `{`. Newlines inside them are not logical.
     open: Vec<usize>,
     line_has_tokens: bool,
 }
@@ -407,11 +413,14 @@ impl Lexer<'_> {
             b')' => (T::RParen, 1),
             b'[' => (T::LBracket, 1),
             b']' => (T::RBracket, 1),
+            b'{' => (T::LBrace, 1),
+            b'}' => (T::RBrace, 1),
             b':' => (T::Colon, 1),
             b',' => (T::Comma, 1),
             b'.' => (T::Dot, 1),
             b'@' => (T::At, 1),
             b'+' => (T::Plus, 1),
+            b'*' if next == Some(b'*') => (T::StarStar, 2),
             b'*' => (T::Star, 1),
             b'/' => (T::Slash, 1),
             b'-' if next == Some(b'>') => (T::Arrow, 2),
@@ -436,8 +445,8 @@ impl Lexer<'_> {
             }
         };
         match kind {
-            T::LParen | T::LBracket => self.open.push(start),
-            T::RParen | T::RBracket => {
+            T::LParen | T::LBracket | T::LBrace => self.open.push(start),
+            T::RParen | T::RBracket | T::RBrace => {
                 self.open.pop();
             }
             _ => {}

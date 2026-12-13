@@ -23,6 +23,7 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
     c.resolve_imports();
     c.resolve_records();
     c.resolve_signatures();
+    c.lower_invariants();
     for i in 0..c.consts.len() {
         c.lower_const(i, None);
     }
@@ -36,7 +37,7 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
 
 const BUILTINS: &[&str] = &[
     "min", "max", "abs", "floor", "ceil", "round", "len", "range", "date", "year", "month", "day", "must", "may",
-    "must_not", "add_months", "sum", "any", "all", "count",
+    "must_not", "add_months", "sum", "any", "all", "count", "replace",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,7 +97,12 @@ struct Body {
     scopes: Vec<HashMap<String, LocalId>>,
     /// No statement other than `assume` or `pass` was lowered yet (preconditions go here).
     at_start: bool,
+    /// Optional paths known to be non-`None` here (narrowing); read as their `T`.
+    narrow: Vec<Path>,
 }
+
+/// A local and the record fields under it: `c.spouse` is `(c, [index of spouse])`.
+type Path = (LocalId, Vec<u32>);
 
 impl Body {
     fn lookup(&self, name: &str) -> Option<LocalId> {
@@ -201,7 +207,7 @@ impl<'a> Checker<'a> {
                     ast::Item::Record(r) => {
                         let id = RecordId(self.p.records.len() as u32);
                         let qualified = qualify(&m.path, &r.name.name);
-                        self.p.records.push(ir::RecordInfo { name: r.name.name.clone(), qualified, fields: vec![], span: r.span });
+                        self.p.records.push(ir::RecordInfo { name: r.name.name.clone(), qualified, fields: vec![], invariants: vec![], span: r.span });
                         self.record_defs.push((r, mi));
                         self.define(mi, &r.name, Def::Record(id));
                     }
@@ -427,6 +433,32 @@ impl<'a> Checker<'a> {
         false
     }
 
+    /// `assume` lines of class bodies: conditions over the fields, which are the first locals.
+    fn lower_invariants(&mut self) {
+        for ri in 0..self.record_defs.len() {
+            let (rdef, mi) = self.record_defs[ri];
+            if rdef.invariants.is_empty() {
+                continue;
+            }
+            let locals: Vec<ir::Local> = self.p.records[ri]
+                .fields
+                .iter()
+                .map(|(name, ty)| {
+                    let span = rdef.fields.iter().find(|f| f.name.name == *name).map_or(rdef.span, |f| f.name.span);
+                    ir::Local { name: name.clone(), ty: ty.clone(), span }
+                })
+                .collect();
+            let scope: HashMap<String, LocalId> = locals.iter().enumerate().map(|(i, l)| (l.name.clone(), LocalId(i as u32))).collect();
+            let mut invariants = vec![];
+            for inv in &rdef.invariants {
+                let mut b = Body { module: mi, ctx: Ctx::Func, ret: Type::Unit, locals: locals.clone(), scopes: vec![scope.clone()], at_start: false, narrow: vec![] };
+                let cond = self.check(&mut b, &inv.cond, &Type::Bool);
+                invariants.push(ir::Invariant { cond, text: inv.text.clone(), locals: b.locals, span: inv.span });
+            }
+            self.p.records[ri].invariants = invariants;
+        }
+    }
+
     fn resolve_signatures(&mut self) {
         for fi in 0..self.funcs.len() {
             let (def, mi) = (self.funcs[fi].def, self.funcs[fi].module);
@@ -538,7 +570,7 @@ impl<'a> Checker<'a> {
         }
         self.consts[i].state = ConstState::Busy;
         let (def, mi) = (self.consts[i].def, self.consts[i].module);
-        let mut b = Body { module: mi, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], at_start: false };
+        let mut b = Body { module: mi, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], at_start: false, narrow: vec![] };
         let value = match &def.ty {
             Some(t) => {
                 let ty = self.resolve_type(mi, t);
@@ -566,7 +598,7 @@ impl<'a> Checker<'a> {
         let f = &self.p.funcs[fi];
         let ctx = if f.is_check { Ctx::Check } else { Ctx::Func };
         let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
-        let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], at_start: true };
+        let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], at_start: true, narrow: vec![] };
         let body = if f.is_amendment {
             self.lower_amendment_body(&mut b, fi, def)
         } else {
@@ -654,9 +686,14 @@ impl<'a> Checker<'a> {
         if is_else && !r.beats.is_empty() {
             self.err("rule", "an `else` rule cannot beat other rules", r.beats[0].span);
         }
+        let mark = b.narrow.len();
+        if let Some(c) = &cond {
+            b.narrow.extend(facts(c).0);
+        }
         b.scopes.push(HashMap::new());
         let (body, done) = self.lower_stmts(b, &r.body);
         b.scopes.pop();
+        b.narrow.truncate(mark);
         if !done {
             self.err("return", format!("rule \"{}\" does not return a value on every path", r.cite.value), r.cite.span);
         }
@@ -673,9 +710,11 @@ impl<'a> Checker<'a> {
     }
 
     fn lower_block(&mut self, b: &mut Body, stmts: &'a [ast::Stmt]) -> (ir::Block, bool) {
+        let mark = b.narrow.len();
         b.scopes.push(HashMap::new());
         let result = self.lower_stmts(b, stmts);
         b.scopes.pop();
+        b.narrow.truncate(mark);
         result
     }
 
@@ -718,25 +757,51 @@ impl<'a> Checker<'a> {
                 true
             }
             ast::Stmt::If { branches, else_, .. } => {
+                // Narrowing: each branch sees the earlier conditions false and its own true. After
+                // the `if`, a path is narrowed when it is in every branch that can fall through.
+                let mark = b.narrow.len();
                 let mut lowered = vec![];
                 let mut done = true;
+                let mut negated: Vec<Path> = vec![];
+                let mut falls: Vec<Vec<Path>> = vec![];
                 for (cond, body) in branches {
+                    b.narrow.truncate(mark);
+                    b.narrow.extend(negated.iter().cloned());
                     let cond = self.check(b, cond, &Type::Bool);
+                    let (when_true, when_false) = facts(&cond);
+                    let entry: Vec<Path> = negated.iter().cloned().chain(when_true).collect();
+                    b.narrow.truncate(mark);
+                    b.narrow.extend(entry.iter().cloned());
                     let (block, d) = self.lower_block(b, body);
+                    if !d {
+                        falls.push(entry);
+                    }
                     done &= d;
+                    negated.extend(when_false);
                     lowered.push((cond, block));
                 }
+                b.narrow.truncate(mark);
+                b.narrow.extend(negated.iter().cloned());
                 let mut acc = match else_ {
                     Some(body) => {
                         let (block, d) = self.lower_block(b, body);
+                        if !d {
+                            falls.push(negated);
+                        }
                         done &= d;
                         block
                     }
                     None => {
+                        falls.push(negated);
                         done = false;
                         vec![]
                     }
                 };
+                b.narrow.truncate(mark);
+                if let Some((first, rest)) = falls.split_first() {
+                    let after: Vec<Path> = first.iter().filter(|p| rest.iter().all(|r| r.contains(p))).cloned().collect();
+                    b.narrow.extend(after);
+                }
                 for (cond, then) in lowered.into_iter().rev() {
                     acc = vec![ir::Stmt::If { cond, then, else_: acc }];
                 }
@@ -750,6 +815,7 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Assert { cond, span } => {
                 let cond = self.check(b, cond, &Type::Bool);
+                b.narrow.extend(facts(&cond).0);
                 out.push(ir::Stmt::Assert { cond, span: *span });
                 false
             }
@@ -758,6 +824,7 @@ impl<'a> Checker<'a> {
                     self.err("syntax", "a precondition `assume` must come at the start of the function", *span);
                 }
                 let cond = self.check(b, cond, &Type::Bool);
+                b.narrow.extend(facts(&cond).0);
                 out.push(ir::Stmt::Assume { cond, span: *span });
                 false
             }
@@ -775,7 +842,13 @@ impl<'a> Checker<'a> {
     }
 
     fn lower_match(&mut self, b: &mut Body, scrutinee: &'a ast::Expr, cases: &'a [ast::Case], span: Span, out: &mut ir::Block) -> bool {
-        let scr = self.infer(b, scrutinee);
+        let mut scr = self.infer(b, scrutinee);
+        // A narrowed optional matched with `case None:` is matched as the optional.
+        if let K::Unwrap(inner) = &scr.kind
+            && cases.iter().any(|c| matches!(c.pattern, ast::Pattern::None(_)))
+        {
+            scr = (**inner).clone();
+        }
         let kind = match &scr.ty {
             Type::Enum(e) => MatchKind::Enum(*e),
             Type::Optional(t) => MatchKind::Opt((**t).clone()),
@@ -800,6 +873,7 @@ impl<'a> Checker<'a> {
         let mut done = !cases.is_empty();
         let mut arms = vec![];
         for c in cases {
+            let mark = b.narrow.len();
             b.scopes.push(HashMap::new());
             let (pat, cover) = self.lower_pattern(b, &kind, &c.pattern);
             let unreachable = wildcard || matches!(cover, Cover::Slot(i) if covered[i]);
@@ -813,6 +887,7 @@ impl<'a> Checker<'a> {
             }
             let (body, d) = self.lower_stmts(b, &c.body);
             b.scopes.pop();
+            b.narrow.truncate(mark);
             done &= d;
             arms.push(ir::Arm { pat, body, span: c.span });
         }
@@ -991,9 +1066,18 @@ impl<'a> Checker<'a> {
             }
             (A::IfElse { cond, then, else_ }, _) => {
                 let cond = self.check(b, cond, &Type::Bool);
-                let then = self.check(b, then, want);
-                let else_ = self.check(b, else_, want);
+                let (when_true, when_false) = facts(&cond);
+                let then = self.narrowed(b, when_true, |c, b| c.check(b, then, want));
+                let else_ = self.narrowed(b, when_false, |c, b| c.check(b, else_, want));
                 mk(K::If { cond: Box::new(cond), then: Box::new(then), else_: Box::new(else_) }, want.clone(), span)
+            }
+            (A::Dict(pairs), Type::Dict(k, v)) => {
+                let pairs = pairs.iter().map(|(key, value)| (self.check(b, key, k), self.check(b, value, v))).collect();
+                self.dict(pairs, want.clone(), span)
+            }
+            (A::Dict(_), Type::Optional(inner)) => {
+                let x = self.check(b, e, inner);
+                some(x, want)
             }
             (A::List(items), Type::List(t)) => {
                 let items = items.iter().map(|i| self.check(b, i, t)).collect();
@@ -1128,10 +1212,14 @@ impl<'a> Checker<'a> {
                 let op = match op {
                     ast::BinOp::And | ast::BinOp::Or => {
                         let l = self.check(b, lhs, &Type::Bool);
-                        let r = self.check(b, rhs, &Type::Bool);
+                        // The right side runs only when the left is true (`and`) or false (`or`).
+                        let (when_true, when_false) = facts(&l);
+                        let known = if *op == ast::BinOp::And { when_true } else { when_false };
+                        let r = self.narrowed(b, known, |c, b| c.check(b, rhs, &Type::Bool));
                         let op = if *op == ast::BinOp::And { BinOp::And } else { BinOp::Or };
                         return mk(K::Binary { op, lhs: Box::new(l), rhs: Box::new(r) }, Type::Bool, span);
                     }
+                    ast::BinOp::Pow => return self.power(b, lhs, rhs, span),
                     ast::BinOp::Add => BinOp::Add,
                     ast::BinOp::Sub => BinOp::Sub,
                     ast::BinOp::Mul => BinOp::Mul,
@@ -1144,8 +1232,9 @@ impl<'a> Checker<'a> {
             A::Compare { first, rest } => self.compare_chain(b, first, rest, span),
             A::IfElse { cond, then, else_ } => {
                 let cond = self.check(b, cond, &Type::Bool);
-                let t = if matches!(then.kind, A::None) { None } else { Some(self.infer(b, then)) };
-                let f = if matches!(else_.kind, A::None) { None } else { Some(self.infer(b, else_)) };
+                let (when_true, when_false) = facts(&cond);
+                let t = if matches!(then.kind, A::None) { None } else { Some(self.narrowed(b, when_true, |c, b| c.infer(b, then))) };
+                let f = if matches!(else_.kind, A::None) { None } else { Some(self.narrowed(b, when_false, |c, b| c.infer(b, else_))) };
                 let ty = match (&t, &f) {
                     (None, None) => {
                         self.err("type", "both branches are `None`; the type is unknown", span);
@@ -1209,6 +1298,125 @@ impl<'a> Checker<'a> {
                 self.err("syntax", "a generator is only allowed as the argument of `sum`, `any`, `all`, `min`, `max` or `count`", span);
                 error_expr(span)
             }
+            A::Dict(pairs) => {
+                if pairs.is_empty() {
+                    self.err("type", "the type of an empty dict is unknown here", span);
+                    return error_expr(span);
+                }
+                let keys: Vec<&'a ast::Expr> = pairs.iter().map(|(k, _)| k).collect();
+                let values: Vec<&'a ast::Expr> = pairs.iter().map(|(_, v)| v).collect();
+                let (Some((keys, kty)), Some((values, vty))) = (self.infer_items(b, &keys, "keys"), self.infer_items(b, &values, "values")) else {
+                    return error_expr(span);
+                };
+                self.dict(keys.into_iter().zip(values).collect(), Type::Dict(Box::new(kty), Box::new(vty)), span)
+            }
+        }
+    }
+
+    /// Items of one type (the join of theirs); `None` items make it optional. `None` when the type is unknown.
+    fn infer_items(&mut self, b: &mut Body, items: &[&'a ast::Expr], what: &str) -> Option<(Vec<ir::Expr>, Type)> {
+        let lowered: Vec<Option<ir::Expr>> = items.iter().map(|i| if matches!(i.kind, A::None) { None } else { Some(self.infer(b, i)) }).collect();
+        let mut ty: Option<Type> = None;
+        for x in lowered.iter().flatten() {
+            ty = Some(match ty {
+                None => x.ty.clone(),
+                Some(t) => join(&t, &x.ty).unwrap_or_else(|| {
+                    let msg = format!("dict {what} have different types `{}` and `{}`", self.ty_name(&t), self.ty_name(&x.ty));
+                    self.err("type", msg, x.span);
+                    Type::Error
+                }),
+            });
+        }
+        let Some(mut ty) = ty else {
+            let span = items.first().map_or(Span::default(), |i| i.span);
+            self.err("type", format!("the type of dict {what} that are all `None` is unknown here"), span);
+            return None;
+        };
+        if lowered.iter().any(|x| x.is_none()) {
+            ty = optional_of(&ty);
+        }
+        let out = lowered
+            .into_iter()
+            .zip(items)
+            .map(|(x, a)| match x {
+                Some(x) => self.coerce(x, &ty),
+                None => mk(K::NoneLit, ty.clone(), a.span),
+            })
+            .collect();
+        Some((out, ty))
+    }
+
+    /// A dict literal of type `ty`: keys must be comparable, and a literal key must not repeat.
+    fn dict(&mut self, pairs: Vec<(ir::Expr, ir::Expr)>, ty: Type, span: Span) -> ir::Expr {
+        if let Type::Dict(k, _) = &ty
+            && !has_error(k)
+            && !equatable(k)
+        {
+            let msg = format!("`{}` cannot be a dict key; keys are compared with `==`", self.ty_name(k));
+            self.err("type", msg, span);
+            return error_expr(span);
+        }
+        for (i, (k, _)) in pairs.iter().enumerate() {
+            let Some(key) = literal_key(k) else { continue };
+            if pairs[..i].iter().any(|(other, _)| literal_key(other).as_ref() == Some(&key)) {
+                self.err("type", "this key is already in the dict", k.span);
+            }
+        }
+        mk(K::Dict(pairs), ty, span)
+    }
+
+    /// `x ** n`: `n` is a non-negative `Int` literal or constant; `x` an `Int`, `Number` or `Percent`.
+    fn power(&mut self, b: &mut Body, lhs: &'a ast::Expr, rhs: &'a ast::Expr, span: Span) -> ir::Expr {
+        let x = self.infer(b, lhs);
+        let n = self.check(b, rhs, &Type::Int);
+        if has_error(&x.ty) || has_error(&n.ty) {
+            return error_expr(span);
+        }
+        let Some(k) = self.const_int(&n) else {
+            self.err("type", "the exponent of `**` must be an `Int` literal or constant, like `x ** 12`", n.span);
+            return error_expr(span);
+        };
+        if k < BigInt::from(0) || k > BigInt::from(MAX_POW) {
+            self.err("type", format!("the exponent of `**` must be between 0 and {MAX_POW}"), n.span);
+            return error_expr(span);
+        }
+        if !matches!(x.ty, Type::Int | Type::Number | Type::Percent) {
+            let msg = format!("cannot raise `{}` to a power; only `Int`, `Number` and `Percent`", self.ty_name(&x.ty));
+            self.err("type", msg, x.span);
+            return error_expr(span);
+        }
+        let ty = x.ty.clone();
+        let n = mk(K::Lit(Lit::Int(k)), Type::Int, n.span);
+        mk(K::Builtin { op: Builtin::Pow, args: vec![x, n] }, ty, span)
+    }
+
+    /// Value of an `Int` literal, or of a constant whose value is one.
+    fn const_int(&self, e: &ir::Expr) -> Option<BigInt> {
+        match &e.kind {
+            K::Lit(Lit::Int(n)) => Some(n.clone()),
+            K::Const(id) => self.const_int(&self.p.const_(*id).value),
+            _ => None,
+        }
+    }
+
+    /// Lower with `paths` narrowed (known non-`None`).
+    fn narrowed<T>(&mut self, b: &mut Body, paths: Vec<Path>, lower: impl FnOnce(&mut Self, &mut Body) -> T) -> T {
+        let mark = b.narrow.len();
+        b.narrow.extend(paths);
+        let out = lower(self, b);
+        b.narrow.truncate(mark);
+        out
+    }
+
+    /// An optional path narrowed here reads as its `T`.
+    fn unwrap_narrowed(&self, b: &Body, e: ir::Expr) -> ir::Expr {
+        let Type::Optional(inner) = &e.ty else { return e };
+        match path_of(&e) {
+            Some(p) if b.narrow.contains(&p) => {
+                let (ty, span) = ((**inner).clone(), e.span);
+                mk(K::Unwrap(Box::new(e)), ty, span)
+            }
+            _ => e,
         }
     }
 
@@ -1258,7 +1466,7 @@ impl<'a> Checker<'a> {
     fn name_expr(&mut self, b: &mut Body, id: &ast::Ident) -> ir::Expr {
         let span = id.span;
         match self.resolve_name(b, &id.name) {
-            Resolved::Local(l) => mk(K::Local(l), b.locals[l.0 as usize].ty.clone(), span),
+            Resolved::Local(l) => self.unwrap_narrowed(b, mk(K::Local(l), b.locals[l.0 as usize].ty.clone(), span)),
             Resolved::Def(d) => self.def_expr(d, &id.name, span),
             Resolved::Variant(e, i) => mk(K::Variant { enum_id: e, index: i }, Type::Enum(e), span),
             Resolved::Ambiguous(vs) => {
@@ -1328,7 +1536,8 @@ impl<'a> Checker<'a> {
             }
         }
         let base = self.infer(b, base);
-        self.field(base, attr, e.span)
+        let x = self.field(base, attr, e.span);
+        self.unwrap_narrowed(b, x)
     }
 
     fn field(&mut self, base: ir::Expr, attr: &ast::Ident, span: Span) -> ir::Expr {
@@ -1350,7 +1559,7 @@ impl<'a> Checker<'a> {
                 }
             }
             Type::Optional(inner) if matches!(**inner, Type::Record(_)) => {
-                let msg = format!("this value is `{}` and may be None; use `match` to get its value first", self.ty_name(&base.ty));
+                let msg = format!("this value is `{}` and may be None; test `is not None` first or use `match`", self.ty_name(&base.ty));
                 self.err("type", msg, base.span);
                 error_expr(span)
             }
@@ -1417,9 +1626,38 @@ impl<'a> Checker<'a> {
     }
 
     fn compare_chain(&mut self, b: &mut Body, first: &'a ast::Expr, rest: &'a [(ast::CmpOp, ast::Expr)], span: Span) -> ir::Expr {
+        if let [(op @ (ast::CmpOp::In | ast::CmpOp::NotIn), rhs)] = rest {
+            return self.membership(b, first, rhs, *op == ast::CmpOp::NotIn, span);
+        }
         let operands: Vec<&'a ast::Expr> = std::iter::once(first).chain(rest.iter().map(|(_, e)| e)).collect();
+        for (i, (op, _)) in rest.iter().enumerate() {
+            match op {
+                ast::CmpOp::In | ast::CmpOp::NotIn => {
+                    self.err("syntax", "`in` cannot be chained with other comparisons; use `and`", span);
+                    return error_expr(span);
+                }
+                ast::CmpOp::Is | ast::CmpOp::IsNot if !matches!(operands[i].kind, A::None) && !matches!(operands[i + 1].kind, A::None) => {
+                    self.err("type", "`is` only compares with `None`, like `x is None`; use `==` for values", operands[i].span.to(operands[i + 1].span));
+                    return error_expr(span);
+                }
+                _ => {}
+            }
+        }
         let mut lowered: Vec<Option<ir::Expr>> =
             operands.iter().map(|o| if self.is_contextual(b, o) { None } else { Some(self.infer(b, o)) }).collect();
+        // `x != None` on an `x` narrowed already: compare the optional itself.
+        for (i, operand) in operands.iter().enumerate() {
+            if !matches!(operand.kind, A::None) {
+                continue;
+            }
+            for j in [i.checked_sub(1), Some(i + 1)].into_iter().flatten() {
+                if let Some(Some(x)) = lowered.get_mut(j)
+                    && let K::Unwrap(inner) = &x.kind
+                {
+                    *x = (**inner).clone();
+                }
+            }
+        }
         for i in 0..operands.len() {
             if lowered[i].is_some() {
                 continue;
@@ -1456,12 +1694,14 @@ impl<'a> Checker<'a> {
     fn compare(&mut self, op: ast::CmpOp, a: ir::Expr, b: ir::Expr) -> ir::Expr {
         let span = a.span.to(b.span);
         let (op, ordering, sym) = match op {
-            ast::CmpOp::Eq => (BinOp::Eq, false, "=="),
-            ast::CmpOp::Ne => (BinOp::Ne, false, "!="),
+            ast::CmpOp::Eq | ast::CmpOp::Is => (BinOp::Eq, false, "=="),
+            ast::CmpOp::Ne | ast::CmpOp::IsNot => (BinOp::Ne, false, "!="),
             ast::CmpOp::Lt => (BinOp::Lt, true, "<"),
             ast::CmpOp::Le => (BinOp::Le, true, "<="),
             ast::CmpOp::Gt => (BinOp::Gt, true, ">"),
             ast::CmpOp::Ge => (BinOp::Ge, true, ">="),
+            // Lowered by `membership`; a chain with `in` is rejected before.
+            ast::CmpOp::In | ast::CmpOp::NotIn => return error_expr(span),
         };
         let result = |a: ir::Expr, b: ir::Expr| mk(K::Binary { op, lhs: Box::new(a), rhs: Box::new(b) }, Type::Bool, span);
         if has_error(&a.ty) || has_error(&b.ty) {
@@ -1484,7 +1724,8 @@ impl<'a> Checker<'a> {
         let ok = if ordering {
             matches!(a.ty, Type::Int | Type::Number | Type::Money | Type::Percent | Type::Date)
         } else {
-            equatable(&a.ty)
+            // Any optional compares with `None`.
+            equatable(&a.ty) || matches!(a.kind, K::NoneLit) || matches!(b.kind, K::NoneLit)
         };
         if !ok {
             let msg = if ordering {
@@ -1492,9 +1733,55 @@ impl<'a> Checker<'a> {
             } else {
                 format!("cannot compare `{}` values with `{sym}`", self.ty_name(&a.ty))
             };
-            self.err("type", msg, span);
+            let mut d = Diagnostic::error("type", msg, span);
+            if ordering && matches!(a.ty, Type::Optional(_)) {
+                d = d.with_note("test `x is not None` first: `x is not None and x > y` reads `x` as its value");
+            }
+            self.diags.push(d);
         }
         result(a, b)
+    }
+
+    /// `x in xs` / `x not in xs`: `xs` is a list (or a dict, whose keys are searched) of a type compared with `==`.
+    fn membership(&mut self, b: &mut Body, lhs: &'a ast::Expr, rhs: &'a ast::Expr, negate: bool, span: Span) -> ir::Expr {
+        let x = if self.is_contextual(b, lhs) { None } else { Some(self.infer(b, lhs)) };
+        let mut xs = match (&x, &rhs.kind) {
+            // A list literal takes the type of `x`, so bare variants resolve (`filing in [JOINT, SINGLE]`).
+            (Some(x), A::List(items)) if !items.is_empty() && !has_error(&x.ty) && x.ty != Type::Int => self.check(b, rhs, &Type::List(Box::new(x.ty.clone()))),
+            _ => self.infer(b, rhs),
+        };
+        let elem = match &xs.ty {
+            Type::List(t) => (**t).clone(),
+            Type::Dict(k, _) => (**k).clone(),
+            Type::Error => return error_expr(span),
+            other => {
+                let msg = format!("`in` looks in a list or in the keys of a dict, not in `{}`", self.ty_name(other));
+                self.err("type", msg, xs.span);
+                return error_expr(span);
+            }
+        };
+        let x = match x {
+            None => self.check(b, lhs, &elem),
+            Some(x) if can_convert(&x, &elem) => convert(x, &elem),
+            Some(x) => {
+                let want = Type::List(Box::new(x.ty.clone()));
+                if matches!(xs.ty, Type::List(_)) && can_convert(&xs, &want) {
+                    xs = convert(xs, &want);
+                    x
+                } else {
+                    let msg = format!("cannot look for a `{}` in `{}`", self.ty_name(&x.ty), self.ty_name(&xs.ty));
+                    self.err("type", msg, span);
+                    return error_expr(span);
+                }
+            }
+        };
+        if !has_error(&x.ty) && !equatable(&x.ty) {
+            let msg = format!("`in` compares with `==`, and `{}` values cannot be compared", self.ty_name(&x.ty));
+            self.err("type", msg, span);
+            return error_expr(span);
+        }
+        let found = mk(K::Builtin { op: Builtin::In, args: vec![x, xs] }, Type::Bool, span);
+        if negate { mk(K::Unary { op: ir::UnOp::Not, expr: Box::new(found) }, Type::Bool, span) } else { found }
     }
 
     // --------------------------------------------------------------- calls
@@ -1795,7 +2082,7 @@ impl<'a> Checker<'a> {
             "must" | "may" | "must_not" => {
                 let names: &[&str] = match name {
                     "must" => &["who", "action", "by", "else_"],
-                    "may" => &["who", "action"],
+                    "may" => &["who", "action", "by"],
                     _ => &["who", "action", "else_"],
                 };
                 let bound = self.bind_args(args, names, name, true);
@@ -1804,12 +2091,14 @@ impl<'a> Checker<'a> {
                 let action = self.arg_check(b, bound[1], &Type::Text, span);
                 let opt_date = Type::Optional(Box::new(Type::Date));
                 let (op, xs) = match name {
-                    "may" => (Builtin::May, vec![who, action]),
-                    "must" => {
+                    "must" | "may" => {
                         let by = match bound[2] {
                             Some(e) => self.check(b, e, &opt_date),
                             None => mk(K::NoneLit, opt_date, span),
                         };
+                        if name == "may" {
+                            return builtin(Builtin::May, vec![who, action, by], Type::Norm);
+                        }
                         let else_ = self.else_arg(b, bound[3], span);
                         (Builtin::Must, vec![who, action, by, else_])
                     }
@@ -1820,11 +2109,57 @@ impl<'a> Checker<'a> {
                 };
                 builtin(op, xs, Type::Norm)
             }
+            "replace" => self.replace(b, args, span),
             _ => {
                 self.err("name", format!("unknown function `{name}`"), span);
                 error_expr(span)
             }
         }
+    }
+
+    /// `replace(x, field=value, ...)`: a copy of the record `x` with some fields changed.
+    fn replace(&mut self, b: &mut Body, args: &'a [ast::Arg], span: Span) -> ir::Expr {
+        let Some((first, rest)) = args.split_first().filter(|(first, _)| first.name.is_none()) else {
+            self.err("type", "`replace` takes a record first: `replace(x, field=value)`", span);
+            return error_expr(span);
+        };
+        let base = self.infer(b, &first.value);
+        let r = match &base.ty {
+            Type::Record(r) => *r,
+            other => {
+                if *other != Type::Error {
+                    let msg = format!("`replace` copies a record, not `{}`", self.ty_name(other));
+                    self.err("type", msg, base.span);
+                }
+                for a in rest {
+                    self.infer(b, &a.value);
+                }
+                return error_expr(span);
+            }
+        };
+        let info_fields = self.p.record(r).fields.clone();
+        let rec_name = self.p.record(r).name.clone();
+        let mut fields: Vec<(u32, ir::Expr)> = vec![];
+        for a in rest {
+            let Some(key) = &a.name else {
+                self.err("type", "the fields to change must be named: `replace(x, field=value)`", a.value.span);
+                self.infer(b, &a.value);
+                continue;
+            };
+            let Some(i) = info_fields.iter().position(|(n, _)| *n == key.name) else {
+                let names: Vec<&str> = info_fields.iter().map(|(n, _)| n.as_str()).collect();
+                let d = Diagnostic::error("name", format!("`{rec_name}` has no field `{}`", key.name), key.span).with_note(format!("fields: {}", names.join(", ")));
+                self.diags.push(d);
+                self.infer(b, &a.value);
+                continue;
+            };
+            if fields.iter().any(|(j, _)| *j as usize == i) {
+                self.err("type", format!("field `{}` is given twice", key.name), key.span);
+            }
+            let value = self.check(b, &a.value, &info_fields[i].1);
+            fields.push((i as u32, value));
+        }
+        mk(K::Replace { base: Box::new(base), fields }, Type::Record(r), span)
     }
 
     /// `else_=` of `must`/`must_not`: always an optional in the IR.
@@ -1853,9 +2188,11 @@ impl<'a> Checker<'a> {
         let iter = self.infer(b, iter);
         let elem_ty = match &iter.ty {
             Type::List(t) => (**t).clone(),
+            // Like Python, a dict iterates over its keys.
+            Type::Dict(k, _) => (**k).clone(),
             Type::Error => Type::Error,
             other => {
-                let msg = format!("`for` needs a list, found `{}`", self.ty_name(other));
+                let msg = format!("`for` needs a list or a dict, found `{}`", self.ty_name(other));
                 self.err("type", msg, iter.span);
                 Type::Error
             }
@@ -1864,6 +2201,10 @@ impl<'a> Checker<'a> {
         self.check_unbound(b, var);
         let v = b.bind(&var.name, elem_ty, var.span);
         let cond = cond.as_ref().map(|c| Box::new(self.check(b, c, &Type::Bool)));
+        let mark = b.narrow.len();
+        if let Some(c) = &cond {
+            b.narrow.extend(facts(c).0);
+        }
         let (elem, ty) = match agg {
             Agg::Any | Agg::All => (self.check(b, elem, &Type::Bool), Type::Bool),
             Agg::Count => (self.infer(b, elem), Type::Int),
@@ -1879,12 +2220,76 @@ impl<'a> Checker<'a> {
                 (x, ty)
             }
         };
+        b.narrow.truncate(mark);
         b.scopes.pop();
         mk(K::Aggregate { agg, var: v, iter: Box::new(iter), cond, elem: Box::new(elem) }, ty, span)
     }
 }
 
 // ------------------------------------------------------------------ helpers
+
+/// Largest exponent of `**`.
+const MAX_POW: u32 = 1000;
+
+/// The path of a local or a field of one (through narrowed optionals), if `e` is one.
+fn path_of(e: &ir::Expr) -> Option<Path> {
+    match &e.kind {
+        K::Local(l) => Some((*l, vec![])),
+        K::Field { base, index } => {
+            let (l, mut fields) = path_of(base)?;
+            fields.push(*index);
+            Some((l, fields))
+        }
+        K::Unwrap(x) => path_of(x),
+        _ => None,
+    }
+}
+
+/// Optional paths known to be non-`None` when `cond` is true, and when it is false.
+fn facts(cond: &ir::Expr) -> (Vec<Path>, Vec<Path>) {
+    let both = |a: Vec<Path>, b: Vec<Path>| a.into_iter().filter(|p| b.contains(p)).collect::<Vec<_>>();
+    let either = |mut a: Vec<Path>, b: Vec<Path>| {
+        a.extend(b);
+        a
+    };
+    match &cond.kind {
+        K::Binary { op: op @ (BinOp::Eq | BinOp::Ne), lhs, rhs } => {
+            let path = match (&lhs.kind, &rhs.kind) {
+                (_, K::NoneLit) => path_of(lhs),
+                (K::NoneLit, _) => path_of(rhs),
+                _ => None,
+            };
+            match (path, op) {
+                (Some(p), BinOp::Ne) => (vec![p], vec![]),
+                (Some(p), _) => (vec![], vec![p]),
+                (None, _) => (vec![], vec![]),
+            }
+        }
+        K::Binary { op: BinOp::And, lhs, rhs } => {
+            let ((lt, lf), (rt, rf)) = (facts(lhs), facts(rhs));
+            (either(lt, rt), both(lf, rf))
+        }
+        K::Binary { op: BinOp::Or, lhs, rhs } => {
+            let ((lt, lf), (rt, rf)) = (facts(lhs), facts(rhs));
+            (both(lt, rt), either(lf, rf))
+        }
+        K::Unary { op: ir::UnOp::Not, expr } => {
+            let (t, f) = facts(expr);
+            (f, t)
+        }
+        _ => (vec![], vec![]),
+    }
+}
+
+/// A key that is a literal or an enum variant, comparable at build time.
+fn literal_key(e: &ir::Expr) -> Option<String> {
+    match &e.kind {
+        K::Lit(l) => Some(format!("{l:?}")),
+        K::Variant { enum_id, index } => Some(format!("{enum_id:?}.{index}")),
+        K::Some(x) | K::IntToNum(x) => literal_key(x),
+        _ => None,
+    }
+}
 
 fn qualify(path: &str, name: &str) -> String {
     if path.is_empty() { name.to_string() } else { format!("{path}.{name}") }
@@ -1950,7 +2355,11 @@ fn some(x: ir::Expr, want: &Type) -> ir::Expr {
         return x;
     }
     let span = x.span;
-    mk(K::Some(Box::new(x)), want.clone(), span)
+    match x.kind {
+        // A narrowed optional is already the optional.
+        K::Unwrap(inner) if inner.ty == *want => *inner,
+        kind => mk(K::Some(Box::new(ir::Expr { kind, ty: x.ty, span })), want.clone(), span),
+    }
 }
 
 fn round_op(name: &str) -> Builtin {
@@ -2088,7 +2497,15 @@ fn remap_expr(e: &mut ir::Expr, map: &[LocalId]) {
     match &mut e.kind {
         K::Local(l) => *l = map[l.0 as usize],
         K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
-        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } => remap_expr(x, map),
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) => remap_expr(x, map),
+        K::Replace { base, fields } => {
+            remap_expr(base, map);
+            fields.iter_mut().for_each(|(_, v)| remap_expr(v, map));
+        }
+        K::Dict(pairs) => pairs.iter_mut().for_each(|(k, v)| {
+            remap_expr(k, map);
+            remap_expr(v, map);
+        }),
         K::Call { args, .. } | K::Builtin { args, .. } | K::List(args) | K::Record { fields: args, .. } => {
             args.iter_mut().for_each(|a| remap_expr(a, map))
         }
@@ -2143,9 +2560,12 @@ pub fn dump(p: &ir::Program) -> String {
     for r in &p.records {
         let fields: Vec<String> = r.fields.iter().map(|(n, t)| format!("{n}: {}", type_name(p, t))).collect();
         writeln!(out, "record {}({})", r.qualified, fields.join(", ")).ok();
+        for inv in &r.invariants {
+            writeln!(out, "  assume {}", Dump { p, f: None, locals: &inv.locals }.expr(&inv.cond)).ok();
+        }
     }
     for c in &p.consts {
-        writeln!(out, "const {}: {} = {}", c.qualified, type_name(p, &c.ty), Dump { p, f: None }.expr(&c.value)).ok();
+        writeln!(out, "const {}: {} = {}", c.qualified, type_name(p, &c.ty), Dump { p, f: None, locals: &[] }.expr(&c.value)).ok();
     }
     for f in &p.funcs {
         let params: Vec<String> = f.params.iter().map(|l| f.local(*l)).map(|l| format!("{}: {}", l.name, type_name(p, &l.ty))).collect();
@@ -2157,7 +2577,7 @@ pub fn dump(p: &ir::Program) -> String {
             ""
         };
         writeln!(out, "def {}({}) -> {}{flags}", f.qualified, params.join(", "), type_name(p, &f.ret)).ok();
-        Dump { p, f: Some(f) }.block(&mut out, &f.body, 1);
+        Dump { p, f: Some(f), locals: &f.locals }.block(&mut out, &f.body, 1);
     }
     out
 }
@@ -2177,6 +2597,7 @@ fn snake_case(name: &str) -> String {
 struct Dump<'p> {
     p: &'p ir::Program,
     f: Option<&'p ir::Func>,
+    locals: &'p [ir::Local],
 }
 
 impl Dump<'_> {
@@ -2249,7 +2670,7 @@ impl Dump<'_> {
     }
 
     fn local(&self, l: LocalId) -> (String, Type) {
-        match self.f.and_then(|f| f.locals.get(l.0 as usize)) {
+        match self.locals.get(l.0 as usize) {
             Some(local) => (local.name.clone(), local.ty.clone()),
             None => (format!("local{}", l.0), Type::Error),
         }
@@ -2314,7 +2735,23 @@ impl Dump<'_> {
                 let fields: Vec<String> = info.fields.iter().zip(fields).map(|((n, _), v)| format!("{n}={}", self.expr(v))).collect();
                 format!("{}({})", info.name, fields.join(", "))
             }
+            K::Replace { base, fields } => {
+                let names = match &base.ty {
+                    Type::Record(r) => self.p.record(*r).fields.iter().map(|(n, _)| n.clone()).collect(),
+                    _ => vec![],
+                };
+                let changed: Vec<String> = fields
+                    .iter()
+                    .map(|(i, v)| format!("{}={}", names.get(*i as usize).cloned().unwrap_or_else(|| format!("#{i}")), self.expr(v)))
+                    .collect();
+                format!("replace({}{})", self.expr(base), changed.iter().map(|c| format!(", {c}")).collect::<String>())
+            }
+            K::Unwrap(x) => format!("{}!", self.expr(x)),
             K::List(items) => format!("[{}]", self.list(items)),
+            K::Dict(pairs) => {
+                let pairs: Vec<String> = pairs.iter().map(|(k, v)| format!("{}: {}", self.expr(k), self.expr(v))).collect();
+                format!("{{{}}}", pairs.join(", "))
+            }
             K::Index { base, index } => format!("{}[{}]", self.expr(base), self.expr(index)),
             K::Aggregate { agg, var, iter, cond, elem } => {
                 let cond = cond.as_ref().map(|c| format!(" if {}", self.expr(c))).unwrap_or_default();
@@ -2557,7 +2994,7 @@ def total(ls: list[Loss], rev: dict[Int, Money], p: Party) -> Money:
           k: Money = rev[2024]
           rg: list[Int] = range(0, len(ls))
           duty: Norm = must(p, "pay", some(2025-06-30), some($100))
-          perm: Norm = may(p, "appeal")
+          perm: Norm = may(p, "appeal", None:Optional[Date])
           ban: Norm = must_not(p, "sell", None:Optional[Date], None:Optional[Unit])
           made: Loss = Loss(amount=$3, year=2024)
           return max(s, k, abs(-$1))
@@ -2995,7 +3432,7 @@ def f(o: Ok) -> Int:
             │
          20 │     c = Ok(next=None)
         ────╯
-        [type] Error: this value is `Optional[Ok]` and may be None; use `match` to get its value first
+        [type] Error: this value is `Optional[Ok]` and may be None; test `is not None` first or use `match`
             ╭─[ law.stone:21:9 ]
             │
          21 │     d = o.next.kids

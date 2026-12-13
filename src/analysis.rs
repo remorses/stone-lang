@@ -21,7 +21,7 @@
 //! for their values; their errors stop the caller's path, and they are reported in the callee.
 
 use crate::diag::{Diagnostic, Severity, Span};
-use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, Stmt, Type};
+use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
 use crate::smt::{self, Answer, ErrorKind, Model, SymFunc, TermId};
 use num_traits::Signed;
 use std::path::PathBuf;
@@ -59,7 +59,7 @@ pub enum Status {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     /// "check", "conflict", "gap", "dead-rule", "cycle", or an error code: "missing-key",
-    /// "division", "assert", "empty", "date", "range", "precondition".
+    /// "division", "assert", "empty", "date", "range", "precondition", "invariant".
     pub kind: &'static str,
     /// Function (qualified name) the finding is about.
     pub func: String,
@@ -162,7 +162,7 @@ enum Question {
     Conflict { group: usize, q: usize },
     Gap { group: usize, q: usize },
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
-    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, q: usize },
+    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, q: usize },
     Check { q: usize, asserts: Vec<(Span, TermId)> },
 }
 
@@ -202,7 +202,7 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
             asserts.push((site.span, site.guard));
             continue;
         }
-        let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition;
+        let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition && s.invariant == site.invariant;
         match errors.iter_mut().find(|(s, _)| same(s)) {
             Some((_, guards)) => guards.push(site.guard),
             None => errors.push((site, vec![site.guard])),
@@ -210,7 +210,7 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
     }
     for (i, (site, guards)) in errors.into_iter().enumerate() {
         let q = add(guards, format!("e{i}-{}", site.kind.code()));
-        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, q });
+        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, invariant: site.invariant, q });
     }
     if f.is_check {
         let guards: Vec<TermId> = asserts.iter().map(|(_, g)| *g).collect();
@@ -497,19 +497,30 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bo
                 };
                 push(out, "dead-rule", format!("rule {:?}", r.cite), r.span, status, diag);
             }
-            Question::Error { kind, span, precondition, q } => {
+            Question::Error { kind, span, precondition, invariant, q } => {
                 let (status, diag) = match &outcomes[*q] {
                     Outcome::Sat(model) => {
                         let witness = sym.witness(program, &mut model.clone());
-                        let mut d = match precondition {
-                            Some((callee, assume)) => {
+                        let mut d = match (precondition, invariant) {
+                            (Some((callee, assume)), _) => {
                                 let callee = &program.func(*callee).name;
                                 let message = format!("`{name}` can call `{callee}` when its precondition does not hold");
                                 Diagnostic::error(kind.code(), message, *span).with_label(*assume, format!("precondition of `{callee}`"))
                             }
-                            None => Diagnostic::error(kind.code(), format!("{} in `{name}`", error_message(*kind)), *span),
+                            (None, Some((record, assume))) => {
+                                let record = &program.record(*record).name;
+                                let message = format!("`{name}` can build a `{record}` that breaks its invariant");
+                                Diagnostic::error(kind.code(), message, *span).with_label(*assume, format!("invariant of `{record}`"))
+                            }
+                            (None, None) => Diagnostic::error(kind.code(), format!("{} in `{name}`", error_message(*kind)), *span),
                         };
-                        d.labels[0].1 = if precondition.is_some() { "this call".into() } else { "here".into() };
+                        d.labels[0].1 = if precondition.is_some() {
+                            "this call".into()
+                        } else if invariant.is_some() {
+                            "this record".into()
+                        } else {
+                            "here".into()
+                        };
                         d = d.with_note(witness_note(&witness));
                         (Status::Failed { witness }, Some(d))
                     }
@@ -557,6 +568,7 @@ fn error_message(kind: ErrorKind) -> &'static str {
         ErrorKind::Date => "a date can be invalid or out of range (years -9999 to 9999)",
         ErrorKind::Range => "a value can be out of range",
         ErrorKind::Precondition => "a call can break a precondition",
+        ErrorKind::Invariant => "a record can break its invariant",
     }
 }
 
@@ -570,6 +582,7 @@ fn error_subject(kind: ErrorKind) -> &'static str {
         ErrorKind::Date => "date",
         ErrorKind::Range => "range",
         ErrorKind::Precondition => "call",
+        ErrorKind::Invariant => "record",
     }
 }
 
@@ -658,7 +671,21 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
             }
             walk_expr(elem, true, out);
         }
-        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } => walk_expr(x, guarded, out),
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) => {
+            walk_expr(x, guarded, out)
+        }
+        ExprKind::Replace { base, fields } => {
+            walk_expr(base, guarded, out);
+            for (_, v) in fields {
+                walk_expr(v, guarded, out);
+            }
+        }
+        ExprKind::Dict(pairs) => {
+            for (k, v) in pairs {
+                walk_expr(k, guarded, out);
+                walk_expr(v, guarded, out);
+            }
+        }
         ExprKind::Binary { lhs, rhs, .. } | ExprKind::Index { base: lhs, index: rhs } => {
             walk_expr(lhs, guarded, out);
             walk_expr(rhs, guarded, out);

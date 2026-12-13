@@ -129,7 +129,7 @@ struct P(Program);
 impl P {
     fn record(&mut self, name: &str, fields: Vec<(&str, Type)>) -> RecordId {
         let fields = fields.into_iter().map(|(n, t)| (n.to_string(), t)).collect();
-        self.0.records.push(RecordInfo { name: name.into(), qualified: format!("test.{name}"), fields, span: Span::default() });
+        self.0.records.push(RecordInfo { name: name.into(), qualified: format!("test.{name}"), fields, invariants: vec![], span: Span::default() });
         RecordId(self.0.records.len() as u32 - 1)
     }
 

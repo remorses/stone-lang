@@ -5,7 +5,7 @@
 //! missing key, division by zero, failed assert) is an `EvalError` with the law's span.
 
 use crate::diag::{Diagnostic, Span};
-use crate::ir::{Agg, BinOp, Block, Builtin, ConstId, Expr, ExprKind, FuncId, Lit, LocalId, Pat, Program, RuleGroup, Stmt, Type, UnOp};
+use crate::ir::{Agg, BinOp, Block, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
 use crate::value::{self, NormKind, NormValue, Value};
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -44,8 +44,8 @@ pub struct Trace {
 }
 
 /// A run-time failure. Each maps to a diagnostic with the law's location.
-/// Codes: `gap`, `conflict`, `missing-key`, `assert`, `assume`, `division`, `recursion`, `empty`,
-/// `date`, `range`, and `internal` for states the type checker should have ruled out.
+/// Codes: `gap`, `conflict`, `missing-key`, `assert`, `assume`, `invariant`, `division`, `recursion`,
+/// `empty`, `date`, `range`, and `internal` for states the type checker should have ruled out.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EvalError {
     Failed(Diagnostic),
@@ -129,6 +129,10 @@ impl<'p> Evaluator<'p> {
             if args.len() != f.params.len() {
                 return Err(internal(format!("`{}` takes {} arguments, got {}", f.name, f.params.len(), args.len()), f.span));
             }
+            for (param, arg) in f.params.iter().zip(&args) {
+                let local = f.local(*param);
+                ev.check_input(&local.ty, arg, &local.name)?;
+            }
             let value = ev.invoke(func, args, f.span)?;
             Ok((value, std::mem::take(&mut ev.trace)))
         })
@@ -177,6 +181,71 @@ impl<'p> Evaluator<'p> {
             Err(_) => ConstState::Todo,
         };
         result
+    }
+
+    /// Facts must satisfy the invariants of every record in them, at any depth.
+    fn check_input(&mut self, ty: &Type, v: &Value, path: &str) -> R<()> {
+        match (ty, v) {
+            (Type::Record(id), Value::Record(_, fields)) => {
+                let info = self.program.record(*id);
+                if let Some(inv) = self.broken_invariant(*id, fields)? {
+                    let message = format!("the input `{path}` breaks an invariant of `{}`: `{}`", info.name, inv.text);
+                    let mut d = Diagnostic::error("invariant", message, inv.span);
+                    d.labels[0].1 = format!("invariant of `{}`", info.name);
+                    return Err(EvalError::Failed(d));
+                }
+                for ((name, fty), fv) in info.fields.iter().zip(fields) {
+                    self.check_input(fty, fv, &format!("{path}.{name}"))?;
+                }
+            }
+            (Type::Optional(t), Value::Opt(Some(x))) => self.check_input(t, x, path)?,
+            (Type::List(t), Value::List(items)) => {
+                for (i, x) in items.iter().enumerate() {
+                    self.check_input(t, x, &format!("{path}[{i}]"))?;
+                }
+            }
+            (Type::Dict(kt, vt), Value::Dict(pairs)) => {
+                for (k, x) in pairs {
+                    let key = value::format_value(self.program, kt, k);
+                    self.check_input(vt, x, &format!("{path}[{key}]"))?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The first invariant of `record` that `fields` break.
+    fn broken_invariant(&mut self, record: RecordId, fields: &[Value]) -> R<Option<&'p Invariant>> {
+        let program = self.program;
+        for inv in &program.record(record).invariants {
+            if self.depth >= MAX_DEPTH {
+                let name = &program.record(record).name;
+                return Err(fail("recursion", format!("invariants nested deeper than {MAX_DEPTH} (in `{name}`)"), inv.span));
+            }
+            let mut frame = Frame { func: None, locals: vec![None; inv.locals.len()] };
+            for (i, v) in fields.iter().enumerate() {
+                frame.set(LocalId(i as u32), v.clone());
+            }
+            self.depth += 1;
+            let holds = self.eval_bool(&inv.cond, &mut frame);
+            self.depth -= 1;
+            if !holds? {
+                return Ok(Some(inv));
+            }
+        }
+        Ok(None)
+    }
+
+    /// A record built in code: it must satisfy its invariants.
+    fn construct(&mut self, record: RecordId, fields: Vec<Value>, span: Span) -> R<Value> {
+        if let Some(inv) = self.broken_invariant(record, &fields)? {
+            let name = &self.program.record(record).name;
+            let d = Diagnostic::error("invariant", format!("this `{name}` breaks its invariant `{}`", inv.text), span)
+                .with_label(inv.span, format!("invariant of `{name}`"));
+            return Err(EvalError::Failed(d));
+        }
+        Ok(Value::Record(record, fields))
     }
 
     fn invoke(&mut self, id: FuncId, args: Vec<Value>, span: Span) -> R<Value> {
@@ -408,9 +477,38 @@ impl<'p> Evaluator<'p> {
             ExprKind::Variant { enum_id, index } => Ok(Value::Enum(*enum_id, *index)),
             ExprKind::Record { record, fields } => {
                 let fields = fields.iter().map(|f| self.eval(f, frame)).collect::<R<Vec<_>>>()?;
-                Ok(Value::Record(*record, fields))
+                self.construct(*record, fields, span)
             }
+            ExprKind::Replace { base, fields } => {
+                let Value::Record(record, mut values) = self.eval(base, frame)? else {
+                    return Err(internal("replace of a value that is not a record", span));
+                };
+                for (i, e) in fields {
+                    let v = self.eval(e, frame)?;
+                    match values.get_mut(*i as usize) {
+                        Some(slot) => *slot = v,
+                        None => return Err(internal(format!("replace of field {i}"), span)),
+                    }
+                }
+                self.construct(record, values, span)
+            }
+            ExprKind::Unwrap(x) => match self.eval(x, frame)? {
+                Value::Opt(Some(v)) => Ok(*v),
+                other => Err(internal(format!("narrowed optional is {other:?}"), span)),
+            },
             ExprKind::List(items) => Ok(Value::List(items.iter().map(|i| self.eval(i, frame)).collect::<R<Vec<_>>>()?)),
+            ExprKind::Dict(pairs) => {
+                let mut out: Vec<(Value, Value)> = Vec::with_capacity(pairs.len());
+                for (k, v) in pairs {
+                    let k = self.eval(k, frame)?;
+                    let v = self.eval(v, frame)?;
+                    match out.iter_mut().find(|(x, _)| *x == k) {
+                        Some(slot) => slot.1 = v,
+                        None => out.push((k, v)),
+                    }
+                }
+                Ok(Value::Dict(out))
+            }
             ExprKind::Index { base, index } => {
                 let b = self.eval(base, frame)?;
                 let k = self.eval(index, frame)?;
@@ -593,6 +691,25 @@ impl<'p> Evaluator<'p> {
                     None => None,
                 };
                 Ok(Value::Norm(Box::new(NormValue { kind, who, action, by, consequence })))
+            }
+            Builtin::In => {
+                let x = self.eval(arg(0)?, frame)?;
+                match self.eval(arg(1)?, frame)? {
+                    Value::List(items) => Ok(Value::Bool(items.contains(&x))),
+                    Value::Dict(pairs) => Ok(Value::Bool(pairs.iter().any(|(k, _)| *k == x))),
+                    other => Err(internal(format!("`in` of {other:?}"), span)),
+                }
+            }
+            Builtin::Pow => {
+                let x = self.eval(arg(0)?, frame)?;
+                let Some(n) = self.eval_int(arg(1)?, frame)?.to_usize() else {
+                    return Err(internal("negative exponent", span));
+                };
+                match x {
+                    Value::Int(i) => Ok(Value::Int(num_traits::pow(i, n))),
+                    Value::Num(r) => Ok(Value::Num(num_traits::pow(r, n))),
+                    other => Err(internal(format!("power of {other:?}"), span)),
+                }
             }
         }
     }

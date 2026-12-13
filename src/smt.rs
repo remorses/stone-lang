@@ -25,7 +25,7 @@
 //! approximation excluded.
 
 use crate::diag::Span;
-use crate::ir::{Agg, BinOp, Builtin, ConstId, Expr, ExprKind, FuncId, Lit, LocalId, Pat, Program, RuleGroup, Stmt, Type, UnOp};
+use crate::ir::{Agg, BinOp, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
 use crate::value;
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -1037,6 +1037,8 @@ pub struct Input {
 #[derive(Debug)]
 pub enum Dict {
     Empty,
+    /// A dict literal: key terms and values; a later equal key wins.
+    Entries(Vec<(TermId, Val)>),
     /// `name.has(args, key)` and the value `name[](args, key)`.
     Input { name: String, args: Vec<TermId>, val: Type },
     Ite(TermId, Rc<Dict>, Rc<Dict>),
@@ -1054,6 +1056,8 @@ pub enum ErrorKind {
     Range,
     /// A call that can break the callee's `assume` (a precondition).
     Precondition,
+    /// A record built in code that can break an invariant of its class.
+    Invariant,
 }
 
 impl ErrorKind {
@@ -1066,6 +1070,7 @@ impl ErrorKind {
             ErrorKind::Date => "date",
             ErrorKind::Range => "range",
             ErrorKind::Precondition => "precondition",
+            ErrorKind::Invariant => "invariant",
         }
     }
 }
@@ -1076,6 +1081,8 @@ pub struct Site {
     pub span: Span,
     /// For `Precondition`: the callee and its `assume`.
     pub precondition: Option<(FuncId, Span)>,
+    /// For `Invariant`: the record and its `assume`.
+    pub invariant: Option<(RecordId, Span)>,
     pub guard: TermId,
 }
 
@@ -1139,6 +1146,8 @@ pub struct SymFunc {
 const MAX_INLINE: usize = 64;
 /// Deepest nesting `==` compares before it gives up.
 const MAX_EQ_DEPTH: u32 = 8;
+/// Deepest nesting of inputs whose invariants are assumed (a record type can hold itself through `Optional`).
+const MAX_INVARIANT_DEPTH: u32 = 4;
 /// Longest `range` with constant bounds built item by item.
 const EXACT_RANGE: usize = 64;
 /// Same limits as `eval.rs`.
@@ -1245,6 +1254,9 @@ struct Ctx<'p> {
     /// Inside the stand-in for list items past the encoded ones: errors may or may not happen.
     tentative: u32,
     fresh: u32,
+    /// Inputs (name and dict keys) whose record invariants are already axioms.
+    invariants_assumed: HashSet<(String, Vec<TermId>)>,
+    invariant_depth: u32,
 }
 
 impl<'p> Ctx<'p> {
@@ -1270,6 +1282,8 @@ impl<'p> Ctx<'p> {
             in_const: 0,
             tentative: 0,
             fresh: 0,
+            invariants_assumed: HashSet::new(),
+            invariant_depth: 0,
         }
     }
 
@@ -1298,13 +1312,17 @@ impl<'p> Ctx<'p> {
     }
 
     fn fail(&mut self, kind: ErrorKind, span: Span, cond: TermId) {
+        self.fail_at(kind, span, cond, None);
+    }
+
+    fn fail_at(&mut self, kind: ErrorKind, span: Span, cond: TermId, invariant: Option<(RecordId, Span)>) {
         let live = self.live();
         let guard = self.t.and([live, cond]);
         if self.t.as_bool(guard) == Some(false) {
             return;
         }
         if self.root() {
-            self.sites.push(Site { kind, span, precondition: None, guard });
+            self.sites.push(Site { kind, span, precondition: None, invariant, guard });
         }
         self.add_err(guard);
     }
@@ -1480,7 +1498,7 @@ impl<'p> Ctx<'p> {
                     && let Some(callee) = self.frames[1].func
                 {
                     let call = self.frames[1].call;
-                    self.sites.push(Site { kind: ErrorKind::Precondition, span: call, precondition: Some((callee, *span)), guard });
+                    self.sites.push(Site { kind: ErrorKind::Precondition, span: call, precondition: Some((callee, *span)), invariant: None, guard });
                 }
                 self.add_err(guard);
             }
@@ -1679,10 +1697,41 @@ impl<'p> Ctx<'p> {
                 self.merge(c, a, b)
             }
             ExprKind::Variant { index, .. } => Val::Prim(self.t.int(*index)),
-            ExprKind::Record { fields, .. } => Val::Record(Rc::new(fields.iter().map(|f| self.expr(f)).collect())),
+            ExprKind::Record { record, fields } => {
+                let values: Rc<Vec<Val>> = Rc::new(fields.iter().map(|f| self.expr(f)).collect());
+                self.check_invariants(*record, &values, e.span);
+                Val::Record(values)
+            }
+            ExprKind::Replace { base, fields } => {
+                let b = self.expr(base);
+                let (Val::Record(values), Type::Record(record)) = (self.force(&b), &e.ty) else {
+                    return self.unknown(&e.ty, "internal: replace of a non-record");
+                };
+                let mut values = (*values).clone();
+                for (i, f) in fields {
+                    let v = self.expr(f);
+                    if let Some(slot) = values.get_mut(*i as usize) {
+                        *slot = v;
+                    }
+                }
+                let values = Rc::new(values);
+                self.check_invariants(*record, &values, e.span);
+                Val::Record(values)
+            }
+            ExprKind::Unwrap(x) => {
+                let v = self.expr(x);
+                match self.force(&v) {
+                    Val::Opt { inner: Some(inner), .. } => (*inner).clone(),
+                    _ => self.default(&e.ty),
+                }
+            }
             ExprKind::List(items) => {
                 let items: Vec<Val> = items.iter().map(|i| self.expr(i)).collect();
                 Val::List { len: self.t.int(items.len()), items: Rc::new(items), exact: true }
+            }
+            ExprKind::Dict(pairs) => {
+                let entries = pairs.iter().map(|(k, v)| (self.prim(k), self.expr(v))).collect();
+                Val::Dict(Rc::new(Dict::Entries(entries)))
             }
             ExprKind::Index { base, index } => self.index(base, index, &e.ty, e.span),
             ExprKind::Aggregate { agg, var, iter, cond, elem } => self.aggregate(*agg, *var, iter, cond.as_deref(), elem, &e.ty, e.span),
@@ -1718,6 +1767,64 @@ impl<'p> Ctx<'p> {
         let g = self.t.and([live, e]);
         self.add_err(g);
         v
+    }
+
+    /// The condition of a record invariant over `fields`, evaluated in a frame of its own.
+    fn invariant_holds(&mut self, inv: &Invariant, fields: &[Val]) -> TermId {
+        let mut env = vec![None; inv.locals.len()];
+        for (slot, v) in env.iter_mut().zip(fields) {
+            *slot = Some(v.clone());
+        }
+        self.frames.push(Frame { func: None, call: inv.span, env });
+        let holds = self.prim(&inv.cond);
+        self.frames.pop();
+        holds
+    }
+
+    /// A record built in code: breaking an invariant is an error at `span`.
+    fn check_invariants(&mut self, record: RecordId, fields: &[Val], span: Span) {
+        let program = self.program;
+        for inv in &program.record(record).invariants {
+            let holds = if self.frames.len() >= MAX_INLINE {
+                let tt = self.tt();
+                self.approx(tt, &format!("invariants checked in calls nested deeper than {MAX_INLINE}"));
+                self.fresh_prim(&Type::Bool)
+            } else {
+                self.invariant_holds(inv, fields)
+            };
+            let broken = self.t.not(holds);
+            self.fail_at(ErrorKind::Invariant, span, broken, Some((record, inv.span)));
+        }
+    }
+
+    /// An input record satisfies its invariants (`stone run` rejects facts that do not): an axiom,
+    /// evaluated apart from the current path so it holds wherever the input is read.
+    fn assume_invariants(&mut self, input: &Input, record: RecordId, fields: &[Val]) {
+        let program = self.program;
+        let invariants = &program.record(record).invariants;
+        if invariants.is_empty() || !self.invariants_assumed.insert((input.name.clone(), input.args.clone())) {
+            return;
+        }
+        if self.invariant_depth >= MAX_INVARIANT_DEPTH || self.frames.len() >= MAX_INLINE {
+            // Fewer axioms only add inputs: proofs stay sound, a witness may break an invariant.
+            let tt = self.tt();
+            self.approx(tt, "invariants of records nested in themselves");
+            return;
+        }
+        let saved = (self.path, self.err, self.tentative);
+        self.path = self.tt();
+        self.err = self.ff();
+        self.tentative = 0;
+        self.invariant_depth += 1;
+        let ff = self.ff();
+        self.scopes.push(Scope { ret: ff, returns: vec![] });
+        let mut holds: Vec<TermId> = invariants.iter().map(|inv| self.invariant_holds(inv, fields)).collect();
+        holds.push(self.t.not(self.err));
+        self.scopes.pop();
+        self.invariant_depth -= 1;
+        (self.path, self.err, self.tentative) = saved;
+        let axiom = self.t.and(holds);
+        self.axioms.push(axiom);
     }
 
     fn call(&mut self, id: FuncId, args: &[Expr], ty: &Type, span: Span) -> Val {
@@ -1845,6 +1952,16 @@ impl<'p> Ctx<'p> {
     fn lookup(&mut self, d: &Dict, key: TermId, ty: &Type) -> (TermId, Val) {
         match d {
             Dict::Empty => (self.ff(), self.default(ty)),
+            Dict::Entries(entries) => {
+                let mut has = self.ff();
+                let mut v = self.default(ty);
+                for (k, x) in entries {
+                    let c = self.t.eq(key, *k);
+                    has = self.t.or([has, c]);
+                    v = self.merge(c, x.clone(), v);
+                }
+                (has, v)
+            }
             Dict::Input { name, args, val } => {
                 let mut a = args.clone();
                 a.push(key);
@@ -1869,8 +1986,18 @@ impl<'p> Ctx<'p> {
             Type::Dict(k, _) => ((**k).clone(), "iterating over a dict".to_string()),
             _ => (Type::Unit, "internal: iterating over a value that is not a list".to_string()),
         };
-        let (len, items, exact) = match self.force(&it) {
-            Val::List { len, items, exact } => (len, items, exact),
+        let forced = self.force(&it);
+        let keys = match &forced {
+            Val::Dict(d) => self.literal_keys(d),
+            _ => None,
+        };
+        let (len, items, exact) = match (forced, keys) {
+            (Val::List { len, items, exact }, _) => (len, items, exact),
+            // A dict literal with literal keys: its keys are known.
+            (_, Some(keys)) => {
+                let len = self.t.int(keys.len());
+                (len, Rc::new(keys.into_iter().map(Val::Prim).collect()), true)
+            }
             // Keys of a dict input are unknown: no encoded items, everything is past them.
             _ => {
                 let len = self.fresh_prim(&Type::Int);
@@ -2027,7 +2154,11 @@ impl<'p> Ctx<'p> {
                 match self.force(&v) {
                     Val::List { len, .. } => len,
                     Val::Prim(s) => self.t.str_len(s),
-                    _ => return self.unknown(ty, "the length of a dict"),
+                    Val::Dict(d) => match self.literal_keys(&d) {
+                        Some(keys) => self.t.int(keys.len()),
+                        None => return self.unknown(ty, "the length of a dict"),
+                    },
+                    _ => return self.unknown(ty, "internal: len of a value that is not a list, text or dict"),
                 }
             }
             Builtin::Range => return self.range(args, span),
@@ -2064,8 +2195,82 @@ impl<'p> Ctx<'p> {
                 }
                 return self.unknown(ty, "Norm values are not encoded");
             }
+            Builtin::In => return self.membership(args),
+            Builtin::Pow => {
+                let x = self.arg(args, 0, ty);
+                let n = args.get(1).and_then(|a| match &a.kind {
+                    ExprKind::Lit(Lit::Int(n)) => n.to_u32(),
+                    _ => None,
+                });
+                let Some(mut n) = n else { return self.unknown(ty, "internal: a power with an exponent that is not a constant") };
+                // Square and multiply.
+                let mut result = self.t.num(sort_of(ty), BigRational::one());
+                let mut base = x;
+                while n > 0 {
+                    if n & 1 == 1 {
+                        result = self.t.mul(result, base);
+                    }
+                    n >>= 1;
+                    if n > 0 {
+                        base = self.t.mul(base, base);
+                    }
+                }
+                result
+            }
         };
         Val::Prim(t)
+    }
+
+    /// `x in xs`: equal to an item of the list, or a key of the dict.
+    fn membership(&mut self, args: &[Expr]) -> Val {
+        let (Some(xe), Some(xse)) = (args.first(), args.get(1)) else { return self.unknown(&Type::Bool, "internal: `in` without operands") };
+        let x = self.expr(xe);
+        let xs = self.expr(xse);
+        let found = match (self.force(&xs), &xse.ty) {
+            (Val::List { len, items, exact }, _) => {
+                let mut found = self.ff();
+                for (j, item) in items.iter().enumerate() {
+                    let jt = self.t.int(j);
+                    let in_j = self.t.lt(jt, len);
+                    let same = self.val_eq(item, &x, 0);
+                    let hit = self.t.and([in_j, same]);
+                    found = self.t.or([found, hit]);
+                }
+                if !exact {
+                    let k = self.t.int(items.len());
+                    let beyond = self.t.lt(k, len);
+                    let nf = self.t.not(found);
+                    let reached = self.t.and([beyond, nf]);
+                    let reason = format!("lists longer than {} items", self.cfg.list_items);
+                    self.approx(reached, &reason);
+                    let maybe = self.fresh_prim(&Type::Bool);
+                    let hit = self.t.and([beyond, maybe]);
+                    found = self.t.or([found, hit]);
+                }
+                found
+            }
+            (Val::Dict(d), Type::Dict(_, vty)) => {
+                let key = self.prim_of(&x, &xe.ty);
+                self.lookup(&d, key, vty).0
+            }
+            _ => return self.unknown(&Type::Bool, "internal: `in` of a value that is not a list or dict"),
+        };
+        Val::Prim(found)
+    }
+
+    /// The keys of a dict literal when they are distinct literals (iteration and `len`).
+    fn literal_keys(&self, d: &Dict) -> Option<Vec<TermId>> {
+        let Dict::Entries(entries) = d else { return None };
+        let mut keys: Vec<TermId> = vec![];
+        for (k, _) in entries {
+            if !matches!(self.t.node(*k), Node::Bool(_) | Node::Int(_) | Node::Real(_) | Node::Str(_)) {
+                return None;
+            }
+            if !keys.contains(k) {
+                keys.push(*k);
+            }
+        }
+        Some(keys)
     }
 
     fn arg(&mut self, args: &[Expr], i: usize, ty: &Type) -> TermId {
@@ -2306,8 +2511,9 @@ impl<'p> Ctx<'p> {
         let child = |name: String, ty: &Type| Val::Input(Rc::new(Input { name, args: args.clone(), ty: ty.clone() }));
         match ty {
             Type::Record(id) => {
-                let fields = self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect();
-                Val::Record(Rc::new(fields))
+                let fields: Rc<Vec<Val>> = Rc::new(self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect());
+                self.assume_invariants(input, *id, &fields);
+                Val::Record(fields)
             }
             Type::Optional(inner) => {
                 let some = self.leaf(&format!("{name}?"), args, &Type::Bool);

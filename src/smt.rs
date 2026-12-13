@@ -598,7 +598,16 @@ impl Terms {
             let op = if maximize { "maximize" } else { "minimize" };
             let _ = writeln!(out, "({op} {})", self.atom(t));
         }
-        out.push_str("(check-sat)\n(get-info :reason-unknown)\n");
+        // z3's default strategy picks nlsat for real arithmetic, its strength, but for integers
+        // (dates, enums, cents) mixed with nonlinear terms it runs slow preprocessing
+        // (ctx-simplify) and often times out where the plain SMT core answers at once.
+        let integers = order.iter().any(|&t| self.sort(t) == Sort::Int);
+        if integers && objective.is_none() {
+            out.push_str("(check-sat-using (then simplify solve-eqs smt))\n");
+        } else {
+            out.push_str("(check-sat)\n");
+        }
+        out.push_str("(get-info :reason-unknown)\n");
         if objective.is_some() {
             out.push_str("(get-objectives)\n");
         }
@@ -3450,6 +3459,11 @@ mod tests {
         assert_eq!(answer, Answer::Sat(vec![Some(MVal::Num(BigRational::new(23.into(), 2.into())))]));
         assert_eq!(parse_answer("unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n", 1), Answer::Unsat);
         assert_eq!(parse_answer("(error \"line 3: unknown constant\")\nsat\n", 0), Answer::Unknown("z3 error: line 3: unknown constant".into()));
+        // Integers use the plain SMT core instead of z3's default strategy.
+        let (n, _) = t.var("n", Sort::Int);
+        let one = t.int(1);
+        let pos = t.lt(one, n);
+        assert!(t.script(&[pos], &[], 1000).contains("(check-sat-using (then simplify solve-eqs smt))\n"));
         assert_eq!(unescape_string("caf\\u{e9}"), "café");
         assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
     }

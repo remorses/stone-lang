@@ -32,6 +32,7 @@ use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
+use std::path::Path;
 use std::rc::Rc;
 
 // ---------------------------------------------------------------------------------------------
@@ -814,8 +815,8 @@ pub enum Answer {
 }
 
 /// Run one script in a fresh Z3 context.
-pub(crate) fn run_z3(script: &str, rlimit: u32, values: usize) -> Answer {
-    z3::eval(script, rlimit).map_or_else(Answer::Unknown, |out| parse_answer(&out, values))
+pub(crate) fn run_z3(script: &str, rlimit: u32, values: usize, exe: Option<&Path>) -> Answer {
+    run_script(script, rlimit, exe).map_or_else(Answer::Unknown, |out| parse_answer(&out, values))
 }
 
 pub(crate) enum OptBound {
@@ -824,8 +825,8 @@ pub(crate) enum OptBound {
     Open,
 }
 
-pub(crate) fn run_optimize(script: &str, rlimit: u32, values: usize) -> (Answer, Option<OptBound>) {
-    let stdout = match z3::eval(script, rlimit) {
+pub(crate) fn run_optimize(script: &str, rlimit: u32, values: usize, exe: Option<&Path>) -> (Answer, Option<OptBound>) {
+    let stdout = match run_script(script, rlimit, exe) {
         Ok(stdout) => stdout,
         Err(e) => return (Answer::Unknown(e), None),
     };
@@ -878,6 +879,46 @@ fn has_atom(s: &Sexp, name: &str) -> bool {
     }
 }
 
+fn run_script(script: &str, rlimit: u32, exe: Option<&Path>) -> Result<String, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let Some(exe) = exe else { return z3::eval(script, rlimit) };
+    let mut child = Command::new(exe)
+        .arg("__solve")
+        .arg(rlimit.to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("could not start Stone solver: {e}"))?;
+
+    // The child reads to EOF before it evaluates the script or writes its answer.
+    let written = child.stdin.take().ok_or_else(|| "Stone solver has no stdin".to_string())
+        .and_then(|mut stdin| stdin.write_all(script.as_bytes()).map_err(|e| e.to_string()));
+    let out = child.wait_with_output().map_err(|e| format!("could not wait for Stone solver: {e}"))?;
+    if !out.status.success() {
+        if out.status.code() == Some(101) && out.stderr.is_empty() {
+            return Err("out of memory".into());
+        }
+        return Err(format!("Stone solver exited with {}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    written.map_err(|e| format!("could not send script to Stone solver: {e}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[doc(hidden)]
+pub fn solver_stdio(rlimit: u32) -> Result<(), String> {
+    use std::io::{Read, Write};
+
+    // Cap per-worker memory so DAG blowups stop deterministically instead of thrashing.
+    z3::set_memory_limit_mb(2048);
+    let mut script = String::new();
+    std::io::stdin().read_to_string(&mut script).map_err(|e| format!("could not read SMT-LIB: {e}"))?;
+    let output = z3::eval(&script, rlimit)?;
+    std::io::stdout().write_all(output.as_bytes()).map_err(|e| format!("could not write solver output: {e}"))
+}
+
 mod z3 {
     use std::ffi::{CStr, CString};
     use std::sync::Mutex;
@@ -887,6 +928,14 @@ mod z3 {
 
     // Z3 puts SMT-LIB errors in the output, including get-value after unsat.
     extern "C" fn on_error(_: Z3_context, _: Z3_error_code) {}
+
+    pub(super) fn set_memory_limit_mb(mb: u32) {
+        let value = CString::new(mb.to_string()).expect("decimal digits have no NUL");
+        // SAFETY: Called once in a single-threaded child process before creating any Z3 context.
+        unsafe {
+            Z3_global_param_set(c"memory_max_size".as_ptr(), value.as_ptr());
+        }
+    }
 
     pub(super) fn eval(script: &str, rlimit: u32) -> Result<String, String> {
         let (timeout, body) = script.split_once('\n')
@@ -913,7 +962,9 @@ mod z3 {
             } else {
                 setup_output
             };
-            let result = if output.is_null() {
+            let result = if Z3_get_error_code(context) == Z3_error_code::MemoutFail {
+                Err("out of memory".into())
+            } else if output.is_null() {
                 Err("z3 did not return script output".into())
             } else {
                 Ok(CStr::from_ptr(output).to_string_lossy().into_owned())
@@ -3508,7 +3559,7 @@ mod tests {
         assert_eq!(answer, Answer::Sat(vec![Some(MVal::Num(BigRational::new(23.into(), 2.into())))]));
         assert_eq!(parse_answer("unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n", 1), Answer::Unsat);
         assert_eq!(parse_answer("(error \"line 3: unknown constant\")\nsat\n", 0), Answer::Unknown("z3 error: line 3: unknown constant".into()));
-        assert!(matches!(run_z3("(set-option :timeout 0)\n(check-sat)\n(assert undeclared)", 0, 0), Answer::Unknown(reason) if reason.contains("undeclared")));
+        assert!(matches!(run_z3("(set-option :timeout 0)\n(check-sat)\n(assert undeclared)", 0, 0, None), Answer::Unknown(reason) if reason.contains("undeclared")));
         assert_eq!(unescape_string("caf\\u{e9}"), "café");
         assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
     }

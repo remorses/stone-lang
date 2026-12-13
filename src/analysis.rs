@@ -29,6 +29,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct Options {
+    /// Path to Stone's solver worker. The library runs queries locally if unset.
+    pub solver_exe: Option<PathBuf>,
     pub timeout_ms: u32,
     /// Z3 work units per query. Zero disables the limit.
     pub rlimit: u32,
@@ -44,7 +46,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { timeout_ms: 10_000, rlimit: 25_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
+        Options { solver_exe: None, timeout_ms: 60_000, rlimit: 25_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
     }
 }
 
@@ -383,7 +385,7 @@ fn job(unit: &Unit, asserts: &[TermId], options: &Options) -> Option<Job> {
     Some(Job { script: unit.sym.terms.script(asserts, &unit.leaves, options.timeout_ms), values: unit.leaves.len() })
 }
 
-/// One Z3 context per job, on all cores.
+/// Parallel CLI queries isolate Z3's shared native state in separate processes.
 fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec<Option<Answer>> {
     if options.dump_smt.is_some() {
         for (job, q) in jobs.iter().zip(queries) {
@@ -394,7 +396,12 @@ fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec
     }
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<Answer>>> = Mutex::new(vec![None; jobs.len()]);
-    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(jobs.len()).max(1);
+    let exe = options.solver_exe.as_deref();
+    let workers = if exe.is_some() {
+        std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len()).max(1)
+    } else {
+        1
+    };
     std::thread::scope(|s| {
         for _ in 0..workers {
             s.spawn(|| {
@@ -402,7 +409,7 @@ fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(job) = jobs.get(i) else { break };
                     if let Some(job) = job {
-                        let answer = smt::run_z3(&job.script, options.rlimit, job.values);
+                        let answer = smt::run_z3(&job.script, options.rlimit, job.values, exe);
                         results.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(answer);
                     }
                 }
@@ -431,7 +438,8 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
     }
     let script = unit.sym.terms.optimize_script(&asserts, &unit.leaves, options.timeout_ms, objective, maximize);
     dump_script(options, index, name, &script);
-    let (answer, bound) = smt::run_optimize(&script, options.rlimit, unit.leaves.len());
+    let exe = options.solver_exe.as_deref();
+    let (answer, bound) = smt::run_optimize(&script, options.rlimit, unit.leaves.len(), exe);
     let values = match answer {
         Answer::Sat(values) => values,
         Answer::Unsat => return Status::Explored(Extremum::NoReturn),
@@ -445,7 +453,7 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
     let verify = |unit: &Unit, asserts: &[TermId]| {
         let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
         dump_script(options, index, &format!("{name}-verify"), &script);
-        smt::run_z3(&script, options.rlimit, 0)
+        smt::run_z3(&script, options.rlimit, 0, exe)
     };
     match bound {
         Some(OptBound::Finite(bound)) => {

@@ -59,7 +59,7 @@ fn check_root(root: &Path) -> Vec<String> {
         if !analyses.iter().any(|(a, _)| *a == at) {
             let today = at.map(|d| stone::value::parse_date(d).unwrap_or_else(|| panic!("{file}: bad \"at\" {d}")));
             let listed: BTreeSet<_> = entries.iter().filter(|e| at_of(e) == at).filter_map(|e| e["file"].as_str()).collect();
-            let options = Options { today, ..Options::default() };
+            let options = Options { today, solver_exe: Some(env!("CARGO_BIN_EXE_stone").into()), ..Options::default() };
             let analysis = analyze_files(&compiled.program, &options, |f| listed.contains(compiled.sources.get(f).path.as_str()));
             analyses.push((at, analysis));
         }

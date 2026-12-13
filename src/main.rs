@@ -70,6 +70,17 @@ fn main() -> ExitCode {
         eprint!("{USAGE}");
         return ExitCode::from(2);
     };
+    if command == "__solve" {
+        let [rlimit] = rest else { return ExitCode::from(2) };
+        let Ok(rlimit) = rlimit.parse() else { return ExitCode::from(2) };
+        return match stone::smt::solver_stdio(rlimit) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::from(1)
+            }
+        };
+    }
     let args = match parse_args(rest) {
         Ok(a) => a,
         Err(e) => {
@@ -196,7 +207,14 @@ fn check(args: &Args) -> ExitCode {
         eprint!("{}", compiled.sources.render(&compiled.diagnostics));
         return ExitCode::from(1);
     }
-    let mut options = analysis::Options::default();
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => {
+            eprintln!("error: cannot locate Stone's solver worker: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let mut options = analysis::Options { solver_exe: Some(exe), ..analysis::Options::default() };
     if let Some(t) = args.timeout_ms {
         options.timeout_ms = t;
     }

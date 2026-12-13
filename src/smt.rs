@@ -32,7 +32,7 @@ use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
-use std::rc::Rc;
+use std::sync::Arc;
 
 // ---------------------------------------------------------------------------------------------
 // Terms: a hash-consed DAG with smart constructors that fold constants (Cedar `factory.rs`)
@@ -1221,16 +1221,16 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
 pub enum Val {
     Norm,
     Prim(TermId),
-    Record(Rc<Vec<Val>>),
+    Record(Arc<Vec<Val>>),
     /// `inner` is `None` only when the value is surely `None`.
-    Opt { some: TermId, inner: Option<Rc<Val>> },
+    Opt { some: TermId, inner: Option<Arc<Val>> },
     /// Items past `items.len()` are unknown, unless `exact` (then `len <= items.len()`).
-    List { len: TermId, items: Rc<Vec<Val>>, exact: bool },
-    Dict(Rc<Dict>),
+    List { len: TermId, items: Arc<Vec<Val>>, exact: bool },
+    Dict(Arc<Dict>),
     /// An input (or a fresh unknown value) not read yet: becomes SMT constants when forced.
-    Input(Rc<Input>),
+    Input(Arc<Input>),
     /// Lazy `ite` of two values of one type, pushed down one level when forced.
-    Ite(TermId, Rc<Val>, Rc<Val>),
+    Ite(TermId, Arc<Val>, Arc<Val>),
     Unit,
 }
 
@@ -1249,7 +1249,7 @@ pub enum Dict {
     Entries(Vec<(TermId, Val)>),
     /// `name.has(args, key)` and the value `name[](args, key)`.
     Input { name: String, args: Vec<TermId>, val: Type },
-    Ite(TermId, Rc<Dict>, Rc<Dict>),
+    Ite(TermId, Arc<Dict>, Arc<Dict>),
 }
 
 /// Run-time errors the checker looks for (codes match `eval.rs`).
@@ -1423,7 +1423,7 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
     let mut params = Vec::new();
     for &p in &f.params {
         let local = f.local(p);
-        env[p.0 as usize] = Some(Val::Input(Rc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
+        env[p.0 as usize] = Some(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
         params.push((local.name.clone(), local.ty.clone()));
     }
     cx.frames.push(Frame { func: Some(func), call: f.span, env });
@@ -1615,7 +1615,7 @@ impl<'p> Ctx<'p> {
 
     fn fresh(&mut self, ty: &Type) -> Val {
         self.fresh += 1;
-        Val::Input(Rc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone() }))
+        Val::Input(Arc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone() }))
     }
 
     /// A fresh value standing for one the encoding does not compute exactly.
@@ -1943,7 +1943,7 @@ impl<'p> Ctx<'p> {
             ExprKind::NoneLit => Val::Opt { some: self.ff(), inner: None },
             ExprKind::Some(x) => {
                 let v = self.expr(x);
-                Val::Opt { some: self.tt(), inner: Some(Rc::new(v)) }
+                Val::Opt { some: self.tt(), inner: Some(Arc::new(v)) }
             }
             ExprKind::IntToNum(x) => {
                 let t = self.prim(x);
@@ -1987,7 +1987,7 @@ impl<'p> Ctx<'p> {
             }
             ExprKind::Variant { index, .. } => Val::Prim(self.t.int(*index)),
             ExprKind::Record { record, fields } => {
-                let values: Rc<Vec<Val>> = Rc::new(fields.iter().map(|f| self.expr(f)).collect());
+                let values: Arc<Vec<Val>> = Arc::new(fields.iter().map(|f| self.expr(f)).collect());
                 self.check_invariants(*record, &values, e.span);
                 Val::Record(values)
             }
@@ -2003,7 +2003,7 @@ impl<'p> Ctx<'p> {
                         *slot = v;
                     }
                 }
-                let values = Rc::new(values);
+                let values = Arc::new(values);
                 self.check_invariants(*record, &values, e.span);
                 Val::Record(values)
             }
@@ -2016,11 +2016,11 @@ impl<'p> Ctx<'p> {
             }
             ExprKind::List(items) => {
                 let items: Vec<Val> = items.iter().map(|i| self.expr(i)).collect();
-                Val::List { len: self.t.int(items.len()), items: Rc::new(items), exact: true }
+                Val::List { len: self.t.int(items.len()), items: Arc::new(items), exact: true }
             }
             ExprKind::Dict(pairs) => {
                 let entries = pairs.iter().map(|(k, v)| (self.prim(k), self.expr(v))).collect();
-                Val::Dict(Rc::new(Dict::Entries(entries)))
+                Val::Dict(Arc::new(Dict::Entries(entries)))
             }
             ExprKind::Index { base, index } => self.index(base, index, &e.ty, e.span),
             ExprKind::Aggregate { agg, var, iter, cond, elem } => self.aggregate(*agg, *var, iter, cond.as_deref(), elem, &e.ty, e.span),
@@ -2337,7 +2337,7 @@ impl<'p> Ctx<'p> {
                 }
             }
         }
-        Val::List { len, items: Rc::new(items), exact: ex && ey }
+        Val::List { len, items: Arc::new(items), exact: ex && ey }
     }
 
     fn date_in_range(&mut self, d: TermId) -> TermId {
@@ -2405,7 +2405,7 @@ impl<'p> Ctx<'p> {
                 a.push(key);
                 let has = self.leaf(&format!("{name}.has"), &a, &Type::Bool);
                 self.lookups.push(Lookup { dict: name.clone(), args: args.clone(), key, has });
-                (has, Val::Input(Rc::new(Input { name: format!("{name}[]"), args: a, ty: val.clone() })))
+                (has, Val::Input(Arc::new(Input { name: format!("{name}[]"), args: a, ty: val.clone() })))
             }
             Dict::Ite(c, x, y) => {
                 let (h1, v1) = self.lookup(x, key, ty);
@@ -2434,12 +2434,12 @@ impl<'p> Ctx<'p> {
             // A dict literal with literal keys: its keys are known.
             (_, Some(keys)) => {
                 let len = self.t.int(keys.len());
-                (len, Rc::new(keys.into_iter().map(Val::Prim).collect()), true)
+                (len, Arc::new(keys.into_iter().map(Val::Prim).collect()), true)
             }
             // Keys of a dict input are unknown: no encoded items, everything is past them.
             _ => {
                 let len = self.fresh_prim(&Type::Int);
-                (len, Rc::new(vec![]), false)
+                (len, Arc::new(vec![]), false)
             }
         };
         let p = self.path;
@@ -2578,7 +2578,7 @@ impl<'p> Ctx<'p> {
             self.fail(ErrorKind::Empty, span, empty);
         }
         if agg == Agg::Collect {
-            return Val::List { len: acc, items: Rc::new(collected), exact };
+            return Val::List { len: acc, items: Arc::new(collected), exact };
         }
         Val::Prim(acc)
     }
@@ -2844,10 +2844,10 @@ impl<'p> Ctx<'p> {
             && n <= EXACT_RANGE
         {
             let items = (0..n).map(|i| Val::Prim(self.t.add_int(a, i))).collect();
-            return Val::List { len, items: Rc::new(items), exact: true };
+            return Val::List { len, items: Arc::new(items), exact: true };
         }
         let items = (0..self.cfg.list_items as usize).map(|i| Val::Prim(self.t.add_int(a, i))).collect();
-        Val::List { len, items: Rc::new(items), exact: false }
+        Val::List { len, items: Arc::new(items), exact: false }
     }
 
     /// Invert the forward map once per day term. A valid Gregorian triple is unique.
@@ -3010,17 +3010,17 @@ impl<'p> Ctx<'p> {
 
     fn materialize(&mut self, input: &Input) -> Val {
         let Input { name, args, ty } = input;
-        let child = |name: String, ty: &Type| Val::Input(Rc::new(Input { name, args: args.clone(), ty: ty.clone() }));
+        let child = |name: String, ty: &Type| Val::Input(Arc::new(Input { name, args: args.clone(), ty: ty.clone() }));
         match ty {
             Type::Record(id) => {
-                let fields: Rc<Vec<Val>> = Rc::new(self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect());
+                let fields: Arc<Vec<Val>> = Arc::new(self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect());
                 self.assume_invariants(input, *id, &fields);
                 Val::Record(fields)
             }
             Type::Optional(inner) => {
                 let some = self.leaf(&format!("{name}?"), args, &Type::Bool);
                 let inner_name = if matches!(**inner, Type::Optional(_)) { format!("{name}.val") } else { name.clone() };
-                Val::Opt { some, inner: Some(Rc::new(child(inner_name, inner))) }
+                Val::Opt { some, inner: Some(Arc::new(child(inner_name, inner))) }
             }
             Type::List(elem) => {
                 let len = self.leaf(&format!("{name}.len"), args, &Type::Int);
@@ -3028,9 +3028,9 @@ impl<'p> Ctx<'p> {
                 let axiom = self.t.le(zero, len);
                 self.axioms.push(axiom);
                 let items = (0..self.cfg.list_items).map(|i| child(format!("{name}[{i}]"), elem)).collect();
-                Val::List { len, items: Rc::new(items), exact: false }
+                Val::List { len, items: Arc::new(items), exact: false }
             }
-            Type::Dict(_, v) => Val::Dict(Rc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
+            Type::Dict(_, v) => Val::Dict(Arc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
             Type::Unit | Type::Error => Val::Unit,
             Type::Norm => Val::Norm,
             _ => Val::Prim(self.leaf(name, args, ty)),
@@ -3056,12 +3056,12 @@ impl<'p> Ctx<'p> {
             (Val::Prim(x), Val::Prim(y)) => Val::Prim(self.t.ite(c, x, y)),
             (Val::Record(xs), Val::Record(ys)) if xs.len() == ys.len() => {
                 let fields = xs.iter().zip(ys.iter()).map(|(x, y)| self.merge(c, x.clone(), y.clone())).collect();
-                Val::Record(Rc::new(fields))
+                Val::Record(Arc::new(fields))
             }
             (Val::Opt { some: s1, inner: i1 }, Val::Opt { some: s2, inner: i2 }) => {
                 let some = self.t.ite(c, s1, s2);
                 let inner = match (i1, i2) {
-                    (Some(x), Some(y)) => Some(Rc::new(self.merge(c, (*x).clone(), (*y).clone()))),
+                    (Some(x), Some(y)) => Some(Arc::new(self.merge(c, (*x).clone(), (*y).clone()))),
                     (x, None) => x,
                     (None, y) => y,
                 };
@@ -3085,9 +3085,9 @@ impl<'p> Ctx<'p> {
                         (None, None) => Val::Unit,
                     })
                     .collect();
-                Val::List { len, items: Rc::new(items), exact }
+                Val::List { len, items: Arc::new(items), exact }
             }
-            (Val::Dict(x), Val::Dict(y)) => Val::Dict(Rc::new(Dict::Ite(c, x, y))),
+            (Val::Dict(x), Val::Dict(y)) => Val::Dict(Arc::new(Dict::Ite(c, x, y))),
             // Unit, or shapes the type checker rules out.
             (a, _) => a,
         }
@@ -3104,7 +3104,7 @@ impl<'p> Ctx<'p> {
         }
         match (&a, &b) {
             (Val::Prim(x), Val::Prim(y)) => Val::Prim(self.t.ite(c, *x, *y)),
-            _ => Val::Ite(c, Rc::new(a), Rc::new(b)),
+            _ => Val::Ite(c, Arc::new(a), Arc::new(b)),
         }
     }
 
@@ -3192,11 +3192,11 @@ impl<'p> Ctx<'p> {
         match ty {
             Type::Record(id) => {
                 let fields = self.program.record(*id).fields.iter().map(|(_, fty)| self.default(fty)).collect();
-                Val::Record(Rc::new(fields))
+                Val::Record(Arc::new(fields))
             }
             Type::Optional(_) => Val::Opt { some: self.ff(), inner: None },
-            Type::List(_) => Val::List { len: self.t.int(0), items: Rc::new(vec![]), exact: true },
-            Type::Dict(..) => Val::Dict(Rc::new(Dict::Empty)),
+            Type::List(_) => Val::List { len: self.t.int(0), items: Arc::new(vec![]), exact: true },
+            Type::Dict(..) => Val::Dict(Arc::new(Dict::Empty)),
             Type::Unit | Type::Error => Val::Unit,
             Type::Norm => Val::Norm,
             _ => {
@@ -3283,19 +3283,19 @@ impl Terms {
 fn same(a: &Val, b: &Val) -> bool {
     match (a, b) {
         (Val::Prim(x), Val::Prim(y)) => x == y,
-        (Val::Record(x), Val::Record(y)) => Rc::ptr_eq(x, y),
+        (Val::Record(x), Val::Record(y)) => Arc::ptr_eq(x, y),
         (Val::Opt { some: s1, inner: i1 }, Val::Opt { some: s2, inner: i2 }) => {
             s1 == s2
                 && match (i1, i2) {
                     (None, None) => true,
-                    (Some(x), Some(y)) => Rc::ptr_eq(x, y) || same(x, y),
+                    (Some(x), Some(y)) => Arc::ptr_eq(x, y) || same(x, y),
                     _ => false,
                 }
         }
-        (Val::List { len: l1, items: i1, exact: e1 }, Val::List { len: l2, items: i2, exact: e2 }) => l1 == l2 && e1 == e2 && Rc::ptr_eq(i1, i2),
-        (Val::Dict(x), Val::Dict(y)) => Rc::ptr_eq(x, y),
-        (Val::Input(x), Val::Input(y)) => Rc::ptr_eq(x, y) || (x.name == y.name && x.args == y.args),
-        (Val::Ite(c1, a1, b1), Val::Ite(c2, a2, b2)) => c1 == c2 && Rc::ptr_eq(a1, a2) && Rc::ptr_eq(b1, b2),
+        (Val::List { len: l1, items: i1, exact: e1 }, Val::List { len: l2, items: i2, exact: e2 }) => l1 == l2 && e1 == e2 && Arc::ptr_eq(i1, i2),
+        (Val::Dict(x), Val::Dict(y)) => Arc::ptr_eq(x, y),
+        (Val::Input(x), Val::Input(y)) => Arc::ptr_eq(x, y) || (x.name == y.name && x.args == y.args),
+        (Val::Ite(c1, a1, b1), Val::Ite(c2, a2, b2)) => c1 == c2 && Arc::ptr_eq(a1, a2) && Arc::ptr_eq(b1, b2),
         (Val::Unit, Val::Unit) => true,
         _ => false,
     }

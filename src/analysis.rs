@@ -96,22 +96,37 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
     version_gaps(program, &selected, &mut out);
     let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items, today: options.today };
-    let mut units = Vec::new();
-    let mut queries = Vec::new();
+    // Compile every selected definition on all cores, then plan its questions in order.
+    enum Def {
+        Const(usize),
+        Func(FuncId),
+    }
+    let mut defs = Vec::new();
     for (i, c) in program.consts.iter().enumerate() {
-        if !selected(c.span.file) || has_error(&c.ty) {
-            continue;
+        if selected(c.span.file) && !has_error(&c.ty) {
+            defs.push(Def::Const(i));
         }
-        let sym = smt::compile_const(program, ConstId(i as u32), &cfg);
-        let owner = Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false };
-        units.push(unit(owner, sym, units.len(), &mut queries));
     }
     for f in &program.funcs {
-        if !selected(f.span.file) || f.is_amendment || has_error(&f.ret) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
-            continue;
+        if selected(f.span.file) && !f.is_amendment && !has_error(&f.ret) && !f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+            defs.push(Def::Func(f.id));
         }
-        let sym = smt::compile(program, f.id, &cfg);
-        let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
+    }
+    let compiled = parallel_map(&defs, |def| match def {
+        Def::Const(i) => {
+            let c = &program.consts[*i];
+            let owner = Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false };
+            (owner, smt::compile_const(program, ConstId(*i as u32), &cfg))
+        }
+        Def::Func(id) => {
+            let f = program.func(*id);
+            let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
+            (owner, smt::compile(program, *id, &cfg))
+        }
+    });
+    let mut units = Vec::new();
+    let mut queries = Vec::new();
+    for (owner, sym) in compiled {
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
     let (outcomes, mut missing) = solve(&mut units, &queries, options);
@@ -160,6 +175,26 @@ pub fn render_findings(findings: &[Finding]) -> String {
         out.push_str(&format!("{} {} {}: {status}\n", f.kind, f.func, f.subject));
     }
     out
+}
+
+/// `f` of every item, on all cores, in order.
+fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let results: Mutex<Vec<Option<R>>> = Mutex::new(items.iter().map(|_| None).collect());
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(items.len()).max(1);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(i) else { break };
+                    let r = f(item);
+                    results.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(r);
+                }
+            });
+        }
+    });
+    results.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().flatten().collect()
 }
 
 fn has_error(ty: &Type) -> bool {
@@ -300,8 +335,6 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
         .unzip();
     let extras: Vec<Extras> = units.iter_mut().map(extras).collect();
     let units: &[Unit] = units;
-    // What the solver threads read (a `Unit` holds `Rc` values and cannot be shared).
-    let shared: Vec<(&smt::Terms, &str)> = units.iter().map(|u| (&u.sym.terms, u.owner.qualified.as_str())).collect();
     let mut waiting: Vec<Vec<usize>> = vec![vec![]; queries.len()];
     for (d, query) in queries.iter().enumerate() {
         if let Some(q) = query.after {
@@ -316,13 +349,13 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
     std::thread::scope(|s| {
         for _ in 0..workers {
             let done_tx = done_tx.clone();
-            let (job_rx, dumped, shared, leaves) = (&job_rx, &dumped, &shared, &leaves);
+            let (job_rx, dumped, leaves) = (&job_rx, &dumped, &leaves);
             s.spawn(move || {
                 loop {
                     let job = job_rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
                     let Ok((id, q, asserts)) = job else { break };
-                    let (terms, name) = shared[queries[q].unit];
-                    let leaves = &leaves[q];
+                    let unit = &units[queries[q].unit];
+                    let (terms, name, leaves) = (&unit.sym.terms, unit.owner.qualified.as_str(), &leaves[q]);
                     let script = terms.script(&asserts, leaves, options.timeout_ms);
                     if options.dump_smt.is_some() {
                         dump_script(options, &format!("{:04}-{name}-{}", dumped.fetch_add(1, Ordering::Relaxed), queries[q].label), &script);

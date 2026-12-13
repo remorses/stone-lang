@@ -328,7 +328,7 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
 
 Results are `proved`, `failed` (with a witness) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
 
-Stone runs the statically linked Z3 solver in a fresh context for each SMT-LIB query. No separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 25 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 10,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.
+`stone check` runs each SMT-LIB query in a child process of the Stone binary (one worker per core, with a 2 GB per-worker memory limit). Z3 is statically linked, so no separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 25 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 60,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.
 
 Use `--dump-smt dir` to save the generated `.smt2` files. The files include the timeout. The embedded solver applies the work limit separately.
 

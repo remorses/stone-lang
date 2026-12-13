@@ -67,7 +67,7 @@ stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt
 | ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `<file.stone>...`   | required (1+)           | One or more `.stone` files to analyze (only definitions in these named files are analyzed; callees are encoded only as needed) |
 | `--root <dir>`      | `.` (current directory) | Module root; compiles only the entry closure (errors in unrelated modules under `--root` do not stop the check)                |
-| `--timeout <ms>`    | `10000` (10 seconds)    | Wall-clock limit per query. `0` disables it.                                                                                   |
+| `--timeout <ms>`    | `60000` (60 seconds)    | Wall-clock safety limit per query. `0` disables it.                                                                            |
 | `--rlimit <n>`      | `25000000`              | Z3 work units per query, independent of machine speed. `0` disables it.                                                        |
 | `--dump-smt <dir>`  | not set                 | Save generated SMT-LIB scripts to a directory. The scripts include the timeout, but not the work limit.                        |
 | `--at <YYYY-MM-DD>` | any day in `1900..2200` | Pin `today()` to a single date instead of checking across all dates from `1900-01-01` to `2200-12-31`                          |

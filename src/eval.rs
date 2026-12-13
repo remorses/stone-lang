@@ -30,7 +30,8 @@ pub struct GroupTrace {
     pub func_id: FuncId,
     pub args: Arc<[Value]>,
     pub count: usize,
-    /// Shallowest depth of these calls (0 for the function called by the user).
+    /// Rule groups open around the first of these calls (0 for the outermost group). Functions
+    /// without rules add no level, so a group always sits under the group that called it.
     pub depth: usize,
     /// Cites of the rules whose condition was true, before `beats`. The `else` rule is listed when it was used.
     pub applicable: Vec<String>,
@@ -107,6 +108,8 @@ pub struct Evaluator<'p> {
     trace: Trace,
     trace_slots: HashMap<(FuncId, Arc<[Value]>), usize>,
     depth: usize,
+    /// Rule groups being evaluated: the trace depth of the next group.
+    group_depth: usize,
     comptime: bool,
     /// The date of application: `today()`, and which versions are in force.
     today: i64,
@@ -147,6 +150,7 @@ impl<'p> Evaluator<'p> {
             trace: Trace::default(),
             trace_slots: HashMap::new(),
             depth: 0,
+            group_depth: 0,
             comptime: false,
             today,
         }
@@ -158,6 +162,7 @@ impl<'p> Evaluator<'p> {
             ev.trace = Trace::default();
             ev.trace_slots.clear();
             ev.depth = 0;
+            ev.group_depth = 0;
             let f = ev.program.func(func);
             if args.len() != f.params.len() {
                 return Err(internal(format!("`{}` takes {} arguments, got {}", f.name, f.params.len(), args.len()), f.span));
@@ -407,7 +412,7 @@ impl<'p> Evaluator<'p> {
         let func = self.program.func(func_id);
         let rules = &group.rules;
         let args: Arc<[Value]> = func.params.iter().filter_map(|p| frame.locals[p.0 as usize].clone()).collect();
-        let depth = self.depth.saturating_sub(1);
+        let depth = self.group_depth;
         // Deduplicate only the trace, never the evaluation (nested calls count too).
         let slot = *self.trace_slots.entry((func_id, args.clone())).or_insert_with(|| {
             let slot = self.trace.groups.len();
@@ -423,10 +428,22 @@ impl<'p> Evaluator<'p> {
             });
             slot
         });
+        self.trace.groups[slot].count += 1;
+        self.group_depth += 1;
+        let decided = self.decide(group, frame, func_id);
+        self.group_depth -= 1;
+        let (applicable, candidates, value) = decided?;
         let entry = &mut self.trace.groups[slot];
-        entry.count += 1;
-        entry.depth = entry.depth.min(depth);
+        entry.applicable = applicable.iter().map(|&i| rules[i].cite.clone()).collect();
+        entry.winners = candidates.iter().map(|&i| (rules[i].cite.clone(), rules[i].quote.clone())).collect();
+        entry.value = value.clone();
+        Ok(value)
+    }
 
+    /// Applicable rules, the rules left after `beats`, and the value they agree on.
+    fn decide(&mut self, group: &RuleGroup, frame: &mut Frame, func_id: FuncId) -> R<(Vec<usize>, Vec<usize>, Value)> {
+        let func = self.program.func(func_id);
+        let rules = &group.rules;
         let mut applicable = Vec::new();
         for (i, rule) in rules.iter().enumerate() {
             if rule.is_else {
@@ -482,12 +499,7 @@ impl<'p> Evaluator<'p> {
             }
             return Err(EvalError::Failed(diag));
         }
-
-        let entry = &mut self.trace.groups[slot];
-        entry.applicable = applicable.iter().map(|&i| rules[i].cite.clone()).collect();
-        entry.winners = candidates.iter().map(|&i| (rules[i].cite.clone(), rules[i].quote.clone())).collect();
-        entry.value = value.clone();
-        Ok(value)
+        Ok((applicable, candidates, value))
     }
 
     fn eval_bool(&mut self, e: &Expr, frame: &mut Frame) -> R<bool> {

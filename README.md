@@ -41,9 +41,9 @@ Facts go in as JSON, the outcome and the rules that decided it come out:
 ```
 $ cd examples
 $ stone run it/tuir/art77.stone ires --input it/tuir/art77.bank.json --trace
-  it.tuir.art77.ires_rate = 27.5%
-    applicable: "77.1", "L. 208/2015, art. 1, c. 65"
-    by "L. 208/2015, art. 1, c. 65": "per gli enti creditizi e finanziari [...]"
+it.tuir.art77.ires_rate(c=Company(name="Banca Esempio S.p.A.", period=2025, net_income=1000000, credit_or_financial=True)) = 27.5%
+  applicable: "77.1", "L. 208/2015, art. 1, c. 65"
+  by "L. 208/2015, art. 1, c. 65": "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
 "275000"
 ```
 

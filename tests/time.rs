@@ -65,15 +65,15 @@ fn versions_are_chosen_by_the_date_of_application() {
     let facts = serde_json::json!({ "l": { "rent": 2000, "furnished": true }, "paid": 6000 });
     insta::assert_snapshot!(run(&c, "civ.refund", facts.clone(), "2024-06-30"), @r#"
     "0"
-      civ.deposit_cap(l=Lease(rent=2000, furnished=True)) [in force ..2024-07-01] = 6000
-        applicable: "1950.5(c) (2020)"
-        by "1950.5(c) (2020)"
+    civ.deposit_cap(l=Lease(rent=2000, furnished=True)) [in force ..2024-07-01] = 6000
+      applicable: "1950.5(c) (2020)"
+      by "1950.5(c) (2020)"
     "#);
     insta::assert_snapshot!(run(&c, "civ.refund", facts, "2024-07-01"), @r#"
     "4000"
-      civ.deposit_cap(l=Lease(rent=2000, furnished=True)) [in force 2024-07-01..] = 2000
-        applicable: "1950.5(c)(1)"
-        by "1950.5(c)(1)"
+    civ.deposit_cap(l=Lease(rent=2000, furnished=True)) [in force 2024-07-01..] = 2000
+      applicable: "1950.5(c)(1)"
+      by "1950.5(c)(1)"
     "#);
 }
 
@@ -135,12 +135,12 @@ def limit_1999() -> Money:
     let c = compile(&files);
     insta::assert_snapshot!(run(&c, "citing.limit_1999", serde_json::json!({}), "2026-06-30"), @r#"
     "258228.45"
-      abrogazioni.from_date() = 2027-01-01
-        applicable: "D.Lgs. 33/2025", "D.L. 200/2025"
-        by "D.L. 200/2025"
-      art25.compensation_limit(year=1999) [in force 1998-12-24..] = 258228.45
-        applicable: "25 c. 2"
-        by "25 c. 2"
+    abrogazioni.from_date() = 2027-01-01
+      applicable: "D.Lgs. 33/2025", "D.L. 200/2025"
+      by "D.L. 200/2025"
+    art25.compensation_limit(year=1999) [in force 1998-12-24..] = 258228.45
+      applicable: "25 c. 2"
+      by "25 c. 2"
     "#);
     insta::assert_snapshot!(run(&c, "citing.limit_1999", serde_json::json!({}), "2027-01-01"), @"
     [repealed] Error: `compensation_limit` is not in force on 2027-01-01
@@ -585,8 +585,8 @@ fn a_repeal_in_another_file_is_loaded_with_its_target() {
     std::fs::remove_dir_all(&root).ok();
     insta::assert_snapshot!(out, @r#"
     "100"
-      abrogazioni.from_date() = 2027-01-01
-        applicable: "D.Lgs. 33/2025", "D.L. 200/2025"
-        by "D.L. 200/2025"
+    abrogazioni.from_date() = 2027-01-01
+      applicable: "D.Lgs. 33/2025", "D.L. 200/2025"
+      by "D.L. 200/2025"
     "#);
 }

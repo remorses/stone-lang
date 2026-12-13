@@ -82,12 +82,12 @@ def total() -> Int:
 "#;
     insta::assert_snapshot!(run_and_check(src, "total", vec![]), @r#"
     20
-      law.pay(p=3) = 10
-        applicable: "contract", "2077"
-        by "2077"
-      law.bonus(b=4) = 10
-        applicable: "contract", "2077"
-        by "2077"
+    law.pay(p=3) = 10
+      applicable: "contract", "2077"
+      by "2077"
+    law.bonus(b=4) = 10
+      applicable: "contract", "2077"
+      by "2077"
     checks: 1
     "#);
 }
@@ -121,15 +121,15 @@ def rates() -> list[Percent]:
 "#;
     insta::assert_snapshot!(run_and_check(src, "rates", vec![]), @r#"
     [23%, 35%, 43%, 23%]
-      law.rate(income=1) = 23% (2 calls)
-        applicable: "top", "13 a", "13 b"
-        by "13 a"
-      law.rate(income=50000) = 35%
-        applicable: "top", "13 b"
-        by "13 b"
-      law.rate(income=50001) = 43%
-        applicable: "top"
-        by "top"
+    law.rate(income=1) = 23% (2 calls)
+      applicable: "top", "13 a", "13 b"
+      by "13 a"
+    law.rate(income=50000) = 35%
+      applicable: "top", "13 b"
+      by "13 b"
+    law.rate(income=50001) = 43%
+      applicable: "top"
+      by "top"
     checks: 1
     "#);
 }

@@ -305,7 +305,7 @@ Direct recursion is allowed only when one `Int` argument of every recursive call
 | `Optional[T]` | `null` or the `T` |
 | `list[T]`, `dict[K, V]` | array; dict as an array of `[key, value]` pairs or, for `Text`/`Int` keys, an object |
 
-Output: the value as JSON. With `--trace`, Stone also prints each rule group, its arguments, the applicable rules, the winning cites, quotes and result. Identical calls appear once with a count, for example `law.rate(income=1) = 23% (2 calls)`. Stone compares full values before shortening long arguments for display.
+Output: the value as JSON. With `--trace`, Stone also prints each rule group, its arguments, the applicable rules, the winning cites, quotes and result. Identical calls appear once with a count, for example `law.rate(income=1) = 23% (2 calls)`, at the place of the first call. Indentation shows which rule group called which: a function without rules adds no level. Stone compares full values before shortening long arguments for display.
 
 Money results stay exact. A terminating amount prints as an exact decimal. A non-terminating amount prints as a decimal rounded to cents followed by the exact fraction, for example `"230.67 (692/3)"`. Money witnesses use the currency symbol of the module that defines the function.
 

@@ -253,15 +253,15 @@ fn ires_rate_with_beats_and_quotes() {
     let bank = serde_json::json!({ "c": { "net_income": 1000000.5, "financial_intermediary": true } });
     insta::assert_snapshot!(p.run(ires, plain), @r#"
     "240000"
-      test.ires_rate(c=Company(net_income=1000000, financial_intermediary=False)) = 24%
-        applicable: "77.1"
-        by "77.1": "con l'aliquota del 24 per cento"
+    test.ires_rate(c=Company(net_income=1000000, financial_intermediary=False)) = 24%
+      applicable: "77.1"
+      by "77.1": "con l'aliquota del 24 per cento"
     "#);
     insta::assert_snapshot!(p.run(ires, bank.clone()), @r#"
     "275000.1375"
-      test.ires_rate(c=Company(net_income=1000000.5, financial_intermediary=True)) = 27.5%
-        applicable: "77.1", "L. 208/2015, 1.65"
-        by "L. 208/2015, 1.65"
+    test.ires_rate(c=Company(net_income=1000000.5, financial_intermediary=True)) = 27.5%
+      applicable: "77.1", "L. 208/2015, 1.65"
+      by "L. 208/2015, 1.65"
     "#);
     let args = value::args_from_json(&p.0, rate, &bank).unwrap();
     let (_, trace) = eval::call(&p.0, rate, args).unwrap();
@@ -683,6 +683,49 @@ def split(x: Money) -> Result:
     "#);
 }
 
+/// Trace indentation counts rule groups, not calls: a group reached through a function without
+/// rules (`fees`) is a child of the nearest group above it. A repeated call keeps the depth of
+/// the line where it is shown (its first call), so it never moves under an unrelated line.
+#[test]
+fn trace_depth_skips_functions_without_rules() {
+    let c = stone::compile_sources(&[("law", r#"
+def item(x: Int) -> Int:
+    rule "item":
+        return x
+
+def fee(x: Int) -> Int:
+    rule "fee":
+        return x * 10
+
+def fees(n: Int) -> Int:
+    return fee(n)
+
+def kept(n: Int) -> Int:
+    rule "kept":
+        return item(1) + item(2) + fees(n)
+
+def settle(n: Int) -> Int:
+    return kept(n) + item(2)
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let f = c.program.find_func("settle").unwrap();
+    let (_, trace) = eval::call(&c.program, f, vec![Value::Int(BigInt::from(3))]).unwrap();
+    insta::assert_snapshot!(eval::render_trace(&c.program, &trace), @r#"
+    law.kept(n=3) = 33
+      applicable: "kept"
+      by "kept"
+      law.item(x=1) = 1
+        applicable: "item"
+        by "item"
+      law.item(x=2) = 2 (2 calls)
+        applicable: "item"
+        by "item"
+      law.fee(x=3) = 30
+        applicable: "fee"
+        by "fee"
+    "#);
+}
+
 /// Constants are computed once; a rule group behind a constant shows up once in the trace.
 #[test]
 fn constants_are_memoized() {
@@ -703,9 +746,9 @@ fn constants_are_memoized() {
     let (v, trace) = ev.call(f, vec![]).unwrap();
     insta::assert_snapshot!(format!("{}\n{}", value::format_value(&p.0, &Type::Money, &v), eval::render_trace(&p.0, &trace)), @r#"
     96
-      test.base() = 100
-        applicable: "base"
-        by "base"
+    test.base() = 100
+      applicable: "base"
+      by "base"
     "#);
     let (_, again) = ev.call(f, vec![]).unwrap();
     assert!(again.groups.is_empty(), "BASE is memoized across calls");

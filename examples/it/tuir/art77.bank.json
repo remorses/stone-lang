@@ -1,0 +1,8 @@
+{
+  "c": {
+    "name": "Banca Esempio S.p.A.",
+    "period": 2025,
+    "net_income": 1000000,
+    "credit_or_financial": true
+  }
+}

@@ -1,0 +1,164 @@
+"""Art. 84 TUIR (D.P.R. 917/1986): Riporto delle perdite (carrying losses forward).
+
+Text read on 2026-12-13 from Brocardi, current after D.Lgs. 192/2024 and D.L. 84/2025.
+Simplified on purpose: §1 sentences 2-4 (exempt-profit regimes, exempt proceeds) and
+§3-quater (interest excess) are left out. Each `Loss` carries the amount still unused at
+the start of the period being assessed (as reported in the return, quadro RS).
+"""
+
+
+class Origin(Enum):
+    ORDINARY
+    STARTUP
+
+
+class Loss:
+    year: Int                       # tax period in which the loss arose
+    remaining: Money                # not yet used at the start of `Company.period`
+    new_activity: Bool              # "si riferiscano ad una nuova attività produttiva"
+
+
+class Sale:
+    """§3: transfer of the majority of the voting rights."""
+    year: Int
+    second_half: Bool               # "dopo la prima metà del medesimo periodo d'imposta"
+
+
+class Company:
+    founded: Int                    # first tax period
+    period: Int                     # tax period being assessed
+    income: Money                   # reddito imponibile of `period`, before losses
+    losses: list[Loss]
+    sale: Optional[Sale]
+    activity_changes: list[Int]     # periods in which the main activity changed (a judgment)
+    revenue: dict[Int, Money]       # "ricavi e proventi dell'attività caratteristica"
+    staff_costs: dict[Int, Money]   # "spese per prestazioni di lavoro subordinato e relativi contributi"
+    appraisal: Optional[Money]      # "relazione giurata di stima" of the equity
+    book_equity: Money              # "patrimonio netto contabile" at the reference date
+    contributions_24m: Money        # "conferimenti e versamenti" in the 24 months before it
+
+
+class Use:
+    startup: Money
+    ordinary: Money
+
+
+def origin(c: Company, l: Loss) -> Origin:
+    rule "84.2" if l.year < c.founded + 3 and l.new_activity:
+        "Le perdite realizzate nei primi tre periodi d'imposta dalla data di costituzione"
+        return STARTUP
+    rule "84.1" else:
+        return ORDINARY
+
+
+def plausible(c: Company) -> Bool:
+    """Domain limits, used as preconditions: tax periods between 1900 and 2200, the period
+    assessed after foundation, and control sold between foundation and that period (a later
+    sale cannot change a return already due)."""
+    match c.sale:
+        case None:
+            return 1900 <= c.founded <= c.period <= 2200
+        case s:
+            return 1900 <= c.founded <= s.year <= c.period <= 2200
+
+
+def reference_year(s: Sale) -> Int:
+    """§3, last sentence: which losses the sale affects."""
+    if s.second_half:
+        return s.year
+    else:
+        return s.year - 1
+
+
+def hit_by_sale(c: Company, l: Loss) -> Bool:
+    """§3: control sold, and main activity changed from two periods before to two after."""
+    match c.sale:
+        case None:
+            return False
+        case s:
+            changed = any(abs(y - s.year) <= 2 for y in c.activity_changes)
+            return changed and l.year <= reference_year(s)
+
+
+def alive(c: Company, s: Sale) -> Bool:
+    """§3-bis: revenue and staff costs above 40% of the average of the two periods before."""
+    assume plausible(c)
+    assume c.founded <= s.year <= c.period
+    r = reference_year(s)
+    revenue_ok = c.revenue[r] > 40% * ((c.revenue[r - 1] + c.revenue[r - 2]) / 2)
+    staff_ok = c.staff_costs[r] > 40% * ((c.staff_costs[r - 1] + c.staff_costs[r - 2]) / 2)
+    return revenue_ok and staff_ok
+
+
+def survives_sale(c: Company) -> Bool:
+    assume plausible(c)
+    match c.sale:
+        case None:
+            return False
+        case s:
+            return alive(c, s)
+
+
+def carried(c: Company, l: Loss) -> Bool:
+    """May this loss reduce the income of later periods at all?"""
+    assume plausible(c)
+    assume c.founded <= l.year < c.period      # a loss of an earlier period of this company
+    rule "84.1" if origin(c, l) == ORDINARY:
+        "può essere computata in diminuzione del reddito dei periodi d'imposta successivi"
+        return True
+    rule "84.2" if origin(c, l) == STARTUP:
+        "possono [...] essere computate in diminuzione del reddito complessivo dei periodi d'imposta successivi"
+        return True
+    # The text names only comma 1. Start-up losses (comma 2) are not blocked: a conflict.
+    rule "84.3" if hit_by_sale(c, l), beats "84.1":
+        "Le disposizioni del comma 1 non si applicano se le partecipazioni [...] vengono trasferite [...] e, inoltre, viene modificata l'attività principale"
+        return False
+    rule "84.3-bis" if hit_by_sale(c, l) and survives_sale(c), beats "84.3":
+        "Le disposizioni di cui al comma 3 non si applicano qualora [...] superiore al 40 per cento di quello risultante dalla media degli ultimi due esercizi anteriori"
+        return True
+
+
+def equity_cap(c: Company) -> Money:
+    """§3-ter: the total of the losses hit by the sale that may still be carried."""
+    match c.appraisal:
+        case None:
+            # "nei limiti del valore del patrimonio netto contabile [...] senza tener conto dei conferimenti e versamenti"
+            return max(c.book_equity - c.contributions_24m, €0)
+        case value:
+            # "ridotto di un importo pari al doppio della somma dei conferimenti e versamenti [...] ventiquattro mesi"
+            return max(value - 2 * c.contributions_24m, €0)
+
+
+def pool(c: Company, kind: Origin, hit: Bool) -> Money:
+    assume plausible(c)
+    return sum(l.remaining for l in c.losses
+               if c.founded <= l.year < c.period and origin(c, l) == kind and carried(c, l) and hit_by_sale(c, l) == hit)
+
+
+def use_losses(income: Money, startup: Money, ordinary: Money) -> Use:
+    """§1 and §2 for one receiving period. Start-up losses are used first (taxpayer's best order)."""
+    from_startup = min(startup, income)
+    rule "84.1":
+        "in misura non superiore all'ottanta per cento del reddito imponibile di ciascuno di essi"
+        return Use(startup=from_startup, ordinary=min(ordinary, 80% * income, income - from_startup))
+
+
+def deduction(c: Company) -> Use:
+    """Losses that reduce the income of `c.period`, by origin."""
+    assume plausible(c)
+    cap = equity_cap(c)
+    # §3-ter caps the hit losses "complessivamente considerato": start-up losses take the cap first.
+    hit_startup = min(pool(c, STARTUP, True), cap)
+    hit_ordinary = min(pool(c, ORDINARY, True), cap - hit_startup)
+    return use_losses(max(c.income, €0),
+                      pool(c, STARTUP, False) + hit_startup,
+                      pool(c, ORDINARY, False) + hit_ordinary)
+
+
+@check
+def losses_never_exceed_income(income: Money, startup: Money, ordinary: Money):
+    """The losses used in a period never exceed that period's taxable income."""
+    assume income >= €0 and startup >= €0 and ordinary >= €0
+    u = use_losses(income, startup, ordinary)
+    assert u.startup + u.ordinary <= income
+    assert u.ordinary <= 80% * income

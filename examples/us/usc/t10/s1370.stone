@@ -1,0 +1,31 @@
+"""10 U.S.C. 1370(f): finality of retired grade determinations of commissioned officers.
+
+Text read on 2026-12-13 from Cornell LII. Section 1370a(g)(2) reuses (f) through a
+"deemed reference", so (f) is written once here and called from us/usc/t10/s1370a.stone.
+Paragraphs (3) to (7) (who decides, notice, how the grade is changed) are not encoded.
+"""
+
+
+class Determination:
+    conditional: Bool               # conditional determination (1370(d), or 1370a(e) when deemed)
+    fraud: Bool                     # (f)(2)(A) retirement or grade procured by fraud
+    new_evidence: Bool              # (f)(2)(B) substantial evidence came to light after retirement
+    mistake: Bool                   # (f)(2)(C) mistake of law or calculation
+    good_cause: Bool                # (f)(2)(D) found by the applicable Secretary (a decision, not computed)
+
+
+def reopening_ground(d: Determination) -> Bool:
+    """(f)(2): "may be reopened as follows"."""
+    return d.fraud or d.new_evidence or d.mistake or d.good_cause
+
+
+def may_reopen(d: Determination) -> Bool:
+    rule "(d)" if d.conditional:
+        # A conditional determination is not final; (d) and (e) decide the final grade.
+        return True
+    rule "(f)(1)" if not d.conditional:
+        "is administratively final on the day the officer is retired, and may not be reopened, except as provided in paragraph (2)"
+        return False
+    rule "(f)(2)" if reopening_ground(d), beats "(f)(1)":
+        "A final determination of the retired grade of an officer may be reopened as follows"
+        return True

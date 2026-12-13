@@ -1,0 +1,21 @@
+{
+  "c": {
+    "founded": 2015,
+    "period": 2025,
+    "income": 100000,
+    "losses": [
+      {
+        "year": 2022,
+        "remaining": 90000,
+        "new_activity": false
+      }
+    ],
+    "sale": null,
+    "activity_changes": [],
+    "revenue": {},
+    "staff_costs": {},
+    "appraisal": null,
+    "book_equity": 0,
+    "contributions_24m": 0
+  }
+}

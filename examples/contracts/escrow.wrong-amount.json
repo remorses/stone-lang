@@ -1,0 +1,21 @@
+{
+  "e": {
+    "buyer": "Alice",
+    "seller": "Bob",
+    "price": 1200,
+    "pay_by": "2026-05-10",
+    "deliver_by": "2026-05-31"
+  },
+  "events": [
+    {
+      "kind": "DEPOSIT",
+      "on": "2026-05-08",
+      "amount": 1000
+    },
+    {
+      "kind": "CONFIRM_DELIVERY",
+      "on": "2026-05-20",
+      "amount": 0
+    }
+  ]
+}

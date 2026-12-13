@@ -1,0 +1,26 @@
+"""10 U.S.C. 1370a(g): finality of retired grade determinations of officers entitled to retired
+pay for non-regular service (section added by Pub. L. 116-283, 2021).
+
+Text read on 2026-12-13 from Cornell LII. (g)(1) says the determination "may not be
+reopened" and names only subsection (e) as its exception. (g)(2) says it "may be reopened"
+under 1370(f). Unlike 1370(f)(1), (g)(1) has no "except as provided in paragraph (2)", so
+the two paragraphs contradict each other: `stone check` reports a conflict.
+
+The fix is one word, and the drafter must choose it: `rule "(g)(2)" if ..., beats "(g)(1)":`.
+"""
+
+from us.usc.t10.s1370 import Determination, reopening_ground
+
+
+def may_reopen(d: Determination) -> Bool:
+    rule "(e)" if d.conditional:
+        return True
+    rule "(g)(1)" if not d.conditional:
+        "Except for a conditional determination authorized by subsection (e), a determination of the retired grade of a person pursuant to this section is administratively final on the day the person is retired, and may not be reopened."
+        return False
+    # "any reference to a provision of section 1370 of this title shall be deemed to be a
+    # reference to the analogous provision of this section": a call to the shared function.
+    # The chapter 71 -> chapter 1223 substitution only matters for 1370(f)(7), not encoded.
+    rule "(g)(2)" if reopening_ground(d):
+        "may be reopened in accordance with applicable provisions of section 1370(f) of this title"
+        return True

@@ -1,0 +1,23 @@
+"""16 U.S.C. 5502(6): definition of "length" of a high seas fishing vessel.
+
+Text read on 2026-12-13 from Cornell LII. (A) covers vessels built after July 18, 1982,
+(B) vessels built before it: a vessel built on that day has no length. `stone check`
+reports the gap with that date as the witness.
+"""
+
+
+class Vessel:
+    built: Date
+    waterline_length: Number        # meters, on a waterline at 85% of the least molded depth
+    stem_to_rudder: Number          # meters, foreside of the stem to the axis of the rudder stock
+    registered_length: Number       # meters, as entered on the vessel's documentation
+
+
+def length(v: Vessel) -> Number:
+    """(6) The term "length" means..."""
+    rule "(6)(A)" if v.built > date(1982, 7, 18):
+        "for any high seas fishing vessel built after July 18, 1982, 96 percent of the total length on a waterline at 85 percent of the least molded depth [...] or the length from the foreside of the stem to the axis of the rudder stock on that waterline, if that is greater"
+        return max(96% * v.waterline_length, v.stem_to_rudder)
+    rule "(6)(B)" if v.built < date(1982, 7, 18):
+        "for any high seas fishing vessel built before July 18, 1982, registered length as entered on the vessel's documentation"
+        return v.registered_length

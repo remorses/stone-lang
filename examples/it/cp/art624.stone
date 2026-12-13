@@ -1,0 +1,84 @@
+"""Codice penale, art. 624 (Furto) and art. 625 (Circostanze aggravanti).
+
+Text read on 2026-12-13 from Brocardi (penalties of art. 625 c. 1 as raised by L. 23 giugno
+2017, n. 103); not checked against Normattiva. Gives the statutory range a judge starts from.
+
+Not encoded: art. 624-bis (theft in a dwelling, snatching), the increase of up to one third
+for an art. 61 circumstance alone (art. 64), attenuating circumstances (art. 62 n. 4,
+art. 62-bis) and their balancing with aggravating ones (art. 69), and the choice of the
+sentence inside the range (art. 133).
+
+Art. 625 c. 2 has a lower minimum fine (€206) than c. 1 (€927): L. 103/2017 raised the
+fines of c. 1 only. The check `more_circumstances_never_lower_fine` finds it.
+"""
+
+
+class Theft:
+    """Facts found by the judge. One Bool per number of art. 625 c. 1."""
+    violence_or_fraud: Bool         # n. 2 violenza sulle cose o mezzo fraudolento
+    armed: Bool                     # n. 3 porta indosso armi o narcotici, senza farne uso
+    dexterity: Bool                 # n. 4 con destrezza
+    group_or_disguised: Bool        # n. 5 tre o più persone, o travisata
+    luggage: Bool                   # n. 6 sul bagaglio dei viaggiatori
+    public_place: Bool              # n. 7 cose in uffici pubblici, sotto sequestro, destinate a pubblico servizio
+    public_trust: Bool              # n. 7 cose esposte alla pubblica fede
+    infrastructure: Bool            # n. 7-bis componenti metalliche di infrastrutture
+    livestock: Bool                 # n. 8 tre o più capi di bestiame, bovini o equini
+    public_transport: Bool          # n. 8-bis all'interno di mezzi di pubblico trasporto
+    cash_machine: Bool              # n. 8-ter chi usa o ha appena usato banca, posta o bancomat
+    art61_circumstance: Bool        # one of the common aggravating circumstances of art. 61
+    victim_incapable: Bool          # art. 624 c. 3: incapace per età o per infermità
+
+
+class Range:
+    min_months: Int                 # reclusione
+    max_months: Int
+    min_fine: Money                 # multa
+    max_fine: Money
+
+
+def aggravating_625(t: Theft) -> Int:
+    """Number of art. 625 c. 1 circumstances. Both halves of n. 7 count as one."""
+    n7 = t.public_place or t.public_trust
+    return count(f for f in [t.violence_or_fraud, t.armed, t.dexterity, t.group_or_disguised,
+                             t.luggage, n7, t.infrastructure, t.livestock, t.public_transport,
+                             t.cash_machine] if f)
+
+
+def sentence(t: Theft) -> Range:
+    n = aggravating_625(t)
+    rule "624 c. 1":
+        "è punito con la reclusione da sei mesi a tre anni e con la multa da euro 154 a euro 516"
+        return Range(min_months=6, max_months=36, min_fine=€154, max_fine=€516)
+    rule "625 c. 1" if n >= 1, beats "624 c. 1":
+        "La pena per il fatto previsto dall'art. 624 è della reclusione da due a sei anni e della multa da euro 927 a euro 1.500"
+        return Range(min_months=24, max_months=72, min_fine=€927, max_fine=€1_500)
+    rule "625 c. 2" if n >= 2 or (n == 1 and t.art61_circumstance), beats "624 c. 1", "625 c. 1":
+        "Se concorrono due o più delle circostanze prevedute dai numeri precedenti, ovvero se una di tali circostanze concorre con altra fra quelle indicate nell'articolo 61, la pena è della reclusione da tre a dieci anni e della multa da euro 206 a euro 1.549."
+        return Range(min_months=36, max_months=120, min_fine=€206, max_fine=€1_549)
+
+
+def ex_officio(t: Theft) -> Bool:
+    """Art. 624 c. 3: prosecuted without the victim's complaint (querela)?"""
+    rule "624 c. 3":
+        "Il delitto è punibile a querela della persona offesa."
+        return False
+    rule "624 c. 3, second sentence" if t.victim_incapable or t.public_place or t.infrastructure, beats "624 c. 3":
+        "Si procede, tuttavia, d'ufficio se la persona offesa è incapace, per età o per infermità, ovvero se ricorre taluna delle circostanze di cui all'articolo 625, numeri 7, salvo che il fatto sia commesso su cose esposte alla pubblica fede, e 7-bis"
+        return True
+
+
+@check
+def more_circumstances_never_lower_prison(a: Theft, b: Theft):
+    assume aggravating_625(a) <= aggravating_625(b)
+    assume a.art61_circumstance == b.art61_circumstance
+    assert sentence(a).min_months <= sentence(b).min_months
+    assert sentence(a).max_months <= sentence(b).max_months
+
+
+@check
+def more_circumstances_never_lower_fine(a: Theft, b: Theft):
+    """Fails: one circumstance costs at least €927, two cost at least €206."""
+    assume aggravating_625(a) <= aggravating_625(b)
+    assume a.art61_circumstance == b.art61_circumstance
+    assert sentence(a).min_fine <= sentence(b).min_fine

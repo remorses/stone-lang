@@ -1,0 +1,3061 @@
+//! Name resolution, type checking and lowering from `ast` to typed `ir`.
+//!
+//! Phases, in order: declare items, resolve imports, record fields, signatures,
+//! constants (in dependency order), function bodies, then merge `@amends` rules into
+//! their targets and resolve `beats` cites to indices. Errors are collected; a failed
+//! expression gets `Type::Error`, which every later check accepts silently, so one
+//! mistake gives one message (Cedar validator style).
+
+use crate::ast::{self, ExprKind as A};
+use crate::diag::{Diagnostic, Span};
+use crate::ir::{self, Agg, BinOp, Builtin, ConstId, EnumId, ExprKind as K, FuncId, Lit, LocalId, RecordId, Type};
+use crate::value;
+use num_bigint::BigInt;
+use num_rational::BigRational;
+use std::collections::HashMap;
+use std::fmt::Write;
+
+/// Lower parsed modules (in dependency order) to one typed program.
+/// On errors the program may be partial; callers must not run it.
+pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
+    let mut c = Checker::new(modules);
+    c.declare();
+    c.resolve_imports();
+    c.resolve_records();
+    c.resolve_signatures();
+    for i in 0..c.consts.len() {
+        c.lower_const(i, None);
+    }
+    for fi in 0..c.funcs.len() {
+        c.lower_func(fi);
+    }
+    c.apply_amendments();
+    c.resolve_beats();
+    (c.p, c.diags)
+}
+
+const BUILTINS: &[&str] = &[
+    "min", "max", "abs", "floor", "ceil", "round", "len", "range", "date", "year", "month", "day", "must", "may",
+    "must_not", "add_months", "sum", "any", "all", "count",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Def {
+    Enum(EnumId),
+    Record(RecordId),
+    /// Index into `Checker::consts` (declaration order, not the final `ConstId`).
+    Const(usize),
+    Func(FuncId),
+}
+
+enum Target {
+    Def(Def),
+    Variant(EnumId, u32),
+}
+
+enum Resolved {
+    Local(LocalId),
+    Def(Def),
+    Variant(EnumId, u32),
+    Ambiguous(Vec<(EnumId, u32)>),
+    Unknown,
+}
+
+enum ConstState {
+    Todo,
+    Busy,
+    Done(ConstId, Type),
+}
+
+struct ConstSlot<'a> {
+    def: &'a ast::ConstDef,
+    module: usize,
+    state: ConstState,
+}
+
+struct FuncSlot<'a> {
+    def: &'a ast::FuncDef,
+    module: usize,
+    amends: Option<&'a ast::Expr>,
+    target: Option<FuncId>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ctx {
+    Const,
+    Func,
+    Check,
+}
+
+/// Lowering state of one function body or constant.
+struct Body {
+    module: usize,
+    ctx: Ctx,
+    ret: Type,
+    locals: Vec<ir::Local>,
+    scopes: Vec<HashMap<String, LocalId>>,
+    /// No statement other than `assume` or `pass` was lowered yet (preconditions go here).
+    at_start: bool,
+}
+
+impl Body {
+    fn lookup(&self, name: &str) -> Option<LocalId> {
+        self.scopes.iter().rev().find_map(|s| s.get(name).copied())
+    }
+
+    fn bind(&mut self, name: &str, ty: Type, span: Span) -> LocalId {
+        let id = LocalId(self.locals.len() as u32);
+        self.locals.push(ir::Local { name: name.to_string(), ty, span });
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_string(), id);
+        }
+        id
+    }
+}
+
+/// What a pattern covers, for exhaustiveness.
+enum Cover {
+    All,
+    Slot(usize),
+    /// The pattern had an error; skip coverage checks to avoid cascades.
+    Error,
+}
+
+enum MatchKind {
+    Enum(EnumId),
+    Opt(Type),
+    Error,
+}
+
+struct Checker<'a> {
+    modules: &'a [ast::Module],
+    module_index: HashMap<String, usize>,
+    /// Items defined in each module, with the span of their name.
+    own: Vec<HashMap<String, (Def, Span)>>,
+    /// Names visible in each module: own items and imports.
+    scope: Vec<HashMap<String, Def>>,
+    consts: Vec<ConstSlot<'a>>,
+    funcs: Vec<FuncSlot<'a>>,
+    record_defs: Vec<(&'a ast::RecordDef, usize)>,
+    /// `beats` cites of each function's rule group, parallel to its rules; resolved after amendments.
+    beats: Vec<Vec<(Span, Vec<&'a ast::StrLit>)>>,
+    /// Currency of each module, keyed by file.
+    currency: std::collections::HashMap<crate::diag::FileId, (ast::Currency, Span)>,
+    p: ir::Program,
+    diags: Vec<Diagnostic>,
+}
+
+impl<'a> Checker<'a> {
+    fn new(modules: &'a [ast::Module]) -> Checker<'a> {
+        Checker {
+            modules,
+            module_index: HashMap::new(),
+            own: vec![],
+            scope: vec![],
+            consts: vec![],
+            funcs: vec![],
+            record_defs: vec![],
+            beats: vec![],
+            currency: Default::default(),
+            p: ir::Program::default(),
+            diags: vec![],
+        }
+    }
+
+    fn err(&mut self, code: &'static str, message: impl Into<String>, span: Span) {
+        self.diags.push(Diagnostic::error(code, message, span));
+    }
+
+    fn ty_name(&self, t: &Type) -> String {
+        type_name(&self.p, t)
+    }
+
+    // ---------------------------------------------------------------- items
+
+    fn declare(&mut self) {
+        let modules = self.modules;
+        for (mi, m) in modules.iter().enumerate() {
+            self.module_index.insert(m.path.clone(), mi);
+            self.p.modules.push(ir::ModuleInfo { path: m.path.clone(), doc: m.doc.clone() });
+            self.own.push(HashMap::new());
+            for item in &m.items {
+                match item {
+                    ast::Item::Import(_) => {}
+                    ast::Item::Enum(e) => {
+                        let mut variants: Vec<String> = vec![];
+                        for v in &e.variants {
+                            if variants.contains(&v.name) {
+                                self.err("name", format!("variant `{}` is defined twice", v.name), v.span);
+                                continue;
+                            }
+                            variants.push(v.name.clone());
+                        }
+                        if variants.is_empty() {
+                            self.err("type", format!("enum `{}` has no variants", e.name.name), e.name.span);
+                        }
+                        let id = EnumId(self.p.enums.len() as u32);
+                        let qualified = qualify(&m.path, &e.name.name);
+                        self.p.enums.push(ir::EnumInfo { name: e.name.name.clone(), qualified, variants, span: e.span });
+                        self.define(mi, &e.name, Def::Enum(id));
+                    }
+                    ast::Item::Record(r) => {
+                        let id = RecordId(self.p.records.len() as u32);
+                        let qualified = qualify(&m.path, &r.name.name);
+                        self.p.records.push(ir::RecordInfo { name: r.name.name.clone(), qualified, fields: vec![], span: r.span });
+                        self.record_defs.push((r, mi));
+                        self.define(mi, &r.name, Def::Record(id));
+                    }
+                    ast::Item::Const(c) => {
+                        self.consts.push(ConstSlot { def: c, module: mi, state: ConstState::Todo });
+                        self.define(mi, &c.name, Def::Const(self.consts.len() - 1));
+                    }
+                    ast::Item::Func(f) => {
+                        let (is_check, amends) = self.decorators(f);
+                        let id = FuncId(self.p.funcs.len() as u32);
+                        self.p.funcs.push(ir::Func {
+                            id,
+                            name: f.name.name.clone(),
+                            qualified: qualify(&m.path, &f.name.name),
+                            module: mi as u32,
+                            doc: f.doc.clone(),
+                            params: vec![],
+                            locals: vec![],
+                            ret: Type::Error,
+                            body: vec![],
+                            is_check,
+                            is_amendment: amends.is_some(),
+                            span: f.span,
+                        });
+                        self.funcs.push(FuncSlot { def: f, module: mi, amends, target: None });
+                        self.beats.push(vec![]);
+                        self.define(mi, &f.name, Def::Func(id));
+                    }
+                }
+            }
+        }
+    }
+
+    fn define(&mut self, mi: usize, name: &ast::Ident, def: Def) {
+        if let Some((_, prev)) = self.own[mi].get(&name.name) {
+            let d = Diagnostic::error("name", format!("`{}` is defined twice in this module", name.name), name.span)
+                .with_label(*prev, "first defined here");
+            self.diags.push(d);
+            return;
+        }
+        self.own[mi].insert(name.name.clone(), (def, name.span));
+    }
+
+    fn decorators(&mut self, f: &'a ast::FuncDef) -> (bool, Option<&'a ast::Expr>) {
+        let mut is_check = false;
+        let mut amends = None;
+        for d in &f.decorators {
+            match d.name.name.as_str() {
+                "check" => {
+                    if !d.args.is_empty() {
+                        self.err("syntax", "`@check` takes no arguments", d.span);
+                    }
+                    is_check = true;
+                }
+                "amends" => match d.args.as_slice() {
+                    [arg] if arg.name.is_none() => amends = Some(&arg.value),
+                    _ => self.err("syntax", "`@amends` takes one function name: `@amends(target)`", d.span),
+                },
+                other => self.err("name", format!("unknown decorator `@{other}`; use `@check` or `@amends(target)`"), d.name.span),
+            }
+        }
+        if is_check && amends.is_some() {
+            self.err("amend", "a function cannot be both `@check` and `@amends`", f.name.span);
+            amends = None;
+        }
+        (is_check, amends)
+    }
+
+    fn resolve_imports(&mut self) {
+        let modules = self.modules;
+        for (mi, m) in modules.iter().enumerate() {
+            let mut scope: HashMap<String, Def> = self.own[mi].iter().map(|(k, (d, _))| (k.clone(), *d)).collect();
+            for item in &m.items {
+                let ast::Item::Import(imp) = item else { continue };
+                let path = join_idents(&imp.module);
+                let Some(&ti) = self.module_index.get(&path) else {
+                    self.err("name", format!("unknown module `{path}`"), idents_span(&imp.module, imp.span));
+                    continue;
+                };
+                for n in &imp.names {
+                    let Some(&(def, _)) = self.own[ti].get(&n.name) else {
+                        self.err("name", format!("module `{path}` has no `{}`", n.name), n.span);
+                        continue;
+                    };
+                    match scope.get(&n.name) {
+                        Some(d) if *d == def => {}
+                        Some(_) => self.err("name", format!("`{}` is already defined in this module", n.name), n.span),
+                        None => {
+                            scope.insert(n.name.clone(), def);
+                        }
+                    }
+                }
+            }
+            self.scope.push(scope);
+        }
+    }
+
+    fn resolve_type(&mut self, mi: usize, t: &ast::TypeExpr) -> Type {
+        let name = t.name.name.as_str();
+        let want_args = match name {
+            "Optional" | "list" => 1,
+            "dict" => 2,
+            _ => 0,
+        };
+        if t.args.len() != want_args {
+            let msg = match want_args {
+                0 => format!("`{name}` takes no type arguments"),
+                1 => format!("`{name}` takes one type argument: `{name}[T]`"),
+                _ => format!("`{name}` takes two type arguments: `{name}[K, V]`"),
+            };
+            self.err("type", msg, t.span);
+            return Type::Error;
+        }
+        match name {
+            "Bool" => Type::Bool,
+            "Int" => Type::Int,
+            "Number" => Type::Number,
+            "Money" => Type::Money,
+            "Percent" => Type::Percent,
+            "Text" => Type::Text,
+            "Date" => Type::Date,
+            "Norm" => Type::Norm,
+            "Optional" => {
+                let inner = self.resolve_type(mi, &t.args[0]);
+                if matches!(inner, Type::Optional(_)) {
+                    self.err("type", "`Optional[Optional[...]]` is not allowed", t.span);
+                    return Type::Error;
+                }
+                Type::Optional(Box::new(inner))
+            }
+            "list" => Type::List(Box::new(self.resolve_type(mi, &t.args[0]))),
+            "dict" => {
+                let k = self.resolve_type(mi, &t.args[0]);
+                let v = self.resolve_type(mi, &t.args[1]);
+                Type::Dict(Box::new(k), Box::new(v))
+            }
+            _ => {
+                let def = if name.contains('.') {
+                    let parts: Vec<&str> = name.split('.').collect();
+                    match self.resolve_qualified(&parts) {
+                        Some(Target::Def(d)) => Some(d),
+                        _ => None,
+                    }
+                } else {
+                    self.scope[mi].get(name).copied()
+                };
+                match def {
+                    Some(Def::Enum(e)) => Type::Enum(e),
+                    Some(Def::Record(r)) => Type::Record(r),
+                    Some(_) => {
+                        self.err("type", format!("`{name}` is not a type"), t.name.span);
+                        Type::Error
+                    }
+                    None => {
+                        self.err("name", format!("unknown type `{name}`"), t.name.span);
+                        Type::Error
+                    }
+                }
+            }
+        }
+    }
+
+    /// `a.b.c.name` or `a.b.c.Enum.VARIANT`, looking up the longest module prefix.
+    fn resolve_qualified(&self, parts: &[&str]) -> Option<Target> {
+        for k in (1..parts.len()).rev() {
+            let Some(&mi) = self.module_index.get(&parts[..k].join(".")) else { continue };
+            let rest = &parts[k..];
+            let Some(&(def, _)) = self.own[mi].get(rest[0]) else { continue };
+            match (rest.len(), def) {
+                (1, _) => return Some(Target::Def(def)),
+                (2, Def::Enum(e)) => {
+                    let i = self.p.enum_(e).variants.iter().position(|v| v == rest[1])?;
+                    return Some(Target::Variant(e, i as u32));
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    fn resolve_records(&mut self) {
+        for ri in 0..self.record_defs.len() {
+            let (rdef, mi) = self.record_defs[ri];
+            let mut fields: Vec<(String, Type)> = vec![];
+            for f in &rdef.fields {
+                if fields.iter().any(|(n, _)| *n == f.name.name) {
+                    self.err("name", format!("field `{}` is defined twice", f.name.name), f.name.span);
+                    continue;
+                }
+                let ty = self.resolve_type(mi, &f.ty);
+                fields.push((f.name.name.clone(), ty));
+            }
+            self.p.records[ri].fields = fields;
+        }
+        for ri in 0..self.p.records.len() {
+            let start = RecordId(ri as u32);
+            let mut seen = vec![start];
+            if self.contains_record(start, start, &mut seen) {
+                let name = self.p.records[ri].name.clone();
+                let span = self.record_defs[ri].0.name.span;
+                let d = Diagnostic::error("type", format!("record `{name}` contains itself"), span)
+                    .with_note(format!("use `Optional[{name}]`, `list[{name}]` or `dict[..., {name}]` for the field"));
+                self.diags.push(d);
+            }
+        }
+    }
+
+    /// Does `cur` contain `start` through fields of record type (not through Optional, list, dict)?
+    fn contains_record(&self, start: RecordId, cur: RecordId, seen: &mut Vec<RecordId>) -> bool {
+        for (_, ty) in &self.p.record(cur).fields {
+            let Type::Record(x) = ty else { continue };
+            if *x == start {
+                return true;
+            }
+            if seen.contains(x) {
+                continue;
+            }
+            seen.push(*x);
+            if self.contains_record(start, *x, seen) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn resolve_signatures(&mut self) {
+        for fi in 0..self.funcs.len() {
+            let (def, mi) = (self.funcs[fi].def, self.funcs[fi].module);
+            let mut locals: Vec<ir::Local> = vec![];
+            for p in &def.params {
+                if locals.iter().any(|l| l.name == p.name.name) {
+                    self.err("name", format!("parameter `{}` is defined twice", p.name.name), p.name.span);
+                }
+                let ty = self.resolve_type(mi, &p.ty);
+                locals.push(ir::Local { name: p.name.name.clone(), ty, span: p.name.span });
+            }
+            let ret = if self.p.funcs[fi].is_check {
+                if let Some(t) = &def.ret {
+                    self.err("type", "`@check` functions do not return a value; remove `-> ...`", t.span);
+                }
+                Type::Unit
+            } else {
+                match &def.ret {
+                    Some(t) => self.resolve_type(mi, t),
+                    None => {
+                        self.err("type", format!("`{}` needs a return type: `-> Type`", def.name.name), def.name.span);
+                        Type::Error
+                    }
+                }
+            };
+            let f = &mut self.p.funcs[fi];
+            f.params = (0..locals.len()).map(|i| LocalId(i as u32)).collect();
+            f.locals = locals;
+            f.ret = ret;
+        }
+        for fi in 0..self.funcs.len() {
+            let Some(e) = self.funcs[fi].amends else { continue };
+            let target = self.resolve_amends(fi, e);
+            let Some(t) = target else { continue };
+            let (a, tf) = (&self.p.funcs[fi], &self.p.funcs[t.0 as usize]);
+            let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
+            let (a_sig, t_sig) = (sig(a), sig(tf));
+            let broken = a_sig.0.iter().chain(t_sig.0.iter()).chain([&a_sig.1, &t_sig.1]).any(has_error);
+            if a_sig != t_sig && !broken {
+                let shown = format!(
+                    "({}) -> {}",
+                    t_sig.0.iter().map(|t| self.ty_name(t)).collect::<Vec<_>>().join(", "),
+                    self.ty_name(&t_sig.1)
+                );
+                let d = Diagnostic::error(
+                    "amend",
+                    format!("`{}` must have the same parameter types and return type as `{}`", a.name, tf.name),
+                    self.funcs[fi].def.name.span,
+                )
+                .with_label(self.funcs[t.0 as usize].def.name.span, format!("target: {shown}"));
+                self.diags.push(d);
+                continue;
+            }
+            self.funcs[fi].target = Some(t);
+        }
+    }
+
+    fn resolve_amends(&mut self, fi: usize, e: &'a ast::Expr) -> Option<FuncId> {
+        let Some(parts) = flatten(e) else {
+            self.err("amend", "`@amends` needs a function name", e.span);
+            return None;
+        };
+        let names: Vec<&str> = parts.iter().map(|p| p.name.as_str()).collect();
+        let target = if names.len() == 1 {
+            self.scope[self.funcs[fi].module].get(names[0]).map(|d| Target::Def(*d))
+        } else {
+            self.resolve_qualified(&names)
+        };
+        let shown = names.join(".");
+        match target {
+            Some(Target::Def(Def::Func(t))) => {
+                let tf = &self.p.funcs[t.0 as usize];
+                if t.0 as usize == fi {
+                    self.err("amend", "a function cannot amend itself", e.span);
+                } else if tf.is_amendment {
+                    self.err("amend", format!("`{shown}` is an amendment; amend the function it amends"), e.span);
+                } else if tf.is_check {
+                    self.err("amend", format!("`{shown}` is a `@check` function and cannot be amended"), e.span);
+                } else {
+                    return Some(t);
+                }
+                None
+            }
+            Some(_) => {
+                self.err("amend", format!("`{shown}` is not a function"), e.span);
+                None
+            }
+            None => {
+                self.err("name", format!("unknown function `{shown}`"), e.span);
+                None
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ constants
+
+    /// Lower constant `i` (and, first, the constants it uses). `ConstId`s are given in
+    /// completion order, so a constant only refers to constants before it.
+    fn lower_const(&mut self, i: usize, used_at: Option<Span>) -> Option<(ConstId, Type)> {
+        match &self.consts[i].state {
+            ConstState::Done(id, ty) => return Some((*id, ty.clone())),
+            ConstState::Busy => {
+                if let Some(span) = used_at {
+                    self.err("cycle", format!("constant `{}` depends on itself", self.consts[i].def.name.name), span);
+                }
+                return None;
+            }
+            ConstState::Todo => {}
+        }
+        self.consts[i].state = ConstState::Busy;
+        let (def, mi) = (self.consts[i].def, self.consts[i].module);
+        let mut b = Body { module: mi, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], at_start: false };
+        let value = match &def.ty {
+            Some(t) => {
+                let ty = self.resolve_type(mi, t);
+                self.check(&mut b, &def.value, &ty)
+            }
+            None => self.infer(&mut b, &def.value),
+        };
+        let ty = value.ty.clone();
+        let id = ConstId(self.p.consts.len() as u32);
+        self.p.consts.push(ir::ConstInfo {
+            name: def.name.name.clone(),
+            qualified: qualify(&self.modules[mi].path, &def.name.name),
+            ty: ty.clone(),
+            value,
+            span: def.span,
+        });
+        self.consts[i].state = ConstState::Done(id, ty.clone());
+        Some((id, ty))
+    }
+
+    // ------------------------------------------------------------ functions
+
+    fn lower_func(&mut self, fi: usize) {
+        let (def, mi) = (self.funcs[fi].def, self.funcs[fi].module);
+        let f = &self.p.funcs[fi];
+        let ctx = if f.is_check { Ctx::Check } else { Ctx::Func };
+        let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
+        let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], at_start: true };
+        let body = if f.is_amendment {
+            self.lower_amendment_body(&mut b, fi, def)
+        } else {
+            let (block, done) = self.lower_body(&mut b, fi, &def.body);
+            if !done && ctx == Ctx::Func && b.ret != Type::Error {
+                self.err("return", format!("`{}` does not return a value on every path", def.name.name), def.name.span);
+            }
+            block
+        };
+        let f = &mut self.p.funcs[fi];
+        f.body = body;
+        f.locals = b.locals;
+    }
+
+    /// A function body: statements, or bindings followed by a rule group.
+    fn lower_body(&mut self, b: &mut Body, fi: usize, stmts: &'a [ast::Stmt]) -> (ir::Block, bool) {
+        b.scopes.push(HashMap::new());
+        let result = match stmts.iter().position(|s| matches!(s, ast::Stmt::Rule(_))) {
+            None => self.lower_stmts(b, stmts),
+            Some(k) => {
+                for s in &stmts[..k] {
+                    if !matches!(s, ast::Stmt::Let { .. } | ast::Stmt::Assert { .. } | ast::Stmt::Assume { .. } | ast::Stmt::Pass { .. }) {
+                        self.err("rule", "only bindings (`x = ...`), `assert` and `pass` may come before the rules", head(s));
+                    }
+                }
+                let (mut block, _) = self.lower_stmts(b, &stmts[..k]);
+                if b.ctx == Ctx::Check {
+                    self.err("rule", "`@check` functions cannot contain rules", head(&stmts[k]));
+                } else {
+                    let group = self.lower_rule_group(b, fi, &stmts[k..]);
+                    block.push(ir::Stmt::Rules(group));
+                }
+                (block, true)
+            }
+        };
+        b.scopes.pop();
+        result
+    }
+
+    fn lower_amendment_body(&mut self, b: &mut Body, fi: usize, def: &'a ast::FuncDef) -> ir::Block {
+        let mut ok = true;
+        for s in &def.body {
+            if !matches!(s, ast::Stmt::Rule(_)) {
+                self.err("amend", "an amendment may contain only rules", head(s));
+                ok = false;
+            }
+        }
+        if !def.body.iter().any(|s| matches!(s, ast::Stmt::Rule(_))) {
+            if ok {
+                self.err("amend", format!("amendment `{}` has no rules", def.name.name), def.name.span);
+            }
+            return vec![];
+        }
+        if !ok {
+            // Still lower everything so the bad statements do not cause follow-up errors.
+            self.lower_body(b, fi, &def.body);
+            return vec![];
+        }
+        self.lower_body(b, fi, &def.body).0
+    }
+
+    fn lower_rule_group(&mut self, b: &mut Body, fi: usize, stmts: &'a [ast::Stmt]) -> ir::RuleGroup {
+        let origin = self.p.funcs[fi].qualified.clone();
+        let mut rules = vec![];
+        for s in stmts {
+            match s {
+                ast::Stmt::Rule(r) => {
+                    rules.push(self.lower_rule(b, r, &origin));
+                    self.beats[fi].push((r.cite.span, r.beats.iter().collect()));
+                }
+                other => self.err("rule", "rules must be the last statements of a function; nothing may follow them", head(other)),
+            }
+        }
+        let span = stmts[0].span().to(stmts[stmts.len() - 1].span());
+        ir::RuleGroup { rules, span }
+    }
+
+    fn lower_rule(&mut self, b: &mut Body, r: &'a ast::Rule, origin: &str) -> ir::Rule {
+        b.at_start = false;
+        let (cond, is_else) = match &r.cond {
+            ast::RuleCond::Always => (None, false),
+            ast::RuleCond::If(e) => (Some(self.check(b, e, &Type::Bool)), false),
+            ast::RuleCond::Else => (None, true),
+        };
+        if is_else && !r.beats.is_empty() {
+            self.err("rule", "an `else` rule cannot beat other rules", r.beats[0].span);
+        }
+        b.scopes.push(HashMap::new());
+        let (body, done) = self.lower_stmts(b, &r.body);
+        b.scopes.pop();
+        if !done {
+            self.err("return", format!("rule \"{}\" does not return a value on every path", r.cite.value), r.cite.span);
+        }
+        ir::Rule {
+            cite: r.cite.value.clone(),
+            cond,
+            is_else,
+            beats: vec![],
+            quote: r.quote.as_ref().map(|q| q.value.clone()),
+            body,
+            origin: origin.to_string(),
+            span: r.span,
+        }
+    }
+
+    fn lower_block(&mut self, b: &mut Body, stmts: &'a [ast::Stmt]) -> (ir::Block, bool) {
+        b.scopes.push(HashMap::new());
+        let result = self.lower_stmts(b, stmts);
+        b.scopes.pop();
+        result
+    }
+
+    /// Lower statements in the current scope. The bool is true when every path returns.
+    fn lower_stmts(&mut self, b: &mut Body, stmts: &'a [ast::Stmt]) -> (ir::Block, bool) {
+        let mut out = vec![];
+        let mut done = false;
+        let mut warned = false;
+        for s in stmts {
+            if done && !warned && !matches!(s, ast::Stmt::Pass { .. }) {
+                self.err("return", "unreachable statement after `return`", head(s));
+                warned = true;
+            }
+            done |= self.lower_stmt(b, s, &mut out);
+        }
+        (out, done)
+    }
+
+    fn lower_stmt(&mut self, b: &mut Body, s: &'a ast::Stmt, out: &mut ir::Block) -> bool {
+        if !matches!(s, ast::Stmt::Assume { .. } | ast::Stmt::Pass { .. }) {
+            b.at_start = false;
+        }
+        match s {
+            ast::Stmt::Let { name, value, .. } => {
+                let value = self.infer(b, value);
+                self.check_unbound(b, name);
+                let local = b.bind(&name.name, value.ty.clone(), name.span);
+                out.push(ir::Stmt::Let { local, value });
+                false
+            }
+            ast::Stmt::Return { value, span } => {
+                if b.ctx == Ctx::Check {
+                    self.err("return", "`@check` functions do not return a value", *span);
+                    self.infer(b, value);
+                    return true;
+                }
+                let ret = b.ret.clone();
+                let value = self.check(b, value, &ret);
+                out.push(ir::Stmt::Return(value));
+                true
+            }
+            ast::Stmt::If { branches, else_, .. } => {
+                let mut lowered = vec![];
+                let mut done = true;
+                for (cond, body) in branches {
+                    let cond = self.check(b, cond, &Type::Bool);
+                    let (block, d) = self.lower_block(b, body);
+                    done &= d;
+                    lowered.push((cond, block));
+                }
+                let mut acc = match else_ {
+                    Some(body) => {
+                        let (block, d) = self.lower_block(b, body);
+                        done &= d;
+                        block
+                    }
+                    None => {
+                        done = false;
+                        vec![]
+                    }
+                };
+                for (cond, then) in lowered.into_iter().rev() {
+                    acc = vec![ir::Stmt::If { cond, then, else_: acc }];
+                }
+                out.extend(acc);
+                done
+            }
+            ast::Stmt::Match { scrutinee, cases, span } => self.lower_match(b, scrutinee, cases, *span, out),
+            ast::Stmt::Rule(r) => {
+                self.err("rule", "a rule group must be at the top level of a function body", r.span);
+                false
+            }
+            ast::Stmt::Assert { cond, span } => {
+                let cond = self.check(b, cond, &Type::Bool);
+                out.push(ir::Stmt::Assert { cond, span: *span });
+                false
+            }
+            ast::Stmt::Assume { cond, span } => {
+                if b.ctx != Ctx::Check && !b.at_start {
+                    self.err("syntax", "a precondition `assume` must come at the start of the function", *span);
+                }
+                let cond = self.check(b, cond, &Type::Bool);
+                out.push(ir::Stmt::Assume { cond, span: *span });
+                false
+            }
+            ast::Stmt::Pass { .. } => false,
+        }
+    }
+
+    /// Names are bound once per function: a visible local cannot be bound again.
+    fn check_unbound(&mut self, b: &Body, name: &ast::Ident) {
+        if let Some(prev) = b.lookup(&name.name) {
+            let d = Diagnostic::error("name", format!("`{}` is already bound; a name is bound once per function", name.name), name.span)
+                .with_label(b.locals[prev.0 as usize].span, "first bound here");
+            self.diags.push(d);
+        }
+    }
+
+    fn lower_match(&mut self, b: &mut Body, scrutinee: &'a ast::Expr, cases: &'a [ast::Case], span: Span, out: &mut ir::Block) -> bool {
+        let scr = self.infer(b, scrutinee);
+        let kind = match &scr.ty {
+            Type::Enum(e) => MatchKind::Enum(*e),
+            Type::Optional(t) => MatchKind::Opt((**t).clone()),
+            Type::Error => MatchKind::Error,
+            other => {
+                let msg = format!("cannot `match` on `{}`; only enums and optionals", self.ty_name(other));
+                self.err("match", msg, scrutinee.span);
+                MatchKind::Error
+            }
+        };
+        let slots: Vec<String> = match &kind {
+            MatchKind::Enum(e) => {
+                let info = self.p.enum_(*e);
+                info.variants.iter().map(|v| format!("`{}.{v}`", info.name)).collect()
+            }
+            MatchKind::Opt(_) => vec!["`None`".into(), "a value (`case x:`)".into()],
+            MatchKind::Error => vec![],
+        };
+        let mut covered = vec![false; slots.len()];
+        let mut wildcard = false;
+        let mut broken = matches!(kind, MatchKind::Error);
+        let mut done = !cases.is_empty();
+        let mut arms = vec![];
+        for c in cases {
+            b.scopes.push(HashMap::new());
+            let (pat, cover) = self.lower_pattern(b, &kind, &c.pattern);
+            let unreachable = wildcard || matches!(cover, Cover::Slot(i) if covered[i]);
+            if unreachable && !broken {
+                self.err("match", "unreachable case: earlier cases already cover it", pattern_span(&c.pattern));
+            }
+            match cover {
+                Cover::All => wildcard = true,
+                Cover::Slot(i) => covered[i] = true,
+                Cover::Error => broken = true,
+            }
+            let (body, d) = self.lower_stmts(b, &c.body);
+            b.scopes.pop();
+            done &= d;
+            arms.push(ir::Arm { pat, body, span: c.span });
+        }
+        let exhaustive = wildcard || broken || covered.iter().all(|c| *c);
+        done &= exhaustive;
+        if !exhaustive {
+            let missing: Vec<&str> = slots.iter().zip(&covered).filter(|(_, c)| !**c).map(|(s, _)| s.as_str()).collect();
+            if !missing.is_empty() {
+                let d = Diagnostic::error("match", format!("`match` does not cover {}", missing.join(", ")), scrutinee.span)
+                    .with_note("add the missing cases or `case _:`");
+                self.diags.push(d);
+            }
+        }
+        out.push(ir::Stmt::Match { scrutinee: scr, arms, span });
+        done
+    }
+
+    fn lower_pattern(&mut self, b: &mut Body, kind: &MatchKind, pat: &'a ast::Pattern) -> (ir::Pat, Cover) {
+        match (kind, pat) {
+            (_, ast::Pattern::Wildcard(_)) => (ir::Pat::Wildcard, Cover::All),
+            (MatchKind::Error, ast::Pattern::Name(id)) => {
+                let l = b.bind(&id.name, Type::Error, id.span);
+                (ir::Pat::Some(l), Cover::Error)
+            }
+            (MatchKind::Error, _) => (ir::Pat::Wildcard, Cover::Error),
+            (MatchKind::Enum(e), ast::Pattern::Name(id)) => match self.variant_index(*e, &id.name) {
+                Some(i) => (ir::Pat::Variant(*e, i), Cover::Slot(i as usize)),
+                None => {
+                    let msg = format!("`{}` has no variant `{}`", self.p.enum_(*e).name, id.name);
+                    self.err("name", msg, id.span);
+                    (ir::Pat::Wildcard, Cover::Error)
+                }
+            },
+            (MatchKind::Enum(e), ast::Pattern::Path(parts)) => {
+                let span = idents_span(parts, Span::default());
+                let Some((last, prefix)) = parts.split_last() else { return (ir::Pat::Wildcard, Cover::Error) };
+                let names: Vec<&str> = prefix.iter().map(|p| p.name.as_str()).collect();
+                let def = match names.as_slice() {
+                    [] => None,
+                    [one] => self.scope[b.module].get(*one).copied(),
+                    _ => match self.resolve_qualified(&names) {
+                        Some(Target::Def(d)) => Some(d),
+                        _ => None,
+                    },
+                };
+                match def {
+                    Some(Def::Enum(pe)) if pe == *e => match self.variant_index(*e, &last.name) {
+                        Some(i) => (ir::Pat::Variant(*e, i), Cover::Slot(i as usize)),
+                        None => {
+                            let msg = format!("`{}` has no variant `{}`", self.p.enum_(*e).name, last.name);
+                            self.err("name", msg, last.span);
+                            (ir::Pat::Wildcard, Cover::Error)
+                        }
+                    },
+                    Some(Def::Enum(pe)) => {
+                        let msg = format!("this pattern is a `{}`, but the value is a `{}`", self.p.enum_(pe).name, self.p.enum_(*e).name);
+                        self.err("type", msg, span);
+                        (ir::Pat::Wildcard, Cover::Error)
+                    }
+                    _ => {
+                        self.err("name", format!("unknown enum `{}`", names.join(".")), span);
+                        (ir::Pat::Wildcard, Cover::Error)
+                    }
+                }
+            }
+            (MatchKind::Enum(e), ast::Pattern::None(span)) => {
+                let msg = format!("`None` never matches a `{}`; it is not optional", self.p.enum_(*e).name);
+                self.err("type", msg, *span);
+                (ir::Pat::Wildcard, Cover::Error)
+            }
+            (MatchKind::Opt(_), ast::Pattern::None(_)) => (ir::Pat::None, Cover::Slot(0)),
+            (MatchKind::Opt(t), ast::Pattern::Name(id)) => {
+                self.check_unbound(b, id);
+                let l = b.bind(&id.name, t.clone(), id.span);
+                (ir::Pat::Some(l), Cover::Slot(1))
+            }
+            (MatchKind::Opt(_), ast::Pattern::Path(parts)) => {
+                self.err("match", "match an optional with `case None:` and `case x:`", idents_span(parts, Span::default()));
+                (ir::Pat::Wildcard, Cover::Error)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- amendments
+
+    fn apply_amendments(&mut self) {
+        for fi in 0..self.funcs.len() {
+            let Some(t) = self.funcs[fi].target else { continue };
+            let ti = t.0 as usize;
+            let body = std::mem::take(&mut self.p.funcs[fi].body);
+            let Some(ir::Stmt::Rules(group)) = body.into_iter().last() else { continue };
+            if !matches!(self.p.funcs[ti].body.last(), Some(ir::Stmt::Rules(_))) {
+                let d = Diagnostic::error("amend", format!("`{}` has no rule group to amend", self.p.funcs[ti].name), self.funcs[fi].def.name.span)
+                    .with_label(self.funcs[ti].def.name.span, "target defined here");
+                self.diags.push(d);
+                continue;
+            }
+            // Parameters become the target's parameters; other locals are appended.
+            let a = &self.p.funcs[fi];
+            let target = &self.p.funcs[ti];
+            let mut map = vec![];
+            let mut extra = vec![];
+            for (i, l) in a.locals.iter().enumerate() {
+                if i < a.params.len() {
+                    map.push(target.params[i]);
+                } else {
+                    map.push(LocalId((target.locals.len() + extra.len()) as u32));
+                    extra.push(l.clone());
+                }
+            }
+            let mut rules = group.rules;
+            for r in &mut rules {
+                if let Some(c) = &mut r.cond {
+                    remap_expr(c, &map);
+                }
+                remap_block(&mut r.body, &map);
+            }
+            let target = &mut self.p.funcs[ti];
+            target.locals.extend(extra);
+            if let Some(ir::Stmt::Rules(g)) = target.body.last_mut() {
+                g.rules.extend(rules);
+            }
+            let pending = std::mem::take(&mut self.beats[fi]);
+            self.beats[ti].extend(pending);
+        }
+    }
+
+    fn resolve_beats(&mut self) {
+        for fi in 0..self.funcs.len() {
+            let pending = std::mem::take(&mut self.beats[fi]);
+            let f = &mut self.p.funcs[fi];
+            if f.is_amendment {
+                continue;
+            }
+            let Some(ir::Stmt::Rules(g)) = f.body.last_mut() else { continue };
+            let cites: Vec<String> = g.rules.iter().map(|r| r.cite.clone()).collect();
+            for (i, (_, cs)) in pending.iter().enumerate().take(g.rules.len()) {
+                let mut beats = vec![];
+                for c in cs {
+                    let found: Vec<usize> = cites.iter().enumerate().filter(|(j, x)| *j != i && **x == c.value).map(|(j, _)| j).collect();
+                    if found.is_empty() {
+                        let mut known: Vec<String> = cites.iter().map(|c| format!("\"{c}\"")).collect();
+                        known.dedup();
+                        let d = Diagnostic::error("rule", format!("no rule \"{}\" in this rule group", c.value), c.span)
+                            .with_note(format!("rules of `{}`: {}", f.name, known.join(", ")));
+                        self.diags.push(d);
+                    }
+                    beats.extend(found);
+                }
+                beats.sort_unstable();
+                beats.dedup();
+                g.rules[i].beats = beats;
+            }
+            let elses: Vec<Span> = g.rules.iter().zip(&pending).filter(|(r, _)| r.is_else).map(|(_, (cite, _))| *cite).collect();
+            if elses.len() > 1 {
+                let d = Diagnostic::error("rule", "a rule group has at most one `else` rule", elses[1]).with_label(elses[0], "first `else` rule");
+                self.diags.push(d);
+            }
+        }
+    }
+
+    // --------------------------------------------------------- expressions
+
+    /// Lower `e` so that its type is `want`, making implicit conversions explicit.
+    fn check(&mut self, b: &mut Body, e: &'a ast::Expr, want: &Type) -> ir::Expr {
+        if *want == Type::Error {
+            return self.infer(b, e);
+        }
+        let span = e.span;
+        match (&e.kind, want) {
+            (A::None, Type::Optional(_)) => mk(K::NoneLit, want.clone(), span),
+            (A::None, _) => {
+                let msg = format!("`None` is not a `{}`; only `Optional[...]` values can be None", self.ty_name(want));
+                self.err("type", msg, span);
+                error_expr(span)
+            }
+            (A::IfElse { cond, then, else_ }, _) => {
+                let cond = self.check(b, cond, &Type::Bool);
+                let then = self.check(b, then, want);
+                let else_ = self.check(b, else_, want);
+                mk(K::If { cond: Box::new(cond), then: Box::new(then), else_: Box::new(else_) }, want.clone(), span)
+            }
+            (A::List(items), Type::List(t)) => {
+                let items = items.iter().map(|i| self.check(b, i, t)).collect();
+                mk(K::List(items), want.clone(), span)
+            }
+            (A::List(_), Type::Optional(inner)) => {
+                let x = self.check(b, e, inner);
+                some(x, want)
+            }
+            (A::Name(_), Type::Optional(inner)) if self.is_contextual(b, e) => {
+                let x = self.check(b, e, inner);
+                some(x, want)
+            }
+            (A::Name(id), Type::Enum(eid)) if self.is_contextual(b, e) => match self.variant_index(*eid, &id.name) {
+                Some(i) => mk(K::Variant { enum_id: *eid, index: i }, want.clone(), span),
+                None => self.infer(b, e),
+            },
+            _ => {
+                let x = self.infer(b, e);
+                self.coerce(x, want)
+            }
+        }
+    }
+
+    fn coerce(&mut self, x: ir::Expr, want: &Type) -> ir::Expr {
+        if can_convert(&x, want) {
+            return convert(x, want);
+        }
+        let mut d = Diagnostic::error("type", format!("expected `{}`, found `{}`", self.ty_name(want), self.ty_name(&x.ty)), x.span);
+        if matches!(x.kind, K::Lit(_)) && matches!(x.ty, Type::Int | Type::Number) {
+            match want {
+                Type::Money => d = d.with_note("write money with a currency sign, like `$100`"),
+                Type::Percent => d = d.with_note("write a percentage with `%`, like `5%`"),
+                _ => {}
+            }
+        }
+        self.diags.push(d);
+        error_expr(x.span)
+    }
+
+    /// A bare name or `None` whose type comes from the other side (`x == JOINT`, `x == None`).
+    fn is_contextual(&self, b: &Body, e: &ast::Expr) -> bool {
+        match &e.kind {
+            A::None => true,
+            A::Name(id) => {
+                b.lookup(&id.name).is_none() && !self.scope[b.module].contains_key(&id.name) && self.bare_variants(b.module, &id.name).len() != 1
+            }
+            _ => false,
+        }
+    }
+
+    fn infer(&mut self, b: &mut Body, e: &'a ast::Expr) -> ir::Expr {
+        let span = e.span;
+        match &e.kind {
+            A::Int(s) => match s.parse::<BigInt>() {
+                Ok(n) => mk(K::Lit(Lit::Int(n)), Type::Int, span),
+                Err(_) => {
+                    self.err("syntax", format!("invalid integer `{s}`"), span);
+                    error_expr(span)
+                }
+            },
+            A::Number(s) => self.decimal(s, BigRational::from_integer(1.into()), Type::Number, span),
+            A::Percent(s) => self.decimal(s, BigRational::from_integer(100.into()), Type::Percent, span),
+            A::Money { currency, amount } => {
+                // TODO: make the currency part of the Money type so laws in different currencies can meet
+                // through explicit conversions. For now each module uses one currency.
+                match self.currency.get(&span.file) {
+                    None => {
+                        self.currency.insert(span.file, (*currency, span));
+                    }
+                    Some(&(first, first_span)) if first != *currency => {
+                        let d = Diagnostic::error("type", "a module uses one currency", span).with_label(first_span, "first currency used here");
+                        self.diags.push(d);
+                    }
+                    Some(_) => {}
+                }
+                self.decimal(amount, BigRational::from_integer(1.into()), Type::Money, span)
+            }
+            A::Str(s) => mk(K::Lit(Lit::Text(s.clone())), Type::Text, span),
+            A::Bool(v) => mk(K::Lit(Lit::Bool(*v)), Type::Bool, span),
+            A::None => {
+                self.err("type", "the type of `None` is unknown here; it needs a known `Optional[...]` type", span);
+                error_expr(span)
+            }
+            A::Name(id) => self.name_expr(b, id),
+            A::Attr { base, attr } => self.attr_expr(b, e, base, attr),
+            A::Call { func, args } => self.call(b, func, args, span),
+            A::Index { base, index } => {
+                let base = self.infer(b, base);
+                match base.ty.clone() {
+                    Type::List(t) => {
+                        let index = self.check(b, index, &Type::Int);
+                        mk(K::Index { base: Box::new(base), index: Box::new(index) }, *t, span)
+                    }
+                    Type::Dict(k, v) => {
+                        let index = self.check(b, index, &k);
+                        mk(K::Index { base: Box::new(base), index: Box::new(index) }, *v, span)
+                    }
+                    Type::Error => {
+                        self.infer(b, index);
+                        error_expr(span)
+                    }
+                    other => {
+                        let msg = format!("cannot index `{}`; only lists and dicts", self.ty_name(&other));
+                        self.err("type", msg, base.span);
+                        error_expr(span)
+                    }
+                }
+            }
+            A::Unary { op: ast::UnOp::Not, expr } => {
+                let x = self.check(b, expr, &Type::Bool);
+                mk(K::Unary { op: ir::UnOp::Not, expr: Box::new(x) }, Type::Bool, span)
+            }
+            A::Unary { op: ast::UnOp::Neg, expr } => {
+                let x = self.infer(b, expr);
+                match (&x.kind, &x.ty) {
+                    (_, Type::Error) => error_expr(span),
+                    (K::Lit(Lit::Int(n)), _) => mk(K::Lit(Lit::Int(-n)), x.ty.clone(), span),
+                    (K::Lit(Lit::Num(n)), _) => mk(K::Lit(Lit::Num(-n)), x.ty.clone(), span),
+                    (_, t) if is_numeric(t) => {
+                        let ty = t.clone();
+                        mk(K::Unary { op: ir::UnOp::Neg, expr: Box::new(x) }, ty, span)
+                    }
+                    (_, t) => {
+                        let msg = format!("cannot negate `{}`", self.ty_name(t));
+                        self.err("type", msg, span);
+                        error_expr(span)
+                    }
+                }
+            }
+            A::Binary { op, lhs, rhs } => {
+                let op = match op {
+                    ast::BinOp::And | ast::BinOp::Or => {
+                        let l = self.check(b, lhs, &Type::Bool);
+                        let r = self.check(b, rhs, &Type::Bool);
+                        let op = if *op == ast::BinOp::And { BinOp::And } else { BinOp::Or };
+                        return mk(K::Binary { op, lhs: Box::new(l), rhs: Box::new(r) }, Type::Bool, span);
+                    }
+                    ast::BinOp::Add => BinOp::Add,
+                    ast::BinOp::Sub => BinOp::Sub,
+                    ast::BinOp::Mul => BinOp::Mul,
+                    ast::BinOp::Div => BinOp::Div,
+                };
+                let l = self.infer(b, lhs);
+                let r = self.infer(b, rhs);
+                self.arith(op, l, r, span)
+            }
+            A::Compare { first, rest } => self.compare_chain(b, first, rest, span),
+            A::IfElse { cond, then, else_ } => {
+                let cond = self.check(b, cond, &Type::Bool);
+                let t = if matches!(then.kind, A::None) { None } else { Some(self.infer(b, then)) };
+                let f = if matches!(else_.kind, A::None) { None } else { Some(self.infer(b, else_)) };
+                let ty = match (&t, &f) {
+                    (None, None) => {
+                        self.err("type", "both branches are `None`; the type is unknown", span);
+                        return error_expr(span);
+                    }
+                    (Some(x), None) | (None, Some(x)) => optional_of(&x.ty),
+                    (Some(x), Some(y)) => match join(&x.ty, &y.ty) {
+                        Some(t) => t,
+                        None => {
+                            let d = Diagnostic::error("type", "the branches of `if ... else ...` have different types", span)
+                                .with_label(x.span, format!("`{}`", self.ty_name(&x.ty)))
+                                .with_label(y.span, format!("`{}`", self.ty_name(&y.ty)));
+                            self.diags.push(d);
+                            return error_expr(span);
+                        }
+                    },
+                };
+                let then = t.map(|x| self.coerce(x, &ty)).unwrap_or_else(|| mk(K::NoneLit, ty.clone(), then.span));
+                let else_e = f.map(|x| self.coerce(x, &ty)).unwrap_or_else(|| mk(K::NoneLit, ty.clone(), else_.span));
+                mk(K::If { cond: Box::new(cond), then: Box::new(then), else_: Box::new(else_e) }, ty, span)
+            }
+            A::List(items) => {
+                if items.is_empty() {
+                    self.err("type", "the type of an empty list is unknown here", span);
+                    return error_expr(span);
+                }
+                let lowered: Vec<Option<ir::Expr>> =
+                    items.iter().map(|i| if matches!(i.kind, A::None) { None } else { Some(self.infer(b, i)) }).collect();
+                let mut ty: Option<Type> = None;
+                for x in lowered.iter().flatten() {
+                    ty = match ty {
+                        None => Some(x.ty.clone()),
+                        Some(t) => match join(&t, &x.ty) {
+                            Some(j) => Some(j),
+                            None => {
+                                let msg = format!("list items have different types `{}` and `{}`", self.ty_name(&t), self.ty_name(&x.ty));
+                                self.err("type", msg, x.span);
+                                Some(Type::Error)
+                            }
+                        },
+                    };
+                }
+                let Some(mut ty) = ty else {
+                    self.err("type", "the type of a list of `None` is unknown here", span);
+                    return error_expr(span);
+                };
+                if lowered.iter().any(|x| x.is_none()) {
+                    ty = optional_of(&ty);
+                }
+                let items = lowered
+                    .into_iter()
+                    .zip(items)
+                    .map(|(x, a)| match x {
+                        Some(x) => self.coerce(x, &ty),
+                        None => mk(K::NoneLit, ty.clone(), a.span),
+                    })
+                    .collect();
+                mk(K::List(items), Type::List(Box::new(ty)), span)
+            }
+            A::Generator { .. } => {
+                self.err("syntax", "a generator is only allowed as the argument of `sum`, `any`, `all`, `min`, `max` or `count`", span);
+                error_expr(span)
+            }
+        }
+    }
+
+    fn decimal(&mut self, text: &str, divisor: BigRational, ty: Type, span: Span) -> ir::Expr {
+        match value::parse_decimal(text) {
+            Some(r) => mk(K::Lit(Lit::Num(r / divisor)), ty, span),
+            None => {
+                self.err("syntax", format!("invalid number `{text}`"), span);
+                error_expr(span)
+            }
+        }
+    }
+
+    fn resolve_name(&self, b: &Body, name: &str) -> Resolved {
+        if let Some(l) = b.lookup(name) {
+            return Resolved::Local(l);
+        }
+        if let Some(d) = self.scope[b.module].get(name) {
+            return Resolved::Def(*d);
+        }
+        let vs = self.bare_variants(b.module, name);
+        match vs.len() {
+            0 => Resolved::Unknown,
+            1 => Resolved::Variant(vs[0].0, vs[0].1),
+            _ => Resolved::Ambiguous(vs),
+        }
+    }
+
+    /// Variants named `name` of the enums visible in module `mi`.
+    fn bare_variants(&self, mi: usize, name: &str) -> Vec<(EnumId, u32)> {
+        let mut out: Vec<(EnumId, u32)> = self.scope[mi]
+            .values()
+            .filter_map(|d| match d {
+                Def::Enum(e) => self.variant_index(*e, name).map(|i| (*e, i)),
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    fn variant_index(&self, e: EnumId, name: &str) -> Option<u32> {
+        self.p.enum_(e).variants.iter().position(|v| v == name).map(|i| i as u32)
+    }
+
+    fn name_expr(&mut self, b: &mut Body, id: &ast::Ident) -> ir::Expr {
+        let span = id.span;
+        match self.resolve_name(b, &id.name) {
+            Resolved::Local(l) => mk(K::Local(l), b.locals[l.0 as usize].ty.clone(), span),
+            Resolved::Def(d) => self.def_expr(d, &id.name, span),
+            Resolved::Variant(e, i) => mk(K::Variant { enum_id: e, index: i }, Type::Enum(e), span),
+            Resolved::Ambiguous(vs) => {
+                let options: Vec<String> = vs.iter().map(|(e, _)| format!("`{}.{}`", self.p.enum_(*e).name, id.name)).collect();
+                let d = Diagnostic::error("name", format!("`{}` is a variant of several enums", id.name), span)
+                    .with_note(format!("write one of {}", options.join(", ")));
+                self.diags.push(d);
+                error_expr(span)
+            }
+            Resolved::Unknown => {
+                self.err("name", format!("unknown name `{}`", id.name), span);
+                error_expr(span)
+            }
+        }
+    }
+
+    fn def_expr(&mut self, d: Def, shown: &str, span: Span) -> ir::Expr {
+        match d {
+            Def::Const(i) => match self.lower_const(i, Some(span)) {
+                Some((id, ty)) => mk(K::Const(id), ty, span),
+                None => error_expr(span),
+            },
+            Def::Func(_) => {
+                self.err("type", format!("`{shown}` is a function; call it: `{shown}(...)`"), span);
+                error_expr(span)
+            }
+            Def::Enum(_) | Def::Record(_) => {
+                self.err("type", format!("`{shown}` is a type, not a value"), span);
+                error_expr(span)
+            }
+        }
+    }
+
+    fn attr_expr(&mut self, b: &mut Body, e: &'a ast::Expr, base: &'a ast::Expr, attr: &ast::Ident) -> ir::Expr {
+        if let Some(parts) = flatten(e) {
+            let first = parts[0].name.as_str();
+            if b.lookup(first).is_none() {
+                match self.scope[b.module].get(first).copied() {
+                    Some(Def::Enum(eid)) if parts.len() == 2 => {
+                        return match self.variant_index(eid, &attr.name) {
+                            Some(i) => mk(K::Variant { enum_id: eid, index: i }, Type::Enum(eid), e.span),
+                            None => {
+                                let info = self.p.enum_(eid);
+                                let d = Diagnostic::error("name", format!("`{}` has no variant `{}`", info.name, attr.name), attr.span)
+                                    .with_note(format!("variants: {}", info.variants.join(", ")));
+                                self.diags.push(d);
+                                error_expr(e.span)
+                            }
+                        };
+                    }
+                    Some(_) => {}
+                    None => {
+                        let names: Vec<&str> = parts.iter().map(|p| p.name.as_str()).collect();
+                        let shown = names.join(".");
+                        match self.resolve_qualified(&names) {
+                            Some(Target::Def(d)) => return self.def_expr(d, &shown, e.span),
+                            Some(Target::Variant(eid, i)) => return mk(K::Variant { enum_id: eid, index: i }, Type::Enum(eid), e.span),
+                            None => {
+                                if matches!(self.resolve_name(b, first), Resolved::Unknown) {
+                                    self.err("name", format!("unknown name `{shown}`"), e.span);
+                                    return error_expr(e.span);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let base = self.infer(b, base);
+        self.field(base, attr, e.span)
+    }
+
+    fn field(&mut self, base: ir::Expr, attr: &ast::Ident, span: Span) -> ir::Expr {
+        match &base.ty {
+            Type::Record(r) => {
+                let info = self.p.record(*r);
+                match info.field_index(&attr.name) {
+                    Some(i) => {
+                        let ty = info.fields[i].1.clone();
+                        mk(K::Field { base: Box::new(base), index: i as u32 }, ty, span)
+                    }
+                    None => {
+                        let fields: Vec<&str> = info.fields.iter().map(|(n, _)| n.as_str()).collect();
+                        let d = Diagnostic::error("name", format!("`{}` has no field `{}`", info.name, attr.name), attr.span)
+                            .with_note(format!("fields: {}", fields.join(", ")));
+                        self.diags.push(d);
+                        error_expr(span)
+                    }
+                }
+            }
+            Type::Optional(inner) if matches!(**inner, Type::Record(_)) => {
+                let msg = format!("this value is `{}` and may be None; use `match` to get its value first", self.ty_name(&base.ty));
+                self.err("type", msg, base.span);
+                error_expr(span)
+            }
+            Type::Error => error_expr(span),
+            other => {
+                let msg = format!("`{}` has no field `{}`", self.ty_name(other), attr.name);
+                self.err("type", msg, attr.span);
+                error_expr(span)
+            }
+        }
+    }
+
+    fn arith(&mut self, op: BinOp, l: ir::Expr, r: ir::Expr, span: Span) -> ir::Expr {
+        use Type::*;
+        if has_error(&l.ty) || has_error(&r.ty) {
+            return error_expr(span);
+        }
+        let num = |t: &Type| matches!(t, Int | Number);
+        let scale = |t: &Type| num(t) || *t == Percent;
+        let ty = match op {
+            BinOp::Add | BinOp::Sub => match (&l.ty, &r.ty) {
+                (Int, Int) => Some(Int),
+                (a, b) if num(a) && num(b) => Some(Number),
+                (Money, Money) => Some(Money),
+                (Percent, Percent) => Some(Percent),
+                (Date, Int) => Some(Date),
+                (Date, Date) if op == BinOp::Sub => Some(Int),
+                _ => None,
+            },
+            BinOp::Mul => match (&l.ty, &r.ty) {
+                (Int, Int) => Some(Int),
+                (a, b) if num(a) && num(b) => Some(Number),
+                (Money, b) if scale(b) => Some(Money),
+                (a, Money) if scale(a) => Some(Money),
+                (Percent, Percent) => Some(Percent),
+                (Percent, b) | (b, Percent) if num(b) => Some(Number),
+                _ => None,
+            },
+            _ => match (&l.ty, &r.ty) {
+                (a, b) if num(a) && num(b) => Some(Number),
+                (Money, b) if num(b) => Some(Money),
+                (Money, Money) => Some(Number),
+                (Percent, b) if num(b) => Some(Percent),
+                _ => None,
+            },
+        };
+        let Some(ty) = ty else {
+            let verb = match op {
+                BinOp::Add => "add",
+                BinOp::Sub => "subtract",
+                BinOp::Mul => "multiply",
+                _ => "divide",
+            };
+            let d = Diagnostic::error("type", format!("cannot {verb} `{}` and `{}`", self.ty_name(&l.ty), self.ty_name(&r.ty)), span)
+                .with_label(l.span, format!("`{}`", self.ty_name(&l.ty)))
+                .with_label(r.span, format!("`{}`", self.ty_name(&r.ty)))
+                .with_note("see the unit table in docs/spec.md, section 3");
+            self.diags.push(d);
+            return error_expr(span);
+        };
+        // Exact-rational results: `Int` operands become `Number`, so eval never mixes Int and rationals.
+        let (l, r) = if matches!(ty, Number | Money | Percent) { (promote(l), promote(r)) } else { (l, r) };
+        mk(K::Binary { op, lhs: Box::new(l), rhs: Box::new(r) }, ty, span)
+    }
+
+    fn compare_chain(&mut self, b: &mut Body, first: &'a ast::Expr, rest: &'a [(ast::CmpOp, ast::Expr)], span: Span) -> ir::Expr {
+        let operands: Vec<&'a ast::Expr> = std::iter::once(first).chain(rest.iter().map(|(_, e)| e)).collect();
+        let mut lowered: Vec<Option<ir::Expr>> =
+            operands.iter().map(|o| if self.is_contextual(b, o) { None } else { Some(self.infer(b, o)) }).collect();
+        for i in 0..operands.len() {
+            if lowered[i].is_some() {
+                continue;
+            }
+            let neighbor = [i.checked_sub(1), Some(i + 1)]
+                .into_iter()
+                .flatten()
+                .filter_map(|j| lowered.get(j).and_then(|x| x.as_ref()))
+                .map(|x| x.ty.clone())
+                .find(|t| !has_error(t));
+            lowered[i] = Some(match neighbor {
+                Some(Type::Optional(t)) if matches!(operands[i].kind, A::None) => mk(K::NoneLit, Type::Optional(t), operands[i].span),
+                Some(t) if matches!(operands[i].kind, A::None) => {
+                    let msg = format!("a `{}` is never None; only `Optional[...]` values can be compared with `None`", self.ty_name(&t));
+                    self.err("type", msg, operands[i].span);
+                    error_expr(operands[i].span)
+                }
+                Some(t) => self.check(b, operands[i], &t),
+                None => self.infer(b, operands[i]),
+            });
+        }
+        let lowered: Vec<ir::Expr> = lowered.into_iter().flatten().collect();
+        let mut acc: Option<ir::Expr> = None;
+        for (i, (op, _)) in rest.iter().enumerate() {
+            let c = self.compare(*op, lowered[i].clone(), lowered[i + 1].clone());
+            acc = Some(match acc {
+                None => c,
+                Some(prev) => mk(K::Binary { op: BinOp::And, lhs: Box::new(prev), rhs: Box::new(c) }, Type::Bool, span),
+            });
+        }
+        acc.unwrap_or_else(|| error_expr(span))
+    }
+
+    fn compare(&mut self, op: ast::CmpOp, a: ir::Expr, b: ir::Expr) -> ir::Expr {
+        let span = a.span.to(b.span);
+        let (op, ordering, sym) = match op {
+            ast::CmpOp::Eq => (BinOp::Eq, false, "=="),
+            ast::CmpOp::Ne => (BinOp::Ne, false, "!="),
+            ast::CmpOp::Lt => (BinOp::Lt, true, "<"),
+            ast::CmpOp::Le => (BinOp::Le, true, "<="),
+            ast::CmpOp::Gt => (BinOp::Gt, true, ">"),
+            ast::CmpOp::Ge => (BinOp::Ge, true, ">="),
+        };
+        let result = |a: ir::Expr, b: ir::Expr| mk(K::Binary { op, lhs: Box::new(a), rhs: Box::new(b) }, Type::Bool, span);
+        if has_error(&a.ty) || has_error(&b.ty) {
+            return result(a, b);
+        }
+        let (a, b) = if a.ty == b.ty {
+            (a, b)
+        } else if can_convert(&a, &b.ty) {
+            (convert(a, &b.ty), b)
+        } else if can_convert(&b, &a.ty) {
+            let t = a.ty.clone();
+            (a, convert(b, &t))
+        } else {
+            let d = Diagnostic::error("type", format!("cannot compare `{}` with `{}`", self.ty_name(&a.ty), self.ty_name(&b.ty)), span)
+                .with_label(a.span, format!("`{}`", self.ty_name(&a.ty)))
+                .with_label(b.span, format!("`{}`", self.ty_name(&b.ty)));
+            self.diags.push(d);
+            return result(error_expr(a.span), error_expr(b.span));
+        };
+        let ok = if ordering {
+            matches!(a.ty, Type::Int | Type::Number | Type::Money | Type::Percent | Type::Date)
+        } else {
+            equatable(&a.ty)
+        };
+        if !ok {
+            let msg = if ordering {
+                format!("`{sym}` compares numbers, money, percents and dates, not `{}`", self.ty_name(&a.ty))
+            } else {
+                format!("cannot compare `{}` values with `{sym}`", self.ty_name(&a.ty))
+            };
+            self.err("type", msg, span);
+        }
+        result(a, b)
+    }
+
+    // --------------------------------------------------------------- calls
+
+    fn call(&mut self, b: &mut Body, func: &'a ast::Expr, args: &'a [ast::Arg], span: Span) -> ir::Expr {
+        enum Callee {
+            Func(FuncId),
+            Record(RecordId),
+            Builtin(&'static str),
+        }
+        let callee = match &func.kind {
+            A::Name(id) => match self.resolve_name(b, &id.name) {
+                Resolved::Def(Def::Func(f)) => Some(Callee::Func(f)),
+                Resolved::Def(Def::Record(r)) => Some(Callee::Record(r)),
+                Resolved::Unknown => match BUILTINS.iter().find(|n| **n == id.name) {
+                    Some(n) => Some(Callee::Builtin(n)),
+                    None => {
+                        self.err("name", format!("unknown function `{}`", id.name), id.span);
+                        None
+                    }
+                },
+                Resolved::Def(Def::Enum(_)) => {
+                    self.err("type", format!("`{0}` is an enum; write a variant like `{0}.X`", id.name), id.span);
+                    None
+                }
+                _ => {
+                    self.err("type", format!("`{}` is not a function", id.name), id.span);
+                    None
+                }
+            },
+            A::Attr { .. } => {
+                let parts = flatten(func);
+                let qualified = parts.as_ref().and_then(|parts| {
+                    let first = parts[0].name.as_str();
+                    if b.lookup(first).is_some() || self.scope[b.module].contains_key(first) {
+                        return None;
+                    }
+                    let names: Vec<&str> = parts.iter().map(|p| p.name.as_str()).collect();
+                    Some((self.resolve_qualified(&names), names.join(".")))
+                });
+                match qualified {
+                    Some((Some(Target::Def(Def::Func(f))), _)) => Some(Callee::Func(f)),
+                    Some((Some(Target::Def(Def::Record(r))), _)) => Some(Callee::Record(r)),
+                    Some((None, shown)) => {
+                        self.err("name", format!("unknown function `{shown}`"), func.span);
+                        None
+                    }
+                    _ => {
+                        self.err("type", "this is not a function; Stone has no methods", func.span);
+                        None
+                    }
+                }
+            }
+            _ => {
+                self.err("type", "this expression is not a function", func.span);
+                None
+            }
+        };
+        match callee {
+            None => error_expr(span),
+            Some(Callee::Func(f)) => self.call_func(b, f, args, span),
+            Some(Callee::Record(r)) => self.construct(b, r, args, span),
+            Some(Callee::Builtin(name)) => self.builtin(b, name, args, span),
+        }
+    }
+
+    /// Map positional and keyword arguments to parameter slots.
+    fn bind_args(&mut self, args: &'a [ast::Arg], names: &[&str], what: &str, positional: bool) -> Vec<Option<&'a ast::Expr>> {
+        let mut out: Vec<Option<&'a ast::Expr>> = vec![None; names.len()];
+        let mut next = 0;
+        let mut seen_keyword = false;
+        let mut too_many = false;
+        for a in args {
+            match &a.name {
+                None if !positional => {
+                    self.err("type", format!("arguments of `{what}` must be named: `{what}({}=...)`", names.first().unwrap_or(&"x")), a.value.span);
+                }
+                None if seen_keyword => self.err("syntax", "positional argument after a keyword argument", a.value.span),
+                None => {
+                    if next >= names.len() {
+                        if !too_many {
+                            let msg = format!("`{what}` takes {} argument{}, got {}", names.len(), plural(names.len()), args.len());
+                            self.err("type", msg, a.value.span);
+                            too_many = true;
+                        }
+                    } else {
+                        out[next] = Some(&a.value);
+                    }
+                    next += 1;
+                }
+                Some(k) => {
+                    seen_keyword = true;
+                    match names.iter().position(|n| *n == k.name) {
+                        None => self.err("name", format!("`{what}` has no parameter `{}`", k.name), k.span),
+                        Some(j) if out[j].is_some() => self.err("type", format!("argument `{}` is given twice", k.name), k.span),
+                        Some(j) => out[j] = Some(&a.value),
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn missing_args(&mut self, bound: &[Option<&ast::Expr>], names: &[&str], required: usize, what: &str, span: Span) {
+        let missing: Vec<String> = (0..required).filter(|&i| bound[i].is_none()).map(|i| format!("`{}`", names[i])).collect();
+        if !missing.is_empty() {
+            self.err("type", format!("`{what}` is missing {}", missing.join(", ")), span);
+        }
+    }
+
+    fn call_func(&mut self, b: &mut Body, f: FuncId, args: &'a [ast::Arg], span: Span) -> ir::Expr {
+        let func = self.p.func(f);
+        let name = func.name.clone();
+        if func.is_amendment {
+            self.err("amend", format!("`{name}` is an amendment and cannot be called; call the function it amends"), span);
+            return error_expr(span);
+        }
+        if func.is_check {
+            self.err("type", format!("`{name}` is a `@check` function and cannot be called"), span);
+            return error_expr(span);
+        }
+        if b.ctx == Ctx::Const && !func.params.is_empty() {
+            self.err("type", format!("a constant cannot call `{name}`, which has parameters"), span);
+            return error_expr(span);
+        }
+        let params: Vec<(String, Type)> = func.params.iter().map(|l| func.local(*l)).map(|l| (l.name.clone(), l.ty.clone())).collect();
+        let ret = func.ret.clone();
+        let names: Vec<&str> = params.iter().map(|(n, _)| n.as_str()).collect();
+        let bound = self.bind_args(args, &names, &name, true);
+        self.missing_args(&bound, &names, names.len(), &name, span);
+        let args = bound.iter().zip(&params).map(|(a, (_, t))| self.arg_check(b, *a, t, span)).collect();
+        mk(K::Call { func: f, args }, ret, span)
+    }
+
+    fn construct(&mut self, b: &mut Body, r: RecordId, args: &'a [ast::Arg], span: Span) -> ir::Expr {
+        let info = self.p.record(r);
+        let name = info.name.clone();
+        let fields = info.fields.clone();
+        let names: Vec<&str> = fields.iter().map(|(n, _)| n.as_str()).collect();
+        let bound = self.bind_args(args, &names, &name, false);
+        self.missing_args(&bound, &names, names.len(), &name, span);
+        let values = bound.iter().zip(&fields).map(|(a, (_, t))| self.arg_check(b, *a, t, span)).collect();
+        mk(K::Record { record: r, fields: values }, Type::Record(r), span)
+    }
+
+    fn arg_check(&mut self, b: &mut Body, arg: Option<&'a ast::Expr>, want: &Type, span: Span) -> ir::Expr {
+        match arg {
+            Some(e) => self.check(b, e, want),
+            None => error_expr(span),
+        }
+    }
+
+    fn arg_infer(&mut self, b: &mut Body, arg: Option<&'a ast::Expr>, span: Span) -> ir::Expr {
+        match arg {
+            Some(e) => self.infer(b, e),
+            None => error_expr(span),
+        }
+    }
+
+    fn builtin(&mut self, b: &mut Body, name: &'static str, args: &'a [ast::Arg], span: Span) -> ir::Expr {
+        let generator = match args {
+            [a] if a.name.is_none() && matches!(a.value.kind, A::Generator { .. }) => Some(&a.value),
+            _ => None,
+        };
+        let agg = match name {
+            "sum" => Some(Agg::Sum),
+            "any" => Some(Agg::Any),
+            "all" => Some(Agg::All),
+            "count" => Some(Agg::Count),
+            "min" if generator.is_some() => Some(Agg::Min),
+            "max" if generator.is_some() => Some(Agg::Max),
+            _ => None,
+        };
+        if let Some(agg) = agg {
+            let Some(g) = generator else {
+                self.err("type", format!("`{name}` takes a generator, like `{name}(x.amount for x in xs)`"), span);
+                return error_expr(span);
+            };
+            return self.aggregate(b, agg, g, span);
+        }
+        let builtin = |op: Builtin, args: Vec<ir::Expr>, ty: Type| mk(K::Builtin { op, args }, ty, span);
+        match name {
+            "min" | "max" => {
+                if args.len() < 2 || args.iter().any(|a| a.name.is_some()) {
+                    self.err("type", format!("`{name}` takes two or more values, or a generator: `{name}(x.amount for x in xs)`"), span);
+                    return error_expr(span);
+                }
+                let xs: Vec<ir::Expr> = args.iter().map(|a| self.infer(b, &a.value)).collect();
+                let mut ty = xs[0].ty.clone();
+                for x in &xs[1..] {
+                    match join(&ty, &x.ty) {
+                        Some(t) => ty = t,
+                        None => ty = Type::Text,
+                    }
+                }
+                if has_error(&ty) {
+                    return error_expr(span);
+                }
+                if !is_numeric(&ty) {
+                    let found: Vec<String> = xs.iter().map(|x| format!("`{}`", self.ty_name(&x.ty))).collect();
+                    self.err("type", format!("`{name}` needs values of one numeric type, found {}", found.join(", ")), span);
+                    return error_expr(span);
+                }
+                let xs = xs.into_iter().map(|x| convert(x, &ty)).collect();
+                let op = if name == "min" { Builtin::Min } else { Builtin::Max };
+                builtin(op, xs, ty)
+            }
+            "abs" | "floor" | "ceil" | "len" | "year" | "month" | "day" => {
+                let bound = self.bind_args(args, &["x"], name, true);
+                self.missing_args(&bound, &["x"], 1, name, span);
+                let x = self.arg_infer(b, bound[0], span);
+                if has_error(&x.ty) {
+                    return error_expr(span);
+                }
+                let (op, ty) = match (name, &x.ty) {
+                    ("abs", t) if is_numeric(t) => (Builtin::Abs, Some(t.clone())),
+                    ("floor" | "ceil", Type::Int | Type::Number) => (round_op(name), Some(Type::Int)),
+                    ("floor" | "ceil", Type::Money) => (round_op(name), Some(Type::Money)),
+                    ("len", Type::List(_) | Type::Dict(..)) => (Builtin::Len, Some(Type::Int)),
+                    ("year", Type::Date) => (Builtin::Year, Some(Type::Int)),
+                    ("month", Type::Date) => (Builtin::Month, Some(Type::Int)),
+                    ("day", Type::Date) => (Builtin::Day, Some(Type::Int)),
+                    _ => (Builtin::Abs, None),
+                };
+                let Some(ty) = ty else {
+                    let msg = format!("`{name}` does not take `{}`", self.ty_name(&x.ty));
+                    self.err("type", msg, x.span);
+                    return error_expr(span);
+                };
+                let x = if matches!(op, Builtin::Floor | Builtin::Ceil) { promote(x) } else { x };
+                builtin(op, vec![x], ty)
+            }
+            "round" => {
+                let names = ["x", "digits"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 1, name, span);
+                let x = self.arg_infer(b, bound[0], span);
+                let digits = match bound[1] {
+                    Some(d) => self.check(b, d, &Type::Int),
+                    None => mk(K::Lit(Lit::Int(0.into())), Type::Int, span),
+                };
+                let x = match &x.ty {
+                    Type::Error => return error_expr(span),
+                    Type::Int => promote(x),
+                    Type::Number | Type::Money | Type::Percent => x,
+                    other => {
+                        let msg = format!("`round` does not take `{}`", self.ty_name(other));
+                        self.err("type", msg, x.span);
+                        return error_expr(span);
+                    }
+                };
+                let ty = x.ty.clone();
+                builtin(Builtin::Round, vec![x, digits], ty)
+            }
+            "range" => {
+                let names = ["start", "stop"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 2, name, span);
+                let xs = bound.iter().map(|a| self.arg_check(b, *a, &Type::Int, span)).collect();
+                builtin(Builtin::Range, xs, Type::List(Box::new(Type::Int)))
+            }
+            "add_months" => {
+                let names = ["d", "n"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 2, name, span);
+                let d = self.arg_check(b, bound[0], &Type::Date, span);
+                let n = self.arg_check(b, bound[1], &Type::Int, span);
+                builtin(Builtin::AddMonths, vec![d, n], Type::Date)
+            }
+            "date" => {
+                let names = ["year", "month", "day"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 3, name, span);
+                let xs: Vec<ir::Expr> = bound.iter().map(|a| self.arg_check(b, *a, &Type::Int, span)).collect();
+                if xs.iter().any(|x| has_error(&x.ty)) {
+                    return error_expr(span);
+                }
+                let lits: Vec<i64> = xs
+                    .iter()
+                    .filter_map(|x| match &x.kind {
+                        K::Lit(Lit::Int(n)) => i64::try_from(n).ok(),
+                        _ => None,
+                    })
+                    .collect();
+                let [y, m, d] = lits.as_slice() else {
+                    return builtin(Builtin::Date, xs, Type::Date);
+                };
+                let valid = (1..=9999).contains(y)
+                    && (1..=12).contains(m)
+                    && (1..=31).contains(d)
+                    && value::civil_from_days(value::days_from_civil(*y, *m as u32, *d as u32)) == (*y, *m as u32, *d as u32);
+                if !valid {
+                    self.err("type", format!("invalid date {y:04}-{m:02}-{d:02}"), span);
+                    return error_expr(span);
+                }
+                mk(K::Lit(Lit::Date(value::days_from_civil(*y, *m as u32, *d as u32))), Type::Date, span)
+            }
+            "must" | "may" | "must_not" => {
+                let names: &[&str] = match name {
+                    "must" => &["who", "action", "by", "else_"],
+                    "may" => &["who", "action"],
+                    _ => &["who", "action", "else_"],
+                };
+                let bound = self.bind_args(args, names, name, true);
+                self.missing_args(&bound, names, 2, name, span);
+                let who = self.arg_infer(b, bound[0], span);
+                let action = self.arg_check(b, bound[1], &Type::Text, span);
+                let opt_date = Type::Optional(Box::new(Type::Date));
+                let (op, xs) = match name {
+                    "may" => (Builtin::May, vec![who, action]),
+                    "must" => {
+                        let by = match bound[2] {
+                            Some(e) => self.check(b, e, &opt_date),
+                            None => mk(K::NoneLit, opt_date, span),
+                        };
+                        let else_ = self.else_arg(b, bound[3], span);
+                        (Builtin::Must, vec![who, action, by, else_])
+                    }
+                    _ => {
+                        let else_ = self.else_arg(b, bound[2], span);
+                        (Builtin::MustNot, vec![who, action, mk(K::NoneLit, opt_date, span), else_])
+                    }
+                };
+                builtin(op, xs, Type::Norm)
+            }
+            _ => {
+                self.err("name", format!("unknown function `{name}`"), span);
+                error_expr(span)
+            }
+        }
+    }
+
+    /// `else_=` of `must`/`must_not`: always an optional in the IR.
+    fn else_arg(&mut self, b: &mut Body, arg: Option<&'a ast::Expr>, span: Span) -> ir::Expr {
+        let Some(e) = arg else {
+            return mk(K::NoneLit, Type::Optional(Box::new(Type::Unit)), span);
+        };
+        let x = self.infer(b, e);
+        match &x.ty {
+            Type::Optional(_) | Type::Error => x,
+            t => {
+                let want = Type::Optional(Box::new(t.clone()));
+                some(x, &want)
+            }
+        }
+    }
+
+    fn aggregate(&mut self, b: &mut Body, agg: Agg, g: &'a ast::Expr, span: Span) -> ir::Expr {
+        let A::Generator { elem, var, iter, cond } = &g.kind else {
+            return error_expr(span);
+        };
+        if b.ctx == Ctx::Const {
+            self.err("type", "constants cannot use aggregates", span);
+            return error_expr(span);
+        }
+        let iter = self.infer(b, iter);
+        let elem_ty = match &iter.ty {
+            Type::List(t) => (**t).clone(),
+            Type::Error => Type::Error,
+            other => {
+                let msg = format!("`for` needs a list, found `{}`", self.ty_name(other));
+                self.err("type", msg, iter.span);
+                Type::Error
+            }
+        };
+        b.scopes.push(HashMap::new());
+        self.check_unbound(b, var);
+        let v = b.bind(&var.name, elem_ty, var.span);
+        let cond = cond.as_ref().map(|c| Box::new(self.check(b, c, &Type::Bool)));
+        let (elem, ty) = match agg {
+            Agg::Any | Agg::All => (self.check(b, elem, &Type::Bool), Type::Bool),
+            Agg::Count => (self.infer(b, elem), Type::Int),
+            Agg::Sum | Agg::Min | Agg::Max => {
+                let x = self.infer(b, elem);
+                let ty = if is_numeric(&x.ty) || has_error(&x.ty) {
+                    x.ty.clone()
+                } else {
+                    let msg = format!("this aggregate needs numbers, money or percents, found `{}`", self.ty_name(&x.ty));
+                    self.err("type", msg, x.span);
+                    Type::Error
+                };
+                (x, ty)
+            }
+        };
+        b.scopes.pop();
+        mk(K::Aggregate { agg, var: v, iter: Box::new(iter), cond, elem: Box::new(elem) }, ty, span)
+    }
+}
+
+// ------------------------------------------------------------------ helpers
+
+fn qualify(path: &str, name: &str) -> String {
+    if path.is_empty() { name.to_string() } else { format!("{path}.{name}") }
+}
+
+fn join_idents(ids: &[ast::Ident]) -> String {
+    ids.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".")
+}
+
+fn idents_span(ids: &[ast::Ident], fallback: Span) -> Span {
+    match (ids.first(), ids.last()) {
+        (Some(a), Some(b)) => a.span.to(b.span),
+        _ => fallback,
+    }
+}
+
+/// First line of a statement, for diagnostics (multi-line spans render poorly).
+fn head(s: &ast::Stmt) -> Span {
+    match s {
+        ast::Stmt::If { branches, span, .. } => branches.first().map_or(*span, |(c, _)| c.span),
+        ast::Stmt::Match { scrutinee, .. } => scrutinee.span,
+        ast::Stmt::Rule(r) => r.cite.span,
+        other => other.span(),
+    }
+}
+
+fn pattern_span(p: &ast::Pattern) -> Span {
+    match p {
+        ast::Pattern::Wildcard(span) | ast::Pattern::None(span) => *span,
+        ast::Pattern::Name(id) => id.span,
+        ast::Pattern::Path(ids) => idents_span(ids, Span::default()),
+    }
+}
+
+fn plural(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
+
+/// `a.b.c` as its names, when the expression is only names and attributes.
+fn flatten(e: &ast::Expr) -> Option<Vec<&ast::Ident>> {
+    match &e.kind {
+        A::Name(id) => Some(vec![id]),
+        A::Attr { base, attr } => {
+            let mut parts = flatten(base)?;
+            parts.push(attr);
+            Some(parts)
+        }
+        _ => None,
+    }
+}
+
+fn mk(kind: K, ty: Type, span: Span) -> ir::Expr {
+    ir::Expr { kind, ty, span }
+}
+
+/// Placeholder after an error. Its `Type::Error` silences follow-up errors.
+fn error_expr(span: Span) -> ir::Expr {
+    mk(K::Lit(Lit::Bool(false)), Type::Error, span)
+}
+
+fn some(x: ir::Expr, want: &Type) -> ir::Expr {
+    if has_error(&x.ty) {
+        return x;
+    }
+    let span = x.span;
+    mk(K::Some(Box::new(x)), want.clone(), span)
+}
+
+fn round_op(name: &str) -> Builtin {
+    if name == "floor" { Builtin::Floor } else { Builtin::Ceil }
+}
+
+fn has_error(t: &Type) -> bool {
+    match t {
+        Type::Error => true,
+        Type::Optional(x) | Type::List(x) => has_error(x),
+        Type::Dict(k, v) => has_error(k) || has_error(v),
+        _ => false,
+    }
+}
+
+fn is_numeric(t: &Type) -> bool {
+    matches!(t, Type::Int | Type::Number | Type::Money | Type::Percent)
+}
+
+fn equatable(t: &Type) -> bool {
+    match t {
+        Type::Record(_) | Type::List(_) | Type::Dict(..) | Type::Norm | Type::Unit => false,
+        Type::Optional(x) => equatable(x),
+        _ => true,
+    }
+}
+
+fn optional_of(t: &Type) -> Type {
+    match t {
+        Type::Optional(_) | Type::Error => t.clone(),
+        _ => Type::Optional(Box::new(t.clone())),
+    }
+}
+
+/// The type both `a` and `b` convert to, if any.
+fn join(a: &Type, b: &Type) -> Option<Type> {
+    if a == b {
+        return Some(a.clone());
+    }
+    if has_error(a) || has_error(b) {
+        return Some(Type::Error);
+    }
+    match (a, b) {
+        (Type::Int, Type::Number) | (Type::Number, Type::Int) => Some(Type::Number),
+        (Type::Optional(x), y) | (y, Type::Optional(x)) if !matches!(y, Type::Optional(_)) => {
+            join(x, y).map(|t| Type::Optional(Box::new(t)))
+        }
+        _ => None,
+    }
+}
+
+/// Implicit conversions: `Int` to `Number`, `T` to `Optional[T]`, and element-wise for list literals.
+fn can_convert(e: &ir::Expr, to: &Type) -> bool {
+    if e.ty == *to || has_error(&e.ty) || has_error(to) {
+        return true;
+    }
+    match (&e.ty, to) {
+        (Type::Int, Type::Number) => true,
+        (t, Type::Optional(inner)) if !matches!(t, Type::Optional(_)) => can_convert(e, inner),
+        (Type::List(_), Type::List(inner)) => match &e.kind {
+            K::List(items) => items.iter().all(|i| can_convert(i, inner)),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Apply a conversion `can_convert` allowed.
+fn convert(e: ir::Expr, to: &Type) -> ir::Expr {
+    if e.ty == *to || has_error(&e.ty) || has_error(to) {
+        return e;
+    }
+    match (&e.ty, to) {
+        (Type::Int, Type::Number) => promote(e),
+        (_, Type::Optional(inner)) => {
+            let x = convert(e, inner);
+            some(x, to)
+        }
+        (Type::List(_), Type::List(inner)) => match e.kind {
+            K::List(items) => mk(K::List(items.into_iter().map(|i| convert(i, inner)).collect()), to.clone(), e.span),
+            kind => ir::Expr { kind, ..e },
+        },
+        _ => e,
+    }
+}
+
+/// `Int` to `Number`; literals are converted in place.
+fn promote(e: ir::Expr) -> ir::Expr {
+    if e.ty != Type::Int {
+        return e;
+    }
+    let span = e.span;
+    match e.kind {
+        K::Lit(Lit::Int(n)) => mk(K::Lit(Lit::Num(BigRational::from_integer(n))), Type::Number, span),
+        kind => mk(K::IntToNum(Box::new(ir::Expr { kind, ty: Type::Int, span })), Type::Number, span),
+    }
+}
+
+fn remap_block(block: &mut ir::Block, map: &[LocalId]) {
+    for s in block {
+        match s {
+            ir::Stmt::Let { local, value } => {
+                *local = map[local.0 as usize];
+                remap_expr(value, map);
+            }
+            ir::Stmt::Return(e) => remap_expr(e, map),
+            ir::Stmt::If { cond, then, else_ } => {
+                remap_expr(cond, map);
+                remap_block(then, map);
+                remap_block(else_, map);
+            }
+            ir::Stmt::Match { scrutinee, arms, .. } => {
+                remap_expr(scrutinee, map);
+                for arm in arms {
+                    if let ir::Pat::Some(l) = &mut arm.pat {
+                        *l = map[l.0 as usize];
+                    }
+                    remap_block(&mut arm.body, map);
+                }
+            }
+            ir::Stmt::Rules(g) => {
+                for r in &mut g.rules {
+                    if let Some(c) = &mut r.cond {
+                        remap_expr(c, map);
+                    }
+                    remap_block(&mut r.body, map);
+                }
+            }
+            ir::Stmt::Assert { cond, .. } | ir::Stmt::Assume { cond, .. } => remap_expr(cond, map),
+        }
+    }
+}
+
+fn remap_expr(e: &mut ir::Expr, map: &[LocalId]) {
+    match &mut e.kind {
+        K::Local(l) => *l = map[l.0 as usize],
+        K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } => remap_expr(x, map),
+        K::Call { args, .. } | K::Builtin { args, .. } | K::List(args) | K::Record { fields: args, .. } => {
+            args.iter_mut().for_each(|a| remap_expr(a, map))
+        }
+        K::Binary { lhs, rhs, .. } | K::Index { base: lhs, index: rhs } => {
+            remap_expr(lhs, map);
+            remap_expr(rhs, map);
+        }
+        K::If { cond, then, else_ } => {
+            remap_expr(cond, map);
+            remap_expr(then, map);
+            remap_expr(else_, map);
+        }
+        K::Aggregate { var, iter, cond, elem, .. } => {
+            *var = map[var.0 as usize];
+            remap_expr(iter, map);
+            if let Some(c) = cond {
+                remap_expr(c, map);
+            }
+            remap_expr(elem, map);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------- dump
+
+pub fn type_name(p: &ir::Program, t: &Type) -> String {
+    match t {
+        Type::Bool => "Bool".into(),
+        Type::Int => "Int".into(),
+        Type::Number => "Number".into(),
+        Type::Money => "Money".into(),
+        Type::Percent => "Percent".into(),
+        Type::Text => "Text".into(),
+        Type::Date => "Date".into(),
+        Type::Norm => "Norm".into(),
+        Type::Unit => "Unit".into(),
+        Type::Error => "?".into(),
+        Type::Enum(e) => p.enum_(*e).name.clone(),
+        Type::Record(r) => p.record(*r).name.clone(),
+        Type::Optional(x) => format!("Optional[{}]", type_name(p, x)),
+        Type::List(x) => format!("list[{}]", type_name(p, x)),
+        Type::Dict(k, v) => format!("dict[{}, {}]", type_name(p, k), type_name(p, v)),
+    }
+}
+
+/// Readable dump of the typed IR, without spans. Used by snapshot tests.
+pub fn dump(p: &ir::Program) -> String {
+    let mut out = String::new();
+    for e in &p.enums {
+        writeln!(out, "enum {}: {}", e.qualified, e.variants.join(", ")).ok();
+    }
+    for r in &p.records {
+        let fields: Vec<String> = r.fields.iter().map(|(n, t)| format!("{n}: {}", type_name(p, t))).collect();
+        writeln!(out, "record {}({})", r.qualified, fields.join(", ")).ok();
+    }
+    for c in &p.consts {
+        writeln!(out, "const {}: {} = {}", c.qualified, type_name(p, &c.ty), Dump { p, f: None }.expr(&c.value)).ok();
+    }
+    for f in &p.funcs {
+        let params: Vec<String> = f.params.iter().map(|l| f.local(*l)).map(|l| format!("{}: {}", l.name, type_name(p, &l.ty))).collect();
+        let flags = if f.is_check {
+            " @check"
+        } else if f.is_amendment {
+            " @amends (rules merged into the target)"
+        } else {
+            ""
+        };
+        writeln!(out, "def {}({}) -> {}{flags}", f.qualified, params.join(", "), type_name(p, &f.ret)).ok();
+        Dump { p, f: Some(f) }.block(&mut out, &f.body, 1);
+    }
+    out
+}
+
+/// `AddMonths` -> `add_months`
+fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            out.push('_');
+        }
+        out.extend(c.to_lowercase());
+    }
+    out
+}
+
+struct Dump<'p> {
+    p: &'p ir::Program,
+    f: Option<&'p ir::Func>,
+}
+
+impl Dump<'_> {
+    fn block(&self, out: &mut String, block: &ir::Block, depth: usize) {
+        let pad = "  ".repeat(depth);
+        for s in block {
+            match s {
+                ir::Stmt::Let { local, value } => {
+                    let l = self.local(*local);
+                    writeln!(out, "{pad}{}: {} = {}", l.0, type_name(self.p, &l.1), self.expr(value)).ok();
+                }
+                ir::Stmt::Return(e) => {
+                    writeln!(out, "{pad}return {}", self.expr(e)).ok();
+                }
+                ir::Stmt::If { cond, then, else_ } => {
+                    writeln!(out, "{pad}if {}:", self.expr(cond)).ok();
+                    self.block(out, then, depth + 1);
+                    if !else_.is_empty() {
+                        writeln!(out, "{pad}else:").ok();
+                        self.block(out, else_, depth + 1);
+                    }
+                }
+                ir::Stmt::Match { scrutinee, arms, .. } => {
+                    writeln!(out, "{pad}match {}:", self.expr(scrutinee)).ok();
+                    for arm in arms {
+                        let pat = match &arm.pat {
+                            ir::Pat::Variant(e, i) => {
+                                let info = self.p.enum_(*e);
+                                format!("{}.{}", info.name, info.variants[*i as usize])
+                            }
+                            ir::Pat::None => "None".into(),
+                            ir::Pat::Some(l) => format!("some({})", self.local(*l).0),
+                            ir::Pat::Wildcard => "_".into(),
+                        };
+                        writeln!(out, "{pad}  case {pat}:").ok();
+                        self.block(out, &arm.body, depth + 2);
+                    }
+                }
+                ir::Stmt::Rules(g) => {
+                    writeln!(out, "{pad}rules:").ok();
+                    for r in &g.rules {
+                        let mut head = format!("{pad}  rule {:?}", r.cite);
+                        if let Some(c) = &r.cond {
+                            write!(head, " if {}", self.expr(c)).ok();
+                        }
+                        if r.is_else {
+                            head.push_str(" else");
+                        }
+                        if !r.beats.is_empty() {
+                            write!(head, " beats {:?}", r.beats).ok();
+                        }
+                        if self.f.is_some_and(|f| f.qualified != r.origin) {
+                            write!(head, " from {}", r.origin).ok();
+                        }
+                        writeln!(out, "{head}:").ok();
+                        if let Some(q) = &r.quote {
+                            writeln!(out, "{pad}    {q:?}").ok();
+                        }
+                        self.block(out, &r.body, depth + 2);
+                    }
+                }
+                ir::Stmt::Assert { cond, .. } => {
+                    writeln!(out, "{pad}assert {}", self.expr(cond)).ok();
+                }
+                ir::Stmt::Assume { cond, .. } => {
+                    writeln!(out, "{pad}assume {}", self.expr(cond)).ok();
+                }
+            }
+        }
+    }
+
+    fn local(&self, l: LocalId) -> (String, Type) {
+        match self.f.and_then(|f| f.locals.get(l.0 as usize)) {
+            Some(local) => (local.name.clone(), local.ty.clone()),
+            None => (format!("local{}", l.0), Type::Error),
+        }
+    }
+
+    fn list(&self, xs: &[ir::Expr]) -> String {
+        xs.iter().map(|x| self.expr(x)).collect::<Vec<_>>().join(", ")
+    }
+
+    fn expr(&self, e: &ir::Expr) -> String {
+        match &e.kind {
+            K::Lit(Lit::Bool(v)) => if *v { "True" } else { "False" }.into(),
+            K::Lit(Lit::Int(n)) => n.to_string(),
+            K::Lit(Lit::Num(r)) => match e.ty {
+                Type::Money if r < &BigRational::from_integer(0.into()) => format!("-${}", value::format_rational(&-r)),
+                Type::Money => format!("${}", value::format_rational(r)),
+                Type::Percent => format!("{}%", value::format_rational(&(r * BigRational::from_integer(100.into())))),
+                _ => value::format_rational(r),
+            },
+            K::Lit(Lit::Text(s)) => format!("{s:?}"),
+            K::Lit(Lit::Date(d)) => value::format_date(*d),
+            K::NoneLit => format!("None:{}", type_name(self.p, &e.ty)),
+            K::Some(x) => format!("some({})", self.expr(x)),
+            K::IntToNum(x) => format!("num({})", self.expr(x)),
+            K::Local(l) => self.local(*l).0,
+            K::Const(c) => self.p.const_(*c).name.clone(),
+            K::Field { base, index } => {
+                let name = match &base.ty {
+                    Type::Record(r) => self.p.record(*r).fields[*index as usize].0.clone(),
+                    _ => format!("#{index}"),
+                };
+                format!("{}.{name}", self.expr(base))
+            }
+            K::Call { func, args } => format!("{}({})", self.p.func(*func).name, self.list(args)),
+            K::Builtin { op, args } => format!("{}({})", snake_case(&format!("{op:?}")), self.list(args)),
+            K::Unary { op: ir::UnOp::Neg, expr } => format!("-{}", self.expr(expr)),
+            K::Unary { op: ir::UnOp::Not, expr } => format!("not {}", self.expr(expr)),
+            K::Binary { op, lhs, rhs } => {
+                let sym = match op {
+                    BinOp::Add => "+",
+                    BinOp::Sub => "-",
+                    BinOp::Mul => "*",
+                    BinOp::Div => "/",
+                    BinOp::And => "and",
+                    BinOp::Or => "or",
+                    BinOp::Eq => "==",
+                    BinOp::Ne => "!=",
+                    BinOp::Lt => "<",
+                    BinOp::Le => "<=",
+                    BinOp::Gt => ">",
+                    BinOp::Ge => ">=",
+                };
+                format!("({} {sym} {})", self.expr(lhs), self.expr(rhs))
+            }
+            K::If { cond, then, else_ } => format!("({} if {} else {})", self.expr(then), self.expr(cond), self.expr(else_)),
+            K::Variant { enum_id, index } => {
+                let info = self.p.enum_(*enum_id);
+                format!("{}.{}", info.name, info.variants[*index as usize])
+            }
+            K::Record { record, fields } => {
+                let info = self.p.record(*record);
+                let fields: Vec<String> = info.fields.iter().zip(fields).map(|((n, _), v)| format!("{n}={}", self.expr(v))).collect();
+                format!("{}({})", info.name, fields.join(", "))
+            }
+            K::List(items) => format!("[{}]", self.list(items)),
+            K::Index { base, index } => format!("{}[{}]", self.expr(base), self.expr(index)),
+            K::Aggregate { agg, var, iter, cond, elem } => {
+                let cond = cond.as_ref().map(|c| format!(" if {}", self.expr(c))).unwrap_or_default();
+                let agg = format!("{agg:?}").to_lowercase();
+                format!("{agg}({} for {} in {}{cond})", self.expr(elem), self.local(*var).0, self.expr(iter))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dump;
+    use crate::compile_sources;
+
+    /// Compile and dump the IR; panics with the rendered diagnostics on errors.
+    fn ir(files: &[(&str, &str)]) -> String {
+        let c = compile_sources(files);
+        assert!(c.diagnostics.is_empty(), "{}", c.sources.render(&c.diagnostics));
+        dump(&c.program)
+    }
+
+    /// Rendered diagnostics of a program that must have errors.
+    fn errors(files: &[(&str, &str)]) -> String {
+        let c = compile_sources(files);
+        assert!(c.has_errors(), "expected errors, got:\n{}", dump(&c.program));
+        c.sources.render(&c.diagnostics)
+    }
+
+    #[test]
+    fn spec_example_art77() {
+        let src = r#""""Art. 77 TUIR: Determinazione dell'imposta."""
+
+class Company:
+    net_income: Money
+    financial_intermediary: Bool
+
+def ires_rate(c: Company) -> Percent:
+    rule "77.1":
+        "con l'aliquota del 24 per cento"
+        return 24%
+    rule "L. 208/2015, 1.65" if c.financial_intermediary, beats "77.1":
+        return 27.5%
+
+def ires(c: Company) -> Money:
+    return ires_rate(c) * c.net_income
+
+@check
+def rate_is_bounded(c: Company):
+    assert ires_rate(c) <= 30%
+"#;
+        insta::assert_snapshot!(ir(&[("tuir.art77", src)]), @r#"
+        record tuir.art77.Company(net_income: Money, financial_intermediary: Bool)
+        def tuir.art77.ires_rate(c: Company) -> Percent
+          rules:
+            rule "77.1":
+              "con l'aliquota del 24 per cento"
+              return 24%
+            rule "L. 208/2015, 1.65" if c.financial_intermediary beats [0]:
+              return 27.5%
+        def tuir.art77.ires(c: Company) -> Money
+          return (ires_rate(c) * c.net_income)
+        def tuir.art77.rate_is_bounded(c: Company) -> Unit @check
+          assert (ires_rate(c) <= 30%)
+        "#);
+    }
+
+    #[test]
+    fn conversions_units_and_chains() {
+        let src = r#"
+class Filing(Enum):
+    JOINT
+    SINGLE
+
+class Person:
+    filing: Filing
+    income: Money
+    kids: Int
+    spouse: Optional[Text]
+    born: Date
+
+LIMIT = $10_000
+RATE: Number = 2
+
+def f(p: Person, y: Int) -> Number:
+    a = p.income * 3
+    b = p.income / $2
+    c = 2026 < y <= 2030
+    d = p.filing == JOINT
+    e = p.spouse == None
+    g = p.spouse == "Ann"
+    h = p.born + 30
+    i = date(2025, 4, 15) - p.born
+    j = date(y, 1, 1)
+    k = p.income * 3.5%
+    m = 1 / 3
+    q = p.income * p.kids
+    share = 96% * 2.5
+    later = add_months(p.born, 1)
+    return y + RATE * 1.5 if c else m
+
+def shadow(year: Int, d: Date) -> Int:
+    assume year > 1900
+    return year + 1
+
+@check
+def adults_pay(p: Person):
+    assume p.kids >= 0 and not (p.filing == SINGLE)
+    assert f(p, 2027) >= 0
+"#;
+        insta::assert_snapshot!(ir(&[("law", src)]), @r#"
+        enum law.Filing: JOINT, SINGLE
+        record law.Person(filing: Filing, income: Money, kids: Int, spouse: Optional[Text], born: Date)
+        const law.LIMIT: Money = $10000
+        const law.RATE: Number = 2
+        def law.f(p: Person, y: Int) -> Number
+          a: Money = (p.income * 3)
+          b: Number = (p.income / $2)
+          c: Bool = ((2026 < y) and (y <= 2030))
+          d: Bool = (p.filing == Filing.JOINT)
+          e: Bool = (p.spouse == None:Optional[Text])
+          g: Bool = (p.spouse == some("Ann"))
+          h: Date = (p.born + 30)
+          i: Int = (2025-04-15 - p.born)
+          j: Date = date(y, 1, 1)
+          k: Money = (p.income * 3.5%)
+          m: Number = (1 / 3)
+          q: Money = (p.income * num(p.kids))
+          share: Number = (96% * 2.5)
+          later: Date = add_months(p.born, 1)
+          return ((num(y) + (RATE * 1.5)) if c else m)
+        def law.shadow(year: Int, d: Date) -> Int
+          assume (year > 1900)
+          return (year + 1)
+        def law.adults_pay(p: Person) -> Unit @check
+          assume ((p.kids >= 0) and not (p.filing == Filing.SINGLE))
+          assert (f(p, 2027) >= 0)
+        "#);
+    }
+
+    #[test]
+    fn match_optional_enum_and_if() {
+        let src = r#"
+class Filing(Enum):
+    JOINT
+    SINGLE
+
+class Loss:
+    amount: Money
+
+def g(f: Filing, l: Optional[Loss], n: Int) -> Money:
+    match l:
+        case None:
+            return $0
+        case loss:
+            pass
+    match f:
+        case Filing.JOINT:
+            x = $1
+        case SINGLE:
+            x = $2
+    if n > 1:
+        return $1
+    elif n > 0:
+        return $2
+    else:
+        return min($1, $3)
+
+def opt(n: Int) -> Optional[Number]:
+    if n > 0:
+        return n
+    return None if n < 0 else 1.5
+"#;
+        insta::assert_snapshot!(ir(&[("law", src)]), @"
+        enum law.Filing: JOINT, SINGLE
+        record law.Loss(amount: Money)
+        def law.g(f: Filing, l: Optional[Loss], n: Int) -> Money
+          match l:
+            case None:
+              return $0
+            case some(loss):
+          match f:
+            case Filing.JOINT:
+              x: Money = $1
+            case Filing.SINGLE:
+              x: Money = $2
+          if (n > 1):
+            return $1
+          else:
+            if (n > 0):
+              return $2
+            else:
+              return min($1, $3)
+        def law.opt(n: Int) -> Optional[Number]
+          if (n > 0):
+            return some(num(n))
+          return (None:Optional[Number] if (n < 0) else some(1.5))
+        ");
+    }
+
+    #[test]
+    fn builtins_aggregates_norms_records() {
+        let src = r#"
+class Loss:
+    amount: Money
+    year: Int
+
+class Party:
+    name: Text
+
+def total(ls: list[Loss], rev: dict[Int, Money], p: Party) -> Money:
+    s = sum(l.amount for l in ls if l.year > 2020)
+    n = count(l for l in ls)
+    big = any(l.amount > $5 for l in ls)
+    lo = min(l.amount for l in ls)
+    r = round(s * 10%, 2)
+    fl = floor(1.5)
+    xs = [1, 2.5]
+    first = ls[0]
+    k = rev[2024]
+    rg = range(0, len(ls))
+    duty = must(p, "pay", by=date(2025, 6, 30), else_=$100)
+    perm = may(p, "appeal")
+    ban = must_not(who=p, action="sell")
+    made = Loss(year=2024, amount=$3)
+    return max(s, k, abs(-$1))
+"#;
+        insta::assert_snapshot!(ir(&[("law", src)]), @r#"
+        record law.Loss(amount: Money, year: Int)
+        record law.Party(name: Text)
+        def law.total(ls: list[Loss], rev: dict[Int, Money], p: Party) -> Money
+          s: Money = sum(l.amount for l in ls if (l.year > 2020))
+          n: Int = count(l for l in ls)
+          big: Bool = any((l.amount > $5) for l in ls)
+          lo: Money = min(l.amount for l in ls)
+          r: Money = round((s * 10%), 2)
+          fl: Int = floor(1.5)
+          xs: list[Number] = [1, 2.5]
+          first: Loss = ls[0]
+          k: Money = rev[2024]
+          rg: list[Int] = range(0, len(ls))
+          duty: Norm = must(p, "pay", some(2025-06-30), some($100))
+          perm: Norm = may(p, "appeal")
+          ban: Norm = must_not(p, "sell", None:Optional[Date], None:Optional[Unit])
+          made: Loss = Loss(amount=$3, year=2024)
+          return max(s, k, abs(-$1))
+        "#);
+    }
+
+    #[test]
+    fn imports_and_amendments() {
+        let base = r#"
+class Case:
+    filed: Date
+    debt: Money
+
+def debt_limit(case: Case) -> Money:
+    limit = $2_725_625
+    rule "(1)(A)":
+        return limit
+    rule "(1)(B)" if case.debt > limit:
+        return $0
+"#;
+        let cares = r#"
+from usc.s1182 import Case, debt_limit
+
+@amends(debt_limit)
+def cares_limit(c: Case) -> Money:
+    rule "Pub. L. 116-136" if c.filed >= date(2020, 3, 27), beats "(1)(A)":
+        extra = $7_500_000
+        return extra
+
+@amends(usc.s1182.debt_limit)
+def later(c: Case) -> Money:
+    rule "later" else:
+        return c.debt
+
+def use(c: Case) -> Money:
+    return debt_limit(c)
+"#;
+        insta::assert_snapshot!(ir(&[("cares", cares), ("usc.s1182", base)]), @r#"
+        record usc.s1182.Case(filed: Date, debt: Money)
+        def usc.s1182.debt_limit(case: Case) -> Money
+          limit: Money = $2725625
+          rules:
+            rule "(1)(A)":
+              return limit
+            rule "(1)(B)" if (case.debt > limit):
+              return $0
+            rule "Pub. L. 116-136" if (case.filed >= 2020-03-27) beats [0] from cares.cares_limit:
+              extra: Money = $7500000
+              return extra
+            rule "later" else from cares.later:
+              return case.debt
+        def cares.cares_limit(c: Case) -> Money @amends (rules merged into the target)
+        def cares.later(c: Case) -> Money @amends (rules merged into the target)
+        def cares.use(c: Case) -> Money
+          return debt_limit(c)
+        "#);
+    }
+
+    #[test]
+    fn unit_errors() {
+        let src = r#"
+def f(a: Money, b: Percent, t: Text) -> Money:
+    x = a * a
+    y = a + b
+    z = t < "b"
+    w = x + 1
+    return 5
+"#;
+        insta::assert_snapshot!(errors(&[("law", src)]), @r#"
+        [type] Error: cannot multiply `Money` and `Money`
+           ╭─[ law.stone:3:9 ]
+           │
+         3 │     x = a * a
+           │         ┬───┬  
+           │         ╰────── `Money`
+           │             │  
+           │             ╰── `Money`
+           │ 
+           │ Note: see the unit table in docs/spec.md, section 3
+        ───╯
+        [type] Error: cannot add `Money` and `Percent`
+           ╭─[ law.stone:4:9 ]
+           │
+         4 │     y = a + b
+           │         ┬───┬  
+           │         ╰────── `Money`
+           │             │  
+           │             ╰── `Percent`
+           │ 
+           │ Note: see the unit table in docs/spec.md, section 3
+        ───╯
+        [type] Error: `<` compares numbers, money, percents and dates, not `Text`
+           ╭─[ law.stone:5:9 ]
+           │
+         5 │     z = t < "b"
+        ───╯
+        [type] Error: expected `Money`, found `Int`
+           ╭─[ law.stone:7:12 ]
+           │
+         7 │     return 5
+           │ 
+           │ Note: write money with a currency sign, like `$100`
+        ───╯
+        "#);
+    }
+
+    #[test]
+    fn name_errors() {
+        let src = r#"
+from other import Missing
+
+class Filing(Enum):
+    JOINT
+    SINGLE
+
+class Status(Enum):
+    JOINT
+    OTHER
+
+class Filing:
+    a: Int
+
+def f(n: Int) -> Int:
+    n = 2
+    y = JOINT
+    z = Filing.TRIPLE
+    return unknown + n
+"#;
+        insta::assert_snapshot!(errors(&[("law", src), ("other", "X = 1\n")]), @"
+        [name] Error: `Filing` is defined twice in this module
+            ╭─[ law.stone:12:7 ]
+            │
+         12 │ class Filing:
+            │
+            ├─[ law.stone:12:7 ]
+            │
+          4 │ class Filing(Enum):
+            │       ───┬──  
+            │          ╰──── first defined here
+        ────╯
+        [name] Error: module `other` has no `Missing`
+           ╭─[ law.stone:2:19 ]
+           │
+         2 │ from other import Missing
+        ───╯
+        [name] Error: `n` is already bound; a name is bound once per function
+            ╭─[ law.stone:16:5 ]
+            │
+         16 │     n = 2
+            │
+            ├─[ law.stone:16:5 ]
+            │
+         15 │ def f(n: Int) -> Int:
+            │       ┬  
+            │       ╰── first bound here
+        ────╯
+        [name] Error: `JOINT` is a variant of several enums
+            ╭─[ law.stone:17:9 ]
+            │
+         17 │     y = JOINT
+            │ 
+            │ Note: write one of `Filing.JOINT`, `Status.JOINT`
+        ────╯
+        [name] Error: `Filing` has no variant `TRIPLE`
+            ╭─[ law.stone:18:16 ]
+            │
+         18 │     z = Filing.TRIPLE
+            │ 
+            │ Note: variants: JOINT, SINGLE
+        ────╯
+        [name] Error: unknown name `unknown`
+            ╭─[ law.stone:19:12 ]
+            │
+         19 │     return unknown + n
+        ────╯
+        ");
+    }
+
+    #[test]
+    fn match_and_return_errors() {
+        let src = r#"
+class Filing(Enum):
+    JOINT
+    SINGLE
+    WIDOW
+
+def f(x: Filing, o: Optional[Int]) -> Int:
+    match x:
+        case JOINT:
+            return 1
+        case JOINT:
+            return 2
+    match o:
+        case None:
+            return 0
+    if True:
+        return 1
+
+def g(n: Int) -> Int:
+    assume n > 0
+    x = n
+    assume x > 1
+    return year(n)
+
+@check
+def c(n: Int):
+    return n
+"#;
+        insta::assert_snapshot!(errors(&[("law", src)]), @"
+        [match] Error: unreachable case: earlier cases already cover it
+            ╭─[ law.stone:11:14 ]
+            │
+         11 │         case JOINT:
+        ────╯
+        [match] Error: `match` does not cover `Filing.SINGLE`, `Filing.WIDOW`
+           ╭─[ law.stone:8:11 ]
+           │
+         8 │     match x:
+           │ 
+           │ Note: add the missing cases or `case _:`
+        ───╯
+        [match] Error: `match` does not cover a value (`case x:`)
+            ╭─[ law.stone:13:11 ]
+            │
+         13 │     match o:
+            │ 
+            │ Note: add the missing cases or `case _:`
+        ────╯
+        [return] Error: `f` does not return a value on every path
+           ╭─[ law.stone:7:5 ]
+           │
+         7 │ def f(x: Filing, o: Optional[Int]) -> Int:
+        ───╯
+        [syntax] Error: a precondition `assume` must come at the start of the function
+            ╭─[ law.stone:22:5 ]
+            │
+         22 │     assume x > 1
+        ────╯
+        [type] Error: `year` does not take `Int`
+            ╭─[ law.stone:23:17 ]
+            │
+         23 │     return year(n)
+        ────╯
+        [return] Error: `@check` functions do not return a value
+            ╭─[ law.stone:27:5 ]
+            │
+         27 │     return n
+        ────╯
+        ");
+    }
+
+    #[test]
+    fn rule_errors() {
+        let src = r#"
+def f(n: Int) -> Int:
+    rule "a" if n > 0, beats "zz":
+        return 1
+    rule "b" else:
+        return 2
+    rule "c" else:
+        if n > 5:
+            return 3
+    return 4
+
+def g(n: Int) -> Int:
+    if n > 1:
+        return 1
+    rule "x":
+        return 2
+"#;
+        insta::assert_snapshot!(errors(&[("law", src)]), @r#"
+        [return] Error: rule "c" does not return a value on every path
+           ╭─[ law.stone:7:10 ]
+           │
+         7 │     rule "c" else:
+        ───╯
+        [rule] Error: rules must be the last statements of a function; nothing may follow them
+            ╭─[ law.stone:10:5 ]
+            │
+         10 │     return 4
+        ────╯
+        [rule] Error: only bindings (`x = ...`), `assert` and `pass` may come before the rules
+            ╭─[ law.stone:13:8 ]
+            │
+         13 │     if n > 1:
+        ────╯
+        [rule] Error: no rule "zz" in this rule group
+           ╭─[ law.stone:3:30 ]
+           │
+         3 │     rule "a" if n > 0, beats "zz":
+           │ 
+           │ Note: rules of `f`: "a", "b", "c"
+        ───╯
+        [rule] Error: a rule group has at most one `else` rule
+           ╭─[ law.stone:7:10 ]
+           │
+         7 │     rule "c" else:
+           │
+           ├─[ law.stone:7:10 ]
+           │
+         5 │     rule "b" else:
+           │          ─┬─  
+           │           ╰─── first `else` rule
+        ───╯
+        "#);
+    }
+
+    #[test]
+    fn amendment_errors() {
+        let src = r#"
+def base(n: Int) -> Int:
+    rule "a":
+        return 1
+
+def plain(n: Int) -> Int:
+    return n
+
+@amends(base)
+def wrong(n: Money) -> Int:
+    rule "b":
+        return 2
+
+@amends(plain)
+def no_group(n: Int) -> Int:
+    rule "c":
+        return 2
+
+@amends(base)
+def extra(n: Int) -> Int:
+    x = 1
+    rule "d":
+        return x
+
+def call_it(n: Int) -> Int:
+    return extra(n)
+"#;
+        insta::assert_snapshot!(errors(&[("law", src)]), @"
+        [amend] Error: `wrong` must have the same parameter types and return type as `base`
+            ╭─[ law.stone:10:5 ]
+            │
+         10 │ def wrong(n: Money) -> Int:
+            │
+            ├─[ law.stone:10:5 ]
+            │
+          2 │ def base(n: Int) -> Int:
+            │     ──┬─  
+            │       ╰─── target: (Int) -> Int
+        ────╯
+        [amend] Error: an amendment may contain only rules
+            ╭─[ law.stone:21:5 ]
+            │
+         21 │     x = 1
+        ────╯
+        [amend] Error: `extra` is an amendment and cannot be called; call the function it amends
+            ╭─[ law.stone:26:12 ]
+            │
+         26 │     return extra(n)
+        ────╯
+        [amend] Error: `plain` has no rule group to amend
+            ╭─[ law.stone:15:5 ]
+            │
+         15 │ def no_group(n: Int) -> Int:
+            │
+            ├─[ law.stone:15:5 ]
+            │
+          6 │ def plain(n: Int) -> Int:
+            │     ──┬──  
+            │       ╰──── target defined here
+        ────╯
+        ");
+    }
+
+    #[test]
+    fn record_and_call_errors() {
+        let src = r#"
+class Node:
+    next: Node
+    value: Int
+
+class Ok:
+    next: Optional[Ok]
+    kids: list[Ok]
+
+A = B + 1
+B = A + 1
+C = helper(1)
+
+def helper(n: Int) -> Int:
+    return n
+
+def f(o: Ok) -> Int:
+    a = helper(1, 2)
+    b = helper(m=1)
+    c = Ok(next=None)
+    d = o.next.kids
+    e = date(2025, 2, 30)
+    g = sum([1, 2])
+    return a
+"#;
+        insta::assert_snapshot!(errors(&[("law", src)]), @"
+        [type] Error: record `Node` contains itself
+           ╭─[ law.stone:2:7 ]
+           │
+         2 │ class Node:
+           │ 
+           │ Note: use `Optional[Node]`, `list[Node]` or `dict[..., Node]` for the field
+        ───╯
+        [cycle] Error: constant `A` depends on itself
+            ╭─[ law.stone:11:5 ]
+            │
+         11 │ B = A + 1
+        ────╯
+        [type] Error: a constant cannot call `helper`, which has parameters
+            ╭─[ law.stone:12:5 ]
+            │
+         12 │ C = helper(1)
+        ────╯
+        [type] Error: `helper` takes 1 argument, got 2
+            ╭─[ law.stone:18:19 ]
+            │
+         18 │     a = helper(1, 2)
+        ────╯
+        [name] Error: `helper` has no parameter `m`
+            ╭─[ law.stone:19:16 ]
+            │
+         19 │     b = helper(m=1)
+        ────╯
+        [type] Error: `helper` is missing `n`
+            ╭─[ law.stone:19:9 ]
+            │
+         19 │     b = helper(m=1)
+        ────╯
+        [type] Error: `Ok` is missing `kids`
+            ╭─[ law.stone:20:9 ]
+            │
+         20 │     c = Ok(next=None)
+        ────╯
+        [type] Error: this value is `Optional[Ok]` and may be None; use `match` to get its value first
+            ╭─[ law.stone:21:9 ]
+            │
+         21 │     d = o.next.kids
+        ────╯
+        [type] Error: invalid date 2025-02-30
+            ╭─[ law.stone:22:9 ]
+            │
+         22 │     e = date(2025, 2, 30)
+        ────╯
+        [type] Error: `sum` takes a generator, like `sum(x.amount for x in xs)`
+            ╭─[ law.stone:23:9 ]
+            │
+         23 │     g = sum([1, 2])
+        ────╯
+        ");
+    }
+
+    #[test]
+    fn loader_cycle_and_missing() {
+        let a = "from b import x\nX = 1\n";
+        let b = "from a import X\nfrom c.d import y\nx = 2\n";
+        insta::assert_snapshot!(errors(&[("a", a), ("b", b)]), @"
+        [import-cycle] Error: import cycle: a -> b -> a
+           ╭─[ b.stone:1:6 ]
+           │
+         1 │ from a import X
+        ───╯
+        [name] Error: module `c.d` not found
+           ╭─[ b.stone:2:6 ]
+           │
+         2 │ from c.d import y
+           │ 
+           │ Note: looked for `c/d.stone`
+        ───╯
+        ");
+    }
+
+    #[test]
+    fn loader_dependency_order() {
+        let mut sources = crate::diag::SourceMap::default();
+        let files = [("top", "from mid import M\n"), ("mid", "from low import L\nM = L\n"), ("low", "L = 1\n")];
+        let (modules, diags) = crate::loader::load_sources(&files, &mut sources);
+        assert!(diags.is_empty());
+        let order: Vec<&str> = modules.iter().map(|m| m.path.as_str()).collect();
+        assert_eq!(order, ["low", "mid", "top"]);
+    }
+
+    #[test]
+    fn loader_reads_files_under_root() {
+        let root = std::env::temp_dir().join(format!("stone-loader-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("usc/t26")).unwrap();
+        std::fs::write(root.join("usc/t26/s164.stone"), "CAP = $10_000\n").unwrap();
+        std::fs::write(root.join("main.stone"), "from usc.t26.s164 import CAP\n\ndef cap() -> Money:\n    return CAP\n").unwrap();
+        let c = crate::compile_files(&root, &[root.join("main.stone")]);
+        let out = format!("{}{}", c.sources.render(&c.diagnostics), dump(&c.program));
+        std::fs::remove_dir_all(&root).ok();
+        insta::assert_snapshot!(out, @"
+        const usc.t26.s164.CAP: Money = $10000
+        def main.cap() -> Money
+          return CAP
+        ");
+    }
+}

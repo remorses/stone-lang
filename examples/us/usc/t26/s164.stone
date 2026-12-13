@@ -1,0 +1,100 @@
+"""26 U.S.C. 164(b)(6) and (7): limitation on the deduction of state and local taxes (SALT cap).
+
+Version enacted by Pub. L. 119-21 (2025). Text read on 2026-12-13 from Cornell LII.
+The statute gives no rounding rule for the 101% steps, so amounts stay exact.
+Years 2018-2024 were governed by the earlier version ($10,000); this text defines no
+amount for them, and `stone check` reports that gap.
+"""
+
+
+class Filing(Enum):
+    SINGLE
+    JOINT
+    MARRIED_SEPARATE
+    HEAD_OF_HOUSEHOLD
+    SURVIVING_SPOUSE
+
+
+class Taxpayer:
+    filing: Filing
+    magi: Money                     # (7)(B)(iv): AGI plus amounts excluded under 911, 931, 933
+    salt_paid: Money                # taxes under (a)(1), (2), (3) and (b)(5)
+
+
+def half_if_separate(t: Taxpayer, amount: Money) -> Money:
+    """(6)(B) and (7)(B)(i): half the amount in the case of a married individual filing a separate return."""
+    if t.filing == MARRIED_SEPARATE:
+        return 50% * amount
+    else:
+        return amount
+
+
+def limitation_amount(year: Int) -> Money:
+    """(7)(A): the applicable limitation amount before the phasedown."""
+    assume year >= 2018      # (6): "a taxable year beginning after December 31, 2017"
+    rule "(7)(A)(i)" if year == 2025:
+        "in the case of any taxable year beginning in calendar year 2025, $40,000"
+        return $40_000
+    rule "(7)(A)(ii)" if year == 2026:
+        "in the case of any taxable year beginning in calendar year 2026, $40,400"
+        return $40_400
+    rule "(7)(A)(iii)" if 2026 < year < 2030:
+        "101 percent of the dollar amount in effect under this subparagraph for taxable years beginning in the preceding calendar year"
+        return 101% * limitation_amount(year - 1)
+    rule "(7)(A)(iv)" if year > 2029:
+        "in the case of any taxable year beginning after calendar year 2029, $10,000"
+        return $10_000
+
+
+def threshold_amount(year: Int) -> Money:
+    """(7)(B)(ii)."""
+    assume year >= 2018      # (6): "a taxable year beginning after December 31, 2017"
+    rule "(7)(B)(ii)(I)" if year == 2025:
+        return $500_000
+    rule "(7)(B)(ii)(II)" if year == 2026:
+        return $505_000
+    rule "(7)(B)(ii)(III)" if year > 2026:
+        "101 percent of the dollar amount in effect under this subparagraph for taxable years beginning in the preceding calendar year"
+        return 101% * threshold_amount(year - 1)
+
+
+def phased_limitation(t: Taxpayer, year: Int) -> Money:
+    """(7)(B): the limitation amount after the phasedown based on MAGI."""
+    assume year >= 2018      # (6): "a taxable year beginning after December 31, 2017"
+    rule "(7)(B)(i)" if year < 2030:
+        "reduced by 30 percent of the excess (if any) of the taxpayer's modified adjusted gross income over the threshold amount"
+        excess = max(t.magi - half_if_separate(t, threshold_amount(year)), $0)
+        # (7)(B)(iii): "shall not result in the applicable limitation amount being less than $10,000"
+        return max(limitation_amount(year) - 30% * excess, $10_000)
+    rule "(7)(B)(i)" else:
+        return limitation_amount(year)
+
+
+def salt_cap(t: Taxpayer, year: Int) -> Money:
+    assume year >= 2018      # (6): "a taxable year beginning after December 31, 2017"
+    rule "(6)(B)":
+        "shall not exceed the applicable limitation amount (half the applicable limitation amount in the case of a married individual filing a separate return)"
+        return half_if_separate(t, phased_limitation(t, year))
+
+
+def salt_deduction(t: Taxpayer, year: Int) -> Money:
+    """State and local taxes the taxpayer may deduct for `year`."""
+    assume year >= 2018      # (6): "a taxable year beginning after December 31, 2017"
+    return min(max(t.salt_paid, $0), salt_cap(t, year))
+
+
+@check
+def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
+    """A married couple never gets a larger total cap by filing two separate returns."""
+    assume a.filing == MARRIED_SEPARATE and b.filing == MARRIED_SEPARATE
+    assume 2025 <= year <= 2029
+    assume a.magi >= $0 and b.magi >= $0
+    joint = Taxpayer(filing=JOINT, magi=a.magi + b.magi, salt_paid=a.salt_paid + b.salt_paid)
+    assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
+
+
+@check
+def cap_floor(t: Taxpayer, year: Int):
+    """From 2025 the cap is never below $10,000 ($5,000 for a separate return)."""
+    assume year >= 2025
+    assert salt_cap(t, year) >= half_if_separate(t, $10_000)

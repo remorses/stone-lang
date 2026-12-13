@@ -1,0 +1,48 @@
+[
+  { "file": "it/tuir/art77.stone", "expect": [], "proved": [] },
+  { "file": "it/l208_2015/art1.stone", "expect": [], "proved": ["rate_is_bounded", "banks_pay_more"] },
+  {
+    "file": "it/tuir/art84.stone",
+    "expect": [
+      { "kind": "conflict", "func": "carried" },
+      { "kind": "missing-key", "func": "alive" }
+    ],
+    "proved": ["losses_never_exceed_income"]
+  },
+  {
+    "file": "us/usc/t26/s164.stone",
+    "expect": [
+      { "kind": "gap", "func": "limitation_amount" },
+      { "kind": "gap", "func": "threshold_amount" },
+      { "kind": "check-failed", "func": "separate_never_beats_joint" }
+    ],
+    "proved": ["cap_floor"]
+  },
+  { "file": "us/usc/t16/s5502.stone", "expect": [{ "kind": "gap", "func": "length" }], "proved": [] },
+  {
+    "file": "us/usc/t20/s6335.stone",
+    "expect": [
+      { "kind": "check-failed", "func": "brackets_touch" },
+      { "kind": "check-failed", "func": "every_child_counted" }
+    ],
+    "proved": []
+  },
+  { "file": "us/usc/t10/s1370.stone", "expect": [], "proved": [] },
+  { "file": "us/usc/t10/s1370a.stone", "expect": [{ "kind": "conflict", "func": "may_reopen" }], "proved": [] },
+  { "file": "contracts/lease.stone", "expect": [], "proved": ["late_fee_within_cap", "on_time_costs_nothing"] },
+  {
+    "file": "contracts/escrow.stone",
+    "expect": [],
+    "proved": ["never_both_released_and_refunded", "complete_stays_complete", "refunded_stays_refunded", "no_refund_before_deadline"]
+  },
+  {
+    "file": "it/cp/art624.stone",
+    "expect": [{ "kind": "check-failed", "func": "more_circumstances_never_lower_fine" }],
+    "proved": ["more_circumstances_never_lower_prison"]
+  },
+  {
+    "file": "eu/gdpr/art33.stone",
+    "expect": [],
+    "proved": ["on_time_never_infringes", "fine_cap_at_least_ten_million", "fine_cap_at_least_two_percent"]
+  }
+]

@@ -1,0 +1,29 @@
+"""Art. 77 TUIR (D.P.R. 22 dicembre 1986, n. 917): Determinazione dell'imposta.
+
+Text read on 2026-12-13 from Brocardi; official source: Normattiva.
+The 24% rate applies from the tax period after the one in progress on 31 December 2016
+(L. 208/2015, art. 1, c. 61, which lowered it from 27.5%). The older rate is not encoded.
+
+Banks pay 3.5 more points: that rule lives in another law, it/l208_2015/art1.stone, and
+reaches this article only through `@amends`. Nothing in art. 77 points to it.
+"""
+
+IRES_RATE = 24%
+
+
+class Company:
+    name: Text
+    period: Int                     # tax period (calendar year of the financial year)
+    net_income: Money               # "reddito complessivo netto"; negative for a loss
+    credit_or_financial: Bool       # ente creditizio o finanziario (D.Lgs. 87/1992) or Banca d'Italia
+
+
+def ires_rate(c: Company) -> Percent:
+    rule "77.1":
+        "L'imposta è commisurata al reddito complessivo netto con l'aliquota del 24 per cento."
+        return IRES_RATE
+
+
+def ires(c: Company) -> Money:
+    """IRES due for one tax period. A loss period owes nothing (the loss goes to art. 84)."""
+    return ires_rate(c) * max(c.net_income, €0)

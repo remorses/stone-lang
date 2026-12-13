@@ -1,0 +1,300 @@
+//! Typed core IR. Produced by `typeck`, consumed by `eval` (concrete run) and `smt`
+//! (symbolic run). Names are resolved to ids, every expression carries its type,
+//! sugar is gone: `elif` chains are nested `If`, comparison chains are `And`s of
+//! binary comparisons, keyword arguments are positional, amendments are merged into
+//! their target's rule group.
+
+use crate::diag::Span;
+use num_bigint::BigInt;
+use num_rational::BigRational;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EnumId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RecordId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FuncId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ConstId(pub u32);
+/// Index into `Func::locals`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LocalId(pub u32);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Type {
+    Bool,
+    Int,
+    Number,
+    Money,
+    Percent,
+    Text,
+    Date,
+    Norm,
+    Enum(EnumId),
+    Record(RecordId),
+    Optional(Box<Type>),
+    List(Box<Type>),
+    Dict(Box<Type>, Box<Type>),
+    /// The result type of `@check` functions.
+    Unit,
+    /// Placeholder after a type error; never reaches `eval` or `smt`.
+    Error,
+}
+
+#[derive(Debug, Default)]
+pub struct Program {
+    pub modules: Vec<ModuleInfo>,
+    pub enums: Vec<EnumInfo>,
+    pub records: Vec<RecordInfo>,
+    pub consts: Vec<ConstInfo>,
+    pub funcs: Vec<Func>,
+}
+
+impl Program {
+    pub fn func(&self, id: FuncId) -> &Func {
+        &self.funcs[id.0 as usize]
+    }
+    pub fn record(&self, id: RecordId) -> &RecordInfo {
+        &self.records[id.0 as usize]
+    }
+    pub fn enum_(&self, id: EnumId) -> &EnumInfo {
+        &self.enums[id.0 as usize]
+    }
+    pub fn const_(&self, id: ConstId) -> &ConstInfo {
+        &self.consts[id.0 as usize]
+    }
+    /// Find a function by plain name or by `module.name`.
+    pub fn find_func(&self, name: &str) -> Option<FuncId> {
+        self.funcs
+            .iter()
+            .position(|f| f.qualified == name || (f.name == name && !f.is_amendment))
+            .map(|i| FuncId(i as u32))
+    }
+    /// Functions marked `@check`.
+    pub fn checks(&self) -> impl Iterator<Item = &Func> {
+        self.funcs.iter().filter(|f| f.is_check)
+    }
+}
+
+#[derive(Debug)]
+pub struct ModuleInfo {
+    pub path: String,
+    pub doc: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct EnumInfo {
+    pub name: String,
+    pub qualified: String,
+    pub variants: Vec<String>,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub struct RecordInfo {
+    pub name: String,
+    pub qualified: String,
+    pub fields: Vec<(String, Type)>,
+    pub span: Span,
+}
+
+impl RecordInfo {
+    pub fn field_index(&self, name: &str) -> Option<usize> {
+        self.fields.iter().position(|(n, _)| n == name)
+    }
+}
+
+#[derive(Debug)]
+pub struct ConstInfo {
+    pub name: String,
+    pub qualified: String,
+    pub ty: Type,
+    /// Constants may refer to earlier constants but not to functions with parameters.
+    pub value: Expr,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub struct Func {
+    pub id: FuncId,
+    pub name: String,
+    /// `module.path.name`
+    pub qualified: String,
+    pub module: u32,
+    pub doc: Option<String>,
+    /// The first `params.len()` locals are the parameters, in order.
+    pub params: Vec<LocalId>,
+    pub locals: Vec<Local>,
+    pub ret: Type,
+    pub body: Block,
+    pub is_check: bool,
+    /// `@amends` functions: their rules were copied into the target; not callable.
+    pub is_amendment: bool,
+    pub span: Span,
+}
+
+impl Func {
+    pub fn local(&self, id: LocalId) -> &Local {
+        &self.locals[id.0 as usize]
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Local {
+    pub name: String,
+    pub ty: Type,
+    pub span: Span,
+}
+
+pub type Block = Vec<Stmt>;
+
+#[derive(Debug, Clone)]
+pub enum Stmt {
+    Let { local: LocalId, value: Expr },
+    Return(Expr),
+    If { cond: Expr, then: Block, else_: Block },
+    Match { scrutinee: Expr, arms: Vec<Arm>, span: Span },
+    /// Always the last statement of its block.
+    Rules(RuleGroup),
+    Assert { cond: Expr, span: Span },
+    Assume { cond: Expr, span: Span },
+}
+
+#[derive(Debug, Clone)]
+pub struct Arm {
+    pub pat: Pat,
+    pub body: Block,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pat {
+    Variant(EnumId, u32),
+    None,
+    /// Matches a non-`None` optional and binds its inner value.
+    Some(LocalId),
+    Wildcard,
+}
+
+#[derive(Debug, Clone)]
+pub struct RuleGroup {
+    pub rules: Vec<Rule>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct Rule {
+    pub cite: String,
+    /// `None` for `rule "c":` and for the `else` rule.
+    pub cond: Option<Expr>,
+    pub is_else: bool,
+    /// Indices into `RuleGroup::rules` of the rules this one beats.
+    pub beats: Vec<usize>,
+    pub quote: Option<String>,
+    pub body: Block,
+    /// Qualified name of the function that wrote this rule (differs from the group's function for amendments).
+    pub origin: String,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct Expr {
+    pub kind: ExprKind,
+    pub ty: Type,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub enum Lit {
+    Bool(bool),
+    Int(BigInt),
+    /// Exact value of a `Number`, `Money` or `Percent` (24% is 6/25). The expression type says which.
+    Num(BigRational),
+    Text(String),
+    /// Days since 1970-01-01.
+    Date(i64),
+}
+
+#[derive(Debug, Clone)]
+pub enum ExprKind {
+    Lit(Lit),
+    /// `None` of type `Optional[T]` (`T` in `Expr::ty`).
+    NoneLit,
+    /// Wrap a `T` into `Optional[T]` (implicit conversion made explicit).
+    Some(Box<Expr>),
+    /// `Int` to `Number` promotion made explicit.
+    IntToNum(Box<Expr>),
+    Local(LocalId),
+    Const(ConstId),
+    Field { base: Box<Expr>, index: u32 },
+    Call { func: FuncId, args: Vec<Expr> },
+    Builtin { op: Builtin, args: Vec<Expr> },
+    Unary { op: UnOp, expr: Box<Expr> },
+    Binary { op: BinOp, lhs: Box<Expr>, rhs: Box<Expr> },
+    If { cond: Box<Expr>, then: Box<Expr>, else_: Box<Expr> },
+    Variant { enum_id: EnumId, index: u32 },
+    Record { record: RecordId, fields: Vec<Expr> },
+    List(Vec<Expr>),
+    /// List index (`Int`, from 0) or dict lookup. Fails at run time when out of range or missing.
+    Index { base: Box<Expr>, index: Box<Expr> },
+    /// `agg(elem for var in iter if cond)`
+    Aggregate { agg: Agg, var: LocalId, iter: Box<Expr>, cond: Option<Box<Expr>>, elem: Box<Expr> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agg {
+    Sum,
+    Any,
+    All,
+    Min,
+    Max,
+    Count,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Builtin {
+    Min,
+    Max,
+    Abs,
+    Floor,
+    Ceil,
+    /// args: value, digits (`Int`)
+    Round,
+    Len,
+    Range,
+    /// `date(y, m, d)` with non-literal arguments (literal dates become `Lit::Date`). Invalid dates are a run-time error.
+    Date,
+    /// `add_months(d, n)`: same day `n` months later (negative goes back); clamps to the last day of a shorter month.
+    AddMonths,
+    Year,
+    Month,
+    Day,
+    /// args: who, action (`Text`), by (`Optional[Date]`), else_ (`Optional[T]`). `MustNot` has the same 4 args; `May` has 2.
+    Must,
+    May,
+    MustNot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnOp {
+    Neg,
+    Not,
+}
+
+/// Arithmetic operators are typed by their operands (see the unit table in docs/spec.md):
+/// `Mul` of `Money` and `Percent` multiplies the exact values. `Date + Int` adds days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    And,
+    Or,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}

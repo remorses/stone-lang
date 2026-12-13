@@ -1,0 +1,21 @@
+[package]
+name = "stone"
+version = "0.1.0"
+edition = "2024"
+description = "A small, Python-syntax language for writing laws, contracts and norms that can be executed and checked with an SMT solver"
+license = "MIT"
+
+[[bin]]
+name = "stone"
+path = "src/main.rs"
+
+[dependencies]
+ariadne = "0.6"
+num-bigint = "0.4"
+num-integer = "0.1"
+num-rational = "0.4"
+num-traits = "0.2"
+serde_json = "1"
+
+[dev-dependencies]
+insta = "1"

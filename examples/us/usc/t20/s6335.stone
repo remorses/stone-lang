@@ -1,0 +1,58 @@
+"""20 U.S.C. 6335(c)(1)(C): weighted child count by number of children (Title I targeted grants).
+
+Text read on 2026-12-13 from Cornell LII. Clause (iv) ends at 93,810 and clause (v) counts
+children "in excess of 93,811", so the 93,811th child is in no clause. The same slip is in
+20 U.S.C. 6337(d)(1)(A)(iii). Only (C) is encoded; (c)(1)(A) takes the larger of (B), by
+percentage, and (C).
+"""
+
+
+class Bracket:
+    clause: Text
+    low: Int                        # first child counted by this clause
+    high: Optional[Int]             # last child counted; None for no upper end
+    weight: Number
+
+
+BY_NUMBER = [
+    Bracket(clause="(i)", low=1, high=2_311, weight=1.0),
+    Bracket(clause="(ii)", low=2_312, high=7_913, weight=1.5),
+    Bracket(clause="(iii)", low=7_914, high=23_917, weight=2.0),
+    Bracket(clause="(iv)", low=23_918, high=93_810, weight=2.5),
+    Bracket(clause="(v)", low=93_812, high=None, weight=3.0),   # "in excess of 93,811"
+]
+
+
+def count_in(children: Int, b: Bracket) -> Int:
+    """How many of the county's children fall in one clause."""
+    match b.high:
+        case None:
+            return max(children - b.low + 1, 0)
+        case high:
+            return max(min(children, high) - b.low + 1, 0)
+
+
+def weighted_count(children: Int) -> Number:
+    """(c)(1)(C): "determined by adding" one term per clause."""
+    return sum(b.weight * count_in(children, b) for b in BY_NUMBER)
+
+
+def touches(before: Bracket, after: Bracket) -> Bool:
+    match before.high:
+        case None:
+            return False
+        case high:
+            return after.low == high + 1
+
+
+@check
+def brackets_touch():
+    """Each clause starts right after the previous one ends. No inputs: the table is fixed."""
+    assert all(touches(BY_NUMBER[i], BY_NUMBER[i + 1]) for i in range(0, len(BY_NUMBER) - 1))
+
+
+@check
+def every_child_counted(children: Int):
+    """Every child is counted by exactly one clause."""
+    assume children >= 0
+    assert sum(count_in(children, b) for b in BY_NUMBER) == children

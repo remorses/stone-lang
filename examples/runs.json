@@ -1,0 +1,72 @@
+[
+  { "file": "it/tuir/art77.stone", "function": "ires", "input": "it/tuir/art77.bank.json", "expected": "275000" },
+  { "file": "it/tuir/art77.stone", "function": "ires_rate", "input": "it/tuir/art77.bank.json", "expected": "27.5%" },
+  { "file": "it/tuir/art77.stone", "function": "ires", "input": "it/tuir/art77.ordinary.json", "expected": "240000" },
+
+  { "file": "it/tuir/art84.stone", "function": "deduction", "input": "it/tuir/art84.ordinary.json", "expected": { "startup": "0", "ordinary": "80000" } },
+  { "file": "it/tuir/art84.stone", "function": "deduction", "input": "it/tuir/art84.startup.json", "expected": { "startup": "30000", "ordinary": "70000" } },
+  { "file": "it/tuir/art84.stone", "function": "deduction", "input": "it/tuir/art84.sale-alive.json", "expected": { "startup": "0", "ordinary": "50000" } },
+  { "file": "it/tuir/art84.stone", "function": "deduction", "input": "it/tuir/art84.sale-dead.json", "expected": { "startup": "0", "ordinary": "10000" } },
+  { "file": "it/tuir/art84.stone", "function": "deduction", "input": "it/tuir/art84.conflict.json", "error": "conflict" },
+  { "file": "it/tuir/art84.stone", "function": "deduction", "input": "it/tuir/art84.young.json", "error": "missing-key" },
+
+  { "file": "us/usc/t26/s164.stone", "function": "salt_deduction", "input": "us/usc/t26/s164.single-2026.json", "expected": "26900" },
+  { "file": "us/usc/t26/s164.stone", "function": "salt_deduction", "input": "us/usc/t26/s164.separate-2028.json", "expected": "14242.3075" },
+  { "file": "us/usc/t26/s164.stone", "function": "salt_deduction", "input": "us/usc/t26/s164.separate-2025.json", "expected": "12500" },
+  { "file": "us/usc/t26/s164.stone", "function": "salt_deduction", "input": "us/usc/t26/s164.joint-2025.json", "expected": "10000" },
+
+  { "file": "us/usc/t16/s5502.stone", "function": "length", "input": "us/usc/t16/s5502.modern.json", "expected": "28.8" },
+  { "file": "us/usc/t16/s5502.stone", "function": "length", "input": "us/usc/t16/s5502.gap-day.json", "error": "gap" },
+
+  { "file": "us/usc/t20/s6335.stone", "function": "weighted_count", "input": "us/usc/t20/s6335.county.json", "expected": "236021.5" },
+  { "file": "us/usc/t20/s6335.stone", "function": "weighted_count", "input": "us/usc/t20/s6335.child-93810.json", "expected": "217454.5" },
+  { "file": "us/usc/t20/s6335.stone", "function": "weighted_count", "input": "us/usc/t20/s6335.child-93811.json", "expected": "217454.5" },
+
+  { "file": "us/usc/t10/s1370.stone", "function": "may_reopen", "input": "us/usc/t10/s1370.fraud.json", "expected": true },
+  { "file": "us/usc/t10/s1370a.stone", "function": "may_reopen", "input": "us/usc/t10/s1370a.fraud.json", "error": "conflict" },
+  { "file": "us/usc/t10/s1370a.stone", "function": "may_reopen", "input": "us/usc/t10/s1370a.final.json", "expected": false },
+
+  { "file": "contracts/lease.stone", "function": "amount_owed", "input": "contracts/lease.march20.json", "expected": "1060" },
+  { "file": "contracts/lease.stone", "function": "amount_owed", "input": "contracts/lease.march30.json", "expected": "1090" },
+  {
+    "file": "contracts/lease.stone",
+    "function": "duties",
+    "input": "contracts/lease.march30.json",
+    "expected": [
+      { "kind": "must", "who": "Luca Bianchi", "action": "pay the next monthly rent", "by": "2026-04-05", "else": "150" },
+      { "kind": "must", "who": "Luca Bianchi", "action": "pay the arrears and late fees", "by": "2026-03-30", "else": "1090" },
+      { "kind": "must_not", "who": "Luca Bianchi", "action": "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)", "by": null, "else": "termination for breach (art. 1453 c.c.)" },
+      { "kind": "may", "who": "Luca Bianchi", "action": "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)", "by": null, "else": null },
+      { "kind": "may", "who": "Maria Rossi", "action": "ask the court to terminate the lease for non-payment", "by": null, "else": null },
+      { "kind": "must", "who": "Maria Rossi", "action": "return the deposit with legal interest (Contract §6)", "by": "2030-01-31", "else": null }
+    ]
+  },
+  { "file": "contracts/lease.stone", "function": "withdrawal_date", "input": "contracts/lease.withdraw.json", "expected": "2027-02-28" },
+  { "file": "contracts/lease.stone", "function": "deposit_lawful", "input": "contracts/lease.deposit.json", "expected": true },
+
+  { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.happy.json", "expected": "COMPLETE" },
+  { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.refund.json", "expected": "REFUNDED" },
+  { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.early-refund.json", "expected": "AWAITING_DELIVERY" },
+  { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.wrong-amount.json", "expected": "AWAITING_PAYMENT" },
+
+  { "file": "it/cp/art624.stone", "function": "sentence", "input": "it/cp/art624.simple.json", "expected": { "min_months": 6, "max_months": 36, "min_fine": "154", "max_fine": "516" } },
+  { "file": "it/cp/art624.stone", "function": "sentence", "input": "it/cp/art624.one.json", "expected": { "min_months": 24, "max_months": 72, "min_fine": "927", "max_fine": "1500" } },
+  { "file": "it/cp/art624.stone", "function": "sentence", "input": "it/cp/art624.two.json", "expected": { "min_months": 36, "max_months": 120, "min_fine": "206", "max_fine": "1549" } },
+  { "file": "it/cp/art624.stone", "function": "ex_officio", "input": "it/cp/art624.two.json", "expected": false },
+
+  {
+    "file": "eu/gdpr/art33.stone",
+    "function": "notify_authority",
+    "input": "eu/gdpr/art33.late.json",
+    "expected": { "kind": "must", "who": "Esempio S.p.A.", "action": "notify the personal data breach to the competent supervisory authority", "by": "2026-03-05", "else": "40000000" }
+  },
+  { "file": "eu/gdpr/art33.stone", "function": "infringes_33_1", "input": "eu/gdpr/art33.late.json", "expected": true },
+  {
+    "file": "eu/gdpr/art33.stone",
+    "function": "notify_controller",
+    "input": "eu/gdpr/art33.late.json",
+    "expected": { "kind": "must", "who": "Cloud S.r.l.", "action": "notify the controller of the personal data breach without undue delay", "by": null, "else": "10000000" }
+  },
+  { "file": "eu/gdpr/art33.stone", "function": "notify_authority", "input": "eu/gdpr/art33.unlikely.json", "expected": null },
+  { "file": "eu/gdpr/art33.stone", "function": "infringes_33_1", "input": "eu/gdpr/art33.unlikely.json", "expected": false }
+]

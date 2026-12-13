@@ -1,0 +1,814 @@
+//! Static checks over `ir` (docs/spec.md section 9): cycles in the call graph, then for every
+//! function, with its parameters as symbolic inputs (`smt::compile`), z3 queries for rule
+//! conflicts, gaps, dead rules, reachable run-time errors, broken preconditions and failed
+//! `@check` properties. Each failure comes with a witness: concrete inputs.
+//!
+//! ```text
+//! Program ──cycles()──────────────────────────────────────────▶ cycle findings
+//!    │
+//!    └─ per function: smt::compile ──▶ SymFunc ──plan()──▶ questions, each 1-2 queries
+//!                                                               │ (a query: guards that must hold)
+//!                         run_batch(): one z3 process per query, in parallel
+//!                                                               │
+//!        sat: witness; when an approximation was reached, ask again without approximations
+//!        unsat: proved (approximations only add behaviors)       │
+//!                                                               ▼
+//!                              Finding per question + Diagnostic per failure or unknown
+//! ```
+//!
+//! Each error site and rule group is checked in the function that contains it, with that
+//! function's parameters free and its own preconditions (`assume`) holding. Callees are inlined
+//! for their values; their errors stop the caller's path, and they are reported in the callee.
+
+use crate::diag::{Diagnostic, Severity, Span};
+use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, Stmt, Type};
+use crate::smt::{self, Answer, ErrorKind, Model, SymFunc, TermId};
+use num_traits::Signed;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub struct Options {
+    /// Path to the z3 binary.
+    pub z3: String,
+    pub timeout_ms: u32,
+    /// Calls of one function on the inline stack before its result becomes an unknown value.
+    pub unroll: u32,
+    /// Symbolic items per list; longer lists make a witness `unknown`, never a wrong proof.
+    pub list_items: u32,
+    /// Debug: write every SMT-LIB script to this directory.
+    pub dump_smt: Option<PathBuf>,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options { z3: "z3".into(), timeout_ms: 10_000, unroll: 8, list_items: 3, dump_smt: None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Status {
+    Proved,
+    /// A witness: the inputs that break the property, rendered as readable text. Empty for
+    /// dead rules (their failure is that no input exists).
+    Failed { witness: String },
+    Unknown { reason: String },
+}
+
+/// One verification question and its outcome (a `@check`, a rule group conflict/gap check, ...).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finding {
+    /// "check", "conflict", "gap", "dead-rule", "cycle", or an error code: "missing-key",
+    /// "division", "assert", "empty", "date", "range", "precondition".
+    pub kind: &'static str,
+    /// Function (qualified name) the finding is about.
+    pub func: String,
+    /// What was checked: `rule group`, `rule "77.1"`, `division`, ...
+    pub subject: String,
+    pub span: Span,
+    pub status: Status,
+}
+
+pub struct Analysis {
+    pub findings: Vec<Finding>,
+    /// Errors and warnings for failed or unknown findings, with witnesses in notes.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+pub fn analyze(program: &Program, options: &Options) -> Analysis {
+    let mut out = Analysis { findings: vec![], diagnostics: vec![] };
+    cycles(program, &mut out);
+
+    let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items };
+    let mut units = Vec::new();
+    let mut queries = Vec::new();
+    for (i, c) in program.consts.iter().enumerate() {
+        if has_error(&c.ty) {
+            continue;
+        }
+        let sym = smt::compile_const(program, ConstId(i as u32), &cfg);
+        let owner = Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false };
+        units.push(unit(owner, sym, units.len(), &mut queries));
+    }
+    for f in &program.funcs {
+        if f.is_amendment || has_error(&f.ret) || f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+            continue;
+        }
+        let sym = smt::compile(program, f.id, &cfg);
+        let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
+        units.push(unit(owner, sym, units.len(), &mut queries));
+    }
+    let (outcomes, missing) = solve(&mut units, &queries, options);
+    if let Some(message) = &missing {
+        out.diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "z3",
+            message: "the z3 solver is not available; rules and checks were not verified".into(),
+            labels: vec![],
+            notes: vec![message.clone(), "install z3 (https://github.com/Z3Prover/z3) or pass its path".into()],
+        });
+    }
+    for unit in &units {
+        report(program, unit, &outcomes, missing.is_none(), &mut out);
+    }
+    out
+}
+
+/// One line per finding, for snapshots and the CLI.
+pub fn render_findings(findings: &[Finding]) -> String {
+    let mut out = String::new();
+    for f in findings {
+        let status = match &f.status {
+            Status::Proved => "proved".to_string(),
+            Status::Failed { witness } if witness.is_empty() => "failed".to_string(),
+            Status::Failed { witness } => format!("failed: {witness}"),
+            Status::Unknown { reason } => format!("unknown: {reason}"),
+        };
+        out.push_str(&format!("{} {} {}: {status}\n", f.kind, f.func, f.subject));
+    }
+    out
+}
+
+fn has_error(ty: &Type) -> bool {
+    match ty {
+        Type::Error => true,
+        Type::Optional(t) | Type::List(t) => has_error(t),
+        Type::Dict(k, v) => has_error(k) || has_error(v),
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Questions and queries
+// ---------------------------------------------------------------------------------------------
+
+/// The function or constant a unit checks.
+struct Owner {
+    name: String,
+    qualified: String,
+    span: Span,
+    is_check: bool,
+}
+
+struct Unit {
+    owner: Owner,
+    sym: SymFunc,
+    /// Every constant and function application of `sym`: the values asked from z3.
+    leaves: Vec<TermId>,
+    questions: Vec<Question>,
+}
+
+enum Question {
+    Conflict { group: usize, q: usize },
+    Gap { group: usize, q: usize },
+    Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
+    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, q: usize },
+    Check { q: usize, asserts: Vec<(Span, TermId)> },
+}
+
+/// Satisfiable iff the asked-for situation can happen: the axioms and one of `goals`.
+struct Query {
+    unit: usize,
+    goals: Vec<TermId>,
+    label: String,
+}
+
+fn unit(owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> Unit {
+    let questions = plan(&owner, &sym, index, queries);
+    let leaves = sym.terms.leaves();
+    Unit { owner, sym, leaves, questions }
+}
+
+fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<Question> {
+    let mut add = |goals: Vec<TermId>, label: String| {
+        queries.push(Query { unit, goals, label });
+        queries.len() - 1
+    };
+    let mut questions = Vec::new();
+    for (gi, g) in sym.groups.iter().enumerate() {
+        questions.push(Question::Conflict { group: gi, q: add(vec![g.conflict], format!("g{gi}-conflict")) });
+        questions.push(Question::Gap { group: gi, q: add(vec![g.gap], format!("g{gi}-gap")) });
+        for (ri, r) in g.rules.iter().enumerate() {
+            let applicable = add(vec![r.applicable], format!("g{gi}-r{ri}-applicable"));
+            let remaining = add(vec![r.remaining], format!("g{gi}-r{ri}-remaining"));
+            questions.push(Question::Dead { group: gi, rule: ri, applicable, remaining });
+        }
+    }
+    // One question per error site; the same site can be reached several times (aggregates).
+    let mut errors: Vec<(&smt::Site, Vec<TermId>)> = Vec::new();
+    let mut asserts = Vec::new();
+    for site in &sym.sites {
+        if f.is_check && site.kind == ErrorKind::Assert {
+            asserts.push((site.span, site.guard));
+            continue;
+        }
+        let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition;
+        match errors.iter_mut().find(|(s, _)| same(s)) {
+            Some((_, guards)) => guards.push(site.guard),
+            None => errors.push((site, vec![site.guard])),
+        }
+    }
+    for (i, (site, guards)) in errors.into_iter().enumerate() {
+        let q = add(guards, format!("e{i}-{}", site.kind.code()));
+        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, q });
+    }
+    if f.is_check {
+        let guards: Vec<TermId> = asserts.iter().map(|(_, g)| *g).collect();
+        let q = add(guards, "check".into());
+        questions.push(Question::Check { q, asserts });
+    }
+    questions
+}
+
+enum Outcome {
+    Sat(Model),
+    Unsat,
+    Unknown(String),
+}
+
+/// Run every query; returns the outcomes and, when z3 cannot be started, why.
+fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outcome>, Option<String>) {
+    let mut asserts: Vec<Vec<TermId>> = Vec::with_capacity(queries.len());
+    for q in queries {
+        let sym = &mut units[q.unit].sym;
+        let goal = sym.terms.or(q.goals.iter().copied());
+        let mut a = sym.axioms.clone();
+        a.push(goal);
+        asserts.push(a);
+    }
+    let jobs: Vec<Option<Job>> = queries.iter().zip(&asserts).map(|(q, a)| job(&units[q.unit], a, options)).collect();
+    let mut outcomes = Vec::with_capacity(queries.len());
+    let answers = run_batch(&jobs, &queries.iter().collect::<Vec<_>>(), options);
+    let mut missing = None;
+    let mut retry: Vec<(usize, Vec<TermId>, Vec<String>)> = Vec::new();
+    for (i, answer) in answers.into_iter().enumerate() {
+        let unit = &mut units[queries[i].unit];
+        outcomes.push(match answer {
+            None | Some(Answer::Unsat) => Outcome::Unsat,
+            Some(Answer::Unknown(r)) => Outcome::Unknown(r),
+            Some(Answer::NoSolver(m)) => {
+                missing = Some(m.clone());
+                Outcome::Unknown(m)
+            }
+            Some(Answer::Sat(values)) => match classify(unit, &asserts[i], values) {
+                Ok(model) => Outcome::Sat(model),
+                Err(Classified::Bad(r)) => Outcome::Unknown(r),
+                Err(Classified::Approximate(reasons)) => {
+                    // Ask again with every approximation excluded: a model then is exact.
+                    let mut a = asserts[i].clone();
+                    for p in &unit.sym.approx {
+                        a.push(unit.sym.terms.not(p.reached));
+                    }
+                    retry.push((i, a, reasons));
+                    Outcome::Unknown(String::new())
+                }
+            },
+        });
+    }
+    if !retry.is_empty() {
+        refine(units, queries, &mut outcomes, retry, options);
+    }
+    polish(units, queries, &asserts, &mut outcomes, options);
+    (outcomes, missing)
+}
+
+/// Ask again the queries whose model reached an approximation, with every approximation excluded.
+fn refine(units: &mut [Unit], queries: &[Query], outcomes: &mut [Outcome], retry: Vec<(usize, Vec<TermId>, Vec<String>)>, options: &Options) {
+    let jobs: Vec<Option<Job>> = retry.iter().map(|(i, a, _)| job(&units[queries[*i].unit], a, options)).collect();
+    let retry_queries: Vec<&Query> = retry.iter().map(|(i, _, _)| &queries[*i]).collect();
+    let answers = run_batch(&jobs, &retry_queries, options);
+    for ((i, a, reasons), answer) in retry.into_iter().zip(answers) {
+        let unit = &mut units[queries[i].unit];
+        let needs = format!("a witness may need {}", reasons.join(" and "));
+        outcomes[i] = match answer {
+            None | Some(Answer::Unsat) => Outcome::Unknown(needs),
+            Some(Answer::Unknown(r) | Answer::NoSolver(r)) => Outcome::Unknown(r),
+            Some(Answer::Sat(values)) => match classify(unit, &a, values) {
+                Ok(model) => Outcome::Sat(model),
+                Err(Classified::Bad(r)) => Outcome::Unknown(r),
+                Err(Classified::Approximate(_)) => Outcome::Unknown(needs),
+            },
+        };
+    }
+}
+
+/// Witnesses read better in whole amounts: ask once more with every fractional input whole,
+/// and keep the new model when there is one.
+fn polish(units: &mut [Unit], queries: &[Query], asserts: &[Vec<TermId>], outcomes: &mut [Outcome], options: &Options) {
+    let mut todo: Vec<(usize, Vec<TermId>)> = Vec::new();
+    for (i, outcome) in outcomes.iter().enumerate() {
+        let Outcome::Sat(model) = outcome else { continue };
+        let unit = &mut units[queries[i].unit];
+        let mut model = model.clone();
+        let fractional: Vec<TermId> = unit
+            .leaves
+            .iter()
+            .copied()
+            .filter(|&t| unit.sym.terms.leaf_name(t).is_some_and(|n| !n.starts_with('!')))
+            .filter(|&t| matches!(model.eval(&unit.sym.terms, t), Some(smt::MVal::Num(r)) if !r.is_integer()))
+            .collect();
+        if fractional.is_empty() {
+            continue;
+        }
+        let mut a = asserts[i].clone();
+        for p in &unit.sym.approx {
+            a.push(unit.sym.terms.not(p.reached));
+        }
+        for t in fractional {
+            a.push(unit.sym.terms.is_whole(t));
+        }
+        todo.push((i, a));
+    }
+    if todo.is_empty() {
+        return;
+    }
+    let jobs: Vec<Option<Job>> = todo.iter().map(|(i, a)| job(&units[queries[*i].unit], a, options)).collect();
+    let refs: Vec<&Query> = todo.iter().map(|(i, _)| &queries[*i]).collect();
+    let answers = run_batch(&jobs, &refs, options);
+    for ((i, a), answer) in todo.into_iter().zip(answers) {
+        if let Some(Answer::Sat(values)) = answer
+            && let Ok(model) = classify(&units[queries[i].unit], &a, values)
+        {
+            outcomes[i] = Outcome::Sat(model);
+        }
+    }
+}
+
+enum Classified {
+    /// The model does not satisfy the query: an encoding bug.
+    Bad(String),
+    /// The model uses approximated values; the reasons of those reached.
+    Approximate(Vec<String>),
+}
+
+/// Self-check the model on the query (Cedar's decoder does the same) and look for approximations.
+fn classify(unit: &Unit, asserts: &[TermId], values: Vec<Option<smt::MVal>>) -> Result<Model, Classified> {
+    let terms = &unit.sym.terms;
+    if values.iter().any(|v| v.is_none()) {
+        return Err(Classified::Bad("the solver's model has values that are not rational numbers".into()));
+    }
+    let mut model = Model::new(&unit.leaves, values);
+    if asserts.iter().any(|a| model.bool(terms, *a) != Some(true)) {
+        return Err(Classified::Bad("internal: the solver's model does not satisfy the query".into()));
+    }
+    let mut reasons: Vec<String> = Vec::new();
+    for p in &unit.sym.approx {
+        if model.bool(terms, p.reached) != Some(false) && !reasons.contains(&p.reason) {
+            reasons.push(p.reason.clone());
+        }
+    }
+    if reasons.is_empty() { Ok(model) } else { Err(Classified::Approximate(reasons)) }
+}
+
+struct Job {
+    script: String,
+    values: usize,
+}
+
+/// `None` when the query folded to `false` (unsat without asking z3).
+fn job(unit: &Unit, asserts: &[TermId], options: &Options) -> Option<Job> {
+    if asserts.iter().any(|a| unit.sym.terms.as_bool(*a) == Some(false)) {
+        return None;
+    }
+    Some(Job { script: unit.sym.terms.script(asserts, &unit.leaves, options.timeout_ms), values: unit.leaves.len() })
+}
+
+/// One z3 process per job, on all cores.
+fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec<Option<Answer>> {
+    if let Some(dir) = &options.dump_smt {
+        let _ = std::fs::create_dir_all(dir);
+        for (job, q) in jobs.iter().zip(queries) {
+            if let Some(job) = job {
+                let n = std::fs::read_dir(dir).map_or(0, |d| d.count());
+                let _ = std::fs::write(dir.join(format!("{n:04}-u{}-{}.smt2", q.unit, q.label)), &job.script);
+            }
+        }
+    }
+    let next = AtomicUsize::new(0);
+    let results: Mutex<Vec<Option<Answer>>> = Mutex::new(vec![None; jobs.len()]);
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(jobs.len()).max(1);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(job) = jobs.get(i) else { break };
+                    if let Some(job) = job {
+                        let answer = smt::run_z3(&options.z3, &job.script, options.timeout_ms, job.values);
+                        results.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(answer);
+                    }
+                }
+            });
+        }
+    });
+    results.into_inner().unwrap_or_else(|e| e.into_inner())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Findings and diagnostics
+// ---------------------------------------------------------------------------------------------
+
+fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bool, out: &mut Analysis) {
+    let f = &unit.owner;
+    let name = &f.name;
+    let push = |out: &mut Analysis, kind: &'static str, subject: String, span: Span, status: Status, diag: Option<Diagnostic>| {
+        if let (Status::Unknown { reason }, true) = (&status, warn_unknown) {
+            let what = if kind == "check" { format!("check `{name}`") } else { format!("{kind} ({subject}) in `{name}`") };
+            let mut d = Diagnostic::warning("unknown", format!("could not decide {what}"), span).with_note(reason.clone());
+            d.labels[0].1 = "not verified".into();
+            out.diagnostics.push(d);
+        }
+        if let Some(d) = diag {
+            out.diagnostics.push(d);
+        }
+        out.findings.push(Finding { kind, func: f.qualified.clone(), subject, span, status });
+    };
+    let sym = &unit.sym;
+    for question in &unit.questions {
+        match question {
+            Question::Conflict { group, q } => {
+                let g = &sym.groups[*group];
+                let (status, diag) = match &outcomes[*q] {
+                    Outcome::Sat(model) => {
+                        let mut model = model.clone();
+                        let witness = sym.witness(program, &mut model);
+                        let remaining: Vec<usize> = (0..g.rules.len()).filter(|&i| model.bool(&sym.terms, g.rules[i].remaining) == Some(true)).collect();
+                        let mut d = if remaining.is_empty() {
+                            let mut d = Diagnostic::error("conflict", format!("every applicable rule of `{name}` is beaten by another"), g.span);
+                            for r in g.rules.iter().filter(|r| model.bool(&sym.terms, r.applicable) == Some(true)) {
+                                d = d.with_label(r.span, format!("{:?} applies and is beaten", r.cite));
+                            }
+                            d
+                        } else {
+                            let mut listed = Vec::new();
+                            let mut labels = Vec::new();
+                            for &i in &remaining {
+                                let r = &g.rules[i];
+                                let value = match &r.value {
+                                    Some(v) => sym.render_val(program, &mut model, v, &g.ret),
+                                    None => "?".into(),
+                                };
+                                listed.push(format!("{:?} gives {value}", r.cite));
+                                labels.push((r.span, format!("{:?} gives {value}", r.cite)));
+                            }
+                            let mut d = Diagnostic::error("conflict", format!("rules of `{name}` give different values: {}", listed.join(", ")), g.span);
+                            for (span, text) in labels {
+                                d = d.with_label(span, text);
+                            }
+                            d
+                        };
+                        d.labels[0].1 = "these rules".into();
+                        d = d.with_note(witness_note(&witness));
+                        (Status::Failed { witness }, Some(d))
+                    }
+                    other => (status_of(other), None),
+                };
+                push(out, "conflict", "rule group".into(), g.span, status, diag);
+            }
+            Question::Gap { group, q } => {
+                let g = &sym.groups[*group];
+                let (status, diag) = match &outcomes[*q] {
+                    Outcome::Sat(model) => {
+                        let witness = sym.witness(program, &mut model.clone());
+                        let mut d = Diagnostic::error("gap", format!("no rule of `{name}` applies"), g.span).with_note(witness_note(&witness));
+                        d.labels[0].1 = "no rule applies".into();
+                        (Status::Failed { witness }, Some(d))
+                    }
+                    other => (status_of(other), None),
+                };
+                push(out, "gap", "rule group".into(), g.span, status, diag);
+            }
+            Question::Dead { group, rule, applicable, remaining } => {
+                let r = &sym.groups[*group].rules[*rule];
+                let (status, diag) = match (&outcomes[*remaining], &outcomes[*applicable]) {
+                    (Outcome::Sat(_), _) => (Status::Proved, None),
+                    (Outcome::Unknown(reason), _) => (Status::Unknown { reason: reason.clone() }, None),
+                    (Outcome::Unsat, applicable) => {
+                        let why = match applicable {
+                            Outcome::Unsat if r.is_else => "another rule always applies",
+                            Outcome::Unsat => "its condition is never true where the group is reached",
+                            _ => "another applicable rule always beats it",
+                        };
+                        let mut d = Diagnostic::warning("dead-rule", format!("rule {:?} of `{name}` never applies", r.cite), r.span).with_note(why);
+                        d.labels[0].1 = why.into();
+                        d.notes.clear();
+                        (Status::Failed { witness: String::new() }, Some(d))
+                    }
+                };
+                push(out, "dead-rule", format!("rule {:?}", r.cite), r.span, status, diag);
+            }
+            Question::Error { kind, span, precondition, q } => {
+                let (status, diag) = match &outcomes[*q] {
+                    Outcome::Sat(model) => {
+                        let witness = sym.witness(program, &mut model.clone());
+                        let mut d = match precondition {
+                            Some((callee, assume)) => {
+                                let callee = &program.func(*callee).name;
+                                let message = format!("`{name}` can call `{callee}` when its precondition does not hold");
+                                Diagnostic::error(kind.code(), message, *span).with_label(*assume, format!("precondition of `{callee}`"))
+                            }
+                            None => Diagnostic::error(kind.code(), format!("{} in `{name}`", error_message(*kind)), *span),
+                        };
+                        d.labels[0].1 = if precondition.is_some() { "this call".into() } else { "here".into() };
+                        d = d.with_note(witness_note(&witness));
+                        (Status::Failed { witness }, Some(d))
+                    }
+                    other => (status_of(other), None),
+                };
+                push(out, kind.code(), error_subject(*kind).into(), *span, status, diag);
+            }
+            Question::Check { q, asserts } => {
+                let (status, diag, span) = match &outcomes[*q] {
+                    Outcome::Sat(model) => {
+                        let mut model = model.clone();
+                        let witness = sym.witness(program, &mut model);
+                        let span = asserts.iter().find(|(_, g)| model.bool(&sym.terms, *g) == Some(true)).map_or(f.span, |(s, _)| *s);
+                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), span).with_note(witness_note(&witness));
+                        d.labels[0].1 = "this assert fails".into();
+                        (Status::Failed { witness }, Some(d), span)
+                    }
+                    other => (status_of(other), None, f.span),
+                };
+                push(out, "check", "check".into(), span, status, diag);
+            }
+        }
+    }
+}
+
+fn witness_note(witness: &str) -> String {
+    if witness.is_empty() { "this happens for every input".into() } else { format!("witness: {witness}") }
+}
+
+fn status_of(outcome: &Outcome) -> Status {
+    match outcome {
+        Outcome::Sat(_) => Status::Failed { witness: String::new() },
+        Outcome::Unsat => Status::Proved,
+        Outcome::Unknown(r) => Status::Unknown { reason: r.clone() },
+    }
+}
+
+fn error_message(kind: ErrorKind) -> &'static str {
+    match kind {
+        ErrorKind::Division => "division by zero can happen",
+        ErrorKind::MissingKey => "a dict key can be missing",
+        ErrorKind::Index => "a list index can be out of range",
+        ErrorKind::Assert => "an assertion can fail",
+        ErrorKind::Empty => "min or max of an empty sequence can happen",
+        ErrorKind::Date => "a date can be invalid or out of range (years -9999 to 9999)",
+        ErrorKind::Range => "a value can be out of range",
+        ErrorKind::Precondition => "a call can break a precondition",
+    }
+}
+
+fn error_subject(kind: ErrorKind) -> &'static str {
+    match kind {
+        ErrorKind::Division => "division",
+        ErrorKind::MissingKey => "dict lookup",
+        ErrorKind::Index => "list index",
+        ErrorKind::Assert => "assert",
+        ErrorKind::Empty => "min/max",
+        ErrorKind::Date => "date",
+        ErrorKind::Range => "range",
+        ErrorKind::Precondition => "call",
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cycles (docs/spec.md section 7)
+// ---------------------------------------------------------------------------------------------
+
+struct CallSite<'a> {
+    callee: FuncId,
+    args: &'a [Expr],
+    span: Span,
+    /// Inside a branch, match arm, conditional rule, `and`/`or` right side or generator body.
+    guarded: bool,
+}
+
+fn calls_of(f: &Func) -> Vec<CallSite<'_>> {
+    let mut out = Vec::new();
+    walk_block(&f.body, false, &mut out);
+    out
+}
+
+fn walk_block<'a>(block: &'a [Stmt], guarded: bool, out: &mut Vec<CallSite<'a>>) {
+    let mut guarded = guarded;
+    for s in block {
+        match s {
+            Stmt::Let { value: e, .. } | Stmt::Return(e) | Stmt::Assert { cond: e, .. } | Stmt::Assume { cond: e, .. } => walk_expr(e, guarded, out),
+            Stmt::If { cond, then, else_ } => {
+                walk_expr(cond, guarded, out);
+                walk_block(then, true, out);
+                walk_block(else_, true, out);
+                // A branch that returns early guards everything after the `if`.
+                guarded |= returns(then) || returns(else_);
+            }
+            Stmt::Match { scrutinee, arms, .. } => {
+                walk_expr(scrutinee, guarded, out);
+                for a in arms {
+                    walk_block(&a.body, true, out);
+                }
+                guarded |= arms.iter().any(|a| returns(&a.body));
+            }
+            Stmt::Rules(g) => {
+                for (i, r) in g.rules.iter().enumerate() {
+                    if let Some(c) = &r.cond {
+                        walk_expr(c, guarded, out);
+                    }
+                    let beatable = g.rules.iter().enumerate().any(|(j, o)| j != i && o.beats.contains(&i));
+                    let stoppable = r.cond.is_some() || r.is_else || beatable;
+                    walk_block(&r.body, guarded || stoppable, out);
+                }
+            }
+        }
+    }
+}
+
+/// The block can return (or end in a rule group).
+fn returns(block: &[Stmt]) -> bool {
+    block.iter().any(|s| match s {
+        Stmt::Return(_) | Stmt::Rules(_) => true,
+        Stmt::If { then, else_, .. } => returns(then) || returns(else_),
+        Stmt::Match { arms, .. } => arms.iter().any(|a| returns(&a.body)),
+        _ => false,
+    })
+}
+
+fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
+    match &e.kind {
+        ExprKind::Call { func, args } => {
+            out.push(CallSite { callee: *func, args, span: e.span, guarded });
+            for a in args {
+                walk_expr(a, guarded, out);
+            }
+        }
+        ExprKind::If { cond, then, else_ } => {
+            walk_expr(cond, guarded, out);
+            walk_expr(then, true, out);
+            walk_expr(else_, true, out);
+        }
+        ExprKind::Binary { op: crate::ir::BinOp::And | crate::ir::BinOp::Or, lhs, rhs } => {
+            walk_expr(lhs, guarded, out);
+            walk_expr(rhs, true, out);
+        }
+        ExprKind::Aggregate { iter, cond, elem, .. } => {
+            walk_expr(iter, guarded, out);
+            if let Some(c) = cond {
+                walk_expr(c, true, out);
+            }
+            walk_expr(elem, true, out);
+        }
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } => walk_expr(x, guarded, out),
+        ExprKind::Binary { lhs, rhs, .. } | ExprKind::Index { base: lhs, index: rhs } => {
+            walk_expr(lhs, guarded, out);
+            walk_expr(rhs, guarded, out);
+        }
+        ExprKind::Builtin { args: xs, .. } | ExprKind::Record { fields: xs, .. } | ExprKind::List(xs) => {
+            for x in xs {
+                walk_expr(x, guarded, out);
+            }
+        }
+        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Local(_) | ExprKind::Const(_) | ExprKind::Variant { .. } => {}
+    }
+}
+
+/// `param - k` with a constant `k > 0`.
+fn decreases(arg: Option<&Expr>, param: crate::ir::LocalId) -> bool {
+    let Some(Expr { kind: ExprKind::Binary { op: crate::ir::BinOp::Sub, lhs, rhs }, .. }) = arg else { return false };
+    matches!(lhs.kind, ExprKind::Local(l) if l == param) && matches!(&rhs.kind, ExprKind::Lit(Lit::Int(k)) if k.is_positive())
+}
+
+fn cycles(program: &Program, out: &mut Analysis) {
+    let n = program.funcs.len();
+    let calls: Vec<Vec<CallSite>> = program.funcs.iter().map(|f| if f.is_amendment { vec![] } else { calls_of(f) }).collect();
+    let edges: Vec<Vec<usize>> = calls.iter().map(|cs| cs.iter().map(|c| c.callee.0 as usize).filter(|&c| c < n).collect()).collect();
+    for scc in tarjan(&edges) {
+        if scc.len() > 1 {
+            mutual_recursion(program, &calls, &edges, &scc, out);
+        } else if edges[scc[0]].contains(&scc[0]) {
+            self_recursion(&program.funcs[scc[0]], &calls[scc[0]], out);
+        }
+    }
+}
+
+fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usize>], scc: &[usize], out: &mut Analysis) {
+    let start = scc.iter().copied().min().unwrap_or(0);
+    // Shortest way back to `start` inside the component (BFS).
+    let mut prev = vec![usize::MAX; edges.len()];
+    let mut queue = std::collections::VecDeque::from([start]);
+    let mut back = None;
+    while let Some(v) = queue.pop_front() {
+        for &w in &edges[v] {
+            if w == start {
+                back = Some(v);
+                queue.clear();
+                break;
+            }
+            if scc.contains(&w) && prev[w] == usize::MAX && w != start {
+                prev[w] = v;
+                queue.push_back(w);
+            }
+        }
+    }
+    let mut path = vec![start];
+    let mut v = back.unwrap_or(start);
+    let mut tail = Vec::new();
+    while v != start && v != usize::MAX {
+        tail.push(v);
+        v = prev[v];
+    }
+    tail.reverse();
+    path.extend(tail);
+    path.push(start);
+    let names: Vec<String> = path.iter().map(|&i| format!("`{}`", program.funcs[i].name)).collect();
+    let chain = names.join(" -> ");
+    let edge_span = |from: usize, to: usize| calls[from].iter().find(|c| c.callee.0 as usize == to).map(|c| c.span);
+    let first = edge_span(path[0], path[1]).unwrap_or(program.funcs[start].span);
+    let mut d = Diagnostic::error("cycle", format!("mutual recursion: {chain}"), first).with_note("only a function calling itself on a smaller `Int` (like `year - 1`) is allowed");
+    d.labels[0].1 = format!("calls `{}`", program.funcs[path[1]].name);
+    for pair in path.windows(2).skip(1) {
+        if let Some(span) = edge_span(pair[0], pair[1]) {
+            d = d.with_label(span, format!("calls `{}`", program.funcs[pair[1]].name));
+        }
+    }
+    let witness = path.iter().map(|&i| program.funcs[i].name.clone()).collect::<Vec<_>>().join(" -> ");
+    out.findings.push(Finding { kind: "cycle", func: program.funcs[start].qualified.clone(), subject: "call graph".into(), span: first, status: Status::Failed { witness } });
+    out.diagnostics.push(d);
+}
+
+fn self_recursion(f: &Func, calls: &[CallSite], out: &mut Analysis) {
+    let own: Vec<&CallSite> = calls.iter().filter(|c| c.callee == f.id).collect();
+    let param = f.params.iter().enumerate().find(|(i, p)| f.local(**p).ty == Type::Int && own.iter().all(|c| decreases(c.args.get(*i), **p)));
+    let problem = if let Some(c) = own.iter().find(|c| !c.guarded) {
+        Some((c.span, format!("the recursive call of `{}` always runs; put it under an `if` or a rule with a condition so a base case can stop it", f.name)))
+    } else if param.is_none() {
+        own.first().map(|c| (c.span, format!("every recursive call of `{}` must pass one `Int` parameter minus a positive constant, like `year - 1`", f.name)))
+    } else {
+        None
+    };
+    match (problem, param) {
+        (Some((span, message)), _) => {
+            out.findings.push(Finding { kind: "cycle", func: f.qualified.clone(), subject: "recursion".into(), span, status: Status::Failed { witness: String::new() } });
+            let mut d = Diagnostic::error("cycle", message, span);
+            d.labels[0].1 = "recursive call".into();
+            out.diagnostics.push(d);
+        }
+        (None, Some((_, p))) => {
+            let subject = format!("recursion on `{}`", f.local(*p).name);
+            out.findings.push(Finding { kind: "cycle", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved });
+        }
+        (None, None) => {}
+    }
+}
+
+/// Strongly connected components (Tarjan), each sorted, in discovery order.
+fn tarjan(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    struct State<'e> {
+        edges: &'e [Vec<usize>],
+        index: Vec<Option<usize>>,
+        low: Vec<usize>,
+        on_stack: Vec<bool>,
+        stack: Vec<usize>,
+        next: usize,
+        out: Vec<Vec<usize>>,
+    }
+    fn visit(s: &mut State, v: usize) {
+        s.index[v] = Some(s.next);
+        s.low[v] = s.next;
+        s.next += 1;
+        s.stack.push(v);
+        s.on_stack[v] = true;
+        for i in 0..s.edges[v].len() {
+            let w = s.edges[v][i];
+            match s.index[w] {
+                None => {
+                    visit(s, w);
+                    s.low[v] = s.low[v].min(s.low[w]);
+                }
+                Some(iw) if s.on_stack[w] => s.low[v] = s.low[v].min(iw),
+                Some(_) => {}
+            }
+        }
+        if Some(s.low[v]) == s.index[v] {
+            let mut scc = Vec::new();
+            while let Some(w) = s.stack.pop() {
+                s.on_stack[w] = false;
+                scc.push(w);
+                if w == v {
+                    break;
+                }
+            }
+            scc.sort();
+            s.out.push(scc);
+        }
+    }
+    let n = edges.len();
+    let mut s = State { edges, index: vec![None; n], low: vec![0; n], on_stack: vec![false; n], stack: vec![], next: 0, out: vec![] };
+    for v in 0..n {
+        if s.index[v].is_none() {
+            visit(&mut s, v);
+        }
+    }
+    s.out.sort_by_key(|scc| scc[0]);
+    s.out
+}

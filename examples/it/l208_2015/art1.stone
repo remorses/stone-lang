@@ -1,0 +1,36 @@
+"""L. 28 dicembre 2015, n. 208 (legge di stabilità 2016), art. 1, comma 65.
+
+Banks and other credit and financial institutions keep paying 27.5%: when comma 61 lowered
+the IRES rate of art. 77 TUIR to 24%, comma 65 added 3.5 points for them, from the tax
+period after the one in progress on 31 December 2016 (so from 2017 for calendar years).
+
+Original text excluded fund managers (SGR); L. 145/2018, art. 1, c. 1084 removed that
+exclusion from 2019. Not verified against Normattiva: here `credit_or_financial` is a
+fact the judge decides, so the SGR question stays outside the program.
+
+`stone run` loads every module under the root, so `ires` in it/tuir/art77.stone always
+includes this amendment.
+"""
+
+from it.tuir.art77 import Company, IRES_RATE, ires_rate
+
+
+@amends(ires_rate)
+def comma_65(c: Company) -> Percent:
+    rule "L. 208/2015, art. 1, c. 65" if c.credit_or_financial and c.period >= 2017, beats "77.1":
+        "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
+        return IRES_RATE + 3.5%
+
+
+@check
+def rate_is_bounded(c: Company):
+    """No company pays more than the old 27.5% rate."""
+    assert ires_rate(c) <= 27.5%
+
+
+@check
+def banks_pay_more(bank: Company, other: Company):
+    """From 2017 a bank never pays a lower rate than an ordinary company."""
+    assume bank.credit_or_financial and bank.period >= 2017
+    assume not other.credit_or_financial
+    assert ires_rate(bank) >= ires_rate(other)

@@ -1,0 +1,9 @@
+{
+  "d": {
+    "conditional": false,
+    "fraud": true,
+    "new_evidence": false,
+    "mistake": false,
+    "good_cause": false
+  }
+}

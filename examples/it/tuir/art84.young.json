@@ -1,0 +1,30 @@
+{
+  "c": {
+    "founded": 2022,
+    "period": 2024,
+    "income": 100000,
+    "losses": [
+      {
+        "year": 2022,
+        "remaining": 50000,
+        "new_activity": false
+      }
+    ],
+    "sale": {
+      "year": 2023,
+      "second_half": false
+    },
+    "activity_changes": [
+      2023
+    ],
+    "revenue": {
+      "2022": 200000
+    },
+    "staff_costs": {
+      "2022": 80000
+    },
+    "appraisal": null,
+    "book_equity": 120000,
+    "contributions_24m": 0
+  }
+}

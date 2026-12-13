@@ -1,0 +1,2771 @@
+//! Symbolic compiler from `ir` to SMT-LIB terms and a `z3` process runner, after Cedar SymCC
+//! (docs/references.md 1.6). Same semantics as `eval.rs`, run over all inputs at once.
+//!
+//! ```text
+//!  ir::Func ──compile()──▶ SymFunc { terms: hash-consed DAG, error sites, rule groups, approximations }
+//!                              │  analysis.rs picks the guards to ask about
+//!                              ▼
+//!  Terms::script() ──SMT-LIB text──▶ run_z3() (stdin) ──▶ Answer::Sat(leaf values) | Unsat | Unknown
+//!                              │
+//!  Model::eval() evaluates any term on the leaf values: witnesses and a self-check of the model
+//! ```
+//!
+//! Encoding: `Bool`; `Int`, `Date` (days) and enums (`0..n`) as SMT Int; `Number`, `Money`,
+//! `Percent` as Real; `Text` as String. A record is a vector of values, an optional a flag plus a
+//! value, a list a length plus its first `list_items` items, a dict input two uninterpreted
+//! functions (`d.has`, `d[]`). Inputs are lazy: only what the law reads becomes SMT constants.
+//!
+//! Errors are not values (unlike Cedar's `Option`): `err` is the disjunction of every error guard
+//! so far, and code only runs where `path ∧ ¬err ∧ ¬returned` holds. Each error site records its
+//! guard, so analysis can ask "can this error happen?".
+//!
+//! Every approximation is an over-approximation (a fresh unconstrained value), so `unsat` is a
+//! proof. Each one records the condition under which it was used (`Approx::reached`): a model in
+//! which no approximation was reached is a real witness; otherwise analysis asks again with every
+//! approximation excluded.
+
+use crate::diag::Span;
+use crate::ir::{Agg, BinOp, Builtin, ConstId, Expr, ExprKind, FuncId, Lit, LocalId, Pat, Program, RuleGroup, Stmt, Type, UnOp};
+use crate::value;
+use num_bigint::BigInt;
+use num_rational::BigRational;
+use num_traits::{One, Signed, ToPrimitive, Zero};
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+use std::rc::Rc;
+
+// ---------------------------------------------------------------------------------------------
+// Terms: a hash-consed DAG with smart constructors that fold constants (Cedar `factory.rs`)
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TermId(u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sort {
+    Bool,
+    Int,
+    Real,
+    Str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Op {
+    Not,
+    And,
+    Or,
+    Eq,
+    Ite,
+    Add,
+    Sub,
+    Neg,
+    Mul,
+    Div,
+    IntDiv,
+    Mod,
+    Lt,
+    Le,
+    StrLt,
+    StrLe,
+    StrLen,
+    ToReal,
+    ToInt,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Node {
+    Bool(bool),
+    Int(BigInt),
+    Real(BigRational),
+    Str(String),
+    Var(u32),
+    Uf(u32, Vec<TermId>),
+    App(Op, Vec<TermId>),
+}
+
+#[derive(Default)]
+pub struct Terms {
+    nodes: Vec<Node>,
+    sorts: Vec<Sort>,
+    index: HashMap<Node, TermId>,
+    vars: Vec<(String, Sort)>,
+    var_ids: HashMap<String, TermId>,
+    funs: Vec<(String, Vec<Sort>, Sort)>,
+    fun_ids: HashMap<String, u32>,
+    /// Applications of each uninterpreted function, by function index.
+    apps: Vec<Vec<TermId>>,
+}
+
+impl Terms {
+    fn intern(&mut self, node: Node, sort: Sort) -> TermId {
+        if let Some(&t) = self.index.get(&node) {
+            return t;
+        }
+        let t = TermId(self.nodes.len() as u32);
+        if let Node::Uf(f, _) = &node {
+            self.apps[*f as usize].push(t);
+        }
+        self.nodes.push(node.clone());
+        self.sorts.push(sort);
+        self.index.insert(node, t);
+        t
+    }
+
+    fn node(&self, t: TermId) -> &Node {
+        &self.nodes[t.0 as usize]
+    }
+
+    pub fn sort(&self, t: TermId) -> Sort {
+        self.sorts[t.0 as usize]
+    }
+
+    pub fn bool(&mut self, b: bool) -> TermId {
+        self.intern(Node::Bool(b), Sort::Bool)
+    }
+
+    pub fn int(&mut self, n: impl Into<BigInt>) -> TermId {
+        self.intern(Node::Int(n.into()), Sort::Int)
+    }
+
+    pub fn real(&mut self, r: BigRational) -> TermId {
+        self.intern(Node::Real(r), Sort::Real)
+    }
+
+    fn num(&mut self, sort: Sort, r: BigRational) -> TermId {
+        if sort == Sort::Int && r.is_integer() { self.int(r.to_integer()) } else { self.real(r) }
+    }
+
+    fn zero(&mut self, sort: Sort) -> TermId {
+        match sort {
+            Sort::Bool => self.bool(false),
+            Sort::Int => self.int(0),
+            Sort::Real => self.real(BigRational::zero()),
+            Sort::Str => self.str(""),
+        }
+    }
+
+    pub fn str(&mut self, s: &str) -> TermId {
+        self.intern(Node::Str(s.to_string()), Sort::Str)
+    }
+
+    /// Get or create the constant `name`; the flag is true when it is new.
+    pub fn var(&mut self, name: &str, sort: Sort) -> (TermId, bool) {
+        if let Some(&t) = self.var_ids.get(name) {
+            return (t, false);
+        }
+        let i = self.vars.len() as u32;
+        self.vars.push((name.to_string(), sort));
+        let t = self.intern(Node::Var(i), sort);
+        self.var_ids.insert(name.to_string(), t);
+        (t, true)
+    }
+
+    pub fn find_var(&self, name: &str) -> Option<TermId> {
+        self.var_ids.get(name).copied()
+    }
+
+    /// Application of the uninterpreted function `name`; the flag is true when it is new.
+    pub fn uf(&mut self, name: &str, args: Vec<TermId>, ret: Sort) -> (TermId, bool) {
+        let f = match self.fun_ids.get(name) {
+            Some(&f) => f,
+            None => {
+                let f = self.funs.len() as u32;
+                let sorts = args.iter().map(|a| self.sort(*a)).collect();
+                self.funs.push((name.to_string(), sorts, ret));
+                self.apps.push(vec![]);
+                self.fun_ids.insert(name.to_string(), f);
+                f
+            }
+        };
+        let node = Node::Uf(f, args);
+        let new = !self.index.contains_key(&node);
+        (self.intern(node, ret), new)
+    }
+
+    /// Applications of the function `name` with their arguments.
+    fn apps_of(&self, name: &str) -> Vec<(TermId, Vec<TermId>)> {
+        let Some(&f) = self.fun_ids.get(name) else { return vec![] };
+        self.apps[f as usize]
+            .iter()
+            .filter_map(|&t| match self.node(t) {
+                Node::Uf(_, args) => Some((t, args.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Every constant and function application: the values a model has to give.
+    pub fn leaves(&self) -> Vec<TermId> {
+        (0..self.nodes.len() as u32).map(TermId).filter(|&t| matches!(self.node(t), Node::Var(_) | Node::Uf(..))).collect()
+    }
+
+    /// Name of a constant, or of the function of an application.
+    pub fn leaf_name(&self, t: TermId) -> Option<&str> {
+        match self.node(t) {
+            Node::Var(i) => Some(&self.vars[*i as usize].0),
+            Node::Uf(f, _) => Some(&self.funs[*f as usize].0),
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self, t: TermId) -> Option<bool> {
+        match self.node(t) {
+            Node::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    fn as_num(&self, t: TermId) -> Option<BigRational> {
+        match self.node(t) {
+            Node::Int(n) => Some(BigRational::from_integer(n.clone())),
+            Node::Real(r) => Some(r.clone()),
+            _ => None,
+        }
+    }
+
+    fn app(&mut self, op: Op, args: Vec<TermId>, sort: Sort) -> TermId {
+        self.intern(Node::App(op, args), sort)
+    }
+
+    pub fn not(&mut self, a: TermId) -> TermId {
+        match self.node(a) {
+            Node::Bool(b) => {
+                let b = !*b;
+                self.bool(b)
+            }
+            Node::App(Op::Not, xs) => xs[0],
+            _ => self.app(Op::Not, vec![a], Sort::Bool),
+        }
+    }
+
+    pub fn and(&mut self, xs: impl IntoIterator<Item = TermId>) -> TermId {
+        self.junction(Op::And, xs)
+    }
+
+    pub fn or(&mut self, xs: impl IntoIterator<Item = TermId>) -> TermId {
+        self.junction(Op::Or, xs)
+    }
+
+    /// Flattened, deduplicated and sorted `and`/`or`; `x` with `not x` folds.
+    fn junction(&mut self, op: Op, xs: impl IntoIterator<Item = TermId>) -> TermId {
+        let unit = op == Op::And;
+        let mut out: Vec<TermId> = Vec::new();
+        let mut seen = HashSet::new();
+        for x in xs {
+            let flat = match self.node(x) {
+                Node::App(o, ys) if *o == op => ys.clone(),
+                _ => vec![x],
+            };
+            for y in flat {
+                match self.as_bool(y) {
+                    Some(b) if b == unit => continue,
+                    Some(_) => return self.bool(!unit),
+                    None => {}
+                }
+                if seen.insert(y) {
+                    out.push(y);
+                }
+            }
+        }
+        for &y in &out {
+            if let Node::App(Op::Not, z) = self.node(y)
+                && seen.contains(&z[0])
+            {
+                return self.bool(!unit);
+            }
+        }
+        out.sort();
+        match out.len() {
+            0 => self.bool(unit),
+            1 => out[0],
+            _ => self.app(op, out, Sort::Bool),
+        }
+    }
+
+    fn promote(&mut self, a: TermId, b: TermId) -> (TermId, TermId) {
+        match (self.sort(a), self.sort(b)) {
+            (Sort::Int, Sort::Real) => (self.to_real(a), b),
+            (Sort::Real, Sort::Int) => (a, self.to_real(b)),
+            _ => (a, b),
+        }
+    }
+
+    pub fn eq(&mut self, a: TermId, b: TermId) -> TermId {
+        let (a, b) = self.promote(a, b);
+        if a == b {
+            return self.bool(true);
+        }
+        let literal = |n: &Node| matches!(n, Node::Bool(_) | Node::Int(_) | Node::Real(_) | Node::Str(_));
+        if literal(self.node(a)) && literal(self.node(b)) {
+            let same = match (self.as_num(a), self.as_num(b)) {
+                (Some(x), Some(y)) => x == y,
+                _ => false,
+            };
+            return self.bool(same);
+        }
+        if self.sort(a) == Sort::Bool {
+            for (x, y) in [(a, b), (b, a)] {
+                match self.as_bool(x) {
+                    Some(true) => return y,
+                    Some(false) => return self.not(y),
+                    None => {}
+                }
+            }
+        }
+        let (a, b) = if a < b { (a, b) } else { (b, a) };
+        self.app(Op::Eq, vec![a, b], Sort::Bool)
+    }
+
+    pub fn ite(&mut self, c: TermId, a: TermId, b: TermId) -> TermId {
+        let (mut a, mut b) = self.promote(a, b);
+        match self.as_bool(c) {
+            Some(true) => return a,
+            Some(false) => return b,
+            None => {}
+        }
+        if a == b {
+            return a;
+        }
+        if let Node::App(Op::Not, x) = self.node(c) {
+            let x = x[0];
+            return self.ite(x, b, a);
+        }
+        if self.sort(a) == Sort::Bool {
+            match (self.as_bool(a), self.as_bool(b)) {
+                (Some(true), Some(false)) => return c,
+                (Some(false), Some(true)) => return self.not(c),
+                (Some(true), _) => return self.or([c, b]),
+                (Some(false), _) => {
+                    let nc = self.not(c);
+                    return self.and([nc, b]);
+                }
+                (_, Some(true)) => {
+                    let nc = self.not(c);
+                    return self.or([nc, a]);
+                }
+                (_, Some(false)) => return self.and([c, a]),
+                _ => {}
+            }
+        }
+        if let Node::App(Op::Ite, xs) = self.node(a)
+            && xs[0] == c
+        {
+            a = xs[1];
+        }
+        if let Node::App(Op::Ite, xs) = self.node(b)
+            && xs[0] == c
+        {
+            b = xs[2];
+        }
+        let sort = self.sort(a);
+        self.app(Op::Ite, vec![c, a, b], sort)
+    }
+
+    pub fn add(&mut self, a: TermId, b: TermId) -> TermId {
+        let (a, b) = self.promote(a, b);
+        let sort = self.sort(a);
+        match (self.as_num(a), self.as_num(b)) {
+            (Some(x), Some(y)) => self.num(sort, x + y),
+            (Some(x), _) if x.is_zero() => b,
+            (_, Some(y)) if y.is_zero() => a,
+            _ => self.app(Op::Add, vec![a, b], sort),
+        }
+    }
+
+    pub fn sub(&mut self, a: TermId, b: TermId) -> TermId {
+        let (a, b) = self.promote(a, b);
+        let sort = self.sort(a);
+        if a == b {
+            return self.zero(sort);
+        }
+        match (self.as_num(a), self.as_num(b)) {
+            (Some(x), Some(y)) => self.num(sort, x - y),
+            (_, Some(y)) if y.is_zero() => a,
+            _ => self.app(Op::Sub, vec![a, b], sort),
+        }
+    }
+
+    pub fn neg(&mut self, a: TermId) -> TermId {
+        let sort = self.sort(a);
+        if let Some(x) = self.as_num(a) {
+            return self.num(sort, -x);
+        }
+        match self.node(a) {
+            Node::App(Op::Neg, xs) => xs[0],
+            _ => self.app(Op::Neg, vec![a], sort),
+        }
+    }
+
+    pub fn mul(&mut self, a: TermId, b: TermId) -> TermId {
+        let (a, b) = self.promote(a, b);
+        let sort = self.sort(a);
+        match (self.as_num(a), self.as_num(b)) {
+            (Some(x), Some(y)) => self.num(sort, x * y),
+            (Some(x), _) | (_, Some(x)) if x.is_zero() => self.zero(sort),
+            (Some(x), _) if x.is_one() => b,
+            (_, Some(y)) if y.is_one() => a,
+            _ => self.app(Op::Mul, vec![a, b], sort),
+        }
+    }
+
+    /// Real division. Division by a constant becomes a multiplication (stays linear).
+    pub fn div(&mut self, a: TermId, b: TermId) -> TermId {
+        let a = self.to_real(a);
+        let b = self.to_real(b);
+        match self.as_num(b) {
+            Some(y) if !y.is_zero() => {
+                let inv = self.real(y.recip());
+                self.mul(a, inv)
+            }
+            _ => self.app(Op::Div, vec![a, b], Sort::Real),
+        }
+    }
+
+    /// Floor division of an Int by a positive constant.
+    fn idiv(&mut self, a: TermId, d: i64) -> TermId {
+        if let Some(x) = self.as_num(a) {
+            return self.int((x / BigRational::from_integer(d.into())).floor().to_integer());
+        }
+        if d == 1 {
+            return a;
+        }
+        let d = self.int(d);
+        self.app(Op::IntDiv, vec![a, d], Sort::Int)
+    }
+
+    /// Remainder of floor division by a positive constant (`0 <= r < d`).
+    fn imod(&mut self, a: TermId, d: i64) -> TermId {
+        if let Some(x) = self.as_num(a) {
+            let d = BigRational::from_integer(d.into());
+            let r = &x - (&x / &d).floor() * d;
+            return self.int(r.to_integer());
+        }
+        let d = self.int(d);
+        self.app(Op::Mod, vec![a, d], Sort::Int)
+    }
+
+    pub fn lt(&mut self, a: TermId, b: TermId) -> TermId {
+        self.compare(a, b, true)
+    }
+
+    pub fn le(&mut self, a: TermId, b: TermId) -> TermId {
+        self.compare(a, b, false)
+    }
+
+    fn compare(&mut self, a: TermId, b: TermId, strict: bool) -> TermId {
+        let (a, b) = self.promote(a, b);
+        if a == b {
+            return self.bool(!strict);
+        }
+        if self.sort(a) == Sort::Str {
+            if let (Node::Str(x), Node::Str(y)) = (self.node(a), self.node(b)) {
+                let r = if strict { x < y } else { x <= y };
+                return self.bool(r);
+            }
+            return self.app(if strict { Op::StrLt } else { Op::StrLe }, vec![a, b], Sort::Bool);
+        }
+        if let (Some(x), Some(y)) = (self.as_num(a), self.as_num(b)) {
+            return self.bool(if strict { x < y } else { x <= y });
+        }
+        self.app(if strict { Op::Lt } else { Op::Le }, vec![a, b], Sort::Bool)
+    }
+
+    fn str_len(&mut self, a: TermId) -> TermId {
+        if let Node::Str(s) = self.node(a) {
+            let n = s.chars().count();
+            return self.int(n);
+        }
+        self.app(Op::StrLen, vec![a], Sort::Int)
+    }
+
+    pub fn to_real(&mut self, a: TermId) -> TermId {
+        if self.sort(a) != Sort::Int {
+            return a;
+        }
+        if let Some(x) = self.as_num(a) {
+            return self.real(x);
+        }
+        self.app(Op::ToReal, vec![a], Sort::Real)
+    }
+
+    /// `a` is a whole number.
+    pub fn is_whole(&mut self, a: TermId) -> TermId {
+        let f = self.to_int(a);
+        let back = self.to_real(f);
+        self.eq(a, back)
+    }
+
+    /// Floor of a Real.
+    pub fn to_int(&mut self, a: TermId) -> TermId {
+        if self.sort(a) != Sort::Real {
+            return a;
+        }
+        if let Some(x) = self.as_num(a) {
+            return self.int(x.floor().to_integer());
+        }
+        match self.node(a) {
+            Node::App(Op::ToReal, xs) => xs[0],
+            _ => self.app(Op::ToInt, vec![a], Sort::Int),
+        }
+    }
+
+    // ---- SMT-LIB encoding (Cedar `encoder.rs`: one define-fun per compound term) ----
+
+    /// A complete script: declarations, one `define-fun` per reachable compound term, the
+    /// asserts, `check-sat` and `get-value` of `values`.
+    pub fn script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32) -> String {
+        let mut out = String::new();
+        let _ = writeln!(out, "(set-option :timeout {timeout_ms})");
+        let order = self.post_order(asserts.iter().chain(values).copied());
+        let mut declared = HashSet::new();
+        for &t in &order {
+            match self.node(t) {
+                Node::Var(i) => {
+                    let (name, sort) = &self.vars[*i as usize];
+                    let _ = writeln!(out, "(declare-const {} {})", quote(name), sort_name(*sort));
+                }
+                Node::Uf(f, _) if declared.insert(*f) => {
+                    let (name, args, ret) = &self.funs[*f as usize];
+                    let args: Vec<&str> = args.iter().map(|s| sort_name(*s)).collect();
+                    let _ = writeln!(out, "(declare-fun {} ({}) {})", quote(name), args.join(" "), sort_name(*ret));
+                }
+                _ => {}
+            }
+        }
+        for &t in &order {
+            if let Node::Uf(..) | Node::App(..) = self.node(t) {
+                let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
+            }
+        }
+        for &a in asserts {
+            let _ = writeln!(out, "(assert {})", self.atom(a));
+        }
+        out.push_str("(check-sat)\n(get-info :reason-unknown)\n");
+        if !values.is_empty() {
+            let atoms: Vec<String> = values.iter().map(|&t| self.atom(t)).collect();
+            let _ = writeln!(out, "(get-value ({}))", atoms.join(" "));
+        }
+        out
+    }
+
+    fn children(&self, t: TermId) -> &[TermId] {
+        match self.node(t) {
+            Node::Uf(_, xs) | Node::App(_, xs) => xs,
+            _ => &[],
+        }
+    }
+
+    /// Reachable terms, children before parents. Iterative: terms can be deep.
+    fn post_order(&self, roots: impl Iterator<Item = TermId>) -> Vec<TermId> {
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        let mut stack: Vec<(TermId, bool)> = roots.map(|t| (t, false)).collect();
+        stack.reverse();
+        while let Some((t, done)) = stack.pop() {
+            if done {
+                out.push(t);
+                continue;
+            }
+            if !seen.insert(t) {
+                continue;
+            }
+            stack.push((t, true));
+            for &c in self.children(t).iter().rev() {
+                if !seen.contains(&c) {
+                    stack.push((c, false));
+                }
+            }
+        }
+        out
+    }
+
+    fn atom(&self, t: TermId) -> String {
+        match self.node(t) {
+            Node::Bool(b) => b.to_string(),
+            Node::Int(n) if n.is_negative() => format!("(- {})", -n),
+            Node::Int(n) => n.to_string(),
+            Node::Real(r) => {
+                let (n, d) = (r.numer().abs(), r.denom());
+                let body = if d.is_one() { format!("{n}.0") } else { format!("(/ {n}.0 {d}.0)") };
+                if r.is_negative() { format!("(- {body})") } else { body }
+            }
+            Node::Str(s) => encode_string(s),
+            Node::Var(i) => quote(&self.vars[*i as usize].0),
+            _ => format!("t{}", t.0),
+        }
+    }
+
+    fn compound(&self, t: TermId) -> String {
+        let (head, args) = match self.node(t) {
+            Node::Uf(f, args) => (quote(&self.funs[*f as usize].0), args),
+            Node::App(op, args) => (op_name(*op).to_string(), args),
+            _ => return self.atom(t),
+        };
+        let args: Vec<String> = args.iter().map(|&a| self.atom(a)).collect();
+        format!("({head} {})", args.join(" "))
+    }
+}
+
+fn sort_name(s: Sort) -> &'static str {
+    match s {
+        Sort::Bool => "Bool",
+        Sort::Int => "Int",
+        Sort::Real => "Real",
+        Sort::Str => "String",
+    }
+}
+
+fn op_name(op: Op) -> &'static str {
+    match op {
+        Op::Not => "not",
+        Op::And => "and",
+        Op::Or => "or",
+        Op::Eq => "=",
+        Op::Ite => "ite",
+        Op::Add => "+",
+        Op::Sub | Op::Neg => "-",
+        Op::Mul => "*",
+        Op::Div => "/",
+        Op::IntDiv => "div",
+        Op::Mod => "mod",
+        Op::Lt => "<",
+        Op::Le => "<=",
+        Op::StrLt => "str.<",
+        Op::StrLe => "str.<=",
+        Op::StrLen => "str.len",
+        Op::ToReal => "to_real",
+        Op::ToInt => "to_int",
+    }
+}
+
+/// `|name|`; the two characters a quoted symbol cannot hold are replaced.
+fn quote(name: &str) -> String {
+    format!("|{}|", name.replace(['|', '\\'], "_"))
+}
+
+/// SMT-LIB 2.6 string literal: `""` for a quote, `\u{..}` outside printable ASCII and for `\`.
+fn encode_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\"\""),
+            ' '..='~' if c != '\\' => out.push(c),
+            _ => {
+                let _ = write!(out, "\\u{{{:x}}}", c as u32);
+            }
+        }
+    }
+    out.push('"');
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Solver process and models
+// ---------------------------------------------------------------------------------------------
+
+/// A value in a model.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MVal {
+    Bool(bool),
+    /// Int and Real values.
+    Num(BigRational),
+    Str(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Answer {
+    /// The values of the requested terms, in order (`None` for values we cannot read, like algebraic numbers).
+    Sat(Vec<Option<MVal>>),
+    Unsat,
+    Unknown(String),
+    /// The solver could not be started.
+    NoSolver(String),
+}
+
+/// Run one script in a fresh `z3` process, writing it to stdin.
+pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let hard_secs = timeout_ms / 1000 + 5;
+    let child = Command::new(z3)
+        .args(["-in", "-smt2", &format!("-T:{hard_secs}")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn();
+    let mut child = match child {
+        Ok(c) => c,
+        Err(e) => return Answer::NoSolver(format!("cannot run `{z3}`: {e}")),
+    };
+    let Some(mut stdin) = child.stdin.take() else {
+        return Answer::Unknown("z3 has no stdin".into());
+    };
+    // Write from another thread: z3 may fill its stdout pipe before reading all of stdin.
+    let output = std::thread::scope(|s| {
+        s.spawn(move || {
+            let _ = stdin.write_all(script.as_bytes());
+        });
+        child.wait_with_output()
+    });
+    match output {
+        Ok(o) => parse_answer(&String::from_utf8_lossy(&o.stdout), values),
+        Err(e) => Answer::Unknown(format!("z3 failed: {e}")),
+    }
+}
+
+fn parse_answer(stdout: &str, values: usize) -> Answer {
+    let mut status: Option<&str> = None;
+    let mut reason = String::new();
+    let mut model: Option<Vec<Option<MVal>>> = None;
+    for s in parse_sexps(stdout) {
+        match &s {
+            Sexp::Atom(a) if status.is_none() && matches!(a.as_str(), "sat" | "unsat" | "unknown" | "timeout") => {
+                status = Some(match a.as_str() {
+                    "sat" => "sat",
+                    "unsat" => "unsat",
+                    _ => "unknown",
+                });
+                if a == "timeout" {
+                    reason = "timeout".into();
+                }
+            }
+            Sexp::List(items) => match items.first() {
+                Some(Sexp::Atom(head)) if head == "error" => {
+                    if status.is_none() {
+                        let msg = match items.get(1) {
+                            Some(Sexp::Str(m)) => m.clone(),
+                            _ => String::new(),
+                        };
+                        return Answer::Unknown(format!("z3 error: {msg}"));
+                    }
+                }
+                Some(Sexp::Atom(head)) if head == ":reason-unknown" => {
+                    if let Some(Sexp::Str(r) | Sexp::Atom(r)) = items.get(1) {
+                        reason = r.clone();
+                    }
+                }
+                _ if status == Some("sat") => {
+                    let pairs: Option<Vec<Option<MVal>>> = items
+                        .iter()
+                        .map(|p| match p {
+                            Sexp::List(kv) if kv.len() == 2 => Some(mval(&kv[1])),
+                            _ => None,
+                        })
+                        .collect();
+                    model = pairs;
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    match status {
+        Some("sat") => match model {
+            Some(m) if m.len() == values => Answer::Sat(m),
+            None if values == 0 => Answer::Sat(vec![]),
+            _ => Answer::Unknown("could not read the model".into()),
+        },
+        Some("unsat") => Answer::Unsat,
+        Some(_) => Answer::Unknown(if reason.is_empty() { "the solver gave up".into() } else { reason }),
+        None if stdout.trim().is_empty() => Answer::Unknown("no answer from z3 (timeout)".into()),
+        None => Answer::Unknown(format!("unexpected z3 output: {}", stdout.chars().take(200).collect::<String>())),
+    }
+}
+
+#[derive(Debug)]
+enum Sexp {
+    Atom(String),
+    Str(String),
+    List(Vec<Sexp>),
+}
+
+fn parse_sexps(text: &str) -> Vec<Sexp> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut pos = 0;
+    let mut out = Vec::new();
+    while let Some(s) = parse_sexp(&chars, &mut pos) {
+        out.push(s);
+    }
+    out
+}
+
+fn skip_space(c: &[char], pos: &mut usize) {
+    while *pos < c.len() {
+        if c[*pos].is_whitespace() {
+            *pos += 1;
+        } else if c[*pos] == ';' {
+            while *pos < c.len() && c[*pos] != '\n' {
+                *pos += 1;
+            }
+        } else {
+            break;
+        }
+    }
+}
+
+fn parse_sexp(c: &[char], pos: &mut usize) -> Option<Sexp> {
+    skip_space(c, pos);
+    let first = *c.get(*pos)?;
+    *pos += 1;
+    match first {
+        '(' => {
+            let mut items = Vec::new();
+            loop {
+                skip_space(c, pos);
+                match c.get(*pos) {
+                    None => break,
+                    Some(')') => {
+                        *pos += 1;
+                        break;
+                    }
+                    Some(_) => match parse_sexp(c, pos) {
+                        Some(s) => items.push(s),
+                        None => break,
+                    },
+                }
+            }
+            Some(Sexp::List(items))
+        }
+        ')' => Some(Sexp::Atom(")".into())),
+        '"' => {
+            let mut s = String::new();
+            while let Some(&ch) = c.get(*pos) {
+                *pos += 1;
+                if ch == '"' {
+                    if c.get(*pos) == Some(&'"') {
+                        s.push('"');
+                        *pos += 1;
+                    } else {
+                        break;
+                    }
+                } else {
+                    s.push(ch);
+                }
+            }
+            Some(Sexp::Str(s))
+        }
+        '|' => {
+            let mut s = String::new();
+            while let Some(&ch) = c.get(*pos) {
+                *pos += 1;
+                if ch == '|' {
+                    break;
+                }
+                s.push(ch);
+            }
+            Some(Sexp::Atom(s))
+        }
+        _ => {
+            let mut s = first.to_string();
+            while let Some(&ch) = c.get(*pos) {
+                if ch.is_whitespace() || ch == '(' || ch == ')' {
+                    break;
+                }
+                s.push(ch);
+                *pos += 1;
+            }
+            Some(Sexp::Atom(s))
+        }
+    }
+}
+
+fn mval(s: &Sexp) -> Option<MVal> {
+    match s {
+        Sexp::Atom(a) if a == "true" => Some(MVal::Bool(true)),
+        Sexp::Atom(a) if a == "false" => Some(MVal::Bool(false)),
+        Sexp::Atom(a) => value::parse_decimal(a).map(MVal::Num),
+        Sexp::Str(s) => Some(MVal::Str(unescape_string(s))),
+        Sexp::List(items) => match items.as_slice() {
+            [Sexp::Atom(op), x] if op == "-" => match mval(x)? {
+                MVal::Num(r) => Some(MVal::Num(-r)),
+                _ => None,
+            },
+            [Sexp::Atom(op), x, y] if op == "/" => match (mval(x)?, mval(y)?) {
+                (MVal::Num(a), MVal::Num(b)) if !b.is_zero() => Some(MVal::Num(a / b)),
+                _ => None,
+            },
+            _ => None,
+        },
+    }
+}
+
+/// Undo z3's `\u{..}` escapes.
+fn unescape_string(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find("\\u{") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 3..];
+        match after.find('}').and_then(|j| u32::from_str_radix(&after[..j], 16).ok().and_then(char::from_u32).map(|c| (j, c))) {
+            Some((j, ch)) => {
+                out.push(ch);
+                rest = &after[j + 1..];
+            }
+            None => {
+                out.push_str("\\u{");
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Leaf values from the solver, and evaluation of any term on them.
+#[derive(Clone)]
+pub struct Model {
+    leaves: HashMap<TermId, MVal>,
+    memo: HashMap<TermId, Option<MVal>>,
+}
+
+impl Model {
+    pub fn new(leaves: &[TermId], values: Vec<Option<MVal>>) -> Model {
+        let leaves = leaves.iter().zip(values).filter_map(|(t, v)| Some((*t, v?))).collect();
+        Model { leaves, memo: HashMap::new() }
+    }
+
+    pub fn bool(&mut self, terms: &Terms, t: TermId) -> Option<bool> {
+        match self.eval(terms, t)? {
+            MVal::Bool(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn eval(&mut self, terms: &Terms, t: TermId) -> Option<MVal> {
+        if let Some(v) = self.memo.get(&t) {
+            return v.clone();
+        }
+        let v = match terms.node(t) {
+            Node::Bool(b) => Some(MVal::Bool(*b)),
+            Node::Int(n) => Some(MVal::Num(BigRational::from_integer(n.clone()))),
+            Node::Real(r) => Some(MVal::Num(r.clone())),
+            Node::Str(s) => Some(MVal::Str(s.clone())),
+            Node::Var(_) | Node::Uf(..) => self.leaves.get(&t).cloned(),
+            Node::App(op, args) => {
+                let vals: Vec<Option<MVal>> = args.clone().into_iter().map(|a| self.eval(terms, a)).collect();
+                apply(*op, &vals)
+            }
+        };
+        self.memo.insert(t, v.clone());
+        v
+    }
+}
+
+fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
+    let num = |i: usize| match vals.get(i) {
+        Some(Some(MVal::Num(r))) => Some(r.clone()),
+        _ => None,
+    };
+    let boolean = |i: usize| match vals.get(i) {
+        Some(Some(MVal::Bool(b))) => Some(*b),
+        _ => None,
+    };
+    let string = |i: usize| match vals.get(i) {
+        Some(Some(MVal::Str(s))) => Some(s.clone()),
+        _ => None,
+    };
+    let junction = |unit: bool| {
+        let bs: Vec<Option<bool>> = (0..vals.len()).map(boolean).collect();
+        if bs.contains(&Some(!unit)) {
+            Some(MVal::Bool(!unit))
+        } else if bs.iter().all(|b| b.is_some()) {
+            Some(MVal::Bool(unit))
+        } else {
+            None
+        }
+    };
+    Some(match op {
+        Op::Not => MVal::Bool(!boolean(0)?),
+        Op::And => return junction(true),
+        Op::Or => return junction(false),
+        Op::Eq => MVal::Bool(vals.first()?.as_ref()? == vals.get(1)?.as_ref()?),
+        Op::Ite => return if boolean(0)? { vals.get(1)?.clone() } else { vals.get(2)?.clone() },
+        Op::Add => MVal::Num(num(0)? + num(1)?),
+        Op::Sub => MVal::Num(num(0)? - num(1)?),
+        Op::Neg => MVal::Num(-num(0)?),
+        Op::Mul => MVal::Num(num(0)? * num(1)?),
+        Op::Div => {
+            let d = num(1)?;
+            if d.is_zero() {
+                return None;
+            }
+            MVal::Num(num(0)? / d)
+        }
+        Op::IntDiv => MVal::Num((num(0)? / num(1)?).floor()),
+        Op::Mod => {
+            let (a, d) = (num(0)?, num(1)?);
+            MVal::Num(&a - (&a / &d).floor() * d)
+        }
+        Op::Lt => MVal::Bool(num(0)? < num(1)?),
+        Op::Le => MVal::Bool(num(0)? <= num(1)?),
+        Op::StrLt => MVal::Bool(string(0)? < string(1)?),
+        Op::StrLe => MVal::Bool(string(0)? <= string(1)?),
+        Op::StrLen => MVal::Num(BigRational::from_integer(string(0)?.chars().count().into())),
+        Op::ToReal => MVal::Num(num(0)?),
+        Op::ToInt => MVal::Num(num(0)?.floor()),
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Symbolic values
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub enum Val {
+    Prim(TermId),
+    Record(Rc<Vec<Val>>),
+    /// `inner` is `None` only when the value is surely `None`.
+    Opt { some: TermId, inner: Option<Rc<Val>> },
+    /// Items past `items.len()` are unknown, unless `exact` (then `len <= items.len()`).
+    List { len: TermId, items: Rc<Vec<Val>>, exact: bool },
+    Dict(Rc<Dict>),
+    /// An input (or a fresh unknown value) not read yet: becomes SMT constants when forced.
+    Input(Rc<Input>),
+    /// Lazy `ite` of two values of one type, pushed down one level when forced.
+    Ite(TermId, Rc<Val>, Rc<Val>),
+    Unit,
+}
+
+/// A lazy input. `name` is its readable path (`c.magi`); `args` are dict keys it sits under.
+#[derive(Debug)]
+pub struct Input {
+    pub name: String,
+    pub args: Vec<TermId>,
+    pub ty: Type,
+}
+
+#[derive(Debug)]
+pub enum Dict {
+    Empty,
+    /// `name.has(args, key)` and the value `name[](args, key)`.
+    Input { name: String, args: Vec<TermId>, val: Type },
+    Ite(TermId, Rc<Dict>, Rc<Dict>),
+}
+
+/// Run-time errors the checker looks for (codes match `eval.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ErrorKind {
+    Division,
+    MissingKey,
+    Index,
+    Assert,
+    Empty,
+    Date,
+    Range,
+    /// A call that can break the callee's `assume` (a precondition).
+    Precondition,
+}
+
+impl ErrorKind {
+    pub fn code(self) -> &'static str {
+        match self {
+            ErrorKind::Division => "division",
+            ErrorKind::MissingKey | ErrorKind::Index => "missing-key",
+            ErrorKind::Assert => "assert",
+            ErrorKind::Empty => "empty",
+            ErrorKind::Date => "date",
+            ErrorKind::Range => "range",
+            ErrorKind::Precondition => "precondition",
+        }
+    }
+}
+
+/// An error in the analyzed function's own body (not in a callee), with its guard.
+pub struct Site {
+    pub kind: ErrorKind,
+    pub span: Span,
+    /// For `Precondition`: the callee and its `assume`.
+    pub precondition: Option<(FuncId, Span)>,
+    pub guard: TermId,
+}
+
+/// A rule group in the analyzed function's own body.
+pub struct GroupSite {
+    pub span: Span,
+    pub ret: Type,
+    pub rules: Vec<RuleSite>,
+    /// Reached and no rule applies (no `else`).
+    pub gap: TermId,
+    /// Reached and every applicable rule is beaten, or two remaining rules give different values.
+    pub conflict: TermId,
+}
+
+pub struct RuleSite {
+    pub cite: String,
+    pub span: Span,
+    pub is_else: bool,
+    /// Group reached and the condition holds (for the `else` rule: no other rule applies).
+    pub applicable: TermId,
+    /// Group reached and the rule survives `beats`.
+    pub remaining: TermId,
+    pub value: Option<Val>,
+}
+
+/// A place where the encoding used a fresh value instead of the exact one.
+pub struct Approx {
+    pub reached: TermId,
+    pub reason: String,
+}
+
+/// A dict lookup, kept to show dicts in witnesses.
+pub struct Lookup {
+    pub dict: String,
+    pub args: Vec<TermId>,
+    pub key: TermId,
+    pub has: TermId,
+}
+
+pub struct Config {
+    /// Calls of one function on the inline stack before its result becomes unknown.
+    pub unroll: u32,
+    /// Symbolic items per list.
+    pub list_items: u32,
+}
+
+/// One function compiled with its parameters as symbolic inputs.
+pub struct SymFunc {
+    pub terms: Terms,
+    pub params: Vec<(String, Type)>,
+    pub sites: Vec<Site>,
+    pub groups: Vec<GroupSite>,
+    pub approx: Vec<Approx>,
+    pub lookups: Vec<Lookup>,
+    /// Domain constraints of the inputs (enum ranges, date range, list lengths).
+    pub axioms: Vec<TermId>,
+    pub list_items: u32,
+}
+
+/// Deepest inline nesting of any calls.
+const MAX_INLINE: usize = 64;
+/// Deepest nesting `==` compares before it gives up.
+const MAX_EQ_DEPTH: u32 = 8;
+/// Longest `range` with constant bounds built item by item.
+const EXACT_RANGE: usize = 64;
+/// Same limits as `eval.rs`.
+const MAX_RANGE: usize = 1_000_000;
+const MAX_ROUND_DIGITS: i64 = 1000;
+/// z3 strings hold code points up to U+2FFFF.
+const MAX_Z3_CHAR: u32 = 0x2FFFF;
+
+fn min_date() -> i64 {
+    value::days_from_civil(-9999, 1, 1)
+}
+
+fn max_date() -> i64 {
+    value::days_from_civil(9999, 12, 31)
+}
+
+pub fn sort_of(ty: &Type) -> Sort {
+    match ty {
+        Type::Bool => Sort::Bool,
+        Type::Number | Type::Money | Type::Percent => Sort::Real,
+        Type::Text => Sort::Str,
+        _ => Sort::Int,
+    }
+}
+
+/// Compile `func` with its parameters as unconstrained inputs.
+pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
+    let f = program.func(func);
+    let mut cx = Ctx::new(program, cfg);
+    let mut env = vec![None; f.locals.len()];
+    let mut params = Vec::new();
+    for &p in &f.params {
+        let local = f.local(p);
+        env[p.0 as usize] = Some(Val::Input(Rc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
+        params.push((local.name.clone(), local.ty.clone()));
+    }
+    cx.frames.push(Frame { func: Some(func), call: f.span, env });
+    let tt = cx.t.bool(true);
+    cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+    cx.finish(params)
+}
+
+/// Compile a constant's expression, to find its errors (spec section 2: evaluated at build time).
+pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
+    let info = program.const_(id);
+    let mut cx = Ctx::new(program, cfg);
+    cx.frames.push(Frame { func: None, call: info.span, env: vec![] });
+    let tt = cx.t.bool(true);
+    cx.scoped(tt, &info.ty, |cx| {
+        let v = cx.expr(&info.value);
+        cx.ret(v);
+    });
+    cx.finish(vec![])
+}
+
+impl Ctx<'_> {
+    fn finish(self, params: Vec<(String, Type)>) -> SymFunc {
+        let cx = self;
+        SymFunc {
+        terms: cx.t,
+        params,
+        sites: cx.sites,
+        groups: cx.groups,
+        approx: cx.approx,
+        lookups: cx.lookups,
+        axioms: cx.axioms,
+        list_items: cx.cfg.list_items,
+    }
+    }
+}
+
+struct Scope {
+    /// Disjunction of the guards of the returns so far.
+    ret: TermId,
+    returns: Vec<(TermId, Val)>,
+}
+
+struct Frame {
+    /// `None` for a constant's expression.
+    func: Option<FuncId>,
+    /// The call expression that inlined this frame (the function's own span for the root).
+    call: Span,
+    env: Vec<Option<Val>>,
+}
+
+struct Ctx<'p> {
+    program: &'p Program,
+    cfg: &'p Config,
+    t: Terms,
+    /// Branch conditions of the current point (scopes start from the `live` condition).
+    path: TermId,
+    /// Disjunction of every error guard so far.
+    err: TermId,
+    scopes: Vec<Scope>,
+    frames: Vec<Frame>,
+    sites: Vec<Site>,
+    groups: Vec<GroupSite>,
+    approx: Vec<Approx>,
+    lookups: Vec<Lookup>,
+    axioms: Vec<TermId>,
+    consts: HashMap<ConstId, (Val, TermId)>,
+    consts_running: HashSet<ConstId>,
+    in_const: u32,
+    /// Inside the stand-in for list items past the encoded ones: errors may or may not happen.
+    tentative: u32,
+    fresh: u32,
+}
+
+impl<'p> Ctx<'p> {
+    fn new(program: &'p Program, cfg: &'p Config) -> Ctx<'p> {
+        let mut t = Terms::default();
+        let tt = t.bool(true);
+        let ff = t.bool(false);
+        Ctx {
+            program,
+            cfg,
+            t,
+            path: tt,
+            err: ff,
+            scopes: vec![],
+            frames: vec![],
+            sites: vec![],
+            groups: vec![],
+            approx: vec![],
+            lookups: vec![],
+            axioms: vec![],
+            consts: HashMap::new(),
+            consts_running: HashSet::new(),
+            in_const: 0,
+            tentative: 0,
+            fresh: 0,
+        }
+    }
+
+    fn tt(&mut self) -> TermId {
+        self.t.bool(true)
+    }
+
+    fn ff(&mut self) -> TermId {
+        self.t.bool(false)
+    }
+
+    /// Sites and groups are recorded only for the analyzed function's own body.
+    fn root(&self) -> bool {
+        self.frames.len() == 1 && self.in_const == 0
+    }
+
+    /// The current point runs: branch path, no error so far, no return yet.
+    fn live(&mut self) -> TermId {
+        let ret = match self.scopes.last() {
+            Some(s) => s.ret,
+            None => self.ff(),
+        };
+        let ne = self.t.not(self.err);
+        let nr = self.t.not(ret);
+        self.t.and([self.path, ne, nr])
+    }
+
+    fn fail(&mut self, kind: ErrorKind, span: Span, cond: TermId) {
+        let live = self.live();
+        let guard = self.t.and([live, cond]);
+        if self.t.as_bool(guard) == Some(false) {
+            return;
+        }
+        if self.root() {
+            self.sites.push(Site { kind, span, precondition: None, guard });
+        }
+        self.add_err(guard);
+    }
+
+    /// Stop execution where `guard` holds. In tentative code an error may or may not happen, so
+    /// paths go on either way (keeping both is the over-approximation).
+    fn add_err(&mut self, guard: TermId) {
+        let guard = if self.tentative > 0 {
+            let maybe = self.fresh_prim(&Type::Bool);
+            self.t.and([guard, maybe])
+        } else {
+            guard
+        };
+        self.err = self.t.or([self.err, guard]);
+    }
+
+    fn approx(&mut self, cond: TermId, reason: &str) {
+        let live = self.live();
+        let reached = self.t.and([live, cond]);
+        if self.t.as_bool(reached) != Some(false) {
+            self.approx.push(Approx { reached, reason: reason.to_string() });
+        }
+    }
+
+    fn fresh(&mut self, ty: &Type) -> Val {
+        self.fresh += 1;
+        Val::Input(Rc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone() }))
+    }
+
+    /// A fresh value standing for one the encoding does not compute exactly.
+    fn unknown(&mut self, ty: &Type, reason: &str) -> Val {
+        let tt = self.tt();
+        self.approx(tt, reason);
+        self.fresh(ty)
+    }
+
+    fn fresh_prim(&mut self, ty: &Type) -> TermId {
+        self.fresh += 1;
+        let name = format!("!{}", self.fresh);
+        self.leaf(&name, &[], ty)
+    }
+
+    fn frame(&mut self) -> &mut Frame {
+        self.frames.last_mut().expect("compile pushes the root frame")
+    }
+
+    fn bind(&mut self, local: LocalId, v: Val) {
+        let env = &mut self.frame().env;
+        let i = local.0 as usize;
+        if i >= env.len() {
+            env.resize(i + 1, None);
+        }
+        env[i] = Some(v);
+    }
+
+    fn local_type(&mut self, local: LocalId) -> Type {
+        let Some(func) = self.frame().func else { return Type::Unit };
+        self.program.func(func).locals.get(local.0 as usize).map_or(Type::Unit, |l| l.ty.clone())
+    }
+
+    /// Run `body` in a new return scope entered when `cond` holds; its value merges the returns.
+    fn scoped(&mut self, cond: TermId, ty: &Type, body: impl FnOnce(&mut Self)) -> Val {
+        let saved = self.path;
+        let live = self.live();
+        self.path = self.t.and([live, cond]);
+        let ff = self.ff();
+        self.scopes.push(Scope { ret: ff, returns: vec![] });
+        body(self);
+        let scope = self.scopes.pop().expect("pushed above");
+        self.path = saved;
+        let mut returns = scope.returns.into_iter().rev();
+        let Some((_, mut v)) = returns.next() else { return self.default(ty) };
+        for (g, r) in returns {
+            v = self.merge(g, r, v);
+        }
+        v
+    }
+
+    fn ret(&mut self, v: Val) {
+        let g = self.live();
+        if self.t.as_bool(g) == Some(false) {
+            return;
+        }
+        let scope_ret = self.scopes.last().map(|s| s.ret);
+        if let Some(r) = scope_ret {
+            let r = self.t.or([r, g]);
+            if let Some(scope) = self.scopes.last_mut() {
+                scope.ret = r;
+                scope.returns.push((g, v));
+            }
+        }
+    }
+
+    // ---- statements ----
+
+    fn block(&mut self, stmts: &[Stmt]) {
+        for s in stmts {
+            let live = self.live();
+            if self.t.as_bool(live) == Some(false) {
+                break;
+            }
+            self.stmt(s);
+        }
+    }
+
+    fn stmt(&mut self, s: &Stmt) {
+        match s {
+            Stmt::Let { local, value } => {
+                let v = self.expr(value);
+                self.bind(*local, v);
+            }
+            Stmt::Return(e) => {
+                let v = self.expr(e);
+                self.ret(v);
+            }
+            Stmt::If { cond, then, else_ } => {
+                let c = self.prim(cond);
+                let p = self.path;
+                let env0 = self.frame().env.clone();
+                self.path = self.t.and([p, c]);
+                self.block(then);
+                let env_t = std::mem::replace(&mut self.frame().env, env0);
+                let nc = self.t.not(c);
+                self.path = self.t.and([p, nc]);
+                self.block(else_);
+                let env_e = std::mem::take(&mut self.frame().env);
+                self.path = p;
+                let env = self.merge_env(c, env_t, env_e);
+                self.frame().env = env;
+            }
+            Stmt::Match { scrutinee, arms, .. } => {
+                let v = self.expr(scrutinee);
+                let v = self.force(&v);
+                let p = self.path;
+                let env0 = self.frame().env.clone();
+                let mut taken = self.ff();
+                let mut branches = Vec::new();
+                for arm in arms {
+                    self.frame().env = env0.clone();
+                    let hit = self.pattern(&arm.pat, &v);
+                    let not_taken = self.t.not(taken);
+                    let g = self.t.and([not_taken, hit]);
+                    self.path = self.t.and([p, g]);
+                    self.block(&arm.body);
+                    branches.push((g, std::mem::take(&mut self.frame().env)));
+                    taken = self.t.or([taken, hit]);
+                }
+                self.path = p;
+                let mut env = env0;
+                for (g, e) in branches.into_iter().rev() {
+                    env = self.merge_env(g, e, env);
+                }
+                self.frame().env = env;
+            }
+            Stmt::Rules(group) => self.rules(group),
+            Stmt::Assert { cond, span } => {
+                let c = self.prim(cond);
+                let nc = self.t.not(c);
+                self.fail(ErrorKind::Assert, *span, nc);
+            }
+            Stmt::Assume { cond, span } => {
+                let c = self.prim(cond);
+                let live = self.live();
+                let nc = self.t.not(c);
+                let guard = self.t.and([live, nc]);
+                if self.t.as_bool(guard) == Some(false) {
+                    return;
+                }
+                // In the analyzed function an `assume` restricts the inputs (execution stops,
+                // unreported). In a function inlined by it, it is an obligation of the call.
+                if self.frames.len() == 2
+                    && self.in_const == 0
+                    && let Some(callee) = self.frames[1].func
+                {
+                    let call = self.frames[1].call;
+                    self.sites.push(Site { kind: ErrorKind::Precondition, span: call, precondition: Some((callee, *span)), guard });
+                }
+                self.add_err(guard);
+            }
+        }
+    }
+
+    /// Condition of a match arm; binds `Some(x)`.
+    fn pattern(&mut self, pat: &Pat, v: &Val) -> TermId {
+        match (pat, v) {
+            (Pat::Wildcard, _) => self.tt(),
+            (Pat::Variant(_, i), Val::Prim(t)) => {
+                let i = self.t.int(*i);
+                self.t.eq(*t, i)
+            }
+            (Pat::None, Val::Opt { some, .. }) => self.t.not(*some),
+            (Pat::Some(local), Val::Opt { some, inner }) => {
+                let inner = match inner {
+                    Some(x) => (**x).clone(),
+                    None => {
+                        let ty = self.local_type(*local);
+                        self.default(&ty)
+                    }
+                };
+                self.bind(*local, inner);
+                *some
+            }
+            _ => self.ff(),
+        }
+    }
+
+    /// docs/spec.md section 5, as `eval_group`: every condition is evaluated; applicable rules
+    /// minus beaten ones remain; the `else` rules are the candidates when none applies; no
+    /// candidate is a gap (none applicable) or a conflict (all beaten); remaining bodies must agree.
+    fn rules(&mut self, group: &RuleGroup) {
+        let ret = match self.frame().func {
+            Some(func) => self.program.func(func).ret.clone(),
+            None => Type::Unit,
+        };
+        let rules = &group.rules;
+        let n = rules.len();
+        let mut app = Vec::with_capacity(n);
+        for r in rules {
+            let a = match (&r.cond, r.is_else) {
+                (_, true) => self.ff(),
+                (Some(c), false) => self.prim(c),
+                (None, false) => self.tt(),
+            };
+            app.push(a);
+        }
+        let p1 = self.live();
+        let any = self.t.or((0..n).filter(|&i| !rules[i].is_else).map(|i| app[i]));
+        let none_applies = self.t.not(any);
+        let mut rem = Vec::with_capacity(n);
+        for (i, r) in rules.iter().enumerate() {
+            if r.is_else {
+                rem.push(none_applies);
+                continue;
+            }
+            let beaten = self.t.or((0..n).filter(|&j| j != i && !rules[j].is_else && rules[j].beats.contains(&i)).map(|j| app[j]));
+            let nb = self.t.not(beaten);
+            let r = self.t.and([app[i], nb]);
+            rem.push(r);
+        }
+        let mut vals: Vec<Option<Val>> = vec![None; n];
+        for (i, r) in rules.iter().enumerate() {
+            if self.t.as_bool(rem[i]) != Some(false) {
+                vals[i] = Some(self.scoped(rem[i], &ret, |cx| cx.block(&r.body)));
+            }
+        }
+        let has_else = rules.iter().any(|r| r.is_else);
+        let gap = if has_else { self.ff() } else { none_applies };
+        let any_remains = self.t.or((0..n).filter(|&i| !rules[i].is_else).map(|i| rem[i]));
+        let none_remains = self.t.not(any_remains);
+        let all_beaten = self.t.and([any, none_remains]);
+        let mut conflicts = vec![all_beaten];
+        let saved = self.path;
+        for i in 0..n {
+            for j in i + 1..n {
+                if let (Some(a), Some(b)) = (vals[i].clone(), vals[j].clone()) {
+                    let both = self.t.and([rem[i], rem[j]]);
+                    self.path = self.t.and([saved, both]);
+                    let same = self.val_eq(&a, &b, 0);
+                    let differ = self.t.not(same);
+                    conflicts.push(self.t.and([both, differ]));
+                }
+            }
+        }
+        self.path = saved;
+        let conflict = self.t.or(conflicts);
+        let p2 = self.live();
+        let gap_guard = self.t.and([p2, gap]);
+        let conflict_guard = self.t.and([p2, conflict]);
+        if self.root() {
+            let mut sites = Vec::with_capacity(n);
+            for (i, r) in rules.iter().enumerate() {
+                let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[i] }]);
+                let remaining = self.t.and([p1, rem[i]]);
+                sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[i].clone() });
+            }
+            self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard });
+        }
+        let failed = self.t.or([gap_guard, conflict_guard]);
+        self.add_err(failed);
+        let mut value = self.default(&ret);
+        for i in (0..n).rev() {
+            if let Some(v) = vals[i].take() {
+                value = self.merge(rem[i], v, value);
+            }
+        }
+        self.ret(value);
+    }
+
+    // ---- expressions ----
+
+    fn prim(&mut self, e: &Expr) -> TermId {
+        let v = self.expr(e);
+        self.prim_of(&v, &e.ty)
+    }
+
+    fn prim_of(&mut self, v: &Val, ty: &Type) -> TermId {
+        match self.force(v) {
+            Val::Prim(t) => t,
+            _ => {
+                let tt = self.tt();
+                self.approx(tt, "internal: expected a primitive value");
+                self.fresh_prim(ty)
+            }
+        }
+    }
+
+    fn lit(&mut self, lit: &Lit, ty: &Type) -> TermId {
+        match lit {
+            Lit::Bool(b) => self.t.bool(*b),
+            Lit::Int(n) if sort_of(ty) == Sort::Real => self.t.real(BigRational::from_integer(n.clone())),
+            Lit::Int(n) => self.t.int(n.clone()),
+            Lit::Num(r) => {
+                let sort = sort_of(ty);
+                self.t.num(sort, r.clone())
+            }
+            Lit::Text(s) if s.chars().any(|c| c as u32 > MAX_Z3_CHAR) => {
+                let tt = self.tt();
+                self.approx(tt, "text with characters z3 cannot represent");
+                self.fresh_prim(&Type::Text)
+            }
+            Lit::Text(s) => self.t.str(s),
+            Lit::Date(d) => self.t.int(*d),
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) -> Val {
+        match &e.kind {
+            ExprKind::Lit(l) => Val::Prim(self.lit(l, &e.ty)),
+            ExprKind::NoneLit => Val::Opt { some: self.ff(), inner: None },
+            ExprKind::Some(x) => {
+                let v = self.expr(x);
+                Val::Opt { some: self.tt(), inner: Some(Rc::new(v)) }
+            }
+            ExprKind::IntToNum(x) => {
+                let t = self.prim(x);
+                Val::Prim(self.t.to_real(t))
+            }
+            ExprKind::Local(id) => {
+                let found = self.frame().env.get(id.0 as usize).cloned().flatten();
+                match found {
+                    Some(v) => v,
+                    None => self.default(&e.ty),
+                }
+            }
+            ExprKind::Const(id) => self.constant(*id, &e.ty),
+            ExprKind::Field { base, index } => {
+                let b = self.expr(base);
+                match self.force(&b) {
+                    Val::Record(fields) if (*index as usize) < fields.len() => fields[*index as usize].clone(),
+                    _ => self.unknown(&e.ty, "internal: field of a non-record"),
+                }
+            }
+            ExprKind::Call { func, args } => self.call(*func, args, &e.ty, e.span),
+            ExprKind::Builtin { op, args } => self.builtin(*op, args, &e.ty, e.span),
+            ExprKind::Unary { op, expr } => {
+                let t = self.prim(expr);
+                Val::Prim(match op {
+                    UnOp::Neg => self.t.neg(t),
+                    UnOp::Not => self.t.not(t),
+                })
+            }
+            ExprKind::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs, &e.ty, e.span),
+            ExprKind::If { cond, then, else_ } => {
+                let c = self.prim(cond);
+                let p = self.path;
+                self.path = self.t.and([p, c]);
+                let a = self.expr(then);
+                let nc = self.t.not(c);
+                self.path = self.t.and([p, nc]);
+                let b = self.expr(else_);
+                self.path = p;
+                self.merge(c, a, b)
+            }
+            ExprKind::Variant { index, .. } => Val::Prim(self.t.int(*index)),
+            ExprKind::Record { fields, .. } => Val::Record(Rc::new(fields.iter().map(|f| self.expr(f)).collect())),
+            ExprKind::List(items) => {
+                let items: Vec<Val> = items.iter().map(|i| self.expr(i)).collect();
+                Val::List { len: self.t.int(items.len()), items: Rc::new(items), exact: true }
+            }
+            ExprKind::Index { base, index } => self.index(base, index, &e.ty, e.span),
+            ExprKind::Aggregate { agg, var, iter, cond, elem } => self.aggregate(*agg, *var, iter, cond.as_deref(), elem, &e.ty, e.span),
+        }
+    }
+
+    /// Constants are compiled once, apart; their errors stop every path that reads them.
+    fn constant(&mut self, id: ConstId, ty: &Type) -> Val {
+        if let Some((v, e)) = self.consts.get(&id).cloned() {
+            let live = self.live();
+            let g = self.t.and([live, e]);
+            self.add_err(g);
+            return v;
+        }
+        if !self.consts_running.insert(id) {
+            return self.unknown(ty, "a constant that depends on itself");
+        }
+        let (path, err) = (self.path, self.err);
+        self.path = self.tt();
+        self.err = self.ff();
+        self.in_const += 1;
+        let ff = self.ff();
+        self.scopes.push(Scope { ret: ff, returns: vec![] });
+        let v = self.expr(&self.program.const_(id).value);
+        self.scopes.pop();
+        let e = self.err;
+        self.in_const -= 1;
+        self.path = path;
+        self.err = err;
+        self.consts_running.remove(&id);
+        self.consts.insert(id, (v.clone(), e));
+        let live = self.live();
+        let g = self.t.and([live, e]);
+        self.add_err(g);
+        v
+    }
+
+    fn call(&mut self, id: FuncId, args: &[Expr], ty: &Type, span: Span) -> Val {
+        let vals: Vec<Val> = args.iter().map(|a| self.expr(a)).collect();
+        let program = self.program;
+        let f = program.func(id);
+        let depth = self.frames.iter().filter(|fr| fr.func == Some(id)).count();
+        if depth >= self.cfg.unroll as usize {
+            let reason = format!("recursion deeper than {} calls", self.cfg.unroll);
+            return self.unknown(ty, &reason);
+        }
+        if self.frames.len() >= MAX_INLINE {
+            return self.unknown(ty, &format!("calls nested deeper than {MAX_INLINE}"));
+        }
+        let mut env = vec![None; f.locals.len()];
+        for (p, v) in f.params.iter().zip(vals) {
+            if let Some(slot) = env.get_mut(p.0 as usize) {
+                *slot = Some(v);
+            }
+        }
+        self.frames.push(Frame { func: Some(id), call: span, env });
+        let tt = self.tt();
+        let v = self.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+        self.frames.pop();
+        v
+    }
+
+    fn binary(&mut self, op: BinOp, lhs: &Expr, rhs: &Expr, ty: &Type, span: Span) -> Val {
+        let p = self.path;
+        let t = match op {
+            BinOp::And | BinOp::Or => {
+                let l = self.prim(lhs);
+                let guard = if op == BinOp::And { l } else { self.t.not(l) };
+                self.path = self.t.and([p, guard]);
+                let r = self.prim(rhs);
+                self.path = p;
+                if op == BinOp::And { self.t.and([l, r]) } else { self.t.or([l, r]) }
+            }
+            BinOp::Eq | BinOp::Ne => {
+                let a = self.expr(lhs);
+                let b = self.expr(rhs);
+                let eq = self.val_eq(&a, &b, 0);
+                if op == BinOp::Eq { eq } else { self.t.not(eq) }
+            }
+            _ => {
+                let a = self.prim(lhs);
+                let b = self.prim(rhs);
+                match op {
+                    BinOp::Lt => self.t.lt(a, b),
+                    BinOp::Le => self.t.le(a, b),
+                    BinOp::Gt => self.t.lt(b, a),
+                    BinOp::Ge => self.t.le(b, a),
+                    BinOp::Div => {
+                        let zero = self.t.real(BigRational::zero());
+                        let is_zero = self.t.eq(b, zero);
+                        self.fail(ErrorKind::Division, span, is_zero);
+                        self.t.div(a, b)
+                    }
+                    _ => {
+                        let r = match op {
+                            BinOp::Add => self.t.add(a, b),
+                            BinOp::Sub => self.t.sub(a, b),
+                            _ => self.t.mul(a, b),
+                        };
+                        if *ty == Type::Date {
+                            let ok = self.date_in_range(r);
+                            let bad = self.t.not(ok);
+                            self.fail(ErrorKind::Date, span, bad);
+                        }
+                        r
+                    }
+                }
+            }
+        };
+        Val::Prim(t)
+    }
+
+    fn date_in_range(&mut self, d: TermId) -> TermId {
+        let lo = self.t.int(min_date());
+        let hi = self.t.int(max_date());
+        let a = self.t.le(lo, d);
+        let b = self.t.le(d, hi);
+        self.t.and([a, b])
+    }
+
+    fn index(&mut self, base: &Expr, index: &Expr, ty: &Type, span: Span) -> Val {
+        let b = self.expr(base);
+        let k = self.expr(index);
+        match self.force(&b) {
+            Val::List { len, items, exact } => {
+                let i = self.prim_of(&k, &index.ty);
+                let zero = self.t.int(0);
+                let lo = self.t.le(zero, i);
+                let hi = self.t.lt(i, len);
+                let in_range = self.t.and([lo, hi]);
+                let out = self.t.not(in_range);
+                self.fail(ErrorKind::Index, span, out);
+                let mut v = self.default(ty);
+                for j in (0..items.len()).rev() {
+                    let jt = self.t.int(j);
+                    let c = self.t.eq(i, jt);
+                    v = self.merge(c, items[j].clone(), v);
+                }
+                if !exact {
+                    let k = self.t.int(items.len());
+                    let beyond = self.t.le(k, i);
+                    let reason = format!("lists longer than {} items", self.cfg.list_items);
+                    self.approx(beyond, &reason);
+                    let u = self.fresh(ty);
+                    v = self.merge(beyond, u, v);
+                }
+                v
+            }
+            Val::Dict(d) => {
+                let key = self.prim_of(&k, &index.ty);
+                let (has, v) = self.lookup(&d, key, ty);
+                let missing = self.t.not(has);
+                self.fail(ErrorKind::MissingKey, span, missing);
+                v
+            }
+            _ => self.unknown(ty, "internal: indexing a value that is not a list or dict"),
+        }
+    }
+
+    fn lookup(&mut self, d: &Dict, key: TermId, ty: &Type) -> (TermId, Val) {
+        match d {
+            Dict::Empty => (self.ff(), self.default(ty)),
+            Dict::Input { name, args, val } => {
+                let mut a = args.clone();
+                a.push(key);
+                let has = self.leaf(&format!("{name}.has"), &a, &Type::Bool);
+                self.lookups.push(Lookup { dict: name.clone(), args: args.clone(), key, has });
+                (has, Val::Input(Rc::new(Input { name: format!("{name}[]"), args: a, ty: val.clone() })))
+            }
+            Dict::Ite(c, x, y) => {
+                let (h1, v1) = self.lookup(x, key, ty);
+                let (h2, v2) = self.lookup(y, key, ty);
+                let has = self.t.ite(*c, h1, h2);
+                (has, self.merge(*c, v1, v2))
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn aggregate(&mut self, agg: Agg, var: LocalId, iter: &Expr, cond: Option<&Expr>, elem: &Expr, ty: &Type, span: Span) -> Val {
+        let it = self.expr(iter);
+        let (elem_ty, past_reason) = match &iter.ty {
+            Type::List(t) => ((**t).clone(), format!("lists longer than {} items", self.cfg.list_items)),
+            Type::Dict(k, _) => ((**k).clone(), "iterating over a dict".to_string()),
+            _ => (Type::Unit, "internal: iterating over a value that is not a list".to_string()),
+        };
+        let (len, items, exact) = match self.force(&it) {
+            Val::List { len, items, exact } => (len, items, exact),
+            // Keys of a dict input are unknown: no encoded items, everything is past them.
+            _ => {
+                let len = self.fresh_prim(&Type::Int);
+                (len, Rc::new(vec![]), false)
+            }
+        };
+        let p = self.path;
+        let sort = sort_of(ty);
+        let mut acc = match agg {
+            Agg::Any => self.ff(),
+            Agg::All => self.tt(),
+            _ => self.t.zero(sort),
+        };
+        // Min/max: an item was selected. Any/all: the answer is decided (eval returns early).
+        let mut found = self.ff();
+        let one = self.t.int(1);
+        let zero_int = self.t.int(0);
+        for (j, item) in items.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            let go = match agg {
+                Agg::Any | Agg::All => {
+                    let undecided = self.t.not(found);
+                    self.t.and([in_j, undecided])
+                }
+                _ => in_j,
+            };
+            self.path = self.t.and([p, go]);
+            self.bind(var, item.clone());
+            let c = match cond {
+                Some(c) => self.prim(c),
+                None => self.tt(),
+            };
+            let sel = self.t.and([go, c]);
+            if agg == Agg::Count {
+                let inc = self.t.ite(sel, one, zero_int);
+                acc = self.t.add(acc, inc);
+                self.path = p;
+                continue;
+            }
+            self.path = self.t.and([p, sel]);
+            let e = self.prim(elem);
+            self.path = p;
+            match agg {
+                Agg::Sum => {
+                    let zero = self.t.zero(self.t.sort(e));
+                    let inc = self.t.ite(sel, e, zero);
+                    acc = self.t.add(acc, inc);
+                }
+                Agg::Any => {
+                    let hit = self.t.and([sel, e]);
+                    found = self.t.or([found, hit]);
+                    acc = found;
+                }
+                Agg::All => {
+                    let ne = self.t.not(e);
+                    let miss = self.t.and([sel, ne]);
+                    found = self.t.or([found, miss]);
+                    acc = self.t.not(found);
+                }
+                _ => {
+                    let better = if agg == Agg::Min { self.t.lt(e, acc) } else { self.t.lt(acc, e) };
+                    let first = self.t.not(found);
+                    let take = self.t.or([first, better]);
+                    let take = self.t.and([sel, take]);
+                    acc = self.t.ite(take, e, acc);
+                    found = self.t.or([found, sel]);
+                }
+            }
+        }
+        self.path = p;
+        let mut beyond = self.ff();
+        if !exact {
+            let k = self.t.int(items.len());
+            beyond = self.t.lt(k, len);
+            let reached = match agg {
+                Agg::Any | Agg::All => {
+                    let undecided = self.t.not(found);
+                    self.t.and([beyond, undecided])
+                }
+                _ => beyond,
+            };
+            self.approx(reached, &past_reason);
+            // One stand-in item for all items past the encoded ones: their errors may happen.
+            self.path = self.t.and([p, reached]);
+            self.tentative += 1;
+            let stand_in = self.fresh(&elem_ty);
+            self.bind(var, stand_in);
+            let c = match cond {
+                Some(c) => self.prim(c),
+                None => self.tt(),
+            };
+            if agg != Agg::Count {
+                self.path = self.t.and([p, reached, c]);
+                self.prim(elem);
+            }
+            if matches!(agg, Agg::Min | Agg::Max) {
+                self.path = p;
+                let nf = self.t.not(found);
+                let maybe_empty = self.t.and([nf, beyond]);
+                self.fail(ErrorKind::Empty, span, maybe_empty);
+            }
+            self.tentative -= 1;
+            self.path = p;
+            let u = self.fresh_prim(ty);
+            acc = self.t.ite(reached, u, acc);
+        }
+        if matches!(agg, Agg::Min | Agg::Max) {
+            let nf = self.t.not(found);
+            let nb = self.t.not(beyond);
+            let empty = self.t.and([nf, nb]);
+            self.fail(ErrorKind::Empty, span, empty);
+        }
+        Val::Prim(acc)
+    }
+
+    fn builtin(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span) -> Val {
+        let t = match op {
+            Builtin::Min | Builtin::Max => {
+                let xs: Vec<TermId> = args.iter().map(|a| self.prim(a)).collect();
+                let Some((&first, rest)) = xs.split_first() else { return self.unknown(ty, "internal: min/max of nothing") };
+                let mut m = first;
+                for &x in rest {
+                    let better = if op == Builtin::Min { self.t.lt(x, m) } else { self.t.lt(m, x) };
+                    m = self.t.ite(better, x, m);
+                }
+                m
+            }
+            Builtin::Abs => {
+                let x = self.arg(args, 0, ty);
+                let zero = self.t.zero(self.t.sort(x));
+                let negative = self.t.lt(x, zero);
+                let nx = self.t.neg(x);
+                self.t.ite(negative, nx, x)
+            }
+            Builtin::Floor | Builtin::Ceil => {
+                let x = self.arg(args, 0, ty);
+                let x = self.t.to_real(x);
+                let r = if op == Builtin::Floor {
+                    self.t.to_int(x)
+                } else {
+                    let nx = self.t.neg(x);
+                    let f = self.t.to_int(nx);
+                    self.t.neg(f)
+                };
+                self.typed(r, ty)
+            }
+            Builtin::Round => return self.round(args, ty, span),
+            Builtin::Len => {
+                let v = match args.first() {
+                    Some(a) => self.expr(a),
+                    None => return self.unknown(ty, "internal: len of nothing"),
+                };
+                match self.force(&v) {
+                    Val::List { len, .. } => len,
+                    Val::Prim(s) => self.t.str_len(s),
+                    _ => return self.unknown(ty, "the length of a dict"),
+                }
+            }
+            Builtin::Range => return self.range(args, span),
+            Builtin::Date => {
+                let y = self.arg(args, 0, &Type::Int);
+                let m = self.arg(args, 1, &Type::Int);
+                let d = self.arg(args, 2, &Type::Int);
+                let valid = self.valid_date(y, m, d);
+                let bad = self.t.not(valid);
+                self.fail(ErrorKind::Date, span, bad);
+                self.days_from_civil(y, m, d)
+            }
+            Builtin::AddMonths => {
+                let date = self.arg(args, 0, &Type::Date);
+                let n = self.arg(args, 1, &Type::Int);
+                let r = self.add_months(date, n);
+                let ok = self.date_in_range(r);
+                let bad = self.t.not(ok);
+                self.fail(ErrorKind::Date, span, bad);
+                r
+            }
+            Builtin::Year | Builtin::Month | Builtin::Day => {
+                let d = self.arg(args, 0, &Type::Date);
+                let (y, m, dd) = self.civil_from_days(d);
+                match op {
+                    Builtin::Year => y,
+                    Builtin::Month => m,
+                    _ => dd,
+                }
+            }
+            Builtin::Must | Builtin::May | Builtin::MustNot => {
+                for a in args {
+                    self.expr(a);
+                }
+                return self.unknown(ty, "Norm values are not encoded");
+            }
+        };
+        Val::Prim(t)
+    }
+
+    fn arg(&mut self, args: &[Expr], i: usize, ty: &Type) -> TermId {
+        match args.get(i) {
+            Some(a) => self.prim(a),
+            None => {
+                let tt = self.tt();
+                self.approx(tt, "internal: missing builtin argument");
+                self.fresh_prim(ty)
+            }
+        }
+    }
+
+    /// An integral Real as the static type wants it: Int, or Real for `Money`/`Number`.
+    fn typed(&mut self, int: TermId, ty: &Type) -> TermId {
+        if sort_of(ty) == Sort::Int { int } else { self.t.to_real(int) }
+    }
+
+    /// `round(x, digits)`, half away from zero; a `Percent` counts digits in percentage points.
+    fn round(&mut self, args: &[Expr], ty: &Type, span: Span) -> Val {
+        let x = self.arg(args, 0, ty);
+        let x = self.t.to_real(x);
+        let digits = self.arg(args, 1, &Type::Int);
+        let lo = self.t.int(-MAX_ROUND_DIGITS);
+        let hi = self.t.int(MAX_ROUND_DIGITS);
+        let below = self.t.lt(digits, lo);
+        let above = self.t.lt(hi, digits);
+        let bad = self.t.or([below, above]);
+        self.fail(ErrorKind::Range, span, bad);
+        let Some(d) = self.t.as_num(digits).map(|d| d.to_integer()) else {
+            return self.unknown(ty, "round with digits that are not a constant");
+        };
+        // Out of range: the error above always happens; the value is never used.
+        let Some(d) = d.to_i64().filter(|d| d.abs() <= MAX_ROUND_DIGITS) else { return self.default(ty) };
+        let percent = args.first().is_some_and(|a| a.ty == Type::Percent);
+        let d = if percent { d + 2 } else { d };
+        let scale = BigRational::from_integer(BigInt::from(10).pow(d.unsigned_abs() as u32));
+        let factor = if d >= 0 { scale.clone() } else { scale.recip() };
+        let f = self.t.real(factor);
+        let y = self.t.mul(x, f);
+        let half = self.t.real(BigRational::new(1.into(), 2.into()));
+        let zero = self.t.real(BigRational::zero());
+        let nonneg = self.t.le(zero, y);
+        let up = self.t.add(y, half);
+        let up = self.t.to_int(up);
+        let ny = self.t.neg(y);
+        let down = self.t.add(ny, half);
+        let down = self.t.to_int(down);
+        let down = self.t.neg(down);
+        let r = self.t.ite(nonneg, up, down);
+        let r = self.t.to_real(r);
+        let inv = self.t.real(factor_inverse(d, &scale));
+        let r = self.t.mul(r, inv);
+        let r = if sort_of(ty) == Sort::Int { self.t.to_int(r) } else { r };
+        Val::Prim(r)
+    }
+
+    fn range(&mut self, args: &[Expr], span: Span) -> Val {
+        let a = self.arg(args, 0, &Type::Int);
+        let b = self.arg(args, 1, &Type::Int);
+        let lt = self.t.lt(a, b);
+        let diff = self.t.sub(b, a);
+        let zero = self.t.int(0);
+        let len = self.t.ite(lt, diff, zero);
+        let max = self.t.int(MAX_RANGE);
+        let too_long = self.t.lt(max, len);
+        self.fail(ErrorKind::Range, span, too_long);
+        if let Some(n) = self.t.as_num(len).and_then(|n| n.to_integer().to_usize())
+            && n <= EXACT_RANGE
+        {
+            let items = (0..n).map(|i| Val::Prim(self.t.add_int(a, i))).collect();
+            return Val::List { len, items: Rc::new(items), exact: true };
+        }
+        let items = (0..self.cfg.list_items as usize).map(|i| Val::Prim(self.t.add_int(a, i))).collect();
+        Val::List { len, items: Rc::new(items), exact: false }
+    }
+
+    /// Howard Hinnant's `days_from_civil` (value.rs) with floor division by constants.
+    fn days_from_civil(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
+        let t = &mut self.t;
+        let two = t.int(2);
+        let early = t.le(m, two);
+        let y1 = t.add_int(y, -1);
+        let yy = t.ite(early, y1, y);
+        let era = t.idiv(yy, 400);
+        let era400 = t.mul_int(era, 400);
+        let yoe = t.sub(yy, era400);
+        let m_late = t.add_int(m, -3);
+        let m_early = t.add_int(m, 9);
+        let mp = t.ite(early, m_early, m_late);
+        let mp153 = t.mul_int(mp, 153);
+        let mp153 = t.add_int(mp153, 2);
+        let doy = t.idiv(mp153, 5);
+        let doy = t.add(doy, d);
+        let doy = t.add_int(doy, -1);
+        let y365 = t.mul_int(yoe, 365);
+        let y4 = t.idiv(yoe, 4);
+        let y100 = t.idiv(yoe, 100);
+        let doe = t.add(y365, y4);
+        let doe = t.sub(doe, y100);
+        let doe = t.add(doe, doy);
+        let days = t.mul_int(era, 146_097);
+        let days = t.add(days, doe);
+        t.add_int(days, -719_468)
+    }
+
+    /// Howard Hinnant's `civil_from_days` (value.rs): (year, month, day).
+    fn civil_from_days(&mut self, days: TermId) -> (TermId, TermId, TermId) {
+        let t = &mut self.t;
+        let z = t.add_int(days, 719_468);
+        let era = t.idiv(z, 146_097);
+        let era_days = t.mul_int(era, 146_097);
+        let doe = t.sub(z, era_days);
+        let a = t.idiv(doe, 1460);
+        let b = t.idiv(doe, 36_524);
+        let c = t.idiv(doe, 146_096);
+        let yoe = t.sub(doe, a);
+        let yoe = t.add(yoe, b);
+        let yoe = t.sub(yoe, c);
+        let yoe = t.idiv(yoe, 365);
+        let era400 = t.mul_int(era, 400);
+        let y = t.add(yoe, era400);
+        let y365 = t.mul_int(yoe, 365);
+        let y4 = t.idiv(yoe, 4);
+        let y100 = t.idiv(yoe, 100);
+        let used = t.add(y365, y4);
+        let used = t.sub(used, y100);
+        let doy = t.sub(doe, used);
+        let mp = t.mul_int(doy, 5);
+        let mp = t.add_int(mp, 2);
+        let mp = t.idiv(mp, 153);
+        let start = t.mul_int(mp, 153);
+        let start = t.add_int(start, 2);
+        let start = t.idiv(start, 5);
+        let d = t.sub(doy, start);
+        let d = t.add_int(d, 1);
+        let ten = t.int(10);
+        let low = t.lt(mp, ten);
+        let m_low = t.add_int(mp, 3);
+        let m_high = t.add_int(mp, -9);
+        let m = t.ite(low, m_low, m_high);
+        let two = t.int(2);
+        let jan_feb = t.le(m, two);
+        let y1 = t.add_int(y, 1);
+        let year = t.ite(jan_feb, y1, y);
+        (year, m, d)
+    }
+
+    /// Year in -9999..=9999, month 1..=12, day within the month (Gregorian leap years).
+    fn valid_date(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
+        let t = &mut self.t;
+        let mut conds = Vec::new();
+        for (lo, x, hi) in [(-9999, y, 9999), (1, m, 12), (1, d, 31)] {
+            let lo = t.int(lo);
+            let hi = t.int(hi);
+            conds.push(t.le(lo, x));
+            conds.push(t.le(x, hi));
+        }
+        let dim = self.days_in_month(y, m);
+        conds.push(self.t.le(d, dim));
+        self.t.and(conds)
+    }
+
+    /// Days in month `m` (1..=12) of year `y`, Gregorian leap years.
+    fn days_in_month(&mut self, y: TermId, m: TermId) -> TermId {
+        let t = &mut self.t;
+        let zero = t.int(0);
+        let m4 = t.imod(y, 4);
+        let m100 = t.imod(y, 100);
+        let m400 = t.imod(y, 400);
+        let div4 = t.eq(m4, zero);
+        let div100 = t.eq(m100, zero);
+        let not100 = t.not(div100);
+        let div400 = t.eq(m400, zero);
+        let either = t.or([not100, div400]);
+        let leap = t.and([div4, either]);
+        let (d28, d29, d30, d31) = (t.int(28), t.int(29), t.int(30), t.int(31));
+        let feb_days = t.ite(leap, d29, d28);
+        let short: Vec<TermId> = [4, 6, 9, 11]
+            .iter()
+            .map(|&k| {
+                let k = t.int(k);
+                t.eq(m, k)
+            })
+            .collect();
+        let is_short = t.or(short);
+        let two = t.int(2);
+        let is_feb = t.eq(m, two);
+        let other = t.ite(is_short, d30, d31);
+        t.ite(is_feb, feb_days, other)
+    }
+
+    /// `add_months(d, n)`: same day `n` months later, clamped to the end of a shorter month.
+    fn add_months(&mut self, date: TermId, n: TermId) -> TermId {
+        let (y, m, d) = self.civil_from_days(date);
+        let t = &mut self.t;
+        let y12 = t.mul_int(y, 12);
+        let total = t.add(y12, m);
+        let total = t.add_int(total, -1);
+        let total = t.add(total, n);
+        let y2 = t.idiv(total, 12);
+        let m2 = t.imod(total, 12);
+        let m2 = t.add_int(m2, 1);
+        let dim = self.days_in_month(y2, m2);
+        let shorter = self.t.lt(dim, d);
+        let d2 = self.t.ite(shorter, dim, d);
+        self.days_from_civil(y2, m2, d2)
+    }
+
+    // ---- values ----
+
+    /// A leaf of an input: a constant, or a function of the dict keys it sits under.
+    fn leaf(&mut self, name: &str, args: &[TermId], ty: &Type) -> TermId {
+        let sort = sort_of(ty);
+        let (t, new) = if args.is_empty() { self.t.var(name, sort) } else { self.t.uf(name, args.to_vec(), sort) };
+        if new {
+            let axiom = match ty {
+                Type::Enum(id) => {
+                    let n = self.program.enum_(*id).variants.len();
+                    let zero = self.t.int(0);
+                    let n = self.t.int(n);
+                    let lo = self.t.le(zero, t);
+                    let hi = self.t.lt(t, n);
+                    Some(self.t.and([lo, hi]))
+                }
+                Type::Date => Some(self.date_in_range(t)),
+                _ => None,
+            };
+            if let Some(a) = axiom {
+                self.axioms.push(a);
+            }
+        }
+        t
+    }
+
+    fn materialize(&mut self, input: &Input) -> Val {
+        let Input { name, args, ty } = input;
+        let child = |name: String, ty: &Type| Val::Input(Rc::new(Input { name, args: args.clone(), ty: ty.clone() }));
+        match ty {
+            Type::Record(id) => {
+                let fields = self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect();
+                Val::Record(Rc::new(fields))
+            }
+            Type::Optional(inner) => {
+                let some = self.leaf(&format!("{name}?"), args, &Type::Bool);
+                let inner_name = if matches!(**inner, Type::Optional(_)) { format!("{name}.val") } else { name.clone() };
+                Val::Opt { some, inner: Some(Rc::new(child(inner_name, inner))) }
+            }
+            Type::List(elem) => {
+                let len = self.leaf(&format!("{name}.len"), args, &Type::Int);
+                let zero = self.t.int(0);
+                let axiom = self.t.le(zero, len);
+                self.axioms.push(axiom);
+                let items = (0..self.cfg.list_items).map(|i| child(format!("{name}[{i}]"), elem)).collect();
+                Val::List { len, items: Rc::new(items), exact: false }
+            }
+            Type::Dict(_, v) => Val::Dict(Rc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
+            Type::Unit | Type::Error => Val::Unit,
+            _ => Val::Prim(self.leaf(name, args, ty)),
+        }
+    }
+
+    /// The value with its top level made concrete (no `Input` or `Ite`).
+    fn force(&mut self, v: &Val) -> Val {
+        match v {
+            Val::Input(i) => self.materialize(i),
+            Val::Ite(c, a, b) => {
+                let a = self.force(a);
+                let b = self.force(b);
+                self.combine(*c, a, b)
+            }
+            _ => v.clone(),
+        }
+    }
+
+    /// `ite(c, a, b)` of two forced values, one level deep (children stay lazy).
+    fn combine(&mut self, c: TermId, a: Val, b: Val) -> Val {
+        match (a, b) {
+            (Val::Prim(x), Val::Prim(y)) => Val::Prim(self.t.ite(c, x, y)),
+            (Val::Record(xs), Val::Record(ys)) if xs.len() == ys.len() => {
+                let fields = xs.iter().zip(ys.iter()).map(|(x, y)| self.merge(c, x.clone(), y.clone())).collect();
+                Val::Record(Rc::new(fields))
+            }
+            (Val::Opt { some: s1, inner: i1 }, Val::Opt { some: s2, inner: i2 }) => {
+                let some = self.t.ite(c, s1, s2);
+                let inner = match (i1, i2) {
+                    (Some(x), Some(y)) => Some(Rc::new(self.merge(c, (*x).clone(), (*y).clone()))),
+                    (x, None) => x,
+                    (None, y) => y,
+                };
+                Val::Opt { some, inner }
+            }
+            (Val::List { len: l1, items: i1, exact: e1 }, Val::List { len: l2, items: i2, exact: e2 }) => {
+                let len = self.t.ite(c, l1, l2);
+                let (short_exact, long_exact) = if i1.len() <= i2.len() { (e1, e2) } else { (e2, e1) };
+                let (k, exact) = if i1.len() == i2.len() {
+                    (i1.len(), e1 && e2)
+                } else if short_exact {
+                    // The short list never reaches the extra items: take them from the long one.
+                    (i1.len().max(i2.len()), long_exact)
+                } else {
+                    (i1.len().min(i2.len()), false)
+                };
+                let items = (0..k)
+                    .map(|j| match (i1.get(j), i2.get(j)) {
+                        (Some(x), Some(y)) => self.merge(c, x.clone(), y.clone()),
+                        (Some(x), None) | (None, Some(x)) => x.clone(),
+                        (None, None) => Val::Unit,
+                    })
+                    .collect();
+                Val::List { len, items: Rc::new(items), exact }
+            }
+            (Val::Dict(x), Val::Dict(y)) => Val::Dict(Rc::new(Dict::Ite(c, x, y))),
+            // Unit, or shapes the type checker rules out.
+            (a, _) => a,
+        }
+    }
+
+    fn merge(&mut self, c: TermId, a: Val, b: Val) -> Val {
+        match self.t.as_bool(c) {
+            Some(true) => return a,
+            Some(false) => return b,
+            None => {}
+        }
+        if same(&a, &b) {
+            return a;
+        }
+        match (&a, &b) {
+            (Val::Prim(x), Val::Prim(y)) => Val::Prim(self.t.ite(c, *x, *y)),
+            _ => Val::Ite(c, Rc::new(a), Rc::new(b)),
+        }
+    }
+
+    fn merge_env(&mut self, c: TermId, a: Vec<Option<Val>>, b: Vec<Option<Val>>) -> Vec<Option<Val>> {
+        let n = a.len().max(b.len());
+        let mut a = a.into_iter();
+        let mut b = b.into_iter();
+        (0..n)
+            .map(|_| match (a.next().flatten(), b.next().flatten()) {
+                (Some(x), Some(y)) => Some(self.merge(c, x, y)),
+                (x, None) => x,
+                (None, y) => y,
+            })
+            .collect()
+    }
+
+    /// Structural equality, as `Value`'s `==` in `eval.rs`.
+    fn val_eq(&mut self, a: &Val, b: &Val, depth: u32) -> TermId {
+        if same(a, b) {
+            return self.tt();
+        }
+        if depth > MAX_EQ_DEPTH {
+            let tt = self.tt();
+            self.approx(tt, "comparing deeply nested values");
+            return self.fresh_prim(&Type::Bool);
+        }
+        let fa = self.force(a);
+        let fb = self.force(b);
+        match (&fa, &fb) {
+            (Val::Prim(x), Val::Prim(y)) => self.t.eq(*x, *y),
+            (Val::Record(xs), Val::Record(ys)) => {
+                let eqs: Vec<TermId> = xs.iter().zip(ys.iter()).map(|(x, y)| self.val_eq(x, y, depth + 1)).collect();
+                self.t.and(eqs)
+            }
+            (Val::Opt { some: s1, inner: i1 }, Val::Opt { some: s2, inner: i2 }) => {
+                let inner = match (i1, i2) {
+                    (Some(x), Some(y)) => self.val_eq(x, y, depth + 1),
+                    _ => self.tt(),
+                };
+                let flags = self.t.eq(*s1, *s2);
+                let none = self.t.not(*s1);
+                let rest = self.t.or([none, inner]);
+                self.t.and([flags, rest])
+            }
+            (Val::List { len: l1, items: i1, exact: e1 }, Val::List { len: l2, items: i2, exact: e2 }) => {
+                let mut eqs = vec![self.t.eq(*l1, *l2)];
+                let k = i1.len().min(i2.len());
+                for j in 0..k {
+                    let jt = self.t.int(j);
+                    let past = self.t.le(*l1, jt);
+                    let e = self.val_eq(&i1[j], &i2[j], depth + 1);
+                    eqs.push(self.t.or([past, e]));
+                }
+                let covered = match i1.len().cmp(&i2.len()) {
+                    std::cmp::Ordering::Less => *e1,
+                    std::cmp::Ordering::Greater => *e2,
+                    std::cmp::Ordering::Equal => *e1 || *e2,
+                };
+                if !covered {
+                    let kt = self.t.int(k);
+                    let beyond = self.t.lt(kt, *l1);
+                    let reason = format!("lists longer than {} items", self.cfg.list_items);
+                    self.approx(beyond, &reason);
+                    let u = self.fresh_prim(&Type::Bool);
+                    let nb = self.t.not(beyond);
+                    eqs.push(self.t.or([nb, u]));
+                }
+                self.t.and(eqs)
+            }
+            (Val::Unit, Val::Unit) => self.tt(),
+            _ => {
+                let tt = self.tt();
+                self.approx(tt, "comparing dicts");
+                self.fresh_prim(&Type::Bool)
+            }
+        }
+    }
+
+    fn default(&mut self, ty: &Type) -> Val {
+        match ty {
+            Type::Record(id) => {
+                let fields = self.program.record(*id).fields.iter().map(|(_, fty)| self.default(fty)).collect();
+                Val::Record(Rc::new(fields))
+            }
+            Type::Optional(_) => Val::Opt { some: self.ff(), inner: None },
+            Type::List(_) => Val::List { len: self.t.int(0), items: Rc::new(vec![]), exact: true },
+            Type::Dict(..) => Val::Dict(Rc::new(Dict::Empty)),
+            Type::Unit | Type::Error => Val::Unit,
+            _ => {
+                let sort = sort_of(ty);
+                Val::Prim(self.t.zero(sort))
+            }
+        }
+    }
+}
+
+fn factor_inverse(d: i64, scale: &BigRational) -> BigRational {
+    if d >= 0 { scale.recip() } else { scale.clone() }
+}
+
+impl Terms {
+    fn add_int(&mut self, a: TermId, k: impl Into<BigInt>) -> TermId {
+        let k = self.int(k);
+        self.add(a, k)
+    }
+
+    fn mul_int(&mut self, a: TermId, k: i64) -> TermId {
+        let k = self.int(k);
+        self.mul(a, k)
+    }
+}
+
+/// Cheap identity check: equal terms, shared nodes, or the same input.
+fn same(a: &Val, b: &Val) -> bool {
+    match (a, b) {
+        (Val::Prim(x), Val::Prim(y)) => x == y,
+        (Val::Record(x), Val::Record(y)) => Rc::ptr_eq(x, y),
+        (Val::Opt { some: s1, inner: i1 }, Val::Opt { some: s2, inner: i2 }) => {
+            s1 == s2
+                && match (i1, i2) {
+                    (None, None) => true,
+                    (Some(x), Some(y)) => Rc::ptr_eq(x, y) || same(x, y),
+                    _ => false,
+                }
+        }
+        (Val::List { len: l1, items: i1, exact: e1 }, Val::List { len: l2, items: i2, exact: e2 }) => l1 == l2 && e1 == e2 && Rc::ptr_eq(i1, i2),
+        (Val::Dict(x), Val::Dict(y)) => Rc::ptr_eq(x, y),
+        (Val::Input(x), Val::Input(y)) => Rc::ptr_eq(x, y) || (x.name == y.name && x.args == y.args),
+        (Val::Ite(c1, a1, b1), Val::Ite(c2, a2, b2)) => c1 == c2 && Rc::ptr_eq(a1, a2) && Rc::ptr_eq(b1, b2),
+        (Val::Unit, Val::Unit) => true,
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Witnesses: inputs and values rendered from a model
+// ---------------------------------------------------------------------------------------------
+
+impl SymFunc {
+    /// Every parameter as `name = value`. Parts the law never reads show their default value.
+    pub fn witness(&self, program: &Program, model: &mut Model) -> String {
+        let parts: Vec<String> = self.params.iter().map(|(name, ty)| format!("{name} = {}", self.render_input(program, model, name, &[], ty))).collect();
+        parts.join(", ")
+    }
+
+    fn leaf_value(&self, model: &mut Model, name: &str, args: &[MVal]) -> Option<MVal> {
+        if args.is_empty() {
+            let t = self.terms.find_var(name)?;
+            return model.eval(&self.terms, t);
+        }
+        for (t, targs) in self.terms.apps_of(name) {
+            let vals: Vec<Option<MVal>> = targs.iter().map(|a| model.eval(&self.terms, *a)).collect();
+            if vals.len() == args.len() && vals.iter().zip(args).all(|(v, a)| v.as_ref() == Some(a)) {
+                return model.eval(&self.terms, t);
+            }
+        }
+        None
+    }
+
+    pub fn render_input(&self, program: &Program, model: &mut Model, name: &str, args: &[MVal], ty: &Type) -> String {
+        match ty {
+            Type::Record(id) => {
+                let info = program.record(*id);
+                let fields: Vec<String> = info
+                    .fields
+                    .iter()
+                    .map(|(f, fty)| format!("{f}={}", self.render_input(program, model, &format!("{name}.{f}"), args, fty)))
+                    .collect();
+                format!("{}({})", info.name, fields.join(", "))
+            }
+            Type::Optional(inner) => match self.leaf_value(model, &format!("{name}?"), args) {
+                Some(MVal::Bool(true)) => {
+                    let inner_name = if matches!(**inner, Type::Optional(_)) { format!("{name}.val") } else { name.to_string() };
+                    self.render_input(program, model, &inner_name, args, inner)
+                }
+                _ => "None".into(),
+            },
+            Type::List(elem) => {
+                let len = match self.leaf_value(model, &format!("{name}.len"), args) {
+                    Some(MVal::Num(n)) => n.to_integer().to_usize().unwrap_or(usize::MAX),
+                    _ => 0,
+                };
+                let shown = len.min(self.list_items as usize);
+                let items: Vec<String> = (0..shown).map(|i| self.render_input(program, model, &format!("{name}[{i}]"), args, elem)).collect();
+                if len > shown {
+                    format!("[{}, ... {} more items of any value]", items.join(", "), len - shown)
+                } else {
+                    format!("[{}]", items.join(", "))
+                }
+            }
+            Type::Dict(kty, vty) => {
+                let mut seen: Vec<MVal> = Vec::new();
+                let mut entries = Vec::new();
+                for l in self.lookups.iter().filter(|l| l.dict == name) {
+                    let largs: Vec<Option<MVal>> = l.args.iter().map(|a| model.eval(&self.terms, *a)).collect();
+                    if largs.len() != args.len() || !largs.iter().zip(args).all(|(v, a)| v.as_ref() == Some(a)) {
+                        continue;
+                    }
+                    let Some(key) = model.eval(&self.terms, l.key) else { continue };
+                    if seen.contains(&key) {
+                        continue;
+                    }
+                    seen.push(key.clone());
+                    let key_text = render_prim(program, kty, Some(&key));
+                    let mut a = args.to_vec();
+                    a.push(key);
+                    let value = match model.bool(&self.terms, l.has) {
+                        Some(true) => self.render_input(program, model, &format!("{name}[]"), &a, vty),
+                        _ => "missing".into(),
+                    };
+                    entries.push(format!("{key_text}: {value}"));
+                }
+                format!("{{{}}}", entries.join(", "))
+            }
+            Type::Unit | Type::Error => "None".into(),
+            _ => {
+                let v = self.leaf_value(model, name, args);
+                render_prim(program, ty, v.as_ref())
+            }
+        }
+    }
+
+    /// A computed value (a rule's result) in the model.
+    pub fn render_val(&self, program: &Program, model: &mut Model, v: &Val, ty: &Type) -> String {
+        match (v, ty) {
+            (Val::Prim(t), _) => {
+                let m = model.eval(&self.terms, *t);
+                render_prim(program, ty, m.as_ref())
+            }
+            (Val::Record(fields), Type::Record(id)) => {
+                let info = program.record(*id);
+                let parts: Vec<String> =
+                    info.fields.iter().zip(fields.iter()).map(|((f, fty), fv)| format!("{f}={}", self.render_val(program, model, fv, fty))).collect();
+                format!("{}({})", info.name, parts.join(", "))
+            }
+            (Val::Opt { some, inner }, Type::Optional(ity)) => match (model.bool(&self.terms, *some), inner) {
+                (Some(true), Some(x)) => self.render_val(program, model, x, ity),
+                _ => "None".into(),
+            },
+            (Val::List { len, items, .. }, Type::List(ety)) => {
+                let n = match model.eval(&self.terms, *len) {
+                    Some(MVal::Num(n)) => n.to_integer().to_usize().unwrap_or(0),
+                    _ => 0,
+                };
+                let shown: Vec<String> = items.iter().take(n).map(|x| self.render_val(program, model, x, ety)).collect();
+                if n > items.len() { format!("[{}, ...]", shown.join(", ")) } else { format!("[{}]", shown.join(", ")) }
+            }
+            (Val::Input(i), _) => {
+                let args: Option<Vec<MVal>> = i.args.iter().map(|a| model.eval(&self.terms, *a)).collect();
+                match args {
+                    Some(args) => self.render_input(program, model, &i.name, &args, &i.ty),
+                    None => "?".into(),
+                }
+            }
+            (Val::Ite(c, a, b), _) => match model.bool(&self.terms, *c) {
+                Some(true) => self.render_val(program, model, a, ty),
+                Some(false) => self.render_val(program, model, b, ty),
+                None => "?".into(),
+            },
+            (Val::Unit, _) => "None".into(),
+            _ => "?".into(),
+        }
+    }
+}
+
+/// A primitive value in Stone syntax: `$350,004`, `27.5%`, `2025-01-01`, `MARRIED_SEPARATE`.
+/// `None` (a part the law never read) shows the type's default.
+pub fn render_prim(program: &Program, ty: &Type, v: Option<&MVal>) -> String {
+    let zero = MVal::Num(BigRational::zero());
+    let v = match (v, ty) {
+        (Some(v), _) => v.clone(),
+        (None, Type::Bool) => MVal::Bool(false),
+        (None, Type::Text) => MVal::Str(String::new()),
+        (None, _) => zero,
+    };
+    match (ty, v) {
+        (_, MVal::Bool(b)) => if b { "True" } else { "False" }.into(),
+        (_, MVal::Str(s)) => format!("{s:?}"),
+        (Type::Money, MVal::Num(r)) => format_money(&r),
+        (Type::Percent, MVal::Num(r)) => format!("{}%", value::format_rational(&(r * BigRational::from_integer(100.into())))),
+        (Type::Date, MVal::Num(r)) => match r.to_integer().to_i64() {
+            Some(d) if (min_date()..=max_date()).contains(&d) => value::format_date(d),
+            _ => format!("day {}", r.to_integer()),
+        },
+        (Type::Enum(id), MVal::Num(r)) => {
+            let info = program.enum_(*id);
+            match r.to_integer().to_usize().and_then(|i| info.variants.get(i)) {
+                Some(v) => v.clone(),
+                None => format!("{}?{}", info.name, r.to_integer()),
+            }
+        }
+        (Type::Norm, _) => "<norm>".into(),
+        (_, MVal::Num(r)) => value::format_rational(&r),
+    }
+}
+
+/// `$350,004`, `-$1,250.50`, `$1/3`.
+pub fn format_money(r: &BigRational) -> String {
+    let sign = if r.is_negative() { "-" } else { "" };
+    let text = value::format_rational(&r.abs());
+    if text.contains('/') {
+        return format!("{sign}${text}");
+    }
+    let (int, frac) = text.split_once('.').unwrap_or((&text, ""));
+    let mut grouped = String::new();
+    for (i, ch) in int.chars().enumerate() {
+        if i > 0 && (int.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(ch);
+    }
+    match frac.len() {
+        0 => format!("{sign}${grouped}"),
+        1 => format!("{sign}${grouped}.{frac}0"),
+        _ => format!("{sign}${grouped}.{frac}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smart_constructors_fold() {
+        let mut t = Terms::default();
+        let (x, _) = t.var("x", Sort::Int);
+        let two = t.int(2);
+        let three = t.int(3);
+        let five = t.add(two, three);
+        assert_eq!(t.as_num(five), Some(BigRational::from_integer(5.into())));
+        let c = t.lt(x, two);
+        let nc = t.not(c);
+        let both = t.and([c, nc]);
+        assert_eq!(t.as_bool(both), Some(false));
+        let tt = t.bool(true);
+        let ff = t.bool(false);
+        assert_eq!(t.ite(c, tt, ff), c);
+        assert_eq!(t.ite(nc, x, two), t.ite(c, two, x));
+        let half = t.real(BigRational::new(1.into(), 2.into()));
+        let (r, _) = t.var("r", Sort::Real);
+        // Division by a constant is a multiplication.
+        let d = t.div(r, half);
+        assert!(matches!(t.node(d), Node::App(Op::Mul, _)));
+    }
+
+    #[test]
+    fn script_and_answer() {
+        let mut t = Terms::default();
+        let (x, _) = t.var("c.magi", Sort::Real);
+        let ten = t.real(BigRational::new(21.into(), 2.into()));
+        let gt = t.lt(ten, x);
+        let s = t.script(&[gt], &[x], 1000);
+        assert_eq!(
+            s,
+            "(set-option :timeout 1000)\n(declare-const |c.magi| Real)\n(define-fun t2 () Bool (< (/ 21.0 2.0) |c.magi|))\n(assert t2)\n(check-sat)\n(get-info :reason-unknown)\n(get-value (|c.magi|))\n"
+        );
+        let answer = parse_answer("sat\n(:reason-unknown \"\")\n((|c.magi| (/ 23.0 2.0)))\n", 1);
+        assert_eq!(answer, Answer::Sat(vec![Some(MVal::Num(BigRational::new(23.into(), 2.into())))]));
+        assert_eq!(parse_answer("unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n", 1), Answer::Unsat);
+        assert_eq!(parse_answer("(error \"line 3: unknown constant\")\nsat\n", 0), Answer::Unknown("z3 error: line 3: unknown constant".into()));
+        assert_eq!(unescape_string("caf\\u{e9}"), "café");
+        assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
+    }
+
+    #[test]
+    fn money_format() {
+        let r = |n: i64, d: i64| BigRational::new(n.into(), d.into());
+        assert_eq!(format_money(&r(350_004, 1)), "$350,004");
+        assert_eq!(format_money(&r(-12_505, 10)), "-$1,250.50");
+        assert_eq!(format_money(&r(1, 3)), "$1/3");
+        assert_eq!(format_money(&r(999, 1)), "$999");
+    }
+}

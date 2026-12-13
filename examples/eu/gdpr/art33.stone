@@ -1,0 +1,114 @@
+"""GDPR (Regulation (EU) 2016/679), art. 33: notification of a personal data breach to the
+supervisory authority, with the fine cap of art. 83(4)(a).
+
+Text from the Official Journal (OJ L 119, 4.5.2016). Stone has days, not hours: "72 hours
+after having become aware" is read as three days after the day of awareness, which can be
+up to a day late. Whether a breach is "unlikely to result in a risk" and whether a delay
+was justified are judgments: they are facts here, decided by the controller and reviewed
+by the authority.
+"""
+
+
+class Organisation:
+    name: Text
+    undertaking: Bool               # art. 83(4): the 2% alternative applies to undertakings
+    turnover: Money                 # total worldwide annual turnover of the preceding financial year
+
+
+class Breach:
+    controller: Organisation
+    processor: Optional[Organisation]
+    aware_on: Date                  # day the controller became aware of the breach
+    unlikely_risk: Bool             # "unlikely to result in a risk to the rights and freedoms of natural persons"
+    notified_on: Optional[Date]     # day the authority was notified, if it was
+    delay_justified: Bool           # late notice came with reasons the authority accepts
+
+
+def max_fine(o: Organisation) -> Money:
+    rule "83(4)":
+        "administrative fines up to 10 000 000 EUR"
+        return €10_000_000
+    rule "83(4), undertakings" if o.undertaking, beats "83(4)":
+        "or in the case of an undertaking, up to 2 % of the total worldwide annual turnover of the preceding financial year, whichever is higher"
+        return max(€10_000_000, 2% * o.turnover)
+
+
+def in_scope(b: Breach) -> Bool:
+    """Domain limit, used as a precondition: the GDPR applies from 25 May 2018 (art. 99(2));
+    awareness after 2200 is not a real case."""
+    return date(2018, 5, 25) <= b.aware_on <= date(2200, 1, 1)
+
+
+def deadline(b: Breach) -> Date:
+    """72 hours, at day granularity."""
+    assume in_scope(b)
+    return b.aware_on + 3
+
+
+def notify_authority(b: Breach) -> Optional[Norm]:
+    assume in_scope(b)
+    rule "33(1)":
+        "the controller shall without undue delay and, where feasible, not later than 72 hours after having become aware of it, notify the personal data breach to the supervisory authority competent in accordance with Article 55"
+        return must(b.controller.name, "notify the personal data breach to the competent supervisory authority",
+                    by=deadline(b), else_=max_fine(b.controller))
+    rule "33(1), unless" if b.unlikely_risk, beats "33(1)":
+        "unless the personal data breach is unlikely to result in a risk to the rights and freedoms of natural persons"
+        return None
+
+
+def notify_controller(b: Breach) -> Optional[Norm]:
+    """33(2): "without undue delay" has no date, so the duty has no `by`."""
+    match b.processor:
+        case None:
+            return None
+        case p:
+            return must(p.name, "notify the controller of the personal data breach without undue delay",
+                        else_=max_fine(p))
+
+
+def document(b: Breach) -> Norm:
+    rule "33(5)":
+        "The controller shall document any personal data breaches, comprising the facts relating to the personal data breach, its effects and the remedial action taken."
+        return must(b.controller.name, "document the breach, its effects and the remedial action taken",
+                    else_=max_fine(b.controller))
+
+
+def late(b: Breach) -> Bool:
+    assume in_scope(b)
+    match b.notified_on:
+        case None:
+            return True
+        case sent:
+            return sent > deadline(b)
+
+
+def infringes_33_1(b: Breach) -> Bool:
+    assume in_scope(b)
+    rule "33(1)" if late(b):
+        "not later than 72 hours after having become aware of it"
+        return True
+    rule "33(1)" else:
+        return False
+    rule "33(1), second sentence" if late(b) and b.notified_on != None and b.delay_justified, beats "33(1)":
+        "Where the notification to the supervisory authority is not made within 72 hours, it shall be accompanied by reasons for the delay."
+        return False
+    rule "33(1), unless" if b.unlikely_risk, beats "33(1)":
+        return False
+
+
+@check
+def on_time_never_infringes(b: Breach):
+    assume in_scope(b)
+    assume b.notified_on != None and not late(b)
+    assert not infringes_33_1(b)
+
+
+@check
+def fine_cap_at_least_ten_million(o: Organisation):
+    assert max_fine(o) >= €10_000_000
+
+
+@check
+def fine_cap_at_least_two_percent(o: Organisation):
+    assume o.undertaking
+    assert max_fine(o) >= 2% * o.turnover

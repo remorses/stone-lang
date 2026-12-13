@@ -1,0 +1,17 @@
+{
+  "t": {
+    "violence_or_fraud": false,
+    "armed": false,
+    "dexterity": true,
+    "group_or_disguised": false,
+    "luggage": false,
+    "public_place": false,
+    "public_trust": false,
+    "infrastructure": false,
+    "livestock": false,
+    "public_transport": true,
+    "cash_machine": false,
+    "art61_circumstance": false,
+    "victim_incapable": false
+  }
+}

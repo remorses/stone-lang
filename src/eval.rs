@@ -1,0 +1,720 @@
+//! Concrete interpreter over `ir`: runs a law on facts and records which rules applied.
+//!
+//! Semantics mirror `smt.rs` (docs/spec.md, sections 3 to 6): exact rationals, rule groups
+//! decided by applicability, `beats` and `else`, and every run-time failure (gap, conflict,
+//! missing key, division by zero, failed assert) is an `EvalError` with the law's span.
+
+use crate::diag::{Diagnostic, Span};
+use crate::ir::{Agg, BinOp, Block, Builtin, ConstId, Expr, ExprKind, FuncId, Lit, LocalId, Pat, Program, RuleGroup, Stmt, Type, UnOp};
+use crate::value::{self, NormKind, NormValue, Value};
+use num_bigint::BigInt;
+use num_rational::BigRational;
+use num_traits::{Signed, ToPrimitive, Zero};
+use std::cmp::Ordering;
+
+/// Deepest call nesting allowed; deeper recursion is an error, not a stack overflow.
+pub const MAX_DEPTH: usize = 10_000;
+/// Stack of the evaluation thread, sized so `MAX_DEPTH` nested calls fit in debug builds.
+const STACK_SIZE: usize = 1 << 30;
+/// Longest list `range(a, b)` may build.
+pub const MAX_RANGE: usize = 1_000_000;
+/// Largest `|digits|` accepted by `round`.
+const MAX_ROUND_DIGITS: u32 = 1000;
+
+/// One evaluated rule group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupTrace {
+    /// Qualified name of the function that owns the group.
+    pub func: String,
+    /// The function that owns the group; its return type is the type of `value`.
+    pub func_id: FuncId,
+    /// Nesting depth of the call (0 for the function called by the user).
+    pub depth: usize,
+    /// Cites of the rules whose condition was true, before `beats`. The `else` rule is listed when it was used.
+    pub applicable: Vec<String>,
+    /// Cites of the rules that decided the value, with their quotes.
+    pub winners: Vec<(String, Option<String>)>,
+    pub value: Value,
+}
+
+/// Rule groups in the order they started (a caller's group comes before the groups of its callees).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trace {
+    pub groups: Vec<GroupTrace>,
+}
+
+/// A run-time failure. Each maps to a diagnostic with the law's location.
+/// Codes: `gap`, `conflict`, `missing-key`, `assert`, `assume`, `division`, `recursion`, `empty`,
+/// `date`, `range`, and `internal` for states the type checker should have ruled out.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EvalError {
+    Failed(Diagnostic),
+}
+
+impl EvalError {
+    pub fn diagnostic(&self) -> &Diagnostic {
+        match self {
+            EvalError::Failed(d) => d,
+        }
+    }
+}
+
+type R<T> = Result<T, EvalError>;
+
+fn fail(code: &'static str, message: impl Into<String>, span: Span) -> EvalError {
+    EvalError::Failed(Diagnostic::error(code, message, span))
+}
+
+fn internal(message: impl std::fmt::Display, span: Span) -> EvalError {
+    fail("internal", format!("internal error: {message}"), span)
+}
+
+/// Run `func` with `args` (one value per parameter, already typed).
+pub fn call(program: &Program, func: FuncId, args: Vec<Value>) -> Result<(Value, Trace), EvalError> {
+    Evaluator::new(program).call(func, args)
+}
+
+/// Evaluate a top-level constant.
+pub fn constant(program: &Program, id: ConstId) -> Result<Value, EvalError> {
+    Evaluator::new(program).constant(id)
+}
+
+#[derive(Clone)]
+enum ConstState {
+    Todo,
+    Running,
+    Done(Value),
+}
+
+/// Runs functions of one program. Constants are computed on first use and kept across calls.
+pub struct Evaluator<'p> {
+    program: &'p Program,
+    consts: Vec<ConstState>,
+    trace: Trace,
+    depth: usize,
+}
+
+struct Frame {
+    /// `None` while evaluating a constant.
+    func: Option<FuncId>,
+    locals: Vec<Option<Value>>,
+}
+
+impl Frame {
+    fn set(&mut self, id: LocalId, value: Value) {
+        let i = id.0 as usize;
+        if i >= self.locals.len() {
+            self.locals.resize(i + 1, None);
+        }
+        self.locals[i] = Some(value);
+    }
+}
+
+enum Flow {
+    Next,
+    Return(Value),
+}
+
+impl<'p> Evaluator<'p> {
+    pub fn new(program: &'p Program) -> Evaluator<'p> {
+        Evaluator { program, consts: vec![ConstState::Todo; program.consts.len()], trace: Trace::default(), depth: 0 }
+    }
+
+    /// Run `func` with `args` and return its value and the trace of this call.
+    pub fn call(&mut self, func: FuncId, args: Vec<Value>) -> Result<(Value, Trace), EvalError> {
+        self.on_big_stack(|ev| {
+            ev.trace = Trace::default();
+            ev.depth = 0;
+            let f = ev.program.func(func);
+            if args.len() != f.params.len() {
+                return Err(internal(format!("`{}` takes {} arguments, got {}", f.name, f.params.len(), args.len()), f.span));
+            }
+            let value = ev.invoke(func, args, f.span)?;
+            Ok((value, std::mem::take(&mut ev.trace)))
+        })
+    }
+
+    /// Value of a constant (memoized).
+    pub fn constant(&mut self, id: ConstId) -> Result<Value, EvalError> {
+        let span = self.program.const_(id).span;
+        self.on_big_stack(|ev| {
+            ev.depth = 0;
+            ev.const_value(id, span)
+        })
+    }
+
+    // Recursion in the law becomes recursion in this tree walker; a dedicated thread gives it a
+    // known stack so `MAX_DEPTH` is reached before the stack runs out.
+    // TODO: an explicit evaluation stack would remove the thread; not worth it at this size.
+    fn on_big_stack<T: Send>(&mut self, run: impl FnOnce(&mut Self) -> R<T> + Send) -> R<T> {
+        std::thread::scope(|scope| {
+            let handle = std::thread::Builder::new().stack_size(STACK_SIZE).spawn_scoped(scope, || run(self));
+            match handle {
+                Ok(handle) => match handle.join() {
+                    Ok(result) => result,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                },
+                Err(e) => Err(internal(format!("cannot start the evaluation thread: {e}"), Span::default())),
+            }
+        })
+    }
+
+    fn const_value(&mut self, id: ConstId, span: Span) -> R<Value> {
+        match &self.consts[id.0 as usize] {
+            ConstState::Done(v) => return Ok(v.clone()),
+            ConstState::Running => {
+                let name = &self.program.const_(id).name;
+                return Err(fail("cycle", format!("constant `{name}` depends on itself"), span));
+            }
+            ConstState::Todo => {}
+        }
+        self.consts[id.0 as usize] = ConstState::Running;
+        let info = self.program.const_(id);
+        let mut frame = Frame { func: None, locals: vec![] };
+        let result = self.eval(&info.value, &mut frame);
+        self.consts[id.0 as usize] = match &result {
+            Ok(v) => ConstState::Done(v.clone()),
+            Err(_) => ConstState::Todo,
+        };
+        result
+    }
+
+    fn invoke(&mut self, id: FuncId, args: Vec<Value>, span: Span) -> R<Value> {
+        if self.depth >= MAX_DEPTH {
+            let name = &self.program.func(id).qualified;
+            return Err(fail("recursion", format!("recursion deeper than {MAX_DEPTH} calls (in `{name}`)"), span));
+        }
+        let f = self.program.func(id);
+        let mut frame = Frame { func: Some(id), locals: vec![None; f.locals.len()] };
+        for (param, arg) in f.params.iter().zip(args) {
+            frame.set(*param, arg);
+        }
+        self.depth += 1;
+        let flow = self.exec_block(&f.body, &mut frame);
+        self.depth -= 1;
+        match flow? {
+            Flow::Return(v) => Ok(v),
+            Flow::Next if f.ret == Type::Unit => Ok(Value::Unit),
+            Flow::Next => Err(internal(format!("`{}` ended without a return", f.name), f.span)),
+        }
+    }
+
+    fn exec_block(&mut self, block: &Block, frame: &mut Frame) -> R<Flow> {
+        for stmt in block {
+            if let Flow::Return(v) = self.exec(stmt, frame)? {
+                return Ok(Flow::Return(v));
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    fn exec(&mut self, stmt: &Stmt, frame: &mut Frame) -> R<Flow> {
+        match stmt {
+            Stmt::Let { local, value } => {
+                let v = self.eval(value, frame)?;
+                frame.set(*local, v);
+                Ok(Flow::Next)
+            }
+            Stmt::Return(e) => Ok(Flow::Return(self.eval(e, frame)?)),
+            Stmt::If { cond, then, else_ } => {
+                if self.eval_bool(cond, frame)? {
+                    self.exec_block(then, frame)
+                } else {
+                    self.exec_block(else_, frame)
+                }
+            }
+            Stmt::Match { scrutinee, arms, span } => {
+                let v = self.eval(scrutinee, frame)?;
+                for arm in arms {
+                    let hit = match (&arm.pat, &v) {
+                        (Pat::Variant(e, i), Value::Enum(e2, i2)) => e == e2 && i == i2,
+                        (Pat::None, Value::Opt(inner)) => inner.is_none(),
+                        (Pat::Some(local), Value::Opt(Some(inner))) => {
+                            frame.set(*local, (**inner).clone());
+                            true
+                        }
+                        (Pat::Wildcard, _) => true,
+                        _ => false,
+                    };
+                    if hit {
+                        return self.exec_block(&arm.body, frame);
+                    }
+                }
+                Err(internal("no case of the match applies", *span))
+            }
+            Stmt::Rules(group) => Ok(Flow::Return(self.eval_group(group, frame)?)),
+            Stmt::Assert { cond, span } => {
+                if self.eval_bool(cond, frame)? {
+                    Ok(Flow::Next)
+                } else {
+                    Err(fail("assert", "assertion failed", *span))
+                }
+            }
+            Stmt::Assume { cond, span } => {
+                if self.eval_bool(cond, frame)? {
+                    Ok(Flow::Next)
+                } else {
+                    Err(fail("assume", "assumption violated", *span))
+                }
+            }
+        }
+    }
+
+    /// docs/spec.md section 5: applicable rules, minus beaten ones, `else` as fallback, then all
+    /// remaining bodies must agree.
+    fn eval_group(&mut self, group: &RuleGroup, frame: &mut Frame) -> R<Value> {
+        let Some(func_id) = frame.func else {
+            return Err(internal("rule group outside a function", group.span));
+        };
+        let func = self.program.func(func_id);
+        let rules = &group.rules;
+        let slot = self.trace.groups.len();
+        self.trace.groups.push(GroupTrace {
+            func: func.qualified.clone(),
+            func_id,
+            depth: self.depth.saturating_sub(1),
+            applicable: vec![],
+            winners: vec![],
+            value: Value::Unit,
+        });
+
+        let mut applicable = Vec::new();
+        for (i, rule) in rules.iter().enumerate() {
+            if rule.is_else {
+                continue;
+            }
+            let holds = match &rule.cond {
+                Some(cond) => self.eval_bool(cond, frame)?,
+                None => true,
+            };
+            if holds {
+                applicable.push(i);
+            }
+        }
+        let candidates: Vec<usize> = if applicable.is_empty() {
+            applicable = rules.iter().enumerate().filter(|(_, r)| r.is_else).map(|(i, _)| i).collect();
+            applicable.clone()
+        } else {
+            applicable.iter().copied().filter(|&i| !applicable.iter().any(|&j| j != i && rules[j].beats.contains(&i))).collect()
+        };
+
+        if candidates.is_empty() {
+            let mut cites: Vec<String> = Vec::new();
+            for rule in rules {
+                let cite = format!("{:?}", rule.cite);
+                if !cites.contains(&cite) {
+                    cites.push(cite);
+                }
+            }
+            let message = if applicable.is_empty() {
+                format!("no rule of `{}` applies", func.name)
+            } else {
+                format!("every applicable rule of `{}` is beaten by another", func.name)
+            };
+            let code = if applicable.is_empty() { "gap" } else { "conflict" };
+            let diag = Diagnostic::error(code, message, group.span).with_note(format!("rules considered: {}", cites.join(", ")));
+            return Err(EvalError::Failed(diag));
+        }
+
+        let mut results: Vec<(usize, Value)> = Vec::new();
+        for &i in &candidates {
+            match self.exec_block(&rules[i].body, frame)? {
+                Flow::Return(v) => results.push((i, v)),
+                Flow::Next => return Err(internal(format!("rule {:?} ended without a return", rules[i].cite), rules[i].span)),
+            }
+        }
+        let value = results[0].1.clone();
+        if results.iter().any(|(_, v)| *v != value) {
+            let show = |v: &Value| value::format_value(self.program, &func.ret, v);
+            let listed: Vec<String> = results.iter().map(|(i, v)| format!("{:?} gives {}", rules[*i].cite, show(v))).collect();
+            let mut diag = Diagnostic::error("conflict", format!("rules of `{}` give different values: {}", func.name, listed.join(", ")), group.span);
+            for (i, v) in &results {
+                diag = diag.with_label(rules[*i].span, format!("{:?} gives {}", rules[*i].cite, show(v)));
+            }
+            return Err(EvalError::Failed(diag));
+        }
+
+        let entry = &mut self.trace.groups[slot];
+        entry.applicable = applicable.iter().map(|&i| rules[i].cite.clone()).collect();
+        entry.winners = candidates.iter().map(|&i| (rules[i].cite.clone(), rules[i].quote.clone())).collect();
+        entry.value = value.clone();
+        Ok(value)
+    }
+
+    fn eval_bool(&mut self, e: &Expr, frame: &mut Frame) -> R<bool> {
+        match self.eval(e, frame)? {
+            Value::Bool(b) => Ok(b),
+            other => Err(internal(format!("expected a Bool, found {other:?}"), e.span)),
+        }
+    }
+
+    fn eval_int(&mut self, e: &Expr, frame: &mut Frame) -> R<BigInt> {
+        match self.eval(e, frame)? {
+            Value::Int(i) => Ok(i),
+            other => Err(internal(format!("expected an Int, found {other:?}"), e.span)),
+        }
+    }
+
+    fn eval(&mut self, e: &Expr, frame: &mut Frame) -> R<Value> {
+        let span = e.span;
+        match &e.kind {
+            ExprKind::Lit(lit) => Ok(match lit {
+                Lit::Bool(b) => Value::Bool(*b),
+                Lit::Int(i) => Value::Int(i.clone()),
+                Lit::Num(r) => Value::Num(r.clone()),
+                Lit::Text(s) => Value::Text(s.clone()),
+                Lit::Date(d) => Value::Date(*d),
+            }),
+            ExprKind::NoneLit => Ok(Value::Opt(None)),
+            ExprKind::Some(inner) => Ok(Value::Opt(Some(Box::new(self.eval(inner, frame)?)))),
+            ExprKind::IntToNum(inner) => match self.eval(inner, frame)? {
+                Value::Int(i) => Ok(Value::Num(BigRational::from_integer(i))),
+                other => Ok(other),
+            },
+            ExprKind::Local(id) => match frame.locals.get(id.0 as usize) {
+                Some(Some(v)) => Ok(v.clone()),
+                _ => Err(internal(format!("local {} read before it was bound", id.0), span)),
+            },
+            ExprKind::Const(id) => self.const_value(*id, span),
+            ExprKind::Field { base, index } => match self.eval(base, frame)? {
+                Value::Record(_, mut fields) if (*index as usize) < fields.len() => Ok(fields.swap_remove(*index as usize)),
+                other => Err(internal(format!("field {index} of {other:?}"), span)),
+            },
+            ExprKind::Call { func, args } => {
+                let args = args.iter().map(|a| self.eval(a, frame)).collect::<R<Vec<_>>>()?;
+                self.invoke(*func, args, span)
+            }
+            ExprKind::Builtin { op, args } => self.builtin(*op, args, &e.ty, span, frame),
+            ExprKind::Unary { op, expr } => match (op, self.eval(expr, frame)?) {
+                (UnOp::Neg, Value::Int(i)) => Ok(Value::Int(-i)),
+                (UnOp::Neg, Value::Num(r)) => Ok(Value::Num(-r)),
+                (UnOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
+                (op, v) => Err(internal(format!("{op:?} of {v:?}"), span)),
+            },
+            ExprKind::Binary { op: BinOp::And, lhs, rhs } => Ok(Value::Bool(self.eval_bool(lhs, frame)? && self.eval_bool(rhs, frame)?)),
+            ExprKind::Binary { op: BinOp::Or, lhs, rhs } => Ok(Value::Bool(self.eval_bool(lhs, frame)? || self.eval_bool(rhs, frame)?)),
+            ExprKind::Binary { op, lhs, rhs } => {
+                let l = self.eval(lhs, frame)?;
+                let r = self.eval(rhs, frame)?;
+                binary(*op, l, r, span)
+            }
+            ExprKind::If { cond, then, else_ } => {
+                if self.eval_bool(cond, frame)? {
+                    self.eval(then, frame)
+                } else {
+                    self.eval(else_, frame)
+                }
+            }
+            ExprKind::Variant { enum_id, index } => Ok(Value::Enum(*enum_id, *index)),
+            ExprKind::Record { record, fields } => {
+                let fields = fields.iter().map(|f| self.eval(f, frame)).collect::<R<Vec<_>>>()?;
+                Ok(Value::Record(*record, fields))
+            }
+            ExprKind::List(items) => Ok(Value::List(items.iter().map(|i| self.eval(i, frame)).collect::<R<Vec<_>>>()?)),
+            ExprKind::Index { base, index } => {
+                let b = self.eval(base, frame)?;
+                let k = self.eval(index, frame)?;
+                match b {
+                    Value::List(mut items) => {
+                        let Value::Int(i) = k else {
+                            return Err(internal(format!("list index {k:?}"), span));
+                        };
+                        match i.to_usize().filter(|i| *i < items.len()) {
+                            Some(i) => Ok(items.swap_remove(i)),
+                            None => Err(fail("missing-key", format!("index {i} is out of range for a list of length {}", items.len()), span)),
+                        }
+                    }
+                    Value::Dict(pairs) => match pairs.into_iter().find(|(key, _)| *key == k) {
+                        Some((_, v)) => Ok(v),
+                        None => {
+                            let key = value::format_value(self.program, &index.ty, &k);
+                            Err(fail("missing-key", format!("key {key} is missing"), span))
+                        }
+                    },
+                    other => Err(internal(format!("indexing {other:?}"), span)),
+                }
+            }
+            ExprKind::Aggregate { agg, var, iter, cond, elem } => {
+                let items = match self.eval(iter, frame)? {
+                    Value::List(items) => items,
+                    Value::Dict(pairs) => pairs.into_iter().map(|(k, _)| k).collect(),
+                    other => return Err(internal(format!("iterating {other:?}"), span)),
+                };
+                let mut acc: Option<Value> = match agg {
+                    Agg::Sum => Some(zero_of(&elem.ty)),
+                    Agg::Count => Some(Value::Int(BigInt::zero())),
+                    Agg::Any => Some(Value::Bool(false)),
+                    Agg::All => Some(Value::Bool(true)),
+                    Agg::Min | Agg::Max => None,
+                };
+                for item in items {
+                    frame.set(*var, item);
+                    if let Some(c) = cond
+                        && !self.eval_bool(c, frame)?
+                    {
+                        continue;
+                    }
+                    if *agg == Agg::Count {
+                        acc = acc.map(|a| binary(BinOp::Add, a, Value::Int(BigInt::from(1)), span)).transpose()?;
+                        continue;
+                    }
+                    let v = self.eval(elem, frame)?;
+                    acc = Some(match (agg, acc) {
+                        (Agg::Sum, Some(a)) => binary(BinOp::Add, a, v, span)?,
+                        (Agg::Any, _) if v == Value::Bool(true) => return Ok(v),
+                        (Agg::All, _) if v == Value::Bool(false) => return Ok(v),
+                        (Agg::Any | Agg::All, Some(a)) => a,
+                        (Agg::Min, Some(a)) => pick(a, v, Ordering::Less, span)?,
+                        (Agg::Max, Some(a)) => pick(a, v, Ordering::Greater, span)?,
+                        (_, _) => v,
+                    });
+                }
+                acc.ok_or_else(|| fail("empty", format!("{} of an empty sequence", if *agg == Agg::Min { "min" } else { "max" }), span))
+            }
+        }
+    }
+
+    fn builtin(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span, frame: &mut Frame) -> R<Value> {
+        let arg = |i: usize| args.get(i).ok_or_else(|| internal(format!("{op:?} is missing argument {i}"), span));
+        match op {
+            Builtin::Min | Builtin::Max => {
+                let want = if op == Builtin::Min { Ordering::Less } else { Ordering::Greater };
+                let mut best = self.eval(arg(0)?, frame)?;
+                for a in &args[1..] {
+                    let v = self.eval(a, frame)?;
+                    best = pick(best, v, want, span)?;
+                }
+                Ok(best)
+            }
+            Builtin::Abs => match self.eval(arg(0)?, frame)? {
+                Value::Int(i) => Ok(Value::Int(i.abs())),
+                Value::Num(r) => Ok(Value::Num(r.abs())),
+                other => Err(internal(format!("abs of {other:?}"), span)),
+            },
+            Builtin::Floor | Builtin::Ceil => {
+                let r = as_rational(self.eval(arg(0)?, frame)?, span)?;
+                let r = if op == Builtin::Floor { r.floor() } else { r.ceil() };
+                Ok(typed_rational(r, ty))
+            }
+            Builtin::Round => {
+                let x = as_rational(self.eval(arg(0)?, frame)?, span)?;
+                let digits = self.eval_int(arg(1)?, frame)?;
+                let digits = digits.to_i64().filter(|d| d.unsigned_abs() <= MAX_ROUND_DIGITS as u64);
+                let Some(digits) = digits else {
+                    return Err(fail("range", format!("round accepts at most {MAX_ROUND_DIGITS} digits"), span));
+                };
+                // For a Percent, digits count percentage points: round(24.567%, 1) is 24.6%.
+                let digits = if *ty == Type::Percent { digits + 2 } else { digits };
+                let scale = BigRational::from_integer(BigInt::from(10).pow(digits.unsigned_abs() as u32));
+                // `Ratio::round` rounds half away from zero.
+                let r = if digits >= 0 { (x * &scale).round() / scale } else { (x / &scale).round() * scale };
+                Ok(typed_rational(r, ty))
+            }
+            Builtin::Len => match self.eval(arg(0)?, frame)? {
+                Value::List(items) => Ok(Value::Int(items.len().into())),
+                Value::Dict(pairs) => Ok(Value::Int(pairs.len().into())),
+                Value::Text(s) => Ok(Value::Int(s.chars().count().into())),
+                other => Err(internal(format!("len of {other:?}"), span)),
+            },
+            Builtin::Range => {
+                let a = self.eval_int(arg(0)?, frame)?;
+                let b = self.eval_int(arg(1)?, frame)?;
+                let len = if b > a { (&b - &a).to_usize().unwrap_or(usize::MAX) } else { 0 };
+                if len > MAX_RANGE {
+                    return Err(fail("range", format!("range({a}, {b}) has more than {MAX_RANGE} elements"), span));
+                }
+                Ok(Value::List((0..len).map(|i| Value::Int(&a + i)).collect()))
+            }
+            Builtin::Date => {
+                let y = self.eval_int(arg(0)?, frame)?;
+                let m = self.eval_int(arg(1)?, frame)?;
+                let d = self.eval_int(arg(2)?, frame)?;
+                let parts = (y.to_i64(), m.to_u32(), d.to_u32());
+                let (Some(y), Some(m), Some(d)) = parts else {
+                    return Err(fail("date", format!("date({y}, {m}, {d}) is not a valid date"), span));
+                };
+                let days = value::days_from_civil(y, m, d);
+                if !(1..=12).contains(&m) || d == 0 || value::civil_from_days(days) != (y, m, d) {
+                    return Err(fail("date", format!("date({y}, {m}, {d}) is not a valid date"), span));
+                }
+                Ok(Value::Date(days))
+            }
+            Builtin::AddMonths => {
+                let Value::Date(d) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("add_months of a non-date", span));
+                };
+                let n = self.eval_int(arg(1)?, frame)?;
+                let Some(n) = n.to_i64().filter(|n| n.unsigned_abs() <= 120_000) else {
+                    return Err(fail("range", format!("add_months by {n} months is out of range"), span));
+                };
+                let (y, m, dd) = value::civil_from_days(d);
+                let total = y * 12 + (m as i64 - 1) + n;
+                let (ny, nm) = (total.div_euclid(12), (total.rem_euclid(12) + 1) as u32);
+                Ok(Value::Date(value::days_from_civil(ny, nm, dd.min(value::days_in_month(ny, nm)))))
+            }
+            Builtin::Year | Builtin::Month | Builtin::Day => {
+                let Value::Date(d) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal(format!("{op:?} of a non-date"), span));
+                };
+                let (y, m, dd) = value::civil_from_days(d);
+                Ok(Value::Int(match op {
+                    Builtin::Year => y.into(),
+                    Builtin::Month => m.into(),
+                    _ => dd.into(),
+                }))
+            }
+            Builtin::Must | Builtin::May | Builtin::MustNot => {
+                let kind = match op {
+                    Builtin::Must => NormKind::Must,
+                    Builtin::May => NormKind::May,
+                    _ => NormKind::MustNot,
+                };
+                let who = self.eval(arg(0)?, frame)?;
+                let Value::Text(action) = self.eval(arg(1)?, frame)? else {
+                    return Err(internal("the action of a norm must be Text", span));
+                };
+                let by = match args.get(2) {
+                    Some(e) => match self.eval(e, frame)? {
+                        Value::Opt(None) => None,
+                        Value::Opt(Some(d)) => match *d {
+                            Value::Date(d) => Some(d),
+                            other => return Err(internal(format!("norm deadline {other:?}"), span)),
+                        },
+                        Value::Date(d) => Some(d),
+                        other => return Err(internal(format!("norm deadline {other:?}"), span)),
+                    },
+                    None => None,
+                };
+                let consequence = match args.get(3) {
+                    Some(e) => match self.eval(e, frame)? {
+                        Value::Opt(inner) => inner.map(|v| *v),
+                        other => Some(other),
+                    },
+                    None => None,
+                };
+                Ok(Value::Norm(Box::new(NormValue { kind, who, action, by, consequence })))
+            }
+        }
+    }
+}
+
+fn zero_of(ty: &Type) -> Value {
+    match ty {
+        Type::Int => Value::Int(BigInt::zero()),
+        _ => Value::Num(BigRational::zero()),
+    }
+}
+
+/// A rational result as the static type wants it: `Int` for `floor(Number)`, else a `Num`.
+fn typed_rational(r: BigRational, ty: &Type) -> Value {
+    if *ty == Type::Int { Value::Int(r.to_integer()) } else { Value::Num(r) }
+}
+
+fn as_rational(v: Value, span: Span) -> R<BigRational> {
+    match v {
+        Value::Int(i) => Ok(BigRational::from_integer(i)),
+        Value::Num(r) => Ok(r),
+        other => Err(internal(format!("expected a number, found {other:?}"), span)),
+    }
+}
+
+fn compare(a: &Value, b: &Value, span: Span) -> R<Ordering> {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => Ok(x.cmp(y)),
+        (Value::Date(x), Value::Date(y)) => Ok(x.cmp(y)),
+        (Value::Text(x), Value::Text(y)) => Ok(x.cmp(y)),
+        (Value::Int(_) | Value::Num(_), Value::Int(_) | Value::Num(_)) => Ok(as_rational(a.clone(), span)?.cmp(&as_rational(b.clone(), span)?)),
+        _ => Err(internal(format!("comparing {a:?} with {b:?}"), span)),
+    }
+}
+
+/// `a` unless `b` compares `want` against it (min: `Less`, max: `Greater`).
+fn pick(a: Value, b: Value, want: Ordering, span: Span) -> R<Value> {
+    Ok(if compare(&b, &a, span)? == want { b } else { a })
+}
+
+/// Date range: years -9999 to 9999, so day arithmetic cannot overflow `civil_from_days`.
+fn checked_date(days: Option<i64>, span: Span) -> R<Value> {
+    let min = value::days_from_civil(-9999, 1, 1);
+    let max = value::days_from_civil(9999, 12, 31);
+    match days.filter(|d| (min..=max).contains(d)) {
+        Some(d) => Ok(Value::Date(d)),
+        None => Err(fail("date", "date out of range (years -9999 to 9999)", span)),
+    }
+}
+
+/// Arithmetic and comparisons; the unit table of docs/spec.md section 3.
+fn binary(op: BinOp, l: Value, r: Value, span: Span) -> R<Value> {
+    use Value::{Date, Int, Num};
+    match op {
+        BinOp::Eq => return Ok(Value::Bool(l == r)),
+        BinOp::Ne => return Ok(Value::Bool(l != r)),
+        BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+            let ord = compare(&l, &r, span)?;
+            return Ok(Value::Bool(match op {
+                BinOp::Lt => ord == Ordering::Less,
+                BinOp::Le => ord != Ordering::Greater,
+                BinOp::Gt => ord == Ordering::Greater,
+                _ => ord != Ordering::Less,
+            }));
+        }
+        _ => {}
+    }
+    match (op, l, r) {
+        (BinOp::Add, Int(a), Int(b)) => Ok(Int(a + b)),
+        (BinOp::Sub, Int(a), Int(b)) => Ok(Int(a - b)),
+        (BinOp::Mul, Int(a), Int(b)) => Ok(Int(a * b)),
+        (BinOp::Add, Date(d), Int(n)) | (BinOp::Add, Int(n), Date(d)) => checked_date(n.to_i64().and_then(|n| d.checked_add(n)), span),
+        (BinOp::Sub, Date(d), Int(n)) => checked_date(n.to_i64().and_then(|n| d.checked_sub(n)), span),
+        (BinOp::Sub, Date(a), Date(b)) => Ok(Int(BigInt::from(a) - BigInt::from(b))),
+        (op @ (BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div), l @ (Int(_) | Num(_)), r @ (Int(_) | Num(_))) => {
+            let (a, b) = (as_rational(l, span)?, as_rational(r, span)?);
+            Ok(Num(match op {
+                BinOp::Add => a + b,
+                BinOp::Sub => a - b,
+                BinOp::Mul => a * b,
+                _ => {
+                    if b.is_zero() {
+                        return Err(fail("division", "division by zero", span));
+                    }
+                    a / b
+                }
+            }))
+        }
+        (op, l, r) => Err(internal(format!("{op:?} of {l:?} and {r:?}"), span)),
+    }
+}
+
+/// The trace as readable text, one block per rule group, indented by call depth.
+pub fn render_trace(program: &Program, trace: &Trace) -> String {
+    let mut out = String::new();
+    for g in &trace.groups {
+        let pad = "  ".repeat(g.depth);
+        let ty = &program.func(g.func_id).ret;
+        out.push_str(&format!("{pad}{} = {}\n", g.func, value::format_value(program, ty, &g.value)));
+        let applicable: Vec<String> = g.applicable.iter().map(|c| format!("{c:?}")).collect();
+        out.push_str(&format!("{pad}  applicable: {}\n", applicable.join(", ")));
+        for (cite, quote) in &g.winners {
+            match quote {
+                Some(q) => out.push_str(&format!("{pad}  by {cite:?}: {q:?}\n")),
+                None => out.push_str(&format!("{pad}  by {cite:?}\n")),
+            }
+        }
+    }
+    out
+}
+
+/// The trace as JSON: an array of `{func, depth, applicable, winners: [{cite, quote}], value}`.
+pub fn trace_to_json(program: &Program, trace: &Trace) -> serde_json::Value {
+    let groups = trace.groups.iter().map(|g| {
+        let ty = &program.func(g.func_id).ret;
+        serde_json::json!({
+            "func": g.func,
+            "depth": g.depth,
+            "applicable": g.applicable,
+            "winners": g.winners.iter().map(|(cite, quote)| serde_json::json!({ "cite": cite, "quote": quote })).collect::<Vec<_>>(),
+            "value": value::to_json(program, ty, &g.value),
+        })
+    });
+    serde_json::Value::Array(groups.collect())
+}

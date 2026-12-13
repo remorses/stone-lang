@@ -56,9 +56,9 @@ stone run us/usc/t16/s5502.stone length --input us/usc/t16/s5502.gap-day.json
 
 ```text
 [gap] Error: no rule of `length` applies
-    ╭─[ us/usc/t16/s5502.stone:18:5 ]
+    ╭─[ us/usc/t16/s5502.stone:19:5 ]
     │
- 18 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
+ 19 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
     │
     │ Note: rules considered: "(6)(A)", "(6)(B)"
 ────╯
@@ -66,23 +66,16 @@ stone run us/usc/t16/s5502.stone length --input us/usc/t16/s5502.gap-day.json
 
 ## Finding the gap automatically with `stone check`
 
-Without any `@check` function or manual test case, `stone check` discovers **`1982-07-18`** on its own:
+Without any `@check` function or manual test case, `stone check` discovers **`1982-07-18`** on its own. The file accepts the gap with an `@expect`, so it prints as `expected`:
 
 ```bash
 stone check us/usc/t16/s5502.stone
 ```
 
 ```text
-[gap] Error: no rule of `length` applies
-    ╭─[ us/usc/t16/s5502.stone:18:5 ]
-    │
- 18 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
-    │     ──────────────────────┬──────────────────────
-    │                           ╰──────────────────────── no rule applies
-    │
-    │ Note: witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
-────╯
-4 queries: 3 proved, 1 failed, 0 unknown
+expected gap in `length` (us/usc/t16/s5502.stone:19): (6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.
+  witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
+4 queries: 3 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
 ```
 
 <Aside>

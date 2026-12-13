@@ -58,7 +58,7 @@ def distance_to_equality_on_c_one(b: Number):
     return abs(b - 1)
 ```
 
-Stone maps `Number` to Z3's **real arithmetic (`Real`)**, where Z3's nonlinear real solver (`nlsat`) decides polynomial and rational inequalities over all real numbers. Dropping `assume a * b * c == 1` in `without_abc_eq_one` produces an immediate **counterexample witness** (`a = 3, b = 2, c = 3`), and `@explore` finds the exact equality point (`b = 1`) and confirms the gap is unbounded above.
+Stone maps `Number` to Z3's **real arithmetic (`Real`)**, where Z3's nonlinear real solver (`nlsat`) decides polynomial and rational inequalities over all real numbers. Dropping `assume a * b * c == 1` in `without_abc_eq_one` produces an immediate **counterexample witness** (for example `a = 128/79, b = 1, c = 3`), and `@explore` finds the exact equality point (`b = 1`) and confirms the gap is unbounded above.
 
 <Accordion title="Compare with the Compfiles Lean 4 proof (51 lines, 14 in the main declaration)">
 
@@ -170,7 +170,7 @@ lemma sum_range_square_mul_six (n : ℕ) :
 
 ## Real CLI output
 
-Running `stone check` on both files proves `imo2000_p2`, `gap_on_c_one`, and `sum_range_square_mul_six_bounded`, finds the counterexample for `without_abc_eq_one`, reports `unknown` for unbounded recursion, and evaluates the `@explore` bounds:
+Running `stone check` on both files proves `imo2000_p2`, `gap_on_c_one`, and `sum_range_square_mul_six_bounded`, finds the counterexample for `without_abc_eq_one`, reports `unknown` for unbounded recursion (both are accepted by an `@expect` in the file, so they print as `expected`), and evaluates the `@explore` bounds:
 
 ```bash
 cd examples
@@ -178,30 +178,16 @@ stone check math/imo2000-p2.stone math/sum-of-squares.stone
 ```
 
 ```text
-[check-failed] Error: check `without_abc_eq_one` fails
-    ╭─[ math/imo2000-p2.stone:20:5 ]
-    │
- 20 │     assert lhs(a, b, c) <= 1
-    │     ────────────┬───────────  
-    │                 ╰───────────── this assert fails
-    │ 
-    │ Note: witness: a = 3, b = 2, c = 3
-────╯
-[unknown] Warning: could not decide check `sum_range_square_mul_six_unbounded`
-    ╭─[ math/sum-of-squares.stone:17:1 ]
-    │
- 17 │ @check
-    │ ───┬──  
-    │    ╰──── not verified
-    │ 
-    │ Note: a witness may need recursion deeper than 8 calls
-────╯
+expected check-failed in `without_abc_eq_one` (math/imo2000-p2.stone:21): Without abc = 1 the inequality is false, for example at (3, 2, 3) the left side is 70/9: a deliberate check that the assumption is needed.
+  witness: a = 128/79, b = 1, c = 3
+expected unknown in `sum_range_square_mul_six_unbounded` (math/sum-of-squares.stone:17): Induction is out of reach: the recursion is unrolled 8 times, so the checker cannot decide the lemma for every n.
+  unknown: a witness may need recursion deeper than 8 calls
 proved: imo2000_p2
 proved: gap_on_c_one
 proved: sum_range_square_mul_six_bounded
 explore math.imo2000-p2.distance_to_equality_on_c_one minimum: explored: 0 (witness: b = 1)
 explore math.imo2000-p2.distance_to_equality_on_c_one maximum: explored: unbounded
-17 queries: 13 proved, 1 failed, 1 unknown, 2 explored
+17 queries: 13 proved, 1 failed, 1 unknown, 2 explored; 2 expected, 0 unexpected
 ```
 
 Checking the counterexample and the first unrolled step past 7 with `stone run`:
@@ -214,7 +200,7 @@ stone run math/sum-of-squares.stone sum_squares --input math/sum-of-squares.eigh
 # 204
 ```
 
-At `a = 3, b = 2, c = 3`, `lhs` evaluates to **70/9 (about 7.78), which is greater than 1**, confirming the witness. At `n = 8`, `stone run` has no 8-call cap and evaluates `sum_squares(8) = 204` (`204 * 6 = 8 * 9 * 17 = 1224`).
+At `a = 3, b = 2, c = 3` (the point quoted in the `@expect` reason), `lhs` evaluates to **70/9 (about 7.78), which is greater than 1**, confirming that the assumption is needed. At `n = 8`, `stone run` has no 8-call cap and evaluates `sum_squares(8) = 204` (`204 * 6 = 8 * 9 * 17 = 1224`).
 
 ## What `proved` means in Stone vs Lean
 
@@ -228,7 +214,7 @@ At `a = 3, b = 2, c = 3`, `lhs` evaluates to **70/9 (about 7.78), which is great
 | ------------------ | ------------------------------------------------------- | ------------------------------------------------------ |
 | Proof effort       | None — write `assume` and `assert`                      | Human (or tactic script) builds a proof term           |
 | Trusted base       | Stone's Z3 encoder + Z3 (~500k LOC of C++)              | Small type-checking kernel (~10k LOC), checkable independently |
-| Counterexamples    | Automatic concrete witness (`a = 3, b = 2, c = 3`)      | None by default; proof simply fails to close           |
+| Counterexamples    | Automatic concrete witness (`a = 128/79, b = 1, c = 3`) | None by default; proof simply fails to close           |
 | Induction / loops  | Bounded unrolling (8 calls, 3 list elements) → `unknown` | Full induction over arbitrary natural numbers and lists   |
 | Best fit           | Statutes, contracts, rule tables, bounded invariants    | General mathematics, unbounded inductive theorems      |
 

@@ -40,11 +40,12 @@ def length(v: Vessel) -> Number:
 
 ```
 $ stone check us/usc/t16/s5502.stone
-[gap] Error: no rule of `length` applies
-    │ Note: witness: v = Vessel(built=1982-07-18, ...)
+expected gap in `length` (us/usc/t16/s5502.stone:19): (6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.
+  witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
+4 queries: 3 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
 ```
 
-Nobody told Stone to look for a gap. Every rule group is checked for gaps, conflicts and dead rules.
+Nobody told Stone to look for a gap. Every rule group is checked for gaps, conflicts and dead rules. The gap is in the statute, so the file accepts it with `@expect("gap", reason)`; without that line `stone check` reports `[gap] Error` with the same witness and exits with 1.
 
 **Plain Lean 4** (compiles with Lean 4.36.0, core only):
 

@@ -89,7 +89,7 @@ def imo2000_p2(a: Number, b: Number, c: Number):
     assert lhs(a, b, c) <= 1  # Lean conclusion
 ```
 
-Dropping `habc` gives the witness `(3, 2, 3)`. The left side is `70/9`, greater than 1. For the equality example, fix `c = 1`, so `a = 1/b`. Stone checks that the gap to 1 is `(b - 1) ** 2`. Minimizing `abs(b - 1)` gives `b = 1` and therefore `(1, 1, 1)`. This uses a piecewise linear objective. Direct nonlinear optimization of the product on a positive bounded slice returned `unknown`.
+Dropping `habc` makes the check fail. The checker shows one witness (`a = 128/79, b = 1, c = 3` with Z3 5.4.1); a simpler one is `(3, 2, 3)`, where the left side is `70/9`, greater than 1. For the equality example, fix `c = 1`, so `a = 1/b`. Stone checks that the gap to 1 is `(b - 1) ** 2`. Minimizing `abs(b - 1)` gives `b = 1` and therefore `(1, 1, 1)`. This uses a piecewise linear objective. Direct nonlinear optimization of the product on a positive bounded slice returned `unknown`.
 
 ## Sum of squares by induction
 
@@ -124,20 +124,20 @@ def sum_range_square_mul_six_bounded(n: Int):
 
 ## Checker output
 
-Run from `examples/` after `cargo build`. The following is the output with source annotations omitted. The deliberate failure makes this command exit with status 1.
+Run from `examples/` after `cargo build`. The failing check and the unknown are deliberate, so each has an `@expect` with its reason, and the command exits with status 0.
 
 ```text
 $ ../target/debug/stone check math/imo2000-p2.stone math/sum-of-squares.stone
-[check-failed] Error: check `without_abc_eq_one` fails
-   │ Note: witness: a = 3, b = 2, c = 3
-[unknown] Warning: could not decide check `sum_range_square_mul_six_unbounded`
-    │ Note: a witness may need recursion deeper than 8 calls
+expected check-failed in `without_abc_eq_one` (math/imo2000-p2.stone:21): Without abc = 1 the inequality is false, for example at (3, 2, 3) the left side is 70/9: a deliberate check that the assumption is needed.
+  witness: a = 128/79, b = 1, c = 3
+expected unknown in `sum_range_square_mul_six_unbounded` (math/sum-of-squares.stone:17): Induction is out of reach: the recursion is unrolled 8 times, so the checker cannot decide the lemma for every n.
+  unknown: a witness may need recursion deeper than 8 calls
 proved: imo2000_p2
 proved: gap_on_c_one
 proved: sum_range_square_mul_six_bounded
 explore math.imo2000-p2.distance_to_equality_on_c_one minimum: explored: 0 (witness: b = 1)
 explore math.imo2000-p2.distance_to_equality_on_c_one maximum: explored: unbounded
-17 queries: 13 proved, 1 failed, 1 unknown, 2 explored
+17 queries: 13 proved, 1 failed, 1 unknown, 2 explored; 2 expected, 0 unexpected
 ```
 
 With Z3 4.14.0, three separate runs per file took 0.05 s each for the inequality and 0.07 to 0.08 s for the sum, measured with `/usr/bin/time -p`. These are Stone CLI timings, not a comparison with Lean.

@@ -148,12 +148,22 @@ stone check contracts/lease.stone
 ```
 
 ```text
+expected unknown in `installments_due` (contracts/lease.stone:54): The checker cannot prove that k in the range stays within 0..term_months for due_date: a witness may need lists longer than 3 items (ISSUES.md issue 1).
+  unknown: a witness may need lists longer than 3 items
+expected unknown in `days_late` (contracts/lease.stone:67): The checker cannot prove that the min over the payments of one installment is never empty: a witness may need lists longer than 3 items.
+  unknown: a witness may need lists longer than 3 items
+expected unknown in `amount_owed` (contracts/lease.stone:93, 2 findings): The range over installments can be 360 items long, and the checker cannot prove its bounds and the late_fee precondition: lists longer than 3 items (issue 1).
+  unknown: a witness may need lists longer than 3 items
+expected unknown in `in_default` (contracts/lease.stone:102, 2 findings): The range over installments can be 360 items long, and the checker cannot prove its bounds and the due_date precondition: lists longer than 3 items (issue 1).
+  unknown: a witness may need lists longer than 3 items
+expected unknown in `duties` (contracts/lease.stone:131): The checker cannot prove that the next installment index stays within the term for due_date: a witness may need lists longer than 3 items (issue 1).
+  unknown: a witness may need lists longer than 3 items
 proved: late_fee_within_cap
 proved: on_time_costs_nothing
-51 queries: 44 proved, 0 failed, 7 unknown
+51 queries: 44 proved, 0 failed, 7 unknown; 7 expected, 0 unexpected
 ```
 
-Both `@check` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 7 `[unknown]` warnings come from `range(0, l.term_months)` and `min` over `l.payments` (exceeding the 3-item symbolic list bound), and from calls that depend on them.
+Both `@check` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 7 `unknown` findings come from `range(0, l.term_months)` and `min` over `l.payments` (exceeding the 3-item symbolic list bound), and from calls that depend on them.
 
 <Aside>
 <Note>

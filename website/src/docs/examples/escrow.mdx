@@ -115,10 +115,10 @@ stone run contracts/escrow.stone final_state --input contracts/escrow.happy.json
 ```
 
 ```text
-contracts.escrow.next_state(e=Escrow(buyer="Alice", seller="Bob", price=1200, pay_by=2026-05-10, deliver_by=2026-05-31), s=State.AWAITING_PAYMENT, ev=Event(kind=EventKind.DEPOSIT, on=2026-05-08, amount=1200)) = State.AWAITING_DELIVERY
+contracts.escrow.step(e=Escrow(buyer="Alice", seller="Bob", price=1200, pay_by=2026-05-10, deliver_by=2026-05-31), s=EscrowState(status=State.AWAITING_PAYMENT, last_on=None, paid_to_seller=0, paid_to_buyer=0, paym…), ev=Event(kind=EventKind.DEPOSIT, on=2026-05-08, amount=1200)) = EscrowState(status=State.AWAITING_DELIVERY, last_on=2026-05-08, paid_to_seller=0, paid_to_buyer=0, payment=must("Alice", "deposit price", by=2026-05-10) [fulfilled], delivery=must("Bob", "deliver goods", by=2026-05-31, else_=1200))
   applicable: "§1"
   by "§1": "The buyer pays the exact price into escrow on or before the payment deadline."
-contracts.escrow.next_state(e=Escrow(buyer="Alice", seller="Bob", price=1200, pay_by=2026-05-10, deliver_by=2026-05-31), s=State.AWAITING_DELIVERY, ev=Event(kind=EventKind.CONFIRM_DELIVERY, on=2026-05-20, amount=0)) = State.COMPLETE
+contracts.escrow.step(e=Escrow(buyer="Alice", seller="Bob", price=1200, pay_by=2026-05-10, deliver_by=2026-05-31), s=EscrowState(status=State.AWAITING_DELIVERY, last_on=2026-05-08, paid_to_seller=0, paid_to_buyer=…), ev=Event(kind=EventKind.CONFIRM_DELIVERY, on=2026-05-20, amount=0)) = EscrowState(status=State.COMPLETE, last_on=2026-05-20, paid_to_seller=1200, paid_to_buyer=0, payment=must("Alice", "deposit price", by=2026-05-10) [fulfilled], delivery=must("Bob", "deliver goods", by=2026-05-31, else_=1200) [fulfilled])
   applicable: "§2"
   by "§2": "When the buyer confirms delivery, the escrow releases the price to the seller."
 "COMPLETE"
@@ -137,11 +137,12 @@ stone check contracts/escrow.stone
 ```
 
 ```text
-proved: never_both_released_and_refunded
 proved: complete_stays_complete
 proved: refunded_stays_refunded
+proved: never_both_released_and_refunded
+proved: duties_resolved_by_deadline
 proved: no_refund_before_deadline
-14 queries: 14 proved, 0 failed, 0 unknown
+14 queries: 14 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 <Aside>

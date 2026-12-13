@@ -44,7 +44,7 @@ Run `stone check discount.stone`:
     │
     │ Note: witness: price = -€0.01
 ────╯
-1 queries: 0 proved, 1 failed, 0 unknown
+1 queries: 0 proved, 1 failed, 0 unknown; 0 expected, 1 unexpected
 ```
 
 `member_price` passes because it states the same `assume price >= €0` precondition; `broken_caller` fails with witness `price = -€0.01`.

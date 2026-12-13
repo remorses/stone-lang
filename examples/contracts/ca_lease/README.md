@@ -550,17 +550,17 @@ stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone us/ca/civ/s1946_2.s
   contracts/ca_lease/lease.stone contracts/ca_lease/california.stone contracts/ca_lease/move_out.stone
 ```
 
-About 20 s. Without `--at`, every date of application from 1900 to 2200 is checked, and a witness shows the day it needs as `today() = ...`. The outputs below keep the message and the witness of each finding; the source labels are cut.
+Without `--at`, every date of application from 1900 to 2200 is checked, and a witness shows the day it needs as `today() = ...`. Every finding below is a real problem of the text, so each has an `@expect(kind, reason)` in the code: `stone check` prints it as one `expected` line with its reason and witness, and exits with 0.
 
 ```
-222 queries: 200 proved, 16 failed, 2 unknown, 4 explored
+223 queries: 202 proved, 16 failed, 1 unknown, 4 explored; 17 expected, 0 unexpected
 ```
 
 ### Conflict: two exceptions of §1950.5(c) are not ranked
 
 ```
-[conflict] Error: rules of `deposit_cap` give different values: "§1950.5(c)(5)(A)" gives $0.02, "§1950.5(c)(2)" gives $0.07
-     │ Note: witness: s = Security(monthly_rent=$0.01, total=$0.06, advance_rent=$0.06, term_months=6, furnished=False, waterbed=False, service_member=False, service_member_exception=False), l = Landlord(name="", kind=NATURAL_PERSON, rental_properties=0, units_offered=0), today() = 2024-07-01
+expected conflict in `deposit_cap` (us/ca/civ/s1950_5.stone:117): (c)(5)(A) small landlord cap and (c)(2) advance payment both beat (c)(1) but neither beats the other: the text does not rank them.
+  witness: s = Security(monthly_rent=$0.01, total=$0.06, advance_rent=$0.06, term_months=6, furnished=False, waterbed=False, service_member=False, service_member_exception=False), l = Landlord(name="", kind=LLC_OF_NATURAL_PERSONS, rental_properties=0, units_offered=0), today() = 2024-07-01
 ```
 
 A small landlord rents for 6 months and the tenant pays 6 months in advance. (c)(5)(A) says "Notwithstanding paragraph (1)", the landlord "shall not demand or receive security [...] in excess of [...] two months’ rent". (c)(2) says "This subdivision does not prohibit an advance payment of not less than six months’ rent". Both are exceptions to (c)(1); neither says which wins over the other. The likely reading is that (2) wins, because it speaks of the whole subdivision, but the text never says so.
@@ -570,30 +570,30 @@ A small landlord rents for 6 months and the tenant pays 6 months in advance. (c)
 ### Gaps in the CPI rule: one fixed in 2020, one still open
 
 ```
-[gap] Error: no rule of `cost_of_living_change` applies
-     │ Note: witness: t = CpiTable(..., riverside={2020: Published(april=None, march=None), 2019: Published(april=None, march=None)}, ...), r = RIVERSIDE, today() = 2020-02-27
+expected gap in `cost_of_living_change` (us/ca/civ/s1947_12.stone:109): AB 1482 (g)(2) measures April to April and gives no fallback: Riverside and San Diego publish no April index, so the original text leaves them open.
+  witness: t = CpiTable(los_angeles={2020: missing, 2019: missing}, riverside={2020: missing, 2019: missing}, san_diego={2020: missing, 2019: missing}, san_francisco={2020: missing, 2019: missing}, california={2020: Published(april=None, march=None), 2019: Published(april=None, march=None)}), r = ELSEWHERE, today() = 2020-02-29
 ```
 
 The 2019 text of AB 1482 measured the CPI from April to April. Riverside publishes only odd months, so it has no April index: for a rent increase in Riverside in 2020, the original text gives no rule. AB 3088 fixed it in August 2020 with the March fallback.
 
 ```
-[gap] Error: no rule of `april_or_march` applies
-     │ Note: witness: p = Published(april=None, march=None)
+expected gap in `april_or_march` (us/ca/civ/s1947_12.stone:117): (g)(3)(B) gives no rule when neither April nor March is published for the area: the text leaves that case open.
+  witness: p = Published(april=None, march=None)
 ```
 
 The current text uses April, else March, and says nothing else. If BLS publishes neither month for an area (bimonthly areas skip months, and BLS can miss a release), no rule says how to compute the cap. (g)(1)(B), the California CPI, covers only an area with no CPI-U at all.
 
-`missing-key` in `cost_of_living_change` (6 places, one per dict read): the table has no value for a year it needs, a gap in the facts. A witness: `today() = 2020-01-03` with no 2019 or 2020 values. `lease.increase-fresno` shows it in a run.
+`missing-key` in `cost_of_living_change` (6 places, one per dict read, in both versions): the table has no value for a year it needs, a gap in the facts. A witness: `today() = 2020-02-29` with no 2019 or 2020 values. `lease.increase-fresno` shows it in a run.
 
 ### Void clauses: dead rules of the lease
 
 ```
-[dead-rule] Warning: rule "Lease §4(b)" of `cleaning_fee_kept` can never win
-    │              ╰─────────── rule "Civ. Code §1950.5(n)" beats it whenever it applies
-[dead-rule] Warning: rule "Lease §4(b)" of `pet_fee_kept` can never win
-    │              ╰─────────── rule "Civ. Code §1950.5(n)" beats it whenever it applies
-[dead-rule] Warning: rule "Lease §9(a)" of `return_deadline` can never win
-     │              ╰─────────── rule "Civ. Code §1950.5(h)(1)" beats it whenever it applies
+expected dead-rule in `cleaning_fee_kept` (contracts/ca_lease/lease.stone:74): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
+  why: rule "Civ. Code §1950.5(n)" beats it whenever it applies
+expected dead-rule in `pet_fee_kept` (contracts/ca_lease/lease.stone:81): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
+  why: rule "Civ. Code §1950.5(n)" beats it whenever it applies
+expected dead-rule in `return_deadline` (contracts/ca_lease/lease.stone:123): Civ. Code §1950.5(h)(1) sets 21 days to return the deposit and beats the lease's 30 days in every case, so the clause is void.
+  why: rule "Civ. Code §1950.5(h)(1)" beats it whenever it applies
 ```
 
 The non-refundable fees and the 30-day return are void for every possible tenancy, and the finding names the statute that voids them. Lease §4, §5, §6, §8 and §9(b) are not dead: each still applies in some cases (a deposit under the cap, a proven late fee, an exempt building or a day after 2029, the first year, a necessary cleaning).
@@ -603,14 +603,14 @@ The non-refundable fees and the 30-day return are void for every possible tenanc
 | Check | Witness | Meaning |
 | --- | --- | --- |
 | `clause_6_within_rent_cap` (california.stone) | `lowest = $0.01, change = 0` | Lease §6 (10%) is lawful only when the CPI rose 5% or more |
-| `every_long_tenancy_needs_cause` (s1946_2.stone) | certificate of occupancy 2019-01-31, notice `today() = 2020-04-29` | 12 months are not enough: a building less than 15 years old is exempt, (e)(7) |
-| `one_month_for_large_landlords` (s1950_5.stone) | a furnished unit, `today() = 1900-01-01` | before AB 12 the cap was higher; with `--at 2025-01-01` it is proved |
+| `every_long_tenancy_needs_cause` (s1946_2.stone) | certificate of occupancy 2008-02-01, notice `today() = 2020-01-01` | 12 months are not enough: a building less than 15 years old is exempt, (e)(7) |
+| `one_month_for_large_landlords` (s1950_5.stone) | a furnished unit, `today() = 1900-01-01` | before AB 12 the cap was higher; `one_month_for_large_landlords_after_ab12` proves it from 2024-07-01 |
 
 ### Proved
 
 | File | Checks |
 | --- | --- |
-| `s1950_5.stone` | `never_above_three_months`, `ab12_never_above_two_months` (both without advance payments), `wear_and_tear_never_kept`, `never_keeps_more_than_claimed` |
+| `s1950_5.stone` | `never_above_three_months`, `ab12_never_above_two_months` (both without advance payments), `one_month_for_large_landlords_after_ab12`, `wear_and_tear_never_kept`, `never_keeps_more_than_claimed` |
 | `s1947_12.stone` | `cap_at_most_ten_percent`, `cap_at_least_five_percent_when_prices_rise` |
 | `s1946_2.stone` | `no_cause_notice_needs_exemption` |
 | `s1671.stone` | `dwelling_fee_needs_impracticability`, `commercial_fee_valid_unless_unreasonable` |
@@ -633,7 +633,7 @@ def largest_raise_for_maya(change: Number):
 
 ```
 explore contracts.ca_lease.california.largest_raise_for_maya minimum: explored: $0 (witness: change = -0.05)
-explore contracts.ca_lease.california.largest_raise_for_maya maximum: explored: $280 (witness: change = 0.15)
+explore contracts.ca_lease.california.largest_raise_for_maya maximum: explored: $280 (witness: change = 0.05)
 ```
 
 On Maya's $2,800, the legal raise is never more than $280 (10%), reached once the CPI rose 5% or more; it is $0 when prices fell 5%. `worst_refund` asks what Maya gets back from her $6,250 when the statement has at most three claims of up to $1,000 each, whatever the court finds:
@@ -647,7 +647,7 @@ explore contracts.ca_lease.move_out.worst_refund maximum: explored: $6,250 (witn
 
 ### Unknown
 
-Two questions stay `unknown`: whether the rent cap rule of `max_new_rent` can be dead (solver timeout), and whether the `min` in `lowest_rent` can see an empty list (the list is the window periods plus the current rent, never empty, but the solver models at most 3 history items).
+One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether the `min` in `lowest_rent` can see an empty list (the list is the window periods plus the current rent, never empty, but the solver models at most 3 history items).
 
 ## What changed from v0.1
 

@@ -120,42 +120,21 @@ us.usc.t26.s164.salt_cap(t=Taxpayer(filing=Filing.SINGLE, magi=550000, salt_paid
 
 ## Checking with Z3
 
-Running `stone check us/usc/t26/s164.stone` proves `cap_floor` and finds **three real faults**:
+Running `stone check us/usc/t26/s164.stone` proves `cap_floor` and finds **three real faults**. The file accepts each with an `@expect` and the reason, so they print as `expected`:
 
 ```bash
 stone check us/usc/t26/s164.stone
 ```
 
 ```text
-[gap] Error: no rule of `limitation_amount` applies
-    ╭─[ us/usc/t26/s164.stone:35:5 ]
-    │
- 35 │     rule "(7)(A)(i)" if year == 2025:
-    │     ────────────────┬────────────────
-    │                     ╰────────────────── no rule applies
-    │
-    │ Note: witness: year = 2018
-────╯
-[gap] Error: no rule of `threshold_amount` applies
-    ╭─[ us/usc/t26/s164.stone:52:5 ]
-    │
- 52 │     rule "(7)(B)(ii)(I)" if year == 2025:
-    │     ──────────────────┬──────────────────
-    │                       ╰──────────────────── no rule applies
-    │
-    │ Note: witness: year = 2018
-────╯
-[check-failed] Error: check `separate_never_beats_joint` fails
-    ╭─[ us/usc/t26/s164.stone:93:5 ]
-    │
- 93 │     assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
-    │     ──────────────────────────────────┬──────────────────────────────────
-    │                                       ╰──────────────────────────────────── this assert fails
-    │
-    │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.86, salt_paid=$0), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151.01, salt_paid=$0), year = 2029
-────╯
+expected gap in `limitation_amount` (us/usc/t26/s164.stone:36): (7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
+  witness: year = 2018
+expected gap in `threshold_amount` (us/usc/t26/s164.stone:54): (7)(B)(ii) gives threshold amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
+  witness: year = 2018
+expected check-failed in `separate_never_beats_joint` (us/usc/t26/s164.stone:96): The 10,000 floor of (7)(B)(iii) and the halved threshold apply per return, so two separate returns can give a larger total cap than one joint return.
+  witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87, salt_paid=$0), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151, salt_paid=$0), year = 2029
 proved: cap_floor
-29 queries: 26 proved, 3 failed, 0 unknown
+29 queries: 26 proved, 3 failed, 0 unknown; 3 expected, 0 unexpected
 ```
 
 <Aside>

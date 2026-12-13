@@ -80,10 +80,10 @@ stone check it/l208_2015/art1.stone
 ```
 
 ```text
-4 queries: 4 proved, 0 failed, 0 unknown
+4 queries: 4 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 proved: rate_is_bounded
 proved: banks_pay_more
-2 queries: 2 proved, 0 failed, 0 unknown
+2 queries: 2 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 ## Art. 84 TUIR: loss carry-forward
@@ -133,31 +133,18 @@ stone run it/tuir/art84.stone deduction --input it/tuir/art84.sale-alive.json
 
 ### What `stone check` finds in art. 84
 
-Running `stone check it/tuir/art84.stone` surfaces **two real drafting issues** in the statute while proving `losses_never_exceed_income`:
+Running `stone check it/tuir/art84.stone` surfaces **two real drafting issues** in the statute while proving `losses_never_exceed_income`. The file accepts both with an `@expect` (with the reason), so they print as `expected`:
 
 1. **`[conflict]` in `carried`** — Because comma 3 literally says *"Le disposizioni del comma 1 non si applicano"* (`beats "84.1"` only), a **start-up loss** (`"84.2"` → `True`) hit by a sale without vitality (`"84.3"` → `False`) causes both rules to survive and disagree!
 2. **`[missing-key]` in `alive`** — A company sold in its first or second year has no `revenue[r - 2]` or `staff_costs[r - 2]` entry for the 2-year average test.
 
 ```text
-[missing-key] Error: a dict key can be missing in `alive`
-    ╭─[ it/tuir/art84.stone:88:18 ]
-    │
- 88 │     revenue_ok = c.revenue[r] > 40% * ((c.revenue[r - 1] + c.revenue[r - 2]) / 2)
-    │                  ──────┬─────
-    │                        ╰─────── here
-...
-[conflict] Error: rules of `carried` give different values: "84.2" gives True, "84.3" gives False
-    ╭─[ it/tuir/art84.stone:106:5 ]
-...
- 109 │     rule "84.2" if origin(c, l) == STARTUP:
-     │     ───────────────────┬───────────────────
-     │                        ╰───────────────────── "84.2" gives True
-     │
- 113 │     rule "84.3" if hit_by_sale(c, l), beats "84.1":
-     │     ───────────────────────┬───────────────────────
-     │                            ╰───────────────────────── "84.3" gives False
+expected missing-key in `alive` (it/tuir/art84.stone:89, 6 findings): §3-bis reads revenue and staff costs of the two periods before the sale, and the facts may have no entry for them: a gap in the facts.
+  witness: c = Company(founded=1900, period=1900, income=€0, losses=[], sale=None, activity_changes=[], revenue={1899: missing, 1898: missing, 1897: missing}, staff_costs={1899: missing, 1898: missing, 1897: missing}, appraisal=None, book_equity=€0, contributions_24m=€0), s = Sale(year=1900, second_half=False)
+expected conflict in `carried` (it/tuir/art84.stone:108): Comma 3 disapplies comma 1 only and 84.3 beats only 84.1, so a start-up loss hit by a sale is both carried (84.2) and blocked (84.3).
+  witness: c = Company(founded=1900, period=1901, income=€0, losses=[], sale=Sale(year=1900, second_half=True), activity_changes=[1900], revenue={1900: €0, 1899: €0, 1898: €0}, staff_costs={1900: €0, 1899: €0, 1898: €0}, appraisal=None, book_equity=€0, contributions_24m=€0), l = Loss(year=1900, remaining=€0, new_activity=True)
 proved: losses_never_exceed_income
-29 queries: 22 proved, 7 failed, 0 unknown
+29 queries: 22 proved, 7 failed, 0 unknown; 7 expected, 0 unexpected
 ```
 
 <Aside>

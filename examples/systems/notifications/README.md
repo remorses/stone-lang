@@ -12,25 +12,18 @@ Without an idempotency key at the external provider, a crash between `SEND` and 
 stone check examples/systems/notifications/buggy.stone --root examples
 ```
 
+The trace is the bug this example shows, so `buggy.stone` accepts it with `@expect("invariant-failed", reason)` and `stone check` prints it under the reason:
+
 ```text
-[invariant-failed] Error: invariant `no_duplicate_notifications` fails after 5 steps
-     ╭─[ systems/notifications/buggy.stone:106:5 ]
-     │
- 106 │     assert s.deliveries <= 1, "duplicate notification delivered"
-     │     ──────────────────────────────┬─────────────────────────────
-     │                                   ╰─────────────────────────────── this assert fails
-     │
-     │ Note 1: message: duplicate notification delivered
-     │
-     │ Note 2: trace:
-     │           0. init -> State(db_status=QUEUED, w1_claimed=False, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=0)
-     │           1. ev = Event(worker=W1, action=CLAIM) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=0)
-     │           2. ev = Event(worker=W1, action=SEND) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=True, w2_claimed=False, w2_sent=False, deliveries=1)
-     │           3. ev = Event(worker=W1, action=CRASH) -> State(db_status=QUEUED, w1_claimed=False, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=1)
-     │           4. ev = Event(worker=W1, action=CLAIM) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=1)
-     │           5. ev = Event(worker=W1, action=SEND) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=True, w2_claimed=False, w2_sent=False, deliveries=2)
-─────╯
-14 queries: 13 proved, 1 failed, 0 unknown
+expected invariant-failed in `no_duplicate_notifications` (systems/notifications/buggy.stone:107): A worker crashes after SEND and before MARK_SENT, the job returns to the queue, and the retry delivers a second time: the bug this example shows.
+  trace:
+    0. init -> State(db_status=QUEUED, w1_claimed=False, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=0)
+    1. ev = Event(worker=W1, action=CLAIM) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=0)
+    2. ev = Event(worker=W1, action=SEND) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=True, w2_claimed=False, w2_sent=False, deliveries=1)
+    3. ev = Event(worker=W1, action=CRASH) -> State(db_status=QUEUED, w1_claimed=False, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=1)
+    4. ev = Event(worker=W1, action=CLAIM) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=1)
+    5. ev = Event(worker=W1, action=SEND) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=True, w2_claimed=False, w2_sent=False, deliveries=2)
+14 queries: 13 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
 ```
 
 ## 2. The fix (`fixed.stone`)
@@ -45,7 +38,7 @@ stone check examples/systems/notifications/fixed.stone --root examples
 
 ```text
 proved: no_duplicate_notifications
-15 queries: 15 proved, 0 failed, 0 unknown
+15 queries: 15 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 ## 3. Replaying scenarios

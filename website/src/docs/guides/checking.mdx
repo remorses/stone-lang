@@ -18,7 +18,7 @@ At the end, `stone check` lists every **proved `@check` by name**, prints any **
 ```text
 proved: tax_is_monotone
 proved: tax_never_exceeds_income
-8 queries: 8 proved, 0 failed, 0 unknown
+8 queries: 8 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 Every `failed` query produces an error pointing at the exact span, plus a **witness** — a concrete input in whole cents and the module's currency (`$` or `€`) that reproduces the fault.
@@ -47,11 +47,13 @@ def fee_is_capped(days_late: Int):
     assert late_fee(days_late) <= $100
 ```
 
-Accepted findings print one line each, with the reason:
+Accepted findings print `expected`, the item, the reason, and an indented line with the witness (or the trace, or the cause):
 
 ```text
 expected gap in `late_fee` (fees.stone:6): the clause sets no fee for a payment on the due day; the parties must agree one
+  witness: days_late = 0
 expected dead-rule in `late_fee` (fees.stone:11): §4(b) already covers every payment over 60 days late; §4(c) is kept to quote the contract
+  why: rule "§4(b)" beats it whenever it applies
 proved: fee_is_capped
 7 queries: 5 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
@@ -128,7 +130,7 @@ An **error**, unless an `@expect("dead-rule", reason)` above the rule accepts it
 
 <Aside>
 <Info>
-Warnings (`[dead-rule]`, `[version-gap]`, `[spent-amendment]`, `[unknown]`) do **not** cause `stone check` to exit non-zero. Errors (`[conflict]`, `[gap]`, `[missing-key]`, `[precondition]`, `[invariant]`, `[repealed-reference]`, `[cycle]`, `[check-failed]`) exit with code `1`.
+Every finding without an `@expect` is an error and makes `stone check` exit with code `1`: `[conflict]`, `[gap]`, `[dead-rule]`, `[missing-key]`, `[precondition]`, `[invariant]`, `[check-failed]`, `[version-gap]`, `[repealed-reference]`, `[unknown]` and `[cycle]`. Only `[spent-amendment]` is a warning.
 </Info>
 </Aside>
 
@@ -174,7 +176,7 @@ When functions use `@in_force` or `@repeals`, `stone check` checks temporal cons
 
 ```text
 [repealed-reference] Error: `caller_always` can call `gap_fn` when it is not in force
-    │ Note: witness: x = 0, today() = 2024-06-25
+    │ Note: witness: x = 0, today() = 2024-01-01
 ```
 
 - **`[spent-amendment]`** (warning, compile time) — A dated `@amends` stays in force on days when its target is not in force.

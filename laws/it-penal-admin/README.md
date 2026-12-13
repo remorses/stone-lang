@@ -91,16 +91,18 @@ paid in 30 days                173                       after 60 days: 694 / 2 
 
 ## Checks (the drafter)
 
-Every finding has an `@expect` with its reason in the code; `stone check` fails on any other. 234 queries in total: 222 proved, 7 failed, 5 unknown (4 aggregate preconditions in `art142.combined`, 1 `Norm` dead-rule in `art22`: known issues).
+Every finding has an `@expect` with its reason in the code; `stone check` fails on any other. `stone check .`: 236 queries, 225 proved, 7 failed, 4 unknown (4 aggregate preconditions in `art142.combined`), 11 expected, 0 unexpected.
 
 ### Legal problems found
 
-**1. Art. 649-bis c.p. points to the wrong paragraph since 12-4-2025.** It covers "fatti perseguibili a querela preveduti dagli articoli 640, terzo comma". In 2022 that paragraph was the querela clause. D.L. 48/2025 inserted a new c. 3 (art. 61 n. 5) and every c. 3 fact is prosecuted ex officio (c. 4). `stone check it/cp/art649bis.stone`:
+**1. Art. 649-bis c.p. points to the wrong paragraph since 12-4-2025.** It covers "fatti perseguibili a querela preveduti dagli articoli 640, terzo comma". In 2022 that paragraph was the querela clause. D.L. 48/2025 inserted a new c. 3 (art. 61 n. 5) and every c. 3 fact is prosecuted ex officio (c. 4). `stone check it/cp/art640.stone it/cp/art649bis.stone` (both findings are accepted with `@expect`):
 
 ```
-[dead-rule] Warning: rule "649-bis" of `ex_officio` never applies
-[check-failed] Error: check `incapable_victim_ex_officio` fails
-    Note: witness: f = Fraud(state_victim=False, ..., victim_incapable=True)
+expected dead-rule in `ex_officio` (it/cp/art649bis.stone:30): Art. 649-bis cites "640, terzo comma"; since D.L. 48/2025 that is not the querela clause, which is now c. 4 and makes every c. 3 fact ex officio.
+  why: its condition is never true where the group is reached
+expected check-failed in `incapable_victim_ex_officio` (it/cp/art649bis.stone:40): Since D.L. 48/2025 the cited c. 3 is no longer the querela clause, so by the letter a fraud against an incapable victim stays on complaint.
+  witness: f = Fraud(state_victim=False, imaginary_danger=False, remote=False, minorata_difesa=False, common_aggravating=0, mitigating=0, generic=False, recidivism=NONE, judgment=AGGRAVATING_PREVAIL, victim_incapable=True)
+57 queries: 55 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
 
 A plain fraud against a person incapable by age or illness is now, by the letter, prosecuted only on complaint. Not in DVNS (a renumbering, not a repeal). Before 2025 the same article also made the 2-ter remote fraud ex officio (a special circumstance), against the exception for 2-ter written into art. 640 in 2024.

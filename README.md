@@ -49,19 +49,36 @@ it.tuir.art77.ires_rate(c=Company(name="Banca Esempio S.p.A.", period=2025, net_
 
 `stone run` loads every `.stone` file under the root, so amendments written in other laws always apply.
 
+Cases computed by hand stay as **`test` blocks**, run by `stone test`:
+
+```python
+test "art77.bank ires":
+    c = Company(name="Banca Esempio S.p.A.", period=2025, net_income=€1_000_000, credit_or_financial=True)
+    assert ires(c) == €275_000
+```
+
 ## Check a law (the drafter)
 
 `stone check` turns every rule group, run-time error and `@check` property into a question for the [Z3](https://github.com/Z3Prover/z3) solver. Each answer is `proved`, `failed` with a concrete case, or `unknown`.
 
 ```
-$ stone check us/usc/t16/s5502.stone
-[gap] Error: no rule of `length` applies
-    │ Note: witness: v = Vessel(built=1982-07-18, ...)
-
 $ stone check us/usc/t26/s164.stone
-[check-failed] Error: check `separate_never_beats_joint` fails
-    │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$255,026), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$286,622), year = 2027
-22 queries: 19 proved, 3 failed, 0 unknown
+expected gap in `limitation_amount` (us/usc/t26/s164.stone:36): (7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
+  witness: year = 2018
+expected gap in `threshold_amount` (us/usc/t26/s164.stone:54): (7)(B)(ii) gives threshold amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
+  witness: year = 2018
+expected check-failed in `separate_never_beats_joint` (us/usc/t26/s164.stone:96): The 10,000 floor of (7)(B)(iii) and the halved threshold apply per return, so two separate returns can give a larger total cap than one joint return.
+  witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87, salt_paid=$0), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151, salt_paid=$0), year = 2029
+proved: cap_floor
+29 queries: 26 proved, 3 failed, 0 unknown; 3 expected, 0 unexpected
+```
+
+A law can be wrong on purpose: Stone encodes the text as written. **`@expect(kind, reason)`** accepts a finding and says why, so `stone check` works as a test: it exits with 1 on any other finding, and on an `@expect` that finds nothing.
+
+```python
+@expect("gap", "(7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.")
+def limitation_amount(year: Int) -> Money:
+    ...
 ```
 
 What it finds:
@@ -96,6 +113,8 @@ Details and a GitHub Actions example: [CLI reference](https://stonelang.org/docs
 | Exhaustive choice | `match c.sale: case None: ... case s: ...` |
 | Duty | `return must(c, "notify the authority", by=deadline, else_=fine)` |
 | Property | `@check def name(a: Taxpayer): assume ...; assert ...` |
+| Accepted finding | `@expect("gap", "the text leaves 2018 to 2024 open")` above a `def` or `rule` |
+| Test case | `test "name" at date(2025, 4, 15): assert f(x) == $10` |
 | Change by another law | `@amends(ires_rate)` |
 | Units | `$40_000`, `€500`, `24%`, `date(2025, 4, 15)`, `add_months(d, 3)` |
 

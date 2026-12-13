@@ -178,15 +178,15 @@ stone run contracts/ca_lease/lease.stone security_due \
 
 ```text
 [conflict] Error: rules of `deposit_cap` give different values: "§1950.5(c)(5)(A)" gives 5600, "§1950.5(c)(2)" gives 19600
-     ╭─[ us/ca/civ/s1950_5.stone:115:5 ]
+     ╭─[ us/ca/civ/s1950_5.stone:117:5 ]
      │
- 115 │     rule "§1950.5(c)(1)":
+ 117 │     rule "§1950.5(c)(1)":
      │ 
- 118 │     rule "§1950.5(c)(5)(A)" if small_landlord(l), beats "§1950.5(c)(1)":
+ 120 │     rule "§1950.5(c)(5)(A)" if small_landlord(l), beats "§1950.5(c)(1)":
      │     ──────────────────────────────────┬─────────────────────────────────  
      │                                       ╰─────────────────────────────────── "§1950.5(c)(5)(A)" gives 5600
      │ 
- 124 │     rule "§1950.5(c)(2)" if advance_payment(s), beats "§1950.5(c)(1)":
+ 126 │     rule "§1950.5(c)(2)" if advance_payment(s), beats "§1950.5(c)(1)":
      │     ─────────────────────────────────┬────────────────────────────────  
      │                                      ╰────────────────────────────────── "§1950.5(c)(2)" gives 19600
 ─────╯
@@ -247,22 +247,22 @@ stone run contracts/ca_lease/lease.stone max_new_rent \
 contracts.ca_lease.lease.max_new_rent(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…), cpi=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…)) = 3024
   applicable: "Lease §6", "Civ. Code §1947.12(a), (l)"
   by "Civ. Code §1947.12(a), (l)": "Any waiver of the rights under this section shall be void as contrary to public policy."
-  us.ca.civ.s1947_12.max_rent(p=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific Crest Apartments, Inc.", kind=O…), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…), cpi=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…)) [in force 2019-03-15..2030-01-01] = 3024 (2 calls)
+  us.ca.civ.s1947_12.max_rent(p=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific Crest Apartments, Inc.", kind=O…), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…), cpi=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…)) [in force 2019-03-15..2030-01-01] = 3024
     applicable: "§1947.12(a)(1)"
     by "§1947.12(a)(1)": "an owner of residential real property shall not, over the course of any 12-month period, increase the gross rental rate for a dwelling or a unit more than 5 percent plus the percentage change in the cost of living, or 10 percent, whichever is lower"
-    us.ca.civ.s1947_12.lowest_rent(inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…)) = 2800 (2 calls)
+    us.ca.civ.s1947_12.lowest_rent(inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…)) = 2800
       applicable: "§1947.12(a)(1)"
       by "§1947.12(a)(1)": "of the lowest gross rental rate charged for that dwelling or unit at any time during the 12 months prior to the effective date of the increase. In determining the lowest gross rental amount pursuant to this section, any rent discounts, incentives, concessions, or credits offered by the owner [...] shall be excluded."
-    us.ca.civ.s1947_12.cost_of_living_change(t=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…), r=Region.LOS_ANGELES) [in force 2020-08-31..2030-01-01] = 0.03 (2 calls)
+    us.ca.civ.s1947_12.cost_of_living_change(t=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…), r=Region.LOS_ANGELES) [in force 2020-08-31..2030-01-01] = 0.03
       applicable: "§1947.12(g)(3)(B)(ii), (iii)"
       by "§1947.12(g)(3)(B)(ii), (iii)": "For rent increases that take effect on or after August 1 of any calendar year [...] the percentage change in the amount published for April of that calendar year and April of the immediately preceding calendar year."
-      us.ca.civ.s1947_12.april_or_march(p=Published(april=342.565, march=340.648)) = 342.565 (2 calls)
+      us.ca.civ.s1947_12.april_or_march(p=Published(april=342.565, march=340.648)) = 342.565
         applicable: "§1947.12(g)(3)(B)(i)(I), (ii)(I)"
         by "§1947.12(g)(3)(B)(i)(I), (ii)(I)": "The percentage change shall be the percentage change in the amount published for April"
-      us.ca.civ.s1947_12.april_or_march(p=Published(april=332.572, march=330.671)) = 332.572 (2 calls)
+      us.ca.civ.s1947_12.april_or_march(p=Published(april=332.572, march=330.671)) = 332.572
         applicable: "§1947.12(g)(3)(B)(i)(I), (ii)(I)"
         by "§1947.12(g)(3)(B)(i)(I), (ii)(I)": "The percentage change shall be the percentage change in the amount published for April"
-    us.ca.civ.s1947_12.increase_cap(lowest=2800, change=0.03) = 224 (2 calls)
+    us.ca.civ.s1947_12.increase_cap(lowest=2800, change=0.03) = 224
       applicable: "§1947.12(a)(1)"
       by "§1947.12(a)(1)": "more than 5 percent plus the percentage change in the cost of living, or 10 percent, whichever is lower"
   contracts.ca_lease.lease.lease_max_rent(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…)) = 3080
@@ -286,9 +286,9 @@ stone run contracts/ca_lease/california.stone rent_overcharge \
 
 ```text
 [repealed] Error: `rent_overcharge` is not in force on 2030-03-01
-    ╭─[ contracts/ca_lease/california.stone:78:1 ]
+    ╭─[ contracts/ca_lease/california.stone:76:1 ]
     │
- 78 │ @in_force(since=SB567_OPERATIVE, until=SUNSET)
+ 76 │ @in_force(since=SB567_OPERATIVE, until=SUNSET)
     │ 
     │ Note 1: in force 2024-04-01..2030-01-01
     │ 
@@ -461,8 +461,10 @@ stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone \
 ```
 
 ```text
-222 queries: 200 proved, 16 failed, 2 unknown, 4 explored
+223 queries: 202 proved, 16 failed, 1 unknown, 4 explored; 17 expected, 0 unexpected
 ```
+
+The command prints one `expected` line per finding; the summary line is shown here. Every finding has an `@expect` with its reason in the file, so `0 unexpected` and the exit code is `0`.
 
 ### Statutory defects and void clauses found by Z3
 
@@ -473,7 +475,7 @@ stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone \
   - `clause_6_within_rent_cap`: fails at `lowest = $0.01, change = 0` (Lease §6's 10% exceeds the statutory cap whenever CPI growth is below 5%).
   - `every_long_tenancy_needs_cause`: fails for a new building exempt under §1946.2(e)(7).
   - `one_month_for_large_landlords`: fails on `today() = 1900-01-01` (pre-AB 12 furnished cap); proved when run with `--at 2025-01-01`.
-- **Fourteen proved checks**: including `never_above_three_months`, `ab12_never_above_two_months`, `wear_and_tear_never_kept`, `cap_at_most_ten_percent`, `no_cause_notice_needs_exemption`, `dwelling_fee_needs_impracticability`, `law_never_raises_security`, `nothing_kept_as_nonrefundable`, and `deduction_never_above_claim`.
+- **Fifteen proved checks**: including `never_above_three_months`, `ab12_never_above_two_months`, `wear_and_tear_never_kept`, `cap_at_most_ten_percent`, `no_cause_notice_needs_exemption`, `dwelling_fee_needs_impracticability`, `law_never_raises_security`, `nothing_kept_as_nonrefundable`, and `deduction_never_above_claim`.
 
 <Aside>
 <Tip>
@@ -487,9 +489,9 @@ Two `@explore` queries compute exact minimum and maximum bounds with concrete wi
 
 ```text
 explore contracts.ca_lease.california.largest_raise_for_maya minimum: explored: $0 (witness: change = -0.05)
-explore contracts.ca_lease.california.largest_raise_for_maya maximum: explored: $280 (witness: change = 0.15)
-explore contracts.ca_lease.move_out.worst_refund minimum: explored: $3,250 (witness: ..., m = MoveOut(vacated=2026-03-31, security_paid=$6,250, deductions=[...3 items of $1,000...], late_payments=[], bad_faith=False), today() = 2026-03-31)
+explore contracts.ca_lease.california.largest_raise_for_maya maximum: explored: $280 (witness: change = 0.05)
+explore contracts.ca_lease.move_out.worst_refund minimum: explored: $3,250 (witness: ..., m = MoveOut(vacated=2026-03-31, security_paid=$6,250, deductions=[Deduction(kind=UNPAID_RENT, what="", amount=$1,000, reasonable=$1,000.01, necessary=False), Deduction(kind=PROFESSIONAL_CLEANING, what="", amount=$1,000, reasonable=$1,000.01, necessary=True), Deduction(kind=PROFESSIONAL_CLEANING, what="", amount=$1,000, reasonable=$1,000.01, necessary=True)], late_payments=[], bad_faith=False), today() = 2026-03-31)
 explore contracts.ca_lease.move_out.worst_refund maximum: explored: $6,250 (witness: ..., m = MoveOut(vacated=2026-03-31, security_paid=$6,250, deductions=[], late_payments=[], bad_faith=False), today() = 2026-03-31)
 ```
 
-Two queries remain `unknown`: dead-rule checking for the rent-cap amendment in `max_new_rent` (solver timeout) and emptiness of `min` in `lowest_rent` (bounded list encoding). For the full list of legal simplifications and statutory citations, see [examples/contracts/ca_lease/README.md](https://github.com/remorses/stone-lang/blob/main/examples/contracts/ca_lease/README.md).
+One query remains `unknown`: emptiness of `min` in `lowest_rent` (bounded list encoding), accepted with `@expect("unknown", ...)`. For the full list of legal simplifications and statutory citations, see [examples/contracts/ca_lease/README.md](https://github.com/remorses/stone-lang/blob/main/examples/contracts/ca_lease/README.md).

@@ -54,10 +54,11 @@ pub struct RecordDef {
     pub span: Span,
 }
 
-/// `assume cond` in a class body: holds for every value of the record.
+/// `assume cond[, message]` in a class body: holds for every value of the record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Invariant {
     pub cond: Expr,
+    pub message: Option<Expr>,
     /// The condition as written, for messages.
     pub text: String,
     pub span: Span,
@@ -124,8 +125,8 @@ pub enum Stmt {
     Match { scrutinee: Expr, cases: Vec<Case>, span: Span },
     Rule(Rule),
     RuleLoop { var: Ident, iter: Expr, body: Vec<Stmt>, span: Span },
-    Assert { cond: Expr, span: Span },
-    Assume { cond: Expr, span: Span },
+    Assert { cond: Expr, message: Option<Expr>, span: Span },
+    Assume { cond: Expr, message: Option<Expr>, span: Span },
     Pass { span: Span },
 }
 

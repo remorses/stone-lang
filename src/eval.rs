@@ -228,8 +228,12 @@ impl<'p> Evaluator<'p> {
         match (ty, v) {
             (Type::Record(id), Value::Record(_, fields)) => {
                 let info = self.program.record(*id);
-                if let Some(inv) = self.broken_invariant(*id, fields)? {
-                    let message = format!("the input `{path}` breaks an invariant of `{}`: `{}`", info.name, inv.text);
+                if let Some((inv, msg)) = self.broken_invariant(*id, fields)? {
+                    let detail = match msg {
+                        Some(m) => format!("{m} (`{}`)", inv.text),
+                        None => format!("`{}`", inv.text),
+                    };
+                    let message = format!("the input `{path}` breaks an invariant of `{}`: {detail}", info.name);
                     let mut d = Diagnostic::error("invariant", message, inv.span);
                     d.labels[0].1 = format!("invariant of `{}`", info.name);
                     return Err(EvalError::Failed(d));
@@ -255,8 +259,8 @@ impl<'p> Evaluator<'p> {
         Ok(())
     }
 
-    /// The first invariant of `record` that `fields` break.
-    fn broken_invariant(&mut self, record: RecordId, fields: &[Value]) -> R<Option<&'p Invariant>> {
+    /// The first invariant of `record` that `fields` break, with its optional evaluated message.
+    fn broken_invariant(&mut self, record: RecordId, fields: &[Value]) -> R<Option<(&'p Invariant, Option<String>)>> {
         let program = self.program;
         for inv in &program.record(record).invariants {
             if self.depth >= MAX_DEPTH {
@@ -269,19 +273,32 @@ impl<'p> Evaluator<'p> {
             }
             self.depth += 1;
             let holds = self.eval_bool(&inv.cond, &mut frame);
-            self.depth -= 1;
-            if !holds? {
-                return Ok(Some(inv));
+            let holds = match holds {
+                Ok(h) => h,
+                Err(e) => {
+                    self.depth -= 1;
+                    return Err(e);
+                }
+            };
+            if !holds {
+                let msg = self.eval_message(inv.message.as_ref(), &mut frame);
+                self.depth -= 1;
+                return Ok(Some((inv, msg?)));
             }
+            self.depth -= 1;
         }
         Ok(None)
     }
 
     /// A record built in code: it must satisfy its invariants.
     fn construct(&mut self, record: RecordId, fields: Vec<Value>, span: Span) -> R<Value> {
-        if let Some(inv) = self.broken_invariant(record, &fields)? {
+        if let Some((inv, msg)) = self.broken_invariant(record, &fields)? {
             let name = &self.program.record(record).name;
-            let d = Diagnostic::error("invariant", format!("this `{name}` breaks its invariant `{}`", inv.text), span)
+            let detail = match msg {
+                Some(m) => format!(": {m}"),
+                None => String::new(),
+            };
+            let d = Diagnostic::error("invariant", format!("this `{name}` breaks its invariant `{}`{detail}", inv.text), span)
                 .with_label(inv.span, format!("invariant of `{name}`"));
             return Err(EvalError::Failed(d));
         }
@@ -386,18 +403,26 @@ impl<'p> Evaluator<'p> {
                 Err(internal("no case of the match applies", *span))
             }
             Stmt::Rules(group) => Ok(Flow::Return(self.eval_group(group, frame)?)),
-            Stmt::Assert { cond, span } => {
+            Stmt::Assert { cond, message, span } => {
                 if self.eval_bool(cond, frame)? {
                     Ok(Flow::Next)
                 } else {
-                    Err(fail("assert", "assertion failed", *span))
+                    let msg = match self.eval_message(message.as_ref(), frame)? {
+                        Some(m) => format!("assertion failed: {m}"),
+                        None => "assertion failed".into(),
+                    };
+                    Err(fail("assert", msg, *span))
                 }
             }
-            Stmt::Assume { cond, span } => {
+            Stmt::Assume { cond, message, span } => {
                 if self.eval_bool(cond, frame)? {
                     Ok(Flow::Next)
                 } else {
-                    Err(fail("assume", "assumption violated", *span))
+                    let msg = match self.eval_message(message.as_ref(), frame)? {
+                        Some(m) => format!("assumption violated: {m}"),
+                        None => "assumption violated".into(),
+                    };
+                    Err(fail("assume", msg, *span))
                 }
             }
         }
@@ -500,6 +525,14 @@ impl<'p> Evaluator<'p> {
             return Err(EvalError::Failed(diag));
         }
         Ok((applicable, candidates, value))
+    }
+
+    fn eval_message(&mut self, msg: Option<&Expr>, frame: &mut Frame) -> R<Option<String>> {
+        let Some(e) = msg else { return Ok(None) };
+        match self.eval(e, frame)? {
+            Value::Text(s) => Ok(Some(s)),
+            other => Err(internal(format!("expected Text, found {other:?}"), e.span)),
+        }
     }
 
     fn eval_bool(&mut self, e: &Expr, frame: &mut Frame) -> R<bool> {

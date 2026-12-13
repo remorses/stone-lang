@@ -1,0 +1,224 @@
+//! Messages on `assert`, `assume` and class invariants: run-time errors, `stone check` findings
+//! (check-failed, precondition, invariant, assert), computed `Text` messages and type errors.
+
+use serde_json::json;
+use stone::analysis::{Options, analyze, render_findings};
+use stone::{eval, value};
+
+fn run(src: &str, func: &str, input: serde_json::Value) -> String {
+    let c = stone::compile_sources(&[("law", src)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let fid = c.program.find_func(func).unwrap_or_else(|| panic!("no function {func}"));
+    let args = value::args_from_json(&c.program, fid, &input).expect("facts");
+    match eval::call(&c.program, fid, args) {
+        Ok((v, _)) => value::to_json(&c.program, &c.program.func(fid).ret, &v).to_string(),
+        Err(e) => c.sources.render(std::slice::from_ref(e.diagnostic())),
+    }
+}
+
+fn check(src: &str) -> String {
+    let c = stone::compile_sources(&[("law", src)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let a = analyze(&c.program, &Options::default());
+    format!("{}\n{}", render_findings(&a.findings), c.sources.render(&a.diagnostics))
+}
+
+fn errors(src: &str) -> String {
+    let c = stone::compile_sources(&[("law", src)]);
+    assert!(c.has_errors(), "expected errors");
+    c.sources.render(&c.diagnostics)
+}
+
+#[test]
+fn runtime_assert_assume_and_invariant_messages() {
+    let src = r#"
+class Lease:
+    tenant: Text
+    rent: Money
+    assume rent > $0, "rent must be positive for " + tenant
+
+def double_rent(l: Lease) -> Money:
+    assume l.rent <= $10_000, "rent exceeds cap for " + l.tenant
+    return l.rent * 2
+
+def bad_assert(name: Text, x: Int) -> Int:
+    assert x > 0, "expected positive x for " + name
+    return x
+
+def build_bad(name: Text) -> Lease:
+    return Lease(tenant=name, rent=$0)
+"#;
+    // Precondition failure
+    insta::assert_snapshot!(
+        run(src, "double_rent", json!({ "l": { "tenant": "Maya", "rent": 20000 } })),
+        @r###"
+    [assume] Error: assumption violated: rent exceeds cap for Maya
+       ╭─[ law.stone:8:5 ]
+       │
+     8 │     assume l.rent <= $10_000, "rent exceeds cap for " + l.tenant
+    ───╯
+    "###
+    );
+    // Assert failure
+    insta::assert_snapshot!(
+        run(src, "bad_assert", json!({ "name": "Luca", "x": 0 })),
+        @r###"
+    [assert] Error: assertion failed: expected positive x for Luca
+        ╭─[ law.stone:12:5 ]
+        │
+     12 │     assert x > 0, "expected positive x for " + name
+    ────╯
+    "###
+    );
+    // Input invariant failure
+    insta::assert_snapshot!(
+        run(src, "double_rent", json!({ "l": { "tenant": "Maya", "rent": 0 } })),
+        @r###"
+    [invariant] Error: the input `l` breaks an invariant of `Lease`: rent must be positive for Maya (`rent > $0`)
+       ╭─[ law.stone:5:5 ]
+       │
+     5 │     assume rent > $0, "rent must be positive for " + tenant
+       │     ───────────────────────────┬───────────────────────────  
+       │                                ╰───────────────────────────── invariant of `Lease`
+    ───╯
+    "###
+    );
+    // Record construction invariant failure
+    insta::assert_snapshot!(
+        run(src, "build_bad", json!({ "name": "Maya" })),
+        @r###"
+    [invariant] Error: this `Lease` breaks its invariant `rent > $0`: rent must be positive for Maya
+        ╭─[ law.stone:16:12 ]
+        │
+     16 │     return Lease(tenant=name, rent=$0)
+        │
+        ├─[ law.stone:16:12 ]
+        │
+      5 │     assume rent > $0, "rent must be positive for " + tenant
+        │     ───────────────────────────┬───────────────────────────  
+        │                                ╰───────────────────────────── invariant of `Lease`
+    ────╯
+    "###
+    );
+}
+
+#[test]
+fn check_findings_show_messages() {
+    let src = r#"
+class Lease:
+    rent: Money
+    assume rent > $0, "rent must be positive"
+
+def fee(x: Money) -> Money:
+    assume x > $0, "fee base must be positive"
+    return x * 10%
+
+def caller(x: Money) -> Money:
+    return fee(x)
+
+def make_lease(r: Money) -> Lease:
+    return Lease(rent=r)
+
+@check
+def bounded(x: Int):
+    assert x < 10, "x must stay under ten"
+"#;
+    let out = check(src);
+    assert!(out.contains("message: fee base must be positive"), "{out}");
+    assert!(out.contains("message: rent must be positive"), "{out}");
+    assert!(out.contains("message: x must stay under ten"), "{out}");
+    insta::assert_snapshot!(out, @r###"
+    precondition law.caller call: failed: x = $0
+    invariant law.make_lease record: failed: r = $0
+    check law.bounded check: failed: x = 10
+
+    [precondition] Error: `caller` can call `fee` when its precondition does not hold
+        ╭─[ law.stone:11:12 ]
+        │
+     11 │     return fee(x)
+        │            ───┬──  
+        │               ╰──── this call
+        │
+        ├─[ law.stone:11:12 ]
+        │
+      7 │     assume x > $0, "fee base must be positive"
+        │     ─────────────────────┬────────────────────  
+        │                          ╰────────────────────── precondition of `fee`
+        │ 
+        │ Note 1: message: fee base must be positive
+        │ 
+        │ Note 2: witness: x = $0
+    ────╯
+    [invariant] Error: `make_lease` can build a `Lease` that breaks its invariant
+        ╭─[ law.stone:14:12 ]
+        │
+     14 │     return Lease(rent=r)
+        │            ──────┬──────  
+        │                  ╰──────── this record
+        │
+        ├─[ law.stone:14:12 ]
+        │
+      4 │     assume rent > $0, "rent must be positive"
+        │     ────────────────────┬────────────────────  
+        │                         ╰────────────────────── invariant of `Lease`
+        │ 
+        │ Note 1: message: rent must be positive
+        │ 
+        │ Note 2: witness: r = $0
+    ────╯
+    [check-failed] Error: check `bounded` fails
+        ╭─[ law.stone:18:5 ]
+        │
+     18 │     assert x < 10, "x must stay under ten"
+        │     ───────────────────┬──────────────────  
+        │                        ╰──────────────────── this assert fails
+        │ 
+        │ Note 1: message: x must stay under ten
+        │ 
+        │ Note 2: witness: x = 10
+    ────╯
+    "###);
+}
+
+#[test]
+fn check_computed_message() {
+    let src = r#"
+@check
+def check_prefix(tag: Text):
+    assume tag == "AB12"
+    assert False, "failed rule: " + tag
+"#;
+    let out = check(src);
+    assert!(out.contains("message: failed rule: AB12"), "{out}");
+}
+
+#[test]
+fn non_text_message_is_type_error() {
+    let src = r#"
+class Box:
+    n: Int
+    assume n > 0, 123
+
+def f(x: Int) -> Int:
+    assume x > 0, 42
+    assert x < 10, True
+    return x
+"#;
+    insta::assert_snapshot!(errors(src), @"
+    [type] Error: expected `Text`, found `Int`
+       ╭─[ law.stone:4:19 ]
+       │
+     4 │     assume n > 0, 123
+    ───╯
+    [type] Error: expected `Text`, found `Int`
+       ╭─[ law.stone:7:19 ]
+       │
+     7 │     assume x > 0, 42
+    ───╯
+    [type] Error: expected `Text`, found `Bool`
+       ╭─[ law.stone:8:20 ]
+       │
+     8 │     assert x < 10, True
+    ───╯
+    ");
+}

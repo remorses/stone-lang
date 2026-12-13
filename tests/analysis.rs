@@ -360,7 +360,7 @@ def rate_is_bounded(c: Company):
     b.body(f, vec![group]);
     let check = b.check("rate_is_bounded", &[("c", co.clone())]);
     let cond = bin(BinOp::Le, call(f, vec![var(0, co.clone())], Type::Percent), pct(30, 1));
-    b.body(check, vec![Stmt::Assert { cond, span: b.at("", "assert rate(c) <= 30%") }]);
+    b.body(check, vec![Stmt::Assert { cond, message: None, span: b.at("", "assert rate(c) <= 30%") }]);
     insta::assert_snapshot!(b.run(), @r#"
     conflict law.rate rule group: proved
     gap law.rate rule group: proved
@@ -593,7 +593,7 @@ def losses_sum_positive(p: Person):
 
     let last_loss = b.func("last_loss", &[("p", person.clone())], Type::Money);
     let index = ex(ExprKind::Index { base: Box::new(losses()), index: Box::new(bin(BinOp::Sub, len(), int(1))) }, Type::Money);
-    let pre = Stmt::Assume { cond: bin(BinOp::Gt, len(), int(0)), span: b.at("", "assume len(p.losses) > 0") };
+    let pre = Stmt::Assume { cond: bin(BinOp::Gt, len(), int(0)), message: None, span: b.at("", "assume len(p.losses) > 0") };
     b.body(last_loss, vec![pre, ret(spanned(index, b.at("", "p.losses[len(p.losses) - 1]")))]);
 
     let worst = b.func("worst", &[("p", person.clone())], Type::Money);
@@ -618,8 +618,8 @@ def losses_sum_positive(p: Person):
     b.body(
         check,
         vec![
-            Stmt::Assume { cond: all, span: b.at("", "assume all(") },
-            Stmt::Assert { cond: bin(BinOp::Ge, sum, money(0)), span: b.at("", "assert sum(x for x in p.losses) >= $0") },
+            Stmt::Assume { cond: all, message: None, span: b.at("", "assume all(") },
+            Stmt::Assert { cond: bin(BinOp::Ge, sum, money(0)), message: None, span: b.at("", "assert sum(x for x in p.losses) >= $0") },
         ],
     );
     insta::assert_snapshot!(b.run(), @"
@@ -701,8 +701,8 @@ def end_of_february(d: Date):
     b.body(
         feb,
         vec![
-            Stmt::Assume { cond: bin(BinOp::Eq, d(), date(2024, 1, 31)), span: b.at("", "assume d == date(2024, 1, 31)") },
-            Stmt::Assert { cond, span: b.at("", "assert add_months(d, 1) == date(2024, 2, 29)") },
+            Stmt::Assume { cond: bin(BinOp::Eq, d(), date(2024, 1, 31)), message: None, span: b.at("", "assume d == date(2024, 1, 31)") },
+            Stmt::Assert { cond, message: None, span: b.at("", "assert add_months(d, 1) == date(2024, 2, 29)") },
         ],
     );
 
@@ -874,9 +874,9 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     let assert_span = b.at("", "assert salt_cap(a, year)");
     b.body(
         check,
-        vec![Stmt::Assume { cond: bin(BinOp::Ge, year(2), int(2025)), span: b.at("", "assume year >= 2025") }, Stmt::If {
+        vec![Stmt::Assume { cond: bin(BinOp::Ge, year(2), int(2025)), message: None, span: b.at("", "assume year >= 2025") }, Stmt::If {
             cond: both_separate,
-            then: vec![Stmt::Let { local: joint, value: joint_value }, Stmt::Assert { cond: property, span: assert_span }],
+            then: vec![Stmt::Let { local: joint, value: joint_value }, Stmt::Assert { cond: property, message: None, span: assert_span }],
             else_: vec![],
         }],
     );
@@ -972,7 +972,7 @@ def stuck(x: Int) -> Int:
 
     let uses_bad = b.check("uses_bad", &[("x", Type::Money)]);
     let cond = bin(BinOp::Eq, ex(ExprKind::Const(ConstId(0)), Type::Money), money(0));
-    b.body(uses_bad, vec![Stmt::Assert { cond, span: b.at("", "assert BAD == $0") }]);
+    b.body(uses_bad, vec![Stmt::Assert { cond, message: None, span: b.at("", "assert BAD == $0") }]);
 
     let tail = b.check("tail", &[("x", Type::Int)]);
     let i = b.local(tail, "i", Type::Int);
@@ -984,12 +984,12 @@ def stuck(x: Int) -> Int:
         Type::Int,
     );
     let min = spanned(min, b.at("", "min(i for i"));
-    b.body(tail, vec![Stmt::Assert { cond: bin(BinOp::Lt, min, int(0)), span: b.at("", "assert min(") }]);
+    b.body(tail, vec![Stmt::Assert { cond: bin(BinOp::Lt, min, int(0)), message: None, span: b.at("", "assert min(") }]);
 
     let irrational = b.check("irrational", &[("x", Type::Number)]);
     let x = || var(0, Type::Number);
     let two = ex(ExprKind::Lit(Lit::Num(BigRational::from_integer(2.into()))), Type::Number);
-    b.body(irrational, vec![Stmt::Assert { cond: bin(BinOp::Ne, bin(BinOp::Mul, x(), x()), two), span: b.at("", "assert x * x != 2") }]);
+    b.body(irrational, vec![Stmt::Assert { cond: bin(BinOp::Ne, bin(BinOp::Mul, x(), x()), two), message: None, span: b.at("", "assert x * x != 2") }]);
 
     let rounded = b.func("rounded", &[("x", Type::Percent)], Type::Percent);
     let huge = ex(ExprKind::Lit(Lit::Int(BigInt::from(i64::MAX))), Type::Int);

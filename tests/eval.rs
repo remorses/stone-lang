@@ -575,7 +575,7 @@ fn index_assert_and_assume_errors() {
         vec![("x", Type::Int)],
         1,
         Type::Unit,
-        vec![Stmt::Assume { cond: bin(Gt, x(), int(0)), span: sp(33) }, Stmt::Assert { cond: bin(Lt, x(), int(10)), span: sp(44) }],
+        vec![Stmt::Assume { cond: bin(Gt, x(), int(0)), message: None, span: sp(33) }, Stmt::Assert { cond: bin(Lt, x(), int(10)), message: None, span: sp(44) }],
     );
     let show = |s: String| s.replace('\n', " | ");
     let out = [

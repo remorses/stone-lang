@@ -109,6 +109,7 @@ pub struct RecordInfo {
 #[derive(Debug)]
 pub struct Invariant {
     pub cond: Expr,
+    pub message: Option<Expr>,
     /// The condition as written, for messages.
     pub text: String,
     pub locals: Vec<Local>,
@@ -246,8 +247,8 @@ pub enum Stmt {
     Match { scrutinee: Expr, arms: Vec<Arm>, span: Span },
     /// Always the last statement of its block.
     Rules(RuleGroup),
-    Assert { cond: Expr, span: Span },
-    Assume { cond: Expr, span: Span },
+    Assert { cond: Expr, message: Option<Expr>, span: Span },
+    Assume { cond: Expr, message: Option<Expr>, span: Span },
 }
 
 #[derive(Debug, Clone)]

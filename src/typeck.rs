@@ -537,7 +537,9 @@ impl<'a> Checker<'a> {
             for inv in &rdef.invariants {
                 let mut b = Body { module: mi, ctx: Ctx::Func, ret: Type::Unit, locals: locals.clone(), scopes: vec![scope.clone()], row: None, at_start: false, narrow: vec![] };
                 let cond = self.check(&mut b, &inv.cond, &Type::Bool);
-                invariants.push(ir::Invariant { cond, text: inv.text.clone(), locals: b.locals, span: inv.span });
+                let (_, when_false) = facts(&cond, None);
+                let message = inv.message.as_ref().map(|m| self.narrowed(&mut b, when_false, |c, b| c.check(b, m, &Type::Text)));
+                invariants.push(ir::Invariant { cond, message, text: inv.text.clone(), locals: b.locals, span: inv.span });
             }
             self.p.records[ri].invariants = invariants;
         }
@@ -1189,19 +1191,23 @@ impl<'a> Checker<'a> {
                 self.err("rule", "a rule group must be at the top level of a function body", s.span());
                 false
             }
-            ast::Stmt::Assert { cond, span } => {
+            ast::Stmt::Assert { cond, message, span } => {
                 let cond = self.check(b, cond, &Type::Bool);
-                b.narrow.extend(facts(&cond, b.row.as_ref()).0);
-                out.push(ir::Stmt::Assert { cond, span: b.span(*span) });
+                let (when_true, when_false) = facts(&cond, b.row.as_ref());
+                let message = message.as_ref().map(|m| self.narrowed(b, when_false, |c, b| c.check(b, m, &Type::Text)));
+                b.narrow.extend(when_true);
+                out.push(ir::Stmt::Assert { cond, message, span: b.span(*span) });
                 false
             }
-            ast::Stmt::Assume { cond, span } => {
+            ast::Stmt::Assume { cond, message, span } => {
                 if b.ctx != Ctx::Check && !b.at_start {
                     self.err("syntax", "a precondition `assume` must come at the start of the function", *span);
                 }
                 let cond = self.check(b, cond, &Type::Bool);
-                b.narrow.extend(facts(&cond, b.row.as_ref()).0);
-                out.push(ir::Stmt::Assume { cond, span: *span });
+                let (when_true, when_false) = facts(&cond, b.row.as_ref());
+                let message = message.as_ref().map(|m| self.narrowed(b, when_false, |c, b| c.check(b, m, &Type::Text)));
+                b.narrow.extend(when_true);
+                out.push(ir::Stmt::Assume { cond, message, span: *span });
                 false
             }
             ast::Stmt::Pass { .. } => false,
@@ -3033,7 +3039,13 @@ fn promote(e: ir::Expr) -> ir::Expr {
 fn each_expr(block: &ir::Block, f: &mut impl FnMut(&ir::Expr)) {
     for s in block {
         match s {
-            ir::Stmt::Let { value: e, .. } | ir::Stmt::Return(e) | ir::Stmt::Assert { cond: e, .. } | ir::Stmt::Assume { cond: e, .. } => each_sub(e, f),
+            ir::Stmt::Let { value: e, .. } | ir::Stmt::Return(e) => each_sub(e, f),
+            ir::Stmt::Assert { cond, message, .. } | ir::Stmt::Assume { cond, message, .. } => {
+                each_sub(cond, f);
+                if let Some(m) = message {
+                    each_sub(m, f);
+                }
+            }
             ir::Stmt::If { cond, then, else_ } => {
                 each_sub(cond, f);
                 each_expr(then, f);
@@ -3119,7 +3131,12 @@ fn remap_block(block: &mut ir::Block, map: &[LocalId]) {
                     remap_block(&mut r.body, map);
                 }
             }
-            ir::Stmt::Assert { cond, .. } | ir::Stmt::Assume { cond, .. } => remap_expr(cond, map),
+            ir::Stmt::Assert { cond, message, .. } | ir::Stmt::Assume { cond, message, .. } => {
+                remap_expr(cond, map);
+                if let Some(m) = message {
+                    remap_expr(m, map);
+                }
+            }
         }
     }
 }
@@ -3192,7 +3209,11 @@ pub fn dump(p: &ir::Program) -> String {
         let fields: Vec<String> = r.fields.iter().map(|(n, t)| format!("{n}: {}", type_name(p, t))).collect();
         writeln!(out, "record {}({})", r.qualified, fields.join(", ")).ok();
         for inv in &r.invariants {
-            writeln!(out, "  assume {}", Dump { p, f: None, locals: &inv.locals }.expr(&inv.cond)).ok();
+            let d = Dump { p, f: None, locals: &inv.locals };
+            match &inv.message {
+                Some(m) => writeln!(out, "  assume {}, {}", d.expr(&inv.cond), d.expr(m)).ok(),
+                None => writeln!(out, "  assume {}", d.expr(&inv.cond)).ok(),
+            };
         }
     }
     for c in &p.consts {
@@ -3299,10 +3320,16 @@ impl Dump<'_> {
                         self.block(out, &r.body, depth + 2);
                     }
                 }
-                ir::Stmt::Assert { cond, .. } => {
+                ir::Stmt::Assert { cond, message: Some(m), .. } => {
+                    writeln!(out, "{pad}assert {}, {}", self.expr(cond), self.expr(m)).ok();
+                }
+                ir::Stmt::Assert { cond, message: None, .. } => {
                     writeln!(out, "{pad}assert {}", self.expr(cond)).ok();
                 }
-                ir::Stmt::Assume { cond, .. } => {
+                ir::Stmt::Assume { cond, message: Some(m), .. } => {
+                    writeln!(out, "{pad}assume {}, {}", self.expr(cond), self.expr(m)).ok();
+                }
+                ir::Stmt::Assume { cond, message: None, .. } => {
                     writeln!(out, "{pad}assume {}", self.expr(cond)).ok();
                 }
             }

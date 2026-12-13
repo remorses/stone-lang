@@ -326,13 +326,14 @@ impl Parser<'_> {
                 if p.at(T::Assume) {
                     let start = p.bump().span;
                     let cond = p.expr()?;
+                    let message = if p.eat(T::Comma) { Some(p.expr()?) } else { None };
                     let span = p.span_from(start);
                     if is_enum {
                         p.error_at(span, "an enum cannot have invariants");
                     }
                     let text = p.text(cond.span).to_string();
                     p.expect_line_end()?;
-                    invariants.push(Invariant { cond, text, span });
+                    invariants.push(Invariant { cond, message, text, span });
                     return Ok(());
                 }
                 if is_enum {
@@ -494,9 +495,10 @@ impl Parser<'_> {
             T::Assert | T::Assume => {
                 let is_assert = self.bump().kind == T::Assert;
                 let cond = self.expr()?;
+                let message = if self.eat(T::Comma) { Some(self.expr()?) } else { None };
                 let span = self.span_from(start);
                 self.expect_line_end()?;
-                Ok(if is_assert { Stmt::Assert { cond, span } } else { Stmt::Assume { cond, span } })
+                Ok(if is_assert { Stmt::Assert { cond, message, span } } else { Stmt::Assume { cond, message, span } })
             }
             T::Pass => {
                 self.bump();
@@ -937,7 +939,10 @@ fn dump_item(out: &mut String, item: &Item) {
                 line(out, 1, format!("{}: {}", f.name.name, ty(&f.ty)));
             }
             for inv in &r.invariants {
-                line(out, 1, format!("assume {}", expr(&inv.cond)));
+                match &inv.message {
+                    Some(m) => line(out, 1, format!("assume {}, {}", expr(&inv.cond), expr(m))),
+                    None => line(out, 1, format!("assume {}", expr(&inv.cond))),
+                }
             }
         }
         Item::Const(c) => {
@@ -1008,8 +1013,10 @@ fn dump_stmts(out: &mut String, depth: usize, stmts: &[Stmt]) {
                 }
                 dump_stmts(out, depth + 1, &r.body);
             }
-            Stmt::Assert { cond, .. } => line(out, depth, format!("assert {}", expr(cond))),
-            Stmt::Assume { cond, .. } => line(out, depth, format!("assume {}", expr(cond))),
+            Stmt::Assert { cond, message: Some(m), .. } => line(out, depth, format!("assert {}, {}", expr(cond), expr(m))),
+            Stmt::Assert { cond, message: None, .. } => line(out, depth, format!("assert {}", expr(cond))),
+            Stmt::Assume { cond, message: Some(m), .. } => line(out, depth, format!("assume {}, {}", expr(cond), expr(m))),
+            Stmt::Assume { cond, message: None, .. } => line(out, depth, format!("assume {}", expr(cond))),
             Stmt::Pass { .. } => line(out, depth, "pass".into()),
         }
     }

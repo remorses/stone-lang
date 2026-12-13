@@ -1212,6 +1212,8 @@ pub struct Site {
     pub precondition: Option<(FuncId, Span)>,
     /// For `Invariant`: the record and its `assume`.
     pub invariant: Option<(RecordId, Span)>,
+    /// Optional `Text` message attached to `assert`/`assume`/invariant.
+    pub message: Option<TermId>,
     pub guard: TermId,
     /// Also report this site as a standalone finding outside a `@check`.
     pub report: bool,
@@ -1475,17 +1477,17 @@ impl<'p> Ctx<'p> {
     }
 
     fn fail(&mut self, kind: ErrorKind, span: Span, cond: TermId) {
-        self.fail_at(kind, span, cond, None);
+        self.fail_at(kind, span, cond, None, None);
     }
 
-    fn fail_at(&mut self, kind: ErrorKind, span: Span, cond: TermId, invariant: Option<(RecordId, Span)>) {
+    fn fail_at(&mut self, kind: ErrorKind, span: Span, cond: TermId, invariant: Option<(RecordId, Span)>, message: Option<TermId>) {
         let live = self.live();
         let guard = self.t.and([live, cond]);
         if self.t.as_bool(guard) == Some(false) {
             return;
         }
         if self.root() || (self.checking() && self.in_const == 0) {
-            self.sites.push(Site { kind, span, precondition: None, invariant, guard, report: self.root() });
+            self.sites.push(Site { kind, span, precondition: None, invariant, message, guard, report: self.root() });
         }
         self.add_err(guard);
     }
@@ -1641,12 +1643,24 @@ impl<'p> Ctx<'p> {
                 self.frame().env = env;
             }
             Stmt::Rules(group) => self.rules(group),
-            Stmt::Assert { cond, span } => {
+            Stmt::Assert { cond, message, span } => {
                 let c = self.prim(cond);
                 let nc = self.t.not(c);
-                self.fail(ErrorKind::Assert, *span, nc);
+                let msg = message.as_ref().and_then(|m| {
+                    let live = self.live();
+                    let fail_path = self.t.and([live, nc]);
+                    if self.t.as_bool(fail_path) == Some(false) {
+                        return None;
+                    }
+                    let p = self.path;
+                    self.path = fail_path;
+                    let t = self.prim(m);
+                    self.path = p;
+                    Some(t)
+                });
+                self.fail_at(ErrorKind::Assert, *span, nc, None, msg);
             }
-            Stmt::Assume { cond, span } => {
+            Stmt::Assume { cond, message, span } => {
                 let before = self.err;
                 let c = self.prim(cond);
                 let live = self.live();
@@ -1659,15 +1673,27 @@ impl<'p> Ctx<'p> {
                     && let Some(frame) = self.frames.last()
                     && let Some(callee) = frame.func
                 {
+                    let call = frame.call;
+                    let msg = message.as_ref().and_then(|m| {
+                        if self.t.as_bool(guard) == Some(false) {
+                            return None;
+                        }
+                        let p = self.path;
+                        self.path = guard;
+                        let t = self.prim(m);
+                        self.path = p;
+                        Some(t)
+                    });
                     let no_previous_error = self.t.not(before);
                     let evaluation_error = self.t.and([no_previous_error, self.err]);
                     let failed = self.t.or([guard, evaluation_error]);
                     if self.t.as_bool(failed) != Some(false) {
                         self.sites.push(Site {
                             kind: ErrorKind::Precondition,
-                            span: frame.call,
+                            span: call,
                             precondition: Some((callee, *span)),
                             invariant: None,
+                            message: msg,
                             guard: failed,
                             report: self.frames.len() == 2,
                         });
@@ -1782,7 +1808,7 @@ impl<'p> Ctx<'p> {
         if self.checking() && self.in_const == 0 {
             for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
                 if self.t.as_bool(guard) != Some(false) {
-                    self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, guard, report: false });
+                    self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, report: false });
                 }
             }
         }
@@ -1955,30 +1981,47 @@ impl<'p> Ctx<'p> {
     }
 
     /// The condition of a record invariant over `fields`, evaluated in a frame of its own.
-    fn invariant_holds(&mut self, inv: &Invariant, fields: &[Val]) -> TermId {
+    fn invariant_holds(&mut self, inv: &Invariant, fields: &[Val], eval_msg: bool) -> (TermId, Option<TermId>) {
         let mut env = vec![None; inv.locals.len()];
         for (slot, v) in env.iter_mut().zip(fields) {
             *slot = Some(v.clone());
         }
         self.frames.push(Frame { func: None, call: inv.span, env });
         let holds = self.prim(&inv.cond);
+        let msg = if eval_msg {
+            inv.message.as_ref().and_then(|m| {
+                let broken = self.t.not(holds);
+                let live = self.live();
+                let fail_path = self.t.and([live, broken]);
+                if self.t.as_bool(fail_path) == Some(false) {
+                    return None;
+                }
+                let p = self.path;
+                self.path = fail_path;
+                let t = self.prim(m);
+                self.path = p;
+                Some(t)
+            })
+        } else {
+            None
+        };
         self.frames.pop();
-        holds
+        (holds, msg)
     }
 
     /// A record built in code: breaking an invariant is an error at `span`.
     fn check_invariants(&mut self, record: RecordId, fields: &[Val], span: Span) {
         let program = self.program;
         for inv in &program.record(record).invariants {
-            let holds = if self.frames.len() >= MAX_INLINE {
+            let (holds, msg) = if self.frames.len() >= MAX_INLINE {
                 let tt = self.tt();
                 self.approx(tt, &format!("invariants checked in calls nested deeper than {MAX_INLINE}"));
-                self.fresh_prim(&Type::Bool)
+                (self.fresh_prim(&Type::Bool), None)
             } else {
-                self.invariant_holds(inv, fields)
+                self.invariant_holds(inv, fields, true)
             };
             let broken = self.t.not(holds);
-            self.fail_at(ErrorKind::Invariant, span, broken, Some((record, inv.span)));
+            self.fail_at(ErrorKind::Invariant, span, broken, Some((record, inv.span)), msg);
         }
     }
 
@@ -2003,7 +2046,7 @@ impl<'p> Ctx<'p> {
         self.invariant_depth += 1;
         let ff = self.ff();
         self.scopes.push(Scope { ret: ff, returns: vec![] });
-        let mut holds: Vec<TermId> = invariants.iter().map(|inv| self.invariant_holds(inv, fields)).collect();
+        let mut holds: Vec<TermId> = invariants.iter().map(|inv| self.invariant_holds(inv, fields, false).0).collect();
         holds.push(self.t.not(self.err));
         self.scopes.pop();
         self.invariant_depth -= 1;
@@ -2016,7 +2059,7 @@ impl<'p> Ctx<'p> {
         let live = self.live();
         let guard = self.t.and([live, e]);
         if self.checking() && self.in_const == 0 && self.t.as_bool(guard) != Some(false) {
-            self.sites.push(Site { kind: ErrorKind::Constant, span: self.program.const_(id).span, precondition: None, invariant: None, guard, report: false });
+            self.sites.push(Site { kind: ErrorKind::Constant, span: self.program.const_(id).span, precondition: None, invariant: None, message: None, guard, report: false });
         }
         self.add_err(guard);
     }
@@ -2025,7 +2068,7 @@ impl<'p> Ctx<'p> {
         if self.checking() {
             let guard = self.live();
             if self.t.as_bool(guard) != Some(false) {
-                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, guard, report: false });
+                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, message: None, guard, report: false });
             }
         }
         self.unknown(ty, reason)
@@ -2057,7 +2100,7 @@ impl<'p> Ctx<'p> {
         let guard = self.t.and([live, none]);
         if self.t.as_bool(guard) != Some(false) {
             if self.root() || (self.checking() && self.in_const == 0) {
-                self.sites.push(Site { kind: ErrorKind::Repealed, span, precondition: Some((id, f.in_force.span)), invariant: None, guard, report: self.root() });
+                self.sites.push(Site { kind: ErrorKind::Repealed, span, precondition: Some((id, f.in_force.span)), invariant: None, message: None, guard, report: self.root() });
             }
             self.add_err(guard);
         }

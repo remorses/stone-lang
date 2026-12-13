@@ -194,7 +194,7 @@ enum Question {
     Conflict { group: usize, q: usize },
     Gap { group: usize, q: usize },
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
-    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, q: usize },
+    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, sites: Vec<usize>, q: usize },
     Check { property: usize, errors: usize },
 }
 
@@ -228,20 +228,23 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
         }
     }
     // One question per error site; the same site can be reached several times (aggregates).
-    let mut errors: Vec<(&smt::Site, Vec<TermId>)> = Vec::new();
-    for site in &sym.sites {
+    let mut errors: Vec<(&smt::Site, Vec<usize>, Vec<TermId>)> = Vec::new();
+    for (si, site) in sym.sites.iter().enumerate() {
         if !site.report || (f.is_check && site.kind == ErrorKind::Assert) {
             continue;
         }
         let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition && s.invariant == site.invariant;
-        match errors.iter_mut().find(|(s, _)| same(s)) {
-            Some((_, guards)) => guards.push(site.guard),
-            None => errors.push((site, vec![site.guard])),
+        match errors.iter_mut().find(|(s, _, _)| same(s)) {
+            Some((_, idxs, guards)) => {
+                idxs.push(si);
+                guards.push(site.guard);
+            }
+            None => errors.push((site, vec![si], vec![site.guard])),
         }
     }
-    for (i, (site, guards)) in errors.into_iter().enumerate() {
+    for (i, (site, sites, guards)) in errors.into_iter().enumerate() {
         let q = add(guards, format!("e{i}-{}", site.kind.code()), sym.approx.len());
-        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, invariant: site.invariant, q });
+        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, invariant: site.invariant, sites, q });
     }
     if f.is_check {
         let guards = |property| sym.sites.iter().filter(|s| (s.report && s.kind == ErrorKind::Assert) == property).map(|s| s.guard).collect();
@@ -605,10 +608,16 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                 };
                 push(out, "dead-rule", format!("rule {:?}", r.cite), r.span, status, diag);
             }
-            Question::Error { kind, span, precondition, invariant, q } => {
+            Question::Error { kind, span, precondition, invariant, sites, q } => {
                 let (status, diag) = match &outcomes[*q] {
                     Outcome::Sat(model) => {
-                        let witness = sym.witness(program, &mut model.clone());
+                        let mut model = model.clone();
+                        let witness = sym.witness(program, &mut model);
+                        let msg = sites
+                            .iter()
+                            .map(|&si| &sym.sites[si])
+                            .find(|s| model.bool(&sym.terms, s.guard) == Some(true))
+                            .and_then(|s| site_message(sym, s, &mut model));
                         let mut d = match (precondition, invariant) {
                             (Some((callee, window)), _) if *kind == ErrorKind::Repealed => {
                                 let message = format!("`{name}` can call `{}` when it is not in force", program.func(*callee).name);
@@ -638,6 +647,9 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         } else {
                             "here".into()
                         };
+                        if let Some(m) = msg {
+                            d = d.with_note(format!("message: {m}"));
+                        }
                         d = d.with_note(witness_note(&witness));
                         (Status::Failed { witness }, Some(d))
                     }
@@ -656,8 +668,13 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         let mut model = model.clone();
                         let witness = sym.witness(program, &mut model);
                         let site = sym.sites.iter().find(|s| model.bool(&sym.terms, s.guard) == Some(true));
+                        let msg = site.and_then(|s| site_message(sym, s, &mut model));
                         let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
-                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at).with_note(witness_note(&witness));
+                        let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at);
+                        if let Some(m) = msg {
+                            d = d.with_note(format!("message: {m}"));
+                        }
+                        d = d.with_note(witness_note(&witness));
                         if let Some(s) = site {
                             let span = match (s.precondition, s.invariant) {
                                 (Some((_, assume)), _) | (None, Some((_, assume))) => assume,
@@ -695,6 +712,14 @@ fn in_force_text(program: &Program, f: FuncId) -> String {
         text.push_str(&format!("; repealed by {}", repeals.join(", ")));
     }
     text
+}
+
+fn site_message(sym: &SymFunc, site: &smt::Site, model: &mut Model) -> Option<String> {
+    let t = site.message?;
+    match model.eval(&sym.terms, t) {
+        Some(MVal::Str(s)) => Some(s),
+        _ => None,
+    }
 }
 
 fn witness_note(witness: &str) -> String {
@@ -795,7 +820,13 @@ fn walk_block<'a>(block: &'a [Stmt], guarded: bool, out: &mut Vec<CallSite<'a>>)
     let mut guarded = guarded;
     for s in block {
         match s {
-            Stmt::Let { value: e, .. } | Stmt::Return(e) | Stmt::Assert { cond: e, .. } | Stmt::Assume { cond: e, .. } => walk_expr(e, guarded, out),
+            Stmt::Let { value: e, .. } | Stmt::Return(e) => walk_expr(e, guarded, out),
+            Stmt::Assert { cond, message, .. } | Stmt::Assume { cond, message, .. } => {
+                walk_expr(cond, guarded, out);
+                if let Some(m) = message {
+                    walk_expr(m, true, out);
+                }
+            }
             Stmt::If { cond, then, else_ } => {
                 walk_expr(cond, guarded, out);
                 walk_block(then, true, out);

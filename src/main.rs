@@ -1,17 +1,22 @@
 //! `stone` CLI.
 //!
 //!   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
-//!   stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+//!   stone check <file.stone|dir>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+//!               [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
+//!   stone check --merge <result.json>... [--json file]
 //!   stone test [file.stone...] [--root dir] [--filter text]
 
 use stone::{analysis, eval, value};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage:
   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
-  stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+  stone check <file.stone|dir>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+              [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
+  stone check --merge <result.json>... [--json file]
   stone test [file.stone...] [--root dir] [--filter text]
 
 --root     directory that module paths start from (default: current directory)
@@ -22,6 +27,13 @@ usage:
 --dump-smt write the SMT-LIB queries to this directory
 --at       date of application: `today()` and the versions in force (run: default today;
            check: default any day of 1900-2200)
+--shard    solve only shard i of n (0-based): whole functions and checks, split by a hash of
+           their name, or balanced by --timings
+--timings  a --json result of an earlier run: balance --shard by its work per function
+--json     write the solver answers, findings and work per function to this file
+--merge    print the report of the --json files of all shards, as one unsharded run would
+--cache    directory of cached solver answers (default: $XDG_CACHE_HOME/stone or ~/.cache/stone)
+--no-cache always ask the solver
 --filter   run only tests whose name contains this text
 ";
 
@@ -36,10 +48,20 @@ struct Args {
     /// `--at`: days since 1970.
     at: Option<i64>,
     filter: Option<String>,
+    /// `--shard i/n`.
+    shard: Option<(u32, u32)>,
+    timings: Option<PathBuf>,
+    json: Option<PathBuf>,
+    merge: bool,
+    cache: Option<PathBuf>,
+    no_cache: bool,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
-    let mut args = Args { positional: vec![], input: None, root: None, timeout_ms: None, rlimit: None, dump_smt: None, trace: false, at: None, filter: None };
+    let mut args = Args {
+        positional: vec![], input: None, root: None, timeout_ms: None, rlimit: None, dump_smt: None, trace: false, at: None, filter: None,
+        shard: None, timings: None, json: None, merge: false, cache: None, no_cache: false,
+    };
     let mut it = raw.iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
@@ -61,6 +83,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 args.at = Some(stone::value::parse_date(&v).ok_or(format!("--at: not a date like 2026-12-08: {v}"))?);
             }
             "--filter" => args.filter = Some(value("--filter")?),
+            "--shard" => {
+                let v = value("--shard")?;
+                let shard = v.split_once('/').and_then(|(i, n)| Some((i.parse().ok()?, n.parse().ok()?)));
+                args.shard = Some(shard.filter(|(i, n)| i < n).ok_or(format!("--shard: not i/n with 0 <= i < n: {v}"))?);
+            }
+            "--timings" => args.timings = Some(value("--timings")?.into()),
+            "--json" => args.json = Some(value("--json")?.into()),
+            "--merge" => args.merge = true,
+            "--cache" => args.cache = Some(value("--cache")?.into()),
+            "--no-cache" => args.no_cache = true,
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => args.positional.push(a.clone()),
@@ -113,14 +145,16 @@ fn root_of(args: &Args) -> PathBuf {
 }
 
 /// Paths given on the command line are relative to the current directory; the loader wants them under root.
-fn entry_paths(args: &Args, files: &[String]) -> Vec<PathBuf> {
-    let root = absolutize(&root_of(args));
+/// A directory stands for every `.stone` file in it.
+fn entry_paths(root: &Path, files: &[String]) -> Vec<PathBuf> {
+    let root = absolutize(root);
     files
         .iter()
-        .map(|f| {
+        .flat_map(|f| {
             let p = absolutize(Path::new(f));
-            p.strip_prefix(&root).map(Path::to_path_buf).unwrap_or(p)
+            if p.is_dir() { stone::law_files(&p).into_iter().map(|file| p.join(file)).collect() } else { vec![p] }
         })
+        .map(|p| p.strip_prefix(&root).map(Path::to_path_buf).unwrap_or(p))
         .collect()
 }
 
@@ -133,7 +167,7 @@ fn run(args: &Args) -> ExitCode {
         eprint!("{USAGE}");
         return ExitCode::from(2);
     };
-    let entries = entry_paths(args, std::slice::from_ref(file));
+    let entries = entry_paths(&root_of(args), std::slice::from_ref(file));
     let compiled = stone::compile_files(&root_of(args), &entries);
     if compiled.has_errors() {
         eprint!("{}", compiled.sources.render(&compiled.diagnostics));
@@ -202,16 +236,26 @@ fn run(args: &Args) -> ExitCode {
     }
 }
 
+/// Version of the `--json` result format.
+const RESULT_FORMAT: u64 = 1;
+
+/// What `stone check` was asked to check, as typed: `--json` keeps it so `--merge` compiles the
+/// same program from the same directory.
+struct Plan {
+    root: String,
+    files: Vec<String>,
+}
+
 fn check(args: &Args) -> ExitCode {
+    if args.merge {
+        return merge(args).unwrap_or_else(|e| {
+            eprintln!("error: {e}");
+            ExitCode::from(1)
+        });
+    }
     if args.positional.is_empty() {
         eprint!("{USAGE}");
         return ExitCode::from(2);
-    }
-    let entries = entry_paths(args, &args.positional);
-    let compiled = stone::compile_files(&root_of(args), &entries);
-    if compiled.has_errors() {
-        eprint!("{}", compiled.sources.render(&compiled.diagnostics));
-        return ExitCode::from(1);
     }
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
@@ -235,9 +279,52 @@ fn check(args: &Args) -> ExitCode {
     }
     options.dump_smt = args.dump_smt.clone();
     options.today = args.at;
-    let result = analysis::analyze_files(&compiled.program, &options, |file| {
-        entries.iter().any(|entry| entry == Path::new(&compiled.sources.get(file).path))
-    });
+    options.cache = if args.no_cache { None } else { args.cache.clone().or_else(analysis::default_cache_dir) };
+    if let Some((index, count)) = args.shard {
+        let costs = args.timings.as_deref().map(read_timings).unwrap_or_default();
+        options.shard = Some(analysis::Shard { index, count, costs });
+    }
+    let plan = Plan { root: root_of(args).display().to_string(), files: args.positional.clone() };
+    let (compiled, entries) = match plan.compile() {
+        Ok(c) => c,
+        Err(code) => return code,
+    };
+    check_plan(&plan, compiled, &entries, &options, args.json.as_deref())
+}
+
+impl Plan {
+    fn compile(&self) -> Result<(stone::Compiled, Vec<PathBuf>), ExitCode> {
+        let root = PathBuf::from(&self.root);
+        let entries = entry_paths(&root, &self.files);
+        let compiled = stone::compile_files(&root, &entries);
+        if compiled.has_errors() {
+            eprint!("{}", compiled.sources.render(&compiled.diagnostics));
+            return Err(ExitCode::from(1));
+        }
+        Ok((compiled, entries))
+    }
+}
+
+/// Check a compiled plan, print the report, and write the `--json` result.
+fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], options: &analysis::Options, json: Option<&Path>) -> ExitCode {
+    let result = analysis::analyze_files(&compiled.program, options, selected(&compiled, entries));
+    if let Some(shard) = &options.shard {
+        let solved = result.units.iter().filter(|u| u.solved).count();
+        eprintln!("shard {}/{}: {solved} of {} functions", shard.index, shard.count, result.units.len());
+    }
+    if let Some(path) = json {
+        let ids = result.units.iter().map(|u| u.id.as_str());
+        let mut out = result_header(plan, options, &plan_hash(&compiled, ids));
+        out["units"] = result.units.iter().filter(|u| u.solved).map(|u| serde_json::json!({ "id": u.id, "cost": u.cost })).collect();
+        out["findings"] = result.findings.iter().map(|f| finding_json(&compiled.sources, f)).collect();
+        out["records"] = result.records.iter().map(analysis::Record::to_json).collect();
+        let text = serde_json::to_string_pretty(&out).unwrap_or_default();
+        let written = path.parent().filter(|p| !p.as_os_str().is_empty()).map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
+        if let Err(e) = written {
+            eprintln!("error: cannot write `{}`: {e}", path.display());
+            return ExitCode::from(1);
+        }
+    }
     let findings = result.findings;
     let mut diags = compiled.diagnostics;
     diags.extend(result.diagnostics);
@@ -257,9 +344,159 @@ fn check(args: &Args) -> ExitCode {
     if diags.iter().any(|d| d.is_error()) { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
 
+/// Definitions of the named files are checked; imports are only inlined.
+fn selected<'a>(compiled: &'a stone::Compiled, entries: &'a [PathBuf]) -> impl Fn(stone::diag::FileId) -> bool + 'a {
+    move |file| entries.iter().any(|entry| entry == Path::new(&compiled.sources.get(file).path))
+}
+
+/// Same sources and same units: shards of one plan solve the same questions.
+fn plan_hash<'a>(compiled: &stone::Compiled, units: impl Iterator<Item = &'a str>) -> String {
+    let mut text = String::new();
+    for file in &compiled.sources.files {
+        text.push_str(&format!("{}\n{}\0", file.path, file.text));
+    }
+    for unit in units {
+        text.push_str(unit);
+        text.push('\n');
+    }
+    analysis::fingerprint(&text)
+}
+
+/// Everything shards of one run must share.
+fn result_header(plan: &Plan, o: &analysis::Options, hash: &str) -> serde_json::Value {
+    let (index, count) = o.shard.as_ref().map_or((0, 1), |s| (s.index, s.count));
+    serde_json::json!({
+        "format": RESULT_FORMAT,
+        "stone": env!("CARGO_PKG_VERSION"),
+        "z3": stone::smt::z3_version(),
+        "root": plan.root,
+        "files": plan.files,
+        "options": { "rlimit": o.rlimit, "timeout_ms": o.timeout_ms, "at": o.today.map(value::format_date), "unroll": o.unroll, "list_items": o.list_items },
+        "plan": hash,
+        "shard": { "index": index, "count": count },
+    })
+}
+
+fn finding_json(sources: &stone::diag::SourceMap, f: &analysis::Finding) -> serde_json::Value {
+    use analysis::{Extremum, Status};
+    let (line, column) = sources.line_col(f.span.file, f.span.start);
+    let mut v = serde_json::json!({
+        "kind": f.kind, "func": f.func, "subject": f.subject,
+        "file": sources.get(f.span.file).path, "line": line, "column": column,
+    });
+    let (status, detail) = match &f.status {
+        Status::Proved => ("proved", None),
+        Status::Failed { witness } => ("failed", Some(("witness", witness.clone()))),
+        Status::Unknown { reason } => ("unknown", Some(("reason", reason.clone()))),
+        Status::Explored(Extremum::Finite { value, witness }) => {
+            v["witness"] = witness.as_str().into();
+            ("explored", Some(("value", value.clone())))
+        }
+        Status::Explored(Extremum::Unbounded) => ("explored", Some(("value", "unbounded".into()))),
+        Status::Explored(Extremum::NoReturn) => ("explored", Some(("value", "no inputs return a value".into()))),
+    };
+    v["status"] = status.into();
+    if let Some((key, text)) = detail {
+        v[key] = text.into();
+    }
+    v
+}
+
+/// Work per unit from a `--json` result; nothing when the file does not exist yet.
+fn read_timings(path: &Path) -> HashMap<String, u64> {
+    let json: serde_json::Value = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let units = json["units"].as_array().into_iter().flatten();
+    units.filter_map(|u| Some((u["id"].as_str()?.to_string(), u["cost"].as_u64()?))).collect()
+}
+
+/// `stone check --merge`: check that the shards cover one plan exactly once, then run the
+/// normal check with their recorded answers, so the report is the unsharded one.
+fn merge(args: &Args) -> Result<ExitCode, String> {
+    if args.positional.is_empty() {
+        return Err("--merge needs the --json results of every shard".into());
+    }
+    let mut shards: Vec<(&str, serde_json::Value)> = Vec::new();
+    for name in &args.positional {
+        let text = std::fs::read_to_string(name).map_err(|e| format!("cannot read `{name}`: {e}"))?;
+        shards.push((name, serde_json::from_str(&text).map_err(|e| format!("`{name}` is not a Stone result: {e}"))?));
+    }
+    let (first_name, first) = &shards[0];
+    if first["format"] != RESULT_FORMAT || first["stone"] != env!("CARGO_PKG_VERSION") {
+        return Err(format!("`{first_name}` was made by Stone {} (format {}); this is Stone {} (format {RESULT_FORMAT})", first["stone"], first["format"], env!("CARGO_PKG_VERSION")));
+    }
+    for (name, shard) in &shards[1..] {
+        for key in ["format", "stone", "z3", "root", "files", "options", "plan"] {
+            if shard[key] != first[key] {
+                return Err(format!("`{name}` and `{first_name}` come from different runs: {key} {} vs {}", shard[key], first[key]));
+            }
+        }
+        if shard["shard"]["count"] != first["shard"]["count"] {
+            return Err(format!("`{name}` is one of {} shards, `{first_name}` one of {}", shard["shard"]["count"], first["shard"]["count"]));
+        }
+    }
+    let count = first["shard"]["count"].as_u64().unwrap_or(0);
+    let mut by_index: Vec<Vec<&str>> = vec![vec![]; count as usize];
+    for (name, shard) in &shards {
+        let index = shard["shard"]["index"].as_u64().filter(|&i| i < count).ok_or(format!("`{name}` has no valid shard index"))?;
+        by_index[index as usize].push(name);
+    }
+    if let Some((i, names)) = by_index.iter().enumerate().find(|(_, names)| names.len() > 1) {
+        return Err(format!("shard {i}/{count} given more than once: {}", names.join(", ")));
+    }
+    let missing: Vec<String> = (0..count).filter(|&i| by_index[i as usize].is_empty()).map(|i| format!("{i}/{count}")).collect();
+    if !missing.is_empty() {
+        return Err(format!("missing shard {}", missing.join(", ")));
+    }
+    let o = &first["options"];
+    let number = |key: &str| o[key].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or(format!("`{first_name}`: bad option {key}"));
+    let mut options = analysis::Options { rlimit: number("rlimit")?, timeout_ms: number("timeout_ms")?, unroll: number("unroll")?, list_items: number("list_items")?, ..analysis::Options::default() };
+    options.today = match o["at"].as_str() {
+        Some(at) => Some(value::parse_date(at).ok_or(format!("`{first_name}`: bad date {at}"))?),
+        None => None,
+    };
+    let strings = |v: &serde_json::Value| v.as_str().map(str::to_string);
+    let plan = Plan {
+        root: strings(&first["root"]).ok_or(format!("`{first_name}` has no root"))?,
+        files: first["files"].as_array().into_iter().flatten().filter_map(strings).collect(),
+    };
+    // Same sources and units as the shards, or their answers belong to another program.
+    let (compiled, entries) = match plan.compile() {
+        Ok(c) => c,
+        Err(code) => return Ok(code),
+    };
+    let ids = analysis::unit_ids(&compiled.program, selected(&compiled, &entries));
+    if first["plan"] != plan_hash(&compiled, ids.iter().map(String::as_str)) {
+        return Err(format!("the sources under `{}` changed since the shards ran; run them again", plan.root));
+    }
+    let mut solved: HashMap<&str, usize> = HashMap::new();
+    for (_, shard) in &shards {
+        for unit in shard["units"].as_array().into_iter().flatten() {
+            *solved.entry(unit["id"].as_str().unwrap_or_default()).or_default() += 1;
+        }
+    }
+    let unsolved: Vec<&str> = ids.iter().map(String::as_str).filter(|id| !solved.contains_key(id)).collect();
+    let twice: Vec<&str> = ids.iter().map(String::as_str).filter(|id| solved.get(id).is_some_and(|&n| n > 1)).collect();
+    if !unsolved.is_empty() || !twice.is_empty() {
+        return Err(format!(
+            "the shards do not split the functions exactly once (did they use different --timings?): unsolved: [{}], solved twice: [{}]",
+            unsolved.join(", "),
+            twice.join(", ")
+        ));
+    }
+    let mut replay = HashMap::new();
+    for (name, shard) in &shards {
+        for record in shard["records"].as_array().into_iter().flatten() {
+            let record = analysis::Record::from_json(record).ok_or(format!("`{name}` has a bad record"))?;
+            replay.insert(record.key.clone(), record);
+        }
+    }
+    options.replay = Some(replay);
+    Ok(check_plan(&plan, compiled, &entries, &options, args.json.as_deref()))
+}
+
 fn test(args: &Args) -> ExitCode {
     let root = root_of(args);
-    let entries = if args.positional.is_empty() { stone::law_files(&root) } else { entry_paths(args, &args.positional) };
+    let entries = if args.positional.is_empty() { stone::law_files(&root) } else { entry_paths(&root, &args.positional) };
     if entries.is_empty() {
         println!("0 passed, 0 failed");
         return ExitCode::SUCCESS;

@@ -20,6 +20,16 @@
 //! Each error site and rule group is checked in the function that contains it, with that
 //! function's parameters free and its own preconditions (`assume`) holding. Callees are inlined
 //! for their values; their errors stop the caller's path, and they are reported in the callee.
+//!
+//! Every script goes through one `Solver`: recorded answers (`--merge`), else the cache, else z3.
+//! A **unit** (one function or constant with all its questions) is the shard granularity, because
+//! its queries depend on each other (`Query::after`, refine, polish, explore).
+//!
+//! ```text
+//! script ──record_key(z3 version, rlimit, script)──▶ replay (--merge) │ cache dir │ z3 worker
+//!                                                                    ▼
+//!                       Record { key, output, timed_out, rlimit } ──▶ Analysis::records (--json)
+//! ```
 
 use crate::diag::{Diagnostic, Span};
 use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
@@ -44,12 +54,25 @@ pub struct Options {
     pub dump_smt: Option<PathBuf>,
     /// `today()` fixed to this date (days since 1970, `stone check --at`); else any day of 1900-2200.
     pub today: Option<i64>,
+    /// Directory of cached solver answers (`default_cache_dir`). `None` always asks z3.
+    pub cache: Option<PathBuf>,
+    /// Solve only the units of one shard (`stone check --shard`).
+    pub shard: Option<Shard>,
+    /// `stone check --merge`: every answer comes from these records, by key; z3 never runs.
+    pub replay: Option<HashMap<String, Record>>,
 }
 
 impl Default for Options {
     fn default() -> Options {
-        Options { solver_exe: None, timeout_ms: 30_000, rlimit: 40_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
+        Options { solver_exe: None, timeout_ms: 30_000, rlimit: 40_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None, cache: None, shard: None, replay: None }
     }
+}
+
+pub struct Shard {
+    pub index: u32,
+    pub count: u32,
+    /// Work per unit ID from an earlier run (`--timings`), to balance the shards.
+    pub costs: HashMap<String, u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,10 +106,25 @@ pub struct Finding {
     pub status: Status,
 }
 
+#[derive(Default)]
 pub struct Analysis {
     pub findings: Vec<Finding>,
     /// Errors and warnings for failed or unknown findings, with witnesses in notes.
     pub diagnostics: Vec<Diagnostic>,
+    /// Every unit of the plan, in order, solved here or by another shard.
+    pub units: Vec<UnitRun>,
+    /// The solver answers this run used, sorted by key.
+    pub records: Vec<Record>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnitRun {
+    /// Stable across machines: the qualified name, `#2` for a later unit with the same name.
+    pub id: String,
+    /// False when another shard solves it.
+    pub solved: bool,
+    /// Z3 work units its queries used (cached answers included): the cost `--timings` balances.
+    pub cost: u64,
 }
 
 pub fn analyze(program: &Program, options: &Options) -> Analysis {
@@ -99,47 +137,82 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
     version_gaps(program, &selected, &mut out);
     let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items, today: options.today };
-    // Compile every selected definition on all cores, then plan its questions in order.
-    enum Def {
-        Const(usize),
-        Func(FuncId),
-    }
-    let mut defs = Vec::new();
-    for (i, c) in program.consts.iter().enumerate() {
-        if selected(c.span.file) && !has_error(&c.ty) {
-            defs.push(Def::Const(i));
-        }
-    }
-    for f in &program.funcs {
-        if selected(f.span.file) && !f.is_amendment && !has_error(&f.ret) && !f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
-            defs.push(Def::Func(f.id));
-        }
-    }
-    let compiled = parallel_map(&defs, |def| match def {
-        Def::Const(i) => {
-            let c = &program.consts[*i];
-            let owner = Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false };
-            (owner, smt::compile_const(program, ConstId(*i as u32), &cfg))
-        }
-        Def::Func(id) => {
-            let f = program.func(*id);
-            let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
-            (owner, smt::compile(program, *id, &cfg))
-        }
+    let defs = definitions(program, &selected);
+    let ids = ids_of(&defs);
+    let solved: Vec<bool> = match &options.shard {
+        Some(s) => assign(&ids, s.count, &s.costs).into_iter().map(|shard| shard == s.index).collect(),
+        None => vec![true; defs.len()],
+    };
+    // Compile this run's definitions on all cores, then plan their questions in order.
+    let mine: Vec<&(Def, Owner)> = defs.iter().zip(&solved).filter(|(_, s)| **s).map(|(d, _)| d).collect();
+    let compiled = parallel_map(&mine, |(def, owner)| match def {
+        Def::Const(i) => (owner.clone(), smt::compile_const(program, ConstId(*i as u32), &cfg)),
+        Def::Func(id) => (owner.clone(), smt::compile(program, *id, &cfg)),
     });
     let mut units = Vec::new();
     let mut queries = Vec::new();
     for (owner, sym) in compiled {
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
-    let outcomes = solve(&mut units, &queries, options);
+    let solver = Solver::new(options);
+    let outcomes = solve(&mut units, &queries, &solver);
     let extrema: Vec<_> = units.iter_mut().enumerate().map(|(i, unit)| {
-        unit.sym.objective.is_some().then(|| [false, true].map(|maximize| explore(program, unit, i, maximize, options)))
+        unit.sym.objective.is_some().then(|| [false, true].map(|maximize| explore(program, unit, i, maximize, &solver)))
     }).collect();
     for (unit, extremes) in units.iter().zip(extrema) {
         report(program, unit, &outcomes, extremes, &mut out);
     }
+    // Costs by unit of this run, then by plan position.
+    let used = solver.used.into_inner().unwrap_or_else(|e| e.into_inner());
+    let mut costs = vec![0u64; units.len()];
+    for (unit, record) in &used {
+        costs[*unit] += record.rlimit;
+    }
+    let mut costs = costs.into_iter();
+    out.units = ids.into_iter().zip(solved).map(|(id, solved)| UnitRun { id, solved, cost: if solved { costs.next().unwrap_or(0) } else { 0 } }).collect();
+    let mut records: Vec<Record> = used.into_iter().map(|(_, r)| r).collect();
+    records.sort_by(|a, b| a.key.cmp(&b.key));
+    records.dedup_by(|a, b| a.key == b.key);
+    out.records = records;
     out
+}
+
+/// The stable IDs of the units `analyze_files` plans for these files, in order.
+pub fn unit_ids(program: &Program, selected: impl Fn(crate::diag::FileId) -> bool) -> Vec<String> {
+    ids_of(&definitions(program, &selected))
+}
+
+enum Def {
+    Const(usize),
+    Func(FuncId),
+}
+
+/// Every selected definition without type errors: one unit each.
+fn definitions(program: &Program, selected: &impl Fn(crate::diag::FileId) -> bool) -> Vec<(Def, Owner)> {
+    let mut defs = Vec::new();
+    for (i, c) in program.consts.iter().enumerate() {
+        if selected(c.span.file) && !has_error(&c.ty) {
+            defs.push((Def::Const(i), Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false }));
+        }
+    }
+    for f in &program.funcs {
+        if selected(f.span.file) && !f.is_amendment && !has_error(&f.ret) && !f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
+            defs.push((Def::Func(f.id), Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check }));
+        }
+    }
+    defs
+}
+
+/// The qualified name, with `#2`, `#3` for later units of the same name (versions in time).
+fn ids_of(defs: &[(Def, Owner)]) -> Vec<String> {
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    defs.iter()
+        .map(|(_, o)| {
+            let n = seen.entry(o.qualified.as_str()).or_default();
+            *n += 1;
+            if *n == 1 { o.qualified.clone() } else { format!("{}#{n}", o.qualified) }
+        })
+        .collect()
 }
 
 /// One line per finding, for snapshots and the CLI.
@@ -197,6 +270,7 @@ fn has_error(ty: &Type) -> bool {
 // ---------------------------------------------------------------------------------------------
 
 /// The function or constant a unit checks.
+#[derive(Clone)]
 struct Owner {
     name: String,
     qualified: String,
@@ -304,7 +378,8 @@ enum Outcome {
 /// One pipeline, no rounds: a z3 answer can start a follow-up query (ask again without
 /// approximations, polish a witness, or a query waiting for an unsat answer) while other
 /// queries still run, so a slow query delays only its own follow-ups.
-fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> Vec<Outcome> {
+fn solve(units: &mut [Unit], queries: &[Query], solver: &Solver) -> Vec<Outcome> {
+    let options = solver.options;
     // Every term a query can assert, made before the solver threads share the units. A query
     // reads its goal, the axioms and its approximations, plus the definitions those reach.
     let (base, leaves): (Vec<Vec<TermId>>, Vec<Vec<TermId>>) = queries
@@ -354,7 +429,7 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> Vec<Outcom
                     if options.dump_smt.is_some() {
                         dump_script(options, &format!("{:04}-{name}-{}", dumped.fetch_add(1, Ordering::Relaxed), queries[q].label), &script);
                     }
-                    let answer = ask(options, &script, leaves.len());
+                    let answer = ask(solver, queries[q].unit, &script, leaves.len());
                     if done_tx.send((id, answer)).is_err() {
                         break;
                     }
@@ -550,12 +625,16 @@ fn classify(unit: &Unit, leaves: &[TermId], approximations: usize, asserts: &[Te
 
 /// Run one script. A tactic strategy reports both an expired timeout and an exhausted
 /// work limit as `canceled`; classify it from the active limits and elapsed time.
-fn ask(options: &Options, script: &str, values: usize) -> Answer {
-    let started = std::time::Instant::now();
-    match smt::run_z3(script, options.rlimit, values, options.solver_exe.as_deref()) {
+fn ask(solver: &Solver, unit: usize, script: &str, values: usize) -> Answer {
+    let record = solver.run(unit, script);
+    let output = match record.output {
+        Ok(output) => output,
+        Err(reason) => return Answer::Unknown(reason),
+    };
+    let options = solver.options;
+    match smt::parse_answer(&output, values) {
         Answer::Unknown(reason) if reason == "canceled" => {
-            let timed_out = options.timeout_ms > 0
-                && (options.rlimit == 0 || started.elapsed() >= std::time::Duration::from_millis(options.timeout_ms as u64));
+            let timed_out = options.timeout_ms > 0 && (options.rlimit == 0 || record.timed_out);
             let label = if timed_out { "timeout" } else { "resource limit exceeded" };
             Answer::Unknown(label.into())
         }
@@ -566,6 +645,151 @@ fn ask(options: &Options, script: &str, values: usize) -> Answer {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Answers: records, cache, shards
+// ---------------------------------------------------------------------------------------------
+
+/// One solver answer. Shard results (`--json`) and the cache hold the same records.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Record {
+    /// `record_key`: the stable ID of a question.
+    pub key: String,
+    /// Z3's output, or why there is none (a crashed or killed worker).
+    pub output: Result<String, String>,
+    /// The wall-clock safety net stopped it: kept in shard results, never cached.
+    pub timed_out: bool,
+    /// Z3 work units used; the work limit when Z3 did not say.
+    pub rlimit: u64,
+}
+
+impl Record {
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut v = serde_json::json!({ "key": self.key, "rlimit": self.rlimit });
+        match &self.output {
+            Ok(output) => v["output"] = output.as_str().into(),
+            Err(error) => v["error"] = error.as_str().into(),
+        }
+        if self.timed_out {
+            v["timed_out"] = true.into();
+        }
+        v
+    }
+
+    pub fn from_json(v: &serde_json::Value) -> Option<Record> {
+        let output = match (v["output"].as_str(), v["error"].as_str()) {
+            (Some(o), _) => Ok(o.to_string()),
+            (None, Some(e)) => Err(e.to_string()),
+            (None, None) => return None,
+        };
+        Some(Record { key: v["key"].as_str()?.to_string(), output, timed_out: v["timed_out"].as_bool().unwrap_or(false), rlimit: v["rlimit"].as_u64()? })
+    }
+}
+
+/// `$XDG_CACHE_HOME/stone`, else `~/.cache/stone`: one cache for every checkout and worktree.
+pub fn default_cache_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
+    base.or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"))).map(|dir| dir.join("stone"))
+}
+
+/// FNV-1a, 128 bits: stable on every machine and Rust version, unlike `DefaultHasher`.
+fn fnv(text: &str) -> u128 {
+    text.bytes().fold(0x6c62272e07bb014262b821756295c58d, |h, b| (h ^ b as u128).wrapping_mul(0x0000000001000000000000000000013b))
+}
+
+pub fn fingerprint(text: &str) -> String {
+    format!("{:032x}", fnv(text))
+}
+
+/// Everything that decides a z3 answer: the solver build, the work limit and the script.
+/// The timeout line is left out: only answers it did not stop are cached.
+fn record_key(config: &str, script: &str) -> String {
+    let body = match script.split_once('\n') {
+        Some((first, rest)) if first.starts_with("(set-option :timeout ") => rest,
+        _ => script,
+    };
+    fingerprint(&format!("{config}\n{body}"))
+}
+
+/// Where answers come from: recorded answers (`--merge`), else the cache, else z3.
+struct Solver<'a> {
+    options: &'a Options,
+    /// Z3 version and work limit: part of every key.
+    config: String,
+    /// Every record used, with the unit (index into this run's units) that asked.
+    used: Mutex<Vec<(usize, Record)>>,
+}
+
+impl Solver<'_> {
+    fn new(options: &Options) -> Solver<'_> {
+        Solver { options, config: format!("{} rlimit={}", smt::z3_version(), options.rlimit), used: Mutex::new(vec![]) }
+    }
+
+    fn run(&self, unit: usize, script: &str) -> Record {
+        let options = self.options;
+        let key = record_key(&self.config, script);
+        let cached = options.cache.as_deref().and_then(|dir| read_cached(dir, &key));
+        let record = if let Some(replay) = &options.replay {
+            let missing = || Record { key: key.clone(), output: Err("no recorded answer in the merged results".into()), timed_out: false, rlimit: 0 };
+            replay.get(&key).cloned().unwrap_or_else(missing)
+        } else if let Some(record) = cached {
+            record
+        } else {
+            let started = std::time::Instant::now();
+            let output = smt::run_script(script, options.rlimit, options.solver_exe.as_deref());
+            let timed_out = options.timeout_ms > 0 && started.elapsed() >= std::time::Duration::from_millis(options.timeout_ms as u64);
+            let rlimit = output.as_deref().ok().and_then(smt::rlimit_used).unwrap_or(options.rlimit as u64);
+            let record = Record { key, output, timed_out, rlimit };
+            if let Some(dir) = &options.cache
+                && record.output.is_ok()
+                && !record.timed_out
+            {
+                write_cached(dir, &record);
+            }
+            record
+        };
+        self.used.lock().unwrap_or_else(|e| e.into_inner()).push((unit, record.clone()));
+        record
+    }
+}
+
+fn read_cached(dir: &std::path::Path, key: &str) -> Option<Record> {
+    let text = std::fs::read_to_string(dir.join(format!("{key}.json"))).ok()?;
+    Record::from_json(&serde_json::from_str(&text).ok()?).filter(|r| r.key == key)
+}
+
+/// Write to a temporary file, then rename: parallel runs never read half a record.
+fn write_cached(dir: &std::path::Path, record: &Record) {
+    let tmp = dir.join(format!("{}.{}.tmp", record.key, std::process::id()));
+    let written = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&tmp, record.to_json().to_string()));
+    if written.is_ok() {
+        let _ = std::fs::rename(&tmp, dir.join(format!("{}.json", record.key)));
+    } else {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+/// The shard of every unit. Units with a known cost go longest first to the least loaded shard
+/// (ties: the lower ID, the lower shard); the rest by a hash of their ID, at the mean known cost.
+pub fn assign(ids: &[String], count: u32, costs: &HashMap<String, u64>) -> Vec<u32> {
+    let count = count.max(1);
+    let mut loads = vec![0u64; count as usize];
+    let mut shards = vec![0u32; ids.len()];
+    let (mut known, unknown): (Vec<usize>, Vec<usize>) = (0..ids.len()).partition(|&i| costs.contains_key(&ids[i]));
+    let mean = known.iter().map(|&i| costs[&ids[i]]).sum::<u64>().checked_div(known.len() as u64).unwrap_or(0);
+    for i in unknown {
+        let shard = (fnv(&ids[i]) % count as u128) as u32;
+        shards[i] = shard;
+        loads[shard as usize] += mean;
+    }
+    known.sort_by(|&a, &b| costs[&ids[b]].cmp(&costs[&ids[a]]).then_with(|| ids[a].cmp(&ids[b])));
+    for i in known {
+        let shard = (0..count).min_by_key(|&s| loads[s as usize]).unwrap_or(0);
+        shards[i] = shard;
+        loads[shard as usize] += costs[&ids[i]];
+    }
+    shards
+}
+
 fn dump_script(options: &Options, name: &str, script: &str) {
     if let Some(dir) = &options.dump_smt {
         let _ = std::fs::create_dir_all(dir);
@@ -573,7 +797,8 @@ fn dump_script(options: &Options, name: &str, script: &str) {
     }
 }
 
-fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, options: &Options) -> Status {
+fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, solver: &Solver) -> Status {
+    let options = solver.options;
     let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an @explore function");
     let mut asserts = unit.sym.axioms.clone();
     asserts.extend(unit.sym.definitions.iter().map(|d| d.axiom));
@@ -585,7 +810,10 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
     }
     let script = unit.sym.terms.optimize_script(&asserts, &unit.leaves, options.timeout_ms, objective, maximize);
     dump_script(options, &format!("explore-u{index}-{name}"), &script);
-    let (answer, bound) = smt::run_optimize(&script, options.rlimit, unit.leaves.len(), options.solver_exe.as_deref());
+    let (answer, bound) = match solver.run(index, &script).output {
+        Ok(output) => smt::parse_optimize(&output, unit.leaves.len()),
+        Err(reason) => (Answer::Unknown(reason), None),
+    };
     let values = match answer {
         Answer::Sat(values) => values,
         Answer::Unsat => return Status::Explored(Extremum::NoReturn),
@@ -599,7 +827,7 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
     let verify = |unit: &Unit, asserts: &[TermId]| {
         let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
         dump_script(options, &format!("explore-u{index}-{name}-verify"), &script);
-        ask(options, &script, 0)
+        ask(solver, index, &script, 0)
     };
     match bound {
         Some(OptBound::Finite(bound)) => {
@@ -1089,7 +1317,7 @@ fn decreases(arg: Option<&Expr>, param: crate::ir::LocalId) -> bool {
 }
 
 pub(crate) fn call_graph(program: &Program) -> Analysis {
-    let mut out = Analysis { findings: vec![], diagnostics: vec![] };
+    let mut out = Analysis::default();
     let n = program.funcs.len();
     let calls: Vec<Vec<CallSite>> = program.funcs.iter().map(|f| if f.is_amendment { vec![] } else { calls_of(f) }).collect();
     // A call reaches every version of the callee (a version calling its own name reaches

@@ -3,8 +3,12 @@
 //! Analyze only definitions from files listed in the manifest, with imports available to inline:
 //! one analysis per `"at"` date of application (entries without it check every day).
 //! Unknown results are not listed as failures or proofs.
+//!
+//! Solver answers come from the shared cache (`default_cache_dir`) when the same script was
+//! solved before; delete that directory to solve everything again.
 
-use stone::analysis::{Finding, Options, Status, analyze_files};
+use stone::analysis::{Finding, Options, Status, analyze_files, default_cache_dir};
+use std::io::Write;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -29,8 +33,24 @@ fn roots() -> Vec<std::path::PathBuf> {
     roots
 }
 
+/// One full run at a time on this machine, across worktrees: the suite loads every core, and
+/// parallel runs make each other's queries hit the timeout. Released when the file drops.
+fn lock_suite() -> Option<std::fs::File> {
+    let dir = default_cache_dir()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join("checks.lock");
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).ok()?;
+    if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
+        // Not `eprintln!`: the test harness captures it.
+        let _ = writeln!(std::io::stderr(), "tests/checks.rs: waiting for another full check run to finish ({})", path.display());
+        file.lock().ok()?;
+    }
+    Some(file)
+}
+
 #[test]
 fn example_checks() {
+    let _lock = lock_suite();
     let mut failures = Vec::new();
     for root in roots() {
         failures.extend(check_root(&root));
@@ -59,7 +79,7 @@ fn check_root(root: &Path) -> Vec<String> {
         if !analyses.iter().any(|(a, _)| *a == at) {
             let today = at.map(|d| stone::value::parse_date(d).unwrap_or_else(|| panic!("{file}: bad \"at\" {d}")));
             let listed: BTreeSet<_> = entries.iter().filter(|e| at_of(e) == at).filter_map(|e| e["file"].as_str()).collect();
-            let options = Options { today, solver_exe: Some(env!("CARGO_BIN_EXE_stone").into()), ..Options::default() };
+            let options = Options { today, solver_exe: Some(env!("CARGO_BIN_EXE_stone").into()), cache: default_cache_dir(), ..Options::default() };
             let analysis = analyze_files(&compiled.program, &options, |f| listed.contains(compiled.sources.get(f).path.as_str()));
             analyses.push((at, analysis));
         }

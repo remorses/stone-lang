@@ -481,3 +481,155 @@ fn cli_replay_and_depth_flag() {
     assert!(stdout.contains("fails after 5 steps"), "{stdout}");
     assert!(stdout.contains("deliveries=2"), "{stdout}");
 }
+
+#[test]
+fn oracle_p0_fractional_cent_induction() {
+    let src = r#"
+def init() -> Money:
+    return $0.01 / 2
+
+def step(s: Money, ev: Bool) -> Money:
+    return $1 if $0 < s and s < $0.01 else s
+
+@invariant
+def safe(s: Money):
+    assert s < $1
+"#;
+    let (findings, _) = check(src, None);
+    let inv: String = findings.lines().filter(|l| l.starts_with("state-invariant")).collect::<Vec<_>>().join("\n");
+    assert!(inv.contains("failed:"), "fractional-cent pre-state must fail induction, got:\n{inv}");
+}
+
+#[test]
+fn oracle_p0_versioned_init_in_induction() {
+    let src = r#"
+@in_force(until=date(2020, 1, 1))
+def init(n: Int) -> Int:
+    assume n > 0
+    return 0
+
+@in_force(since=date(2020, 1, 1))
+def init(n: Int) -> Int:
+    assume n <= 0
+    return 0
+
+def step(n: Int, s: Int, ev: Bool) -> Int:
+    return 1 if n <= 0 else s
+
+@invariant
+def safe(n: Int, s: Int):
+    assert s == 0
+"#;
+    let compiled = stone::compile_sources(&[("m", src)]);
+    assert!(!compiled.has_errors(), "{}", compiled.sources.render(&compiled.diagnostics));
+    let opts = analysis::Options { today: Some(value::days_from_civil(2025, 1, 1)), ..analysis::Options::default() };
+    let res = analysis::analyze(&compiled.program, &opts);
+    let inv = res.findings.iter().find(|f| f.kind == "state-invariant").expect("state-invariant finding");
+    assert!(matches!(inv.status, analysis::Status::Failed { .. }), "expected failure on post-2020 version, got {:?}", inv.status);
+}
+
+#[test]
+fn oracle_p0_context_assume_ordering() {
+    // 1. State-dependent division before context `assume n != 0` must NOT be hidden by hoisting.
+    let src1 = r#"
+def init(n: Int) -> Int:
+    return 0
+
+def step(n: Int, s: Int, ev: Bool) -> Int:
+    return 0
+
+@invariant(depth=1)
+def hidden_error(n: Int, s: Int):
+    assume 1 / (s + n) > 0
+    assume n != 0
+    assert True
+"#;
+    let (findings1, _) = check(src1, None);
+    assert!(findings1.contains("state-invariant m.hidden_error bounded (depth 1): failed:"), "{findings1}");
+
+    // 2. Context division guarded by an earlier state `assume s != 0` must NOT fail when s == 0.
+    let src2 = r#"
+def init(n: Int) -> Int:
+    return 0
+
+def step(n: Int, s: Int, ev: Bool) -> Int:
+    return 0
+
+@invariant(depth=1)
+def guarded_div(n: Int, s: Int):
+    assume s != 0
+    assume 1 / n > 0
+    assert True
+"#;
+    let (findings2, _) = check(src2, None);
+    assert!(findings2.contains("state-invariant m.guarded_div bounded (depth 1): proved"), "{findings2}");
+}
+
+#[test]
+fn oracle_p0_event_name_no_aliasing() {
+    let src = r#"
+def init(a: Bool, b: Bool) -> Bool:
+    return b
+
+def step(a: Bool, b: Bool, s: Bool, ev: Bool) -> Bool:
+    return ev
+
+@invariant(depth=1)
+def safe_bmc(ev: Bool, event_1: Bool, s: Bool):
+    assert s == event_1
+
+@invariant
+def safe_ind(ev_event: Bool, ev: Bool, s: Bool):
+    assert s == ev_event
+"#;
+    let (findings, _) = check(src, None);
+    assert!(findings.contains("state-invariant m.safe_bmc bounded (depth 1): failed:"), "{findings}");
+    assert!(findings.contains("state-invariant m.safe_ind induction: failed:"), "{findings}");
+}
+
+#[test]
+fn oracle_p1_unused_event_record_invariants_in_witness() {
+    let src = r#"
+class Ev:
+    x: Int
+    assume x > 0
+
+def init() -> Int:
+    return 0
+
+def step(s: Int, ev: Ev) -> Int:
+    return s + 1
+
+@invariant(depth=1)
+def stays_zero(s: Int):
+    assert s == 0
+"#;
+    let (findings, diags) = check(src, None);
+    assert!(findings.contains("state-invariant m.stays_zero bounded (depth 1): failed:"), "{findings}");
+    assert!(!diags.contains("Ev(x=0)"), "witness violated Event invariant `x > 0`:\n{diags}");
+}
+
+#[test]
+fn oracle_p1_inconclusive_bounded_fallback_reports_reason() {
+    let src = r#"
+def deep(n: Int) -> Int:
+    if n <= 0:
+        return 2
+    return deep(n - 1)
+
+def init() -> Int:
+    return 0
+
+def step(s: Int, ev: Bool) -> Int:
+    if s == 0:
+        return deep(10)
+    return 2
+
+@invariant
+def safe(s: Int):
+    assert s < 2
+"#;
+    let (_, diags) = check(src, Some(1));
+    assert!(!diags.contains("no counterexample trace within"), "must not claim absence when BMC was unknown:\n{diags}");
+    assert!(diags.contains("inconclusive"), "expected inconclusive reason in diagnostic:\n{diags}");
+}

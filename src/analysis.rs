@@ -1609,18 +1609,32 @@ fn check_inductive_invariant(
             if let Some(max_d) = options.depth
                 && max_d > 0
             {
+                let mut bmc_unknown = base_unknown;
                 for d in 1..=max_d {
                     let sym = smt::compile_invariant_bmc(program, f.id, d, cfg);
                     let (unit, outcome) = solve_invariant_sym(f, cost_index, sym, &format!("bmc-d{d}"), solver);
-                    if let Outcome::Sat(bmc_model) = outcome {
-                        report_invariant_failure(program, f, &unit.sym, bmc_model, subject, Some(d), None, out);
-                        return;
+                    match outcome {
+                        Outcome::Sat(bmc_model) => {
+                            report_invariant_failure(program, f, &unit.sym, bmc_model, subject, Some(d), None, out);
+                            return;
+                        }
+                        Outcome::Unknown(reason) => {
+                            if bmc_unknown.is_none() {
+                                bmc_unknown = Some(reason);
+                            }
+                        }
+                        Outcome::Unsat => {}
                     }
                 }
-                let hint = format!(
-                    "the invariant is not inductive (no counterexample trace within {max_d} step{} from init); this state may be unreachable — strengthen the invariant",
-                    if max_d == 1 { "" } else { "s" }
-                );
+                let steps = if max_d == 1 { "step" } else { "steps" };
+                let hint = match bmc_unknown {
+                    None => format!(
+                        "the invariant is not inductive (no counterexample trace within {max_d} {steps} from init); this state may be unreachable — strengthen the invariant"
+                    ),
+                    Some(reason) => format!(
+                        "the invariant is not inductive (bounded search within {max_d} {steps} from init was inconclusive: {reason}); strengthen the invariant or check with a higher limit"
+                    ),
+                };
                 report_invariant_failure(program, f, &step_unit.sym, ind_model, subject, None, Some(hint), out);
             } else {
                 let hint = "the invariant is not inductive; this state may be unreachable — strengthen the invariant or check bounded traces with `--depth k` or `depth=k`".to_string();

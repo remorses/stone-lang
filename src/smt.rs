@@ -1481,6 +1481,7 @@ const TODAY_YEARS: (i64, i64) = (1900, 2200);
 #[derive(Clone, Debug)]
 pub struct SymTrace {
     pub init_name: String,
+    pub state_name: String,
     pub event_name: String,
     pub ctx_count: usize,
     pub state_ty: Type,
@@ -1611,10 +1612,9 @@ pub fn compile_invariant_bmc(program: &Program, inv_id: FuncId, depth: u32, cfg:
     }
     let mut ev_vals = Vec::with_capacity(depth as usize);
     for i in 1..=depth {
-        let mut name = if depth == 1 { ev_name.clone() } else { format!("{ev_name}_{i}") };
-        if params.iter().any(|(n, _)| n == &name) {
-            name = format!("event_{i}");
-        }
+        // Reserved `$`-prefixed name cannot collide with any Stone identifier, while staying
+        // non-`!`-prefixed so external event Money inputs still use whole-cent encoding.
+        let name = format!("$ev.{i}");
         ev_vals.push(Val::Input(Arc::new(Input { name: name.clone(), args: vec![], ty: ev_ty.clone() })));
         params.push((name, ev_ty.clone()));
     }
@@ -1635,6 +1635,12 @@ pub fn compile_invariant_bmc(program: &Program, inv_id: FuncId, depth: u32, cfg:
     let tt = cx.t.bool(true);
     let mut steps = Vec::with_capacity(depth as usize + 1);
     cx.scoped(tt, &Type::Unit, |cx| {
+        for v in &ctx_vals {
+            cx.assume_input_invariants(v);
+        }
+        for ev in &ev_vals {
+            cx.assume_input_invariants(ev);
+        }
         // Apply leading context-only `assume`s of `inv` before running `init`/`step`.
         cx.apply_context_assumes(inv_id);
         let s0 = cx.call_vals(spec.init, ctx_vals.clone(), &state_ty, spec.span, true);
@@ -1654,6 +1660,7 @@ pub fn compile_invariant_bmc(program: &Program, inv_id: FuncId, depth: u32, cfg:
     });
     let trace = SymTrace {
         init_name: init_fn.name.clone(),
+        state_name: inv.local(inv.params[m]).name.clone(),
         event_name: ev_name,
         ctx_count: m,
         state_ty,
@@ -1685,15 +1692,14 @@ pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -
         ctx_vals.push(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
         params.push((local.name.clone(), local.ty.clone()));
     }
-    let s_val = Val::Input(Arc::new(Input { name: state_param.name.clone(), args: vec![], ty: state_ty.clone() }));
-    params.push((state_param.name.clone(), state_ty.clone()));
-    let ev_input_name = if params.iter().any(|(n, _)| n == &ev_display_name) {
-        format!("{ev_display_name}_event")
-    } else {
-        ev_display_name.clone()
-    };
-    let ev_val = Val::Input(Arc::new(Input { name: ev_input_name.clone(), args: vec![], ty: ev_ty.clone() }));
-    params.push((ev_input_name, ev_ty.clone()));
+    // Pre-state uses `!`-prefixed internal name so computed Money fields (which can be fractional
+    // cents) use exact rational encoding instead of external whole-cent input encoding.
+    let s_val = Val::Input(Arc::new(Input { name: "!state".into(), args: vec![], ty: state_ty.clone() }));
+    params.push(("!state".into(), state_ty.clone()));
+    // External event uses reserved `$`-prefixed name: cannot collide with context params, keeps
+    // whole-cent Money encoding for external events.
+    let ev_val = Val::Input(Arc::new(Input { name: "$ev".into(), args: vec![], ty: ev_ty.clone() }));
+    params.push(("$ev".into(), ev_ty.clone()));
 
     let mut env = vec![None; inv.locals.len()];
     for (i, v) in ctx_vals.iter().enumerate() {
@@ -1712,9 +1718,21 @@ pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -
     let tt = cx.t.bool(true);
     let mut s_next_out = cx.default(&state_ty);
     cx.scoped(tt, &Type::Unit, |cx| {
-        // 1. Apply leading context-only `assume`s of `inv` and leading `assume`s of `init`.
+        for v in &ctx_vals {
+            cx.assume_input_invariants(v);
+        }
+        cx.assume_input_invariants(&s_val);
+        cx.assume_input_invariants(&ev_val);
+
+        // 1. Apply leading context-only `assume`s of `inv`, then evaluate `init(c)` via normal
+        //    version dispatch (discarding its returned state and sites; base case reports any
+        //    init errors) so the active version's preconditions and `@in_force` window restrict `c`.
         cx.apply_context_assumes(inv_id);
-        cx.apply_init_assumes(spec.init, &ctx_vals);
+        let init_sites = cx.sites.len();
+        let init_groups = cx.groups.len();
+        let _ = cx.call_vals(spec.init, ctx_vals.clone(), &state_ty, spec.span, true);
+        cx.sites.truncate(init_sites);
+        cx.groups.truncate(init_groups);
 
         // 2. Hypothesis pass: assume `Inv(c, s)` holds in the pre-state `s`.
         let saved_err = cx.err;
@@ -1749,6 +1767,7 @@ pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -
     });
     let trace = SymTrace {
         init_name: init_fn.name.clone(),
+        state_name: state_param.name.clone(),
         event_name: ev_display_name,
         ctx_count: m,
         state_ty,
@@ -2587,42 +2606,17 @@ impl<'p> Ctx<'p> {
         out
     }
 
-    /// Execute leading `assume` statements of `inv_id` that do not reference its state parameter,
-    /// so context-level assumptions guard `init` and `step` as well as `inv`.
+    /// Execute leading `assume` statements of `inv_id` that come before any state-dependent
+    /// statement, so context-level assumptions guard `init` and `step` without reordering.
     fn apply_context_assumes(&mut self, inv_id: FuncId) {
         let inv = self.program.func(inv_id);
         let Some(&state_local) = inv.params.last() else { return };
         for stmt in &inv.body {
             match stmt {
                 Stmt::Assume { cond, .. } => {
-                    if !crate::ir::expr_uses_local(cond, state_local) {
-                        let c = self.prim(cond);
-                        let live = self.live();
-                        let nc = self.t.not(c);
-                        let guard = self.t.and([live, nc]);
-                        if self.t.as_bool(guard) != Some(false) {
-                            self.add_err(guard);
-                        }
+                    if crate::ir::expr_uses_local(cond, state_local) {
+                        break;
                     }
-                }
-                _ => break,
-            }
-        }
-    }
-
-    /// Execute leading `assume` statements of `init_id` on `ctx_vals` silently, so valid-context
-    /// preconditions of `init` also restrict the contexts considered in the inductive step.
-    fn apply_init_assumes(&mut self, init_id: FuncId, ctx_vals: &[Val]) {
-        let init_fn = self.program.func(init_id);
-        let mut env = vec![None; init_fn.locals.len()];
-        for (p, v) in init_fn.params.iter().zip(ctx_vals) {
-            env[p.0 as usize] = Some(v.clone());
-        }
-        let sites_len = self.sites.len();
-        self.frames.push(Frame { func: Some(init_id), call: init_fn.span, env, rule_index: None, assume_as_guard: true });
-        for stmt in &init_fn.body {
-            match stmt {
-                Stmt::Assume { cond, .. } => {
                     let c = self.prim(cond);
                     let live = self.live();
                     let nc = self.t.not(c);
@@ -2634,8 +2628,30 @@ impl<'p> Ctx<'p> {
                 _ => break,
             }
         }
-        self.frames.pop();
-        self.sites.truncate(sites_len);
+    }
+
+    /// True if `ty` is a record type that has invariants (directly or through nested record fields).
+    fn type_has_record_invariants(&self, ty: &Type, seen: &mut HashSet<RecordId>) -> bool {
+        let Type::Record(id) = ty else { return false };
+        if !seen.insert(*id) {
+            return false;
+        }
+        let rec = self.program.record(*id);
+        !rec.invariants.is_empty() || rec.fields.iter().any(|(_, fty)| self.type_has_record_invariants(fty, seen))
+    }
+
+    /// Materialize record inputs that carry invariants even when `step` ignores them, so witnesses
+    /// rendered for state-machine traces always satisfy record invariants.
+    fn assume_input_invariants(&mut self, v: &Val) {
+        let Val::Input(input) = v else { return };
+        if !self.type_has_record_invariants(&input.ty, &mut HashSet::new()) {
+            return;
+        }
+        if let Val::Record(fields) = self.force(v) {
+            for fv in fields.iter() {
+                self.assume_input_invariants(fv);
+            }
+        }
     }
 
     /// `today()`: fixed by `Config::today`, else a date in `TODAY_YEARS`.
@@ -4208,11 +4224,10 @@ impl SymFunc {
             ctx_parts.push(format!("{TODAY} = {}", self.render_input(program, model, TODAY, &[], &Type::Date)));
         }
         if tr.is_induction {
-            let state_name = self.params.get(tr.ctx_count).map_or("state", |(n, _)| n.as_str());
             let pre = self.render_val(program, model, &tr.steps[0].1, &tr.state_ty);
             let ev = tr.steps[1].0.as_ref().map_or_else(|| "?".into(), |e| self.render_val(program, model, e, &tr.event_ty));
             let post = self.render_val(program, model, &tr.steps[1].1, &tr.state_ty);
-            ctx_parts.push(format!("{state_name} = {pre}"));
+            ctx_parts.push(format!("{} = {pre}", tr.state_name));
             ctx_parts.push(format!("{} = {ev}", tr.event_name));
             ctx_parts.push(format!("next = {post}"));
             return Some(ctx_parts.join(", "));

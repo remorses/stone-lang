@@ -1,7 +1,7 @@
 //! `stone check` analyses on hand-built IR. Each program carries the `.stone` text its IR stands
 //! for, so spans point into real source and diagnostics render like the CLI's.
 
-use stone::analysis::{Options, analyze, render_findings};
+use stone::analysis::{Options, Status, analyze, render_findings};
 use stone::diag::{FileId, SourceMap, Span};
 use stone::ir::*;
 use num_bigint::BigInt;
@@ -202,15 +202,11 @@ impl B {
         Stmt::Rules(RuleGroup { rules, span })
     }
 
-    fn run_with(&self, options: &Options) -> String {
-        let analysis = analyze(&self.p, options);
+    fn run(&self) -> String {
+        let analysis = analyze(&self.p, &Options::default());
         let mut sources = SourceMap::default();
         sources.add("law.stone", self.src.clone());
         format!("{}\n{}", render_findings(&analysis.findings), sources.render(&analysis.diagnostics))
-    }
-
-    fn run(&self) -> String {
-        self.run_with(&Options::default())
     }
 }
 
@@ -724,24 +720,19 @@ def end_of_february(d: Date):
 }
 
 #[test]
-fn missing_z3_is_one_diagnostic() {
-    let src = format!("{COMPANY}\ndef rate(c: Company) -> Percent:\n    rule \"77.1\":\n        return 24%\n");
-    let mut b = B::new(&src);
-    let co = company(&mut b);
-    let f = b.func("rate", &[("c", co)], Type::Percent);
-    let rules = vec![b.rule("rate", "rule \"77.1\"", None, &[], vec![ret(pct(24, 1))])];
-    let group = b.group("rate", "rule \"77.1\"", "return 24%", rules);
-    b.body(f, vec![group]);
-    let options = Options { z3: "/nonexistent/z3".into(), ..Options::default() };
-    insta::assert_snapshot!(b.run_with(&options), @r#"
-    conflict law.rate rule group: proved
-    gap law.rate rule group: proved
-    dead-rule law.rate rule "77.1": unknown: cannot run `/nonexistent/z3`: No such file or directory (os error 2)
-
-    error[z3]: the z3 solver is not available; results could not be verified
-      = cannot run `/nonexistent/z3`: No such file or directory (os error 2)
-      = install z3 (https://github.com/Z3Prover/z3) or pass its path
-    "#);
+fn solver_work_limit_reports_unknown() {
+    let c = stone::compile_sources(&[("law", "
+@check
+def square_is_not_negative(x: Int):
+    assert x * x >= 0
+")]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let mut options = Options { rlimit: 0, timeout_ms: 0, ..Options::default() };
+    let check = |a: stone::analysis::Analysis| a.findings.into_iter().find(|f| f.kind == "check").unwrap().status;
+    assert_eq!(check(analyze(&c.program, &options)), Status::Proved);
+    options.rlimit = 1;
+    let status = check(analyze(&c.program, &options));
+    assert!(matches!(&status, Status::Unknown { reason } if reason.contains("resource limit")), "{status:?}");
 }
 
 /// docs: law-language-examples.md section 9, 26 U.S.C. 164(b)(6) and (7).
@@ -901,7 +892,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     conflict law.salt_cap rule group: proved
     gap law.salt_cap rule group: proved
     dead-rule law.salt_cap rule "(6)(B)": proved
-    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$625,715.90), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.02), year = 2029
+    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$619,190.65), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.01), year = 2028
 
     [gap] Error: no rule of `limitation_amount` applies
         ╭─[ law.stone:19:5 ]
@@ -928,7 +919,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
-        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$625,715.90), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.02), year = 2029
+        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$619,190.65), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.01), year = 2028
     ────╯
     "#);
 }

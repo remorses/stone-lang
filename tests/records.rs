@@ -211,7 +211,7 @@ fn invariants_check() {
     date law.last_day date: proved
     date law.last_day date: proved
     invariant law.raise_rent record: failed: l = Lease(rent=$0.01, deposit=$0, start=1900-01-01, end=None), by = -$0.01
-    invariant law.raise_rent record: failed: l = Lease(rent=$0.02, deposit=$0.04, start=1900-01-01, end=None), by = -$0.01
+    invariant law.raise_rent record: failed: l = Lease(rent=$0.04, deposit=$0.04, start=1900-01-01, end=None), by = -$0.03
     invariant law.raise_rent record: proved
     invariant law.raise_rent record: proved
     check law.deposit_bounded check: proved
@@ -260,7 +260,7 @@ fn invariants_check() {
         │     ────────────────┬───────────────  
         │                     ╰───────────────── invariant of `Lease`
         │ 
-        │ Note: witness: l = Lease(rent=$0.02, deposit=$0.04, start=1900-01-01, end=None), by = -$0.01
+        │ Note: witness: l = Lease(rent=$0.04, deposit=$0.04, start=1900-01-01, end=None), by = -$0.03
     ────╯
     ");
 }

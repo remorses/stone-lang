@@ -5,7 +5,7 @@
 //!  ir::Func ──compile()──▶ SymFunc { terms: hash-consed DAG, error sites, rule groups, approximations }
 //!                              │  analysis.rs picks the guards to ask about
 //!                              ▼
-//!  Terms::script() ──SMT-LIB text──▶ run_z3() (stdin) ──▶ Answer::Sat(leaf values) | Unsat | Unknown
+//!  Terms::script() ──SMT-LIB text──▶ run_z3() (embedded) ──▶ Answer::Sat(leaf values) | Unsat | Unknown
 //!                              │
 //!  Model::eval() evaluates any term on the leaf values: witnesses and a self-check of the model
 //! ```
@@ -725,13 +725,11 @@ pub enum Answer {
     Sat(Vec<Option<MVal>>),
     Unsat,
     Unknown(String),
-    /// The solver could not be started.
-    NoSolver(String),
 }
 
-/// Run one script in a fresh `z3` process, writing it to stdin.
-pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer {
-    run_script(z3, script, timeout_ms).map_or_else(|e| e, |out| parse_answer(&out, values))
+/// Run one script in a fresh Z3 context.
+pub(crate) fn run_z3(script: &str, rlimit: u32, values: usize) -> Answer {
+    z3::eval(script, rlimit).map_or_else(Answer::Unknown, |out| parse_answer(&out, values))
 }
 
 pub(crate) enum OptBound {
@@ -740,10 +738,10 @@ pub(crate) enum OptBound {
     Open,
 }
 
-pub(crate) fn run_optimize(z3: &str, script: &str, timeout_ms: u32, values: usize) -> (Answer, Option<OptBound>) {
-    let stdout = match run_script(z3, script, timeout_ms) {
+pub(crate) fn run_optimize(script: &str, rlimit: u32, values: usize) -> (Answer, Option<OptBound>) {
+    let stdout = match z3::eval(script, rlimit) {
         Ok(stdout) => stdout,
-        Err(e) => return (e, None),
+        Err(e) => return (Answer::Unknown(e), None),
     };
     let output = parse_sexps(&stdout);
     let bound = output.iter().find_map(|s| {
@@ -794,33 +792,49 @@ fn has_atom(s: &Sexp, name: &str) -> bool {
     }
 }
 
-fn run_script(z3: &str, script: &str, timeout_ms: u32) -> Result<String, Answer> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let hard_secs = timeout_ms / 1000 + 5;
-    let child = Command::new(z3)
-        .args(["-in", "-smt2", &format!("-T:{hard_secs}")])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    let mut child = match child {
-        Ok(c) => c,
-        Err(e) => return Err(Answer::NoSolver(format!("cannot run `{z3}`: {e}"))),
-    };
-    let Some(mut stdin) = child.stdin.take() else {
-        return Err(Answer::Unknown("z3 has no stdin".into()));
-    };
-    // Write from another thread: z3 may fill its stdout pipe before reading all of stdin.
-    let output = std::thread::scope(|s| {
-        s.spawn(move || {
-            let _ = stdin.write_all(script.as_bytes());
-        });
-        child.wait_with_output()
-    });
-    match output {
-        Ok(o) => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
-        Err(e) => Err(Answer::Unknown(format!("z3 failed: {e}"))),
+mod z3 {
+    use std::ffi::{CStr, CString};
+    use std::sync::Mutex;
+    use z3_sys::*;
+
+    static SETTINGS: Mutex<()> = Mutex::new(());
+
+    // Z3 puts SMT-LIB errors in the output, including get-value after unsat.
+    extern "C" fn on_error(_: Z3_context, _: Z3_error_code) {}
+
+    pub(super) fn eval(script: &str, rlimit: u32) -> Result<String, String> {
+        let (timeout, body) = script.split_once('\n')
+            .filter(|(line, _)| line.starts_with("(set-option :timeout "))
+            .ok_or("z3 script is missing its timeout option")?;
+        let setup = CString::new(format!("{timeout}\n(set-option :reproducible-resource-limit {rlimit})"))
+            .map_err(|_| "z3 settings contain a NUL byte")?;
+        let body = CString::new(body).map_err(|_| "z3 script contains a NUL byte")?;
+        // SAFETY: The context stays on this thread. Copy its output before deleting it.
+        unsafe {
+            let config = Z3_mk_config().ok_or("could not create z3 configuration")?;
+            // The RC constructor makes Z3 throw on internal failures instead of exiting.
+            let context = Z3_mk_context_rc(config);
+            Z3_del_config(config);
+            let context = context.ok_or("could not create z3 context")?;
+            Z3_set_error_handler(context, Some(on_error));
+            // `:timeout` uses a global parameter before copying it into this context.
+            let setup_output = {
+                let _guard = SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
+                Z3_eval_smtlib2_string(context, setup.as_ptr())
+            };
+            let output = if Z3_get_error_code(context) == Z3_error_code::Ok {
+                Z3_eval_smtlib2_string(context, body.as_ptr())
+            } else {
+                setup_output
+            };
+            let result = if output.is_null() {
+                Err("z3 did not return script output".into())
+            } else {
+                Ok(CStr::from_ptr(output).to_string_lossy().into_owned())
+            };
+            Z3_del_context(context);
+            result
+        }
     }
 }
 
@@ -846,11 +860,11 @@ fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
             }
             Sexp::List(items) => match items.first() {
                 Some(Sexp::Atom(head)) if head == "error" => {
-                    if status.is_none() {
-                        let msg = match items.get(1) {
-                            Some(Sexp::Str(m)) => m.clone(),
-                            _ => String::new(),
-                        };
+                    let msg = match items.get(1) {
+                        Some(Sexp::Str(m)) => m.as_str(),
+                        _ => "",
+                    };
+                    if !matches!(status, Some("unsat" | "unknown")) || !msg.ends_with("model is not available") {
                         return Answer::Unknown(format!("z3 error: {msg}"));
                     }
                 }
@@ -883,7 +897,7 @@ fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
         },
         Some("unsat") => Answer::Unsat,
         Some(_) => Answer::Unknown(if reason.is_empty() { "the solver gave up".into() } else { reason }),
-        None if stdout.trim().is_empty() => Answer::Unknown("no answer from z3 (timeout)".into()),
+        None if stdout.trim().is_empty() => Answer::Unknown("no answer from z3".into()),
         None => Answer::Unknown(format!("unexpected z3 output: {}", stdout.chars().take(200).collect::<String>())),
     }
 }
@@ -3402,6 +3416,7 @@ mod tests {
         assert_eq!(answer, Answer::Sat(vec![Some(MVal::Num(BigRational::new(23.into(), 2.into())))]));
         assert_eq!(parse_answer("unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n", 1), Answer::Unsat);
         assert_eq!(parse_answer("(error \"line 3: unknown constant\")\nsat\n", 0), Answer::Unknown("z3 error: line 3: unknown constant".into()));
+        assert!(matches!(run_z3("(set-option :timeout 0)\n(check-sat)\n(assert undeclared)", 0, 0), Answer::Unknown(reason) if reason.contains("undeclared")));
         assert_eq!(unescape_string("caf\\u{e9}"), "café");
         assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
     }

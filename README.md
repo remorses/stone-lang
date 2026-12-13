@@ -94,16 +94,18 @@ Full reference: [docs/spec.md](docs/spec.md). Examples (Italian corporate tax an
 
 ## Install
 
-```
-brew install z3          # the checker calls the z3 binary
-cargo install --path .
+Build from the repository with Cargo, CMake 3.26+, Python 3, and a C++20 compiler.
+The first build takes several minutes because Cargo compiles Z3 and links it into Stone. No separate Z3 install is needed.
+
+```bash
+cargo install --path . --locked
 ```
 
 ## How it works
 
 ```
  .stone ─▶ lexer ─▶ parser ─▶ AST ─▶ loader ─▶ typeck ─▶ typed IR ─┬─▶ eval      facts in, value + trace out
-                                                                └─▶ smt       IR ─▶ SMT-LIB ─▶ z3 ─▶ witness
+                                                                └─▶ smt       IR ─▶ SMT-LIB ─▶ embedded Z3
 ```
 
 The interpreter and the symbolic compiler implement the same semantics twice, like [Cedar](https://github.com/cedar-policy/cedar)'s evaluator and SymCC. The lexer follows [Ruff](https://github.com/astral-sh/ruff)'s Python lexer. Details: [AGENTS.md](AGENTS.md), [docs/references.md](docs/references.md).

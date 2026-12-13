@@ -22,8 +22,8 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
      ▼                        ▼
  eval.rs + value.rs        analysis.rs + smt.rs
  the judge: facts (JSON)   the drafter: compile IR to SMT-LIB terms (Cedar SymCC style),
- in, value + rule trace    run `z3`, report conflicts, gaps, dead rules, missing keys,
- out                       failed @check properties with witnesses
+ in, value + rule trace    embedded Z3 finds conflicts, gaps, dead rules, missing keys, and
+ out                       failed @check properties, with witnesses
      │                        │
      └──────────┬─────────────┘
                 ▼
@@ -34,6 +34,7 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
 - `ast.rs`: untyped syntax tree. `ir.rs`: typed core IR; the only input of `eval` and `smt`.
 - `eval.rs` and `smt.rs` implement the same semantics twice (concrete and symbolic), like Cedar's evaluator and SymCC. Keep them in sync: a rule group must mean the same in both (docs/spec.md section 5).
 - The compiler validates call cycles after merging amendments. The checker analyzes definitions in the named files and encodes imported calls as needed.
+- `smt.rs` evaluates each SMT-LIB query in a fresh Z3 context. Cargo builds and statically links Z3. The first build needs CMake 3.26+, Python 3, and a C++20 compiler, and takes several minutes.
 - `value.rs`: runtime values, exact rationals (never floats), dates as days since 1970, JSON in and out.
 
 ## Rules for contributors

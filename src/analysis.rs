@@ -20,7 +20,7 @@
 //! function's parameters free and its own preconditions (`assume`) holding. Callees are inlined
 //! for their values; their errors stop the caller's path, and they are reported in the callee.
 
-use crate::diag::{Diagnostic, Severity, Span};
+use crate::diag::{Diagnostic, Span};
 use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
 use crate::smt::{self, Answer, ErrorKind, MVal, Model, OptBound, SymFunc, TermId};
 use num_traits::Signed;
@@ -29,9 +29,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct Options {
-    /// Path to the z3 binary.
-    pub z3: String,
     pub timeout_ms: u32,
+    /// Z3 work units per query. Zero disables the limit.
+    pub rlimit: u32,
     /// Calls of one function on the inline stack before its result becomes an unknown value.
     pub unroll: u32,
     /// Symbolic items per list; longer lists make a witness `unknown`, never a wrong proof.
@@ -44,7 +44,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { z3: "z3".into(), timeout_ms: 10_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
+        Options { timeout_ms: 10_000, rlimit: 25_000_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
     }
 }
 
@@ -113,29 +113,12 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
         let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
-    let (outcomes, mut missing) = solve(&mut units, &queries, options);
+    let outcomes = solve(&mut units, &queries, options);
     let extrema: Vec<_> = units.iter_mut().enumerate().map(|(i, unit)| {
-        unit.sym.objective.is_some().then(|| [false, true].map(|maximize| {
-            match explore(program, unit, i, maximize, options) {
-                Ok(status) => status,
-                Err(reason) => {
-                    missing = Some(reason.clone());
-                    Status::Unknown { reason }
-                }
-            }
-        }))
+        unit.sym.objective.is_some().then(|| [false, true].map(|maximize| explore(program, unit, i, maximize, options)))
     }).collect();
-    if let Some(message) = &missing {
-        out.diagnostics.push(Diagnostic {
-            severity: Severity::Error,
-            code: "z3",
-            message: "the z3 solver is not available; results could not be verified".into(),
-            labels: vec![],
-            notes: vec![message.clone(), "install z3 (https://github.com/Z3Prover/z3) or pass its path".into()],
-        });
-    }
     for (unit, extremes) in units.iter().zip(extrema) {
-        report(program, unit, &outcomes, extremes, missing.is_none(), &mut out);
+        report(program, unit, &outcomes, extremes, &mut out);
     }
     out
 }
@@ -258,8 +241,8 @@ enum Outcome {
     Unknown(String),
 }
 
-/// Run every query; returns the outcomes and, when z3 cannot be started, why.
-fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outcome>, Option<String>) {
+/// Run every query.
+fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> Vec<Outcome> {
     let mut asserts: Vec<Vec<TermId>> = Vec::with_capacity(queries.len());
     for q in queries {
         let sym = &mut units[q.unit].sym;
@@ -271,17 +254,12 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
     let jobs: Vec<Option<Job>> = queries.iter().zip(&asserts).map(|(q, a)| job(&units[q.unit], a, options)).collect();
     let mut outcomes = Vec::with_capacity(queries.len());
     let answers = run_batch(&jobs, &queries.iter().collect::<Vec<_>>(), options);
-    let mut missing = None;
     let mut retry: Vec<(usize, Vec<TermId>, Vec<String>)> = Vec::new();
     for (i, answer) in answers.into_iter().enumerate() {
         let unit = &mut units[queries[i].unit];
         outcomes.push(match answer {
             None | Some(Answer::Unsat) => Outcome::Unsat,
             Some(Answer::Unknown(r)) => Outcome::Unknown(r),
-            Some(Answer::NoSolver(m)) => {
-                missing = Some(m.clone());
-                Outcome::Unknown(m)
-            }
             Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &asserts[i], values) {
                 Ok(model) => Outcome::Sat(model),
                 Err(Classified::Bad(r)) => Outcome::Unknown(r),
@@ -301,7 +279,7 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
         refine(units, queries, &mut outcomes, retry, options);
     }
     polish(units, queries, &asserts, &mut outcomes, options);
-    (outcomes, missing)
+    outcomes
 }
 
 /// Ask again the queries whose model reached an approximation, with every approximation excluded.
@@ -314,7 +292,7 @@ fn refine(units: &mut [Unit], queries: &[Query], outcomes: &mut [Outcome], retry
         let needs = format!("a witness may need {}", reasons.join(" and "));
         outcomes[i] = match answer {
             None | Some(Answer::Unsat) => Outcome::Unknown(needs),
-            Some(Answer::Unknown(r) | Answer::NoSolver(r)) => Outcome::Unknown(r),
+            Some(Answer::Unknown(r)) => Outcome::Unknown(r),
             Some(Answer::Sat(values)) => match classify(unit, queries[i].approximations, &a, values) {
                 Ok(model) => Outcome::Sat(model),
                 Err(Classified::Bad(r)) => Outcome::Unknown(r),
@@ -405,7 +383,7 @@ fn job(unit: &Unit, asserts: &[TermId], options: &Options) -> Option<Job> {
     Some(Job { script: unit.sym.terms.script(asserts, &unit.leaves, options.timeout_ms), values: unit.leaves.len() })
 }
 
-/// One z3 process per job, on all cores.
+/// One Z3 context per job, on all cores.
 fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec<Option<Answer>> {
     if options.dump_smt.is_some() {
         for (job, q) in jobs.iter().zip(queries) {
@@ -424,7 +402,7 @@ fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(job) = jobs.get(i) else { break };
                     if let Some(job) = job {
-                        let answer = smt::run_z3(&options.z3, &job.script, options.timeout_ms, job.values);
+                        let answer = smt::run_z3(&job.script, options.rlimit, job.values);
                         results.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(answer);
                     }
                 }
@@ -442,23 +420,22 @@ fn dump_script(options: &Options, unit: usize, label: &str, script: &str) {
     }
 }
 
-fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, options: &Options) -> Result<Status, String> {
+fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, options: &Options) -> Status {
     let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an @explore function");
     let mut asserts = unit.sym.axioms.clone();
     asserts.push(returned);
-    let unknown = |reason: &str| Ok(Status::Unknown { reason: reason.into() });
+    let unknown = |reason: &str| Status::Unknown { reason: reason.into() };
     let name = if maximize { "maximum" } else { "minimum" };
     if unit.sym.terms.as_bool(returned) == Some(false) {
-        return Ok(Status::Explored(Extremum::NoReturn));
+        return Status::Explored(Extremum::NoReturn);
     }
     let script = unit.sym.terms.optimize_script(&asserts, &unit.leaves, options.timeout_ms, objective, maximize);
     dump_script(options, index, name, &script);
-    let (answer, bound) = smt::run_optimize(&options.z3, &script, options.timeout_ms, unit.leaves.len());
+    let (answer, bound) = smt::run_optimize(&script, options.rlimit, unit.leaves.len());
     let values = match answer {
         Answer::Sat(values) => values,
-        Answer::Unsat => return Ok(Status::Explored(Extremum::NoReturn)),
+        Answer::Unsat => return Status::Explored(Extremum::NoReturn),
         Answer::Unknown(reason) => return unknown(&reason),
-        Answer::NoSolver(reason) => return Err(reason),
     };
     let mut model = match classify(unit, unit.sym.approx.len(), &asserts, values) {
         Ok(model) => model,
@@ -468,7 +445,7 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
     let verify = |unit: &Unit, asserts: &[TermId]| {
         let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
         dump_script(options, index, &format!("{name}-verify"), &script);
-        smt::run_z3(&options.z3, &script, options.timeout_ms, 0)
+        smt::run_z3(&script, options.rlimit, 0)
     };
     match bound {
         Some(OptBound::Finite(bound)) => {
@@ -483,11 +460,10 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
                 Answer::Unsat => {
                     let value = unit.sym.render_val(program, &mut model, &smt::Val::Prim(objective), &ty);
                     let witness = unit.sym.witness(program, &mut model);
-                    Ok(Status::Explored(Extremum::Finite { value, witness }))
+                    Status::Explored(Extremum::Finite { value, witness })
                 }
                 Answer::Sat(_) => unknown("another input improves on the solver's reported bound"),
                 Answer::Unknown(reason) => unknown(&reason),
-                Answer::NoSolver(reason) => Err(reason),
             }
         }
         Some(OptBound::Infinite { positive }) if positive == maximize => {
@@ -501,10 +477,9 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
                     Answer::Unsat => {}
                     Answer::Sat(_) => return unknown("the result may be unbounded only because of an approximation"),
                     Answer::Unknown(reason) => return unknown(&reason),
-                    Answer::NoSolver(reason) => return Err(reason),
                 }
             }
-            Ok(Status::Explored(Extremum::Unbounded))
+            Status::Explored(Extremum::Unbounded)
         }
         Some(OptBound::Open) => unknown("the solver reported an open bound, not an attained optimum"),
         _ => unknown("could not read the solver's objective bound"),
@@ -515,11 +490,11 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
 // Findings and diagnostics
 // ---------------------------------------------------------------------------------------------
 
-fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<[Status; 2]>, warn_unknown: bool, out: &mut Analysis) {
+fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<[Status; 2]>, out: &mut Analysis) {
     let f = &unit.owner;
     let name = &f.name;
     let push = |out: &mut Analysis, kind: &'static str, subject: String, span: Span, status: Status, diag: Option<Diagnostic>| {
-        if let (Status::Unknown { reason }, true) = (&status, warn_unknown) {
+        if let Status::Unknown { reason } = &status {
             let what = if kind == "check" { format!("check `{name}`") } else { format!("{kind} ({subject}) in `{name}`") };
             let mut d = Diagnostic::warning("unknown", format!("could not decide {what}"), span).with_note(reason.clone());
             d.labels[0].1 = "not verified".into();

@@ -2,35 +2,27 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Install Stone and run your first law"
 sidebarTitle: Quickstart
-description: "Install Stone and Z3, write a parking ordinance in .stone syntax, run it on JSON facts with --trace, and verify it with stone check."
+description: "Install the Stone CLI, write a parking ordinance in .stone syntax, run it on JSON facts with --trace, and verify it with stone check."
 icon: "lucide:terminal"
 prompt: |
   Write the Quickstart guide from @/README.md, @/src/main.rs, and @/website/snippets/quickstart/parking.stone.
-  Cover installing Z3 and Stone, creating a first .stone file, running with JSON input and --trace,
+  Cover building Stone with embedded Z3, creating a first .stone file, running with JSON input and --trace,
   and running stone check to read a witness.
 ---
 
-Install **Z3** and the **Stone CLI**, write a small parking ordinance, run it on concrete facts, and verify it with the solver in under five minutes.
+Install the **Stone CLI**, write a small parking ordinance, run it on concrete facts, and verify it with the solver.
 
-## 1. Install Stone and Z3
+## 1. Install Stone
 
-Stone's static checker delegates verification queries to the **Z3 binary** on your `PATH`. Install Z3 first, then build the `stone` binary from the repository with Cargo.
+To build Stone from the repository, install **Cargo**, CMake 3.26+, Python 3, and a C++20 compiler. The first build takes several minutes because Cargo compiles Z3 and links it into Stone. You do not need to install Z3 separately.
 
 ```bash
-brew install z3
-cargo install --path .
+cargo install --path . --locked
 ```
 
-<Aside>
-<Tip>
-If `z3` is installed in a non-standard location, pass `--z3 /path/to/z3` to `stone check`.
-</Tip>
-</Aside>
-
-Verify both tools are available:
+Verify that **`stone`** is available:
 
 ```bash
-z3 --version
 stone --help
 ```
 

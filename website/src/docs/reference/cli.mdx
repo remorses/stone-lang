@@ -2,12 +2,12 @@
 $schema: https://holocron.so/frontmatter.json
 title: "CLI commands, flags, and exit codes"
 sidebarTitle: CLI commands
-description: "Reference for stone run and stone check in v0.2, including --at, --input, --root, --trace, --z3, --timeout, entry-closure compilation, and exit codes."
+description: "Reference for stone run and stone check, including date and input flags, solver limits, SMT-LIB dumps, entry-closure compilation, and exit codes."
 icon: "lucide:square-terminal"
 prompt: |
   Write the CLI reference for Stone v0.2 from @/src/main.rs and @/docs/spec.md sections 8, 9, and 10.
   Document stone run, stone check, --at YYYY-MM-DD, entry-closure compilation, named-files-only checking,
-  proved check list, explore lines, grouped trace output, and exit codes.
+  solver limits, SMT-LIB dumps, proved check list, explore lines, grouped trace output, and exit codes.
 ---
 
 The `stone` CLI has **two subcommands**: **`stone run`** evaluates a function on concrete JSON facts, and **`stone check`** runs static checks, Z3 proofs, and `@explore` queries.
@@ -55,10 +55,10 @@ Because `--trace` prints to **stderr** and JSON prints to **stdout**, you can pi
 
 ## `stone check`
 
-Verify rule groups, runtime error reachability, preconditions, class invariants, temporal validity, `@check` properties, and `@explore` extrema with Z3.
+Verify rule groups, runtime error reachability, preconditions, class invariants, temporal validity, `@check` properties, and `@explore` extrema. **Z3** is built into Stone.
 
 ```bash
-stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms] [--at YYYY-MM-DD]
+stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
 ```
 
 ### Arguments and flags
@@ -67,8 +67,9 @@ stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms] [--at YYYY-M
 | ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `<file.stone>...`   | required (1+)           | One or more `.stone` files to analyze (only definitions in these named files are analyzed; callees are encoded only as needed) |
 | `--root <dir>`      | `.` (current directory) | Module root; compiles only the entry closure (errors in unrelated modules under `--root` do not stop the check)                |
-| `--z3 <path>`       | `z3` (from `PATH`)      | Explicit path to the Z3 binary                                                                                                 |
-| `--timeout <ms>`    | `10000` (10 seconds)    | Per-query Z3 timeout in milliseconds                                                                                           |
+| `--timeout <ms>`    | `10000` (10 seconds)    | Wall-clock limit per query. `0` disables it.                                                                                   |
+| `--rlimit <n>`      | `25000000`              | Z3 work units per query, independent of machine speed. `0` disables it.                                                        |
+| `--dump-smt <dir>`  | not set                 | Save generated SMT-LIB scripts to a directory. The scripts include the timeout, but not the work limit.                        |
 | `--at <YYYY-MM-DD>` | any day in `1900..2200` | Pin `today()` to a single date instead of checking across all dates from `1900-01-01` to `2200-12-31`                          |
 
 ### Output format

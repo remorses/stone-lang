@@ -57,7 +57,6 @@ Emitted by `src/analysis.rs` after compilation succeeds.
 | `constant`           | Error           | Reachable runtime error while evaluating a module constant                                                                                         | Fix constant expression                                                                  |
 | `explore`            | Info (`stdout`) | Minimum/maximum results for `@explore` functions (`explored: <val>`, `explored: unbounded`, or `no inputs return a value`)                         | Printed directly before the summary line                                                 |
 | `unknown`            | Warning         | Z3 timed out or hit a symbolic bound (`list_items = 3`, `unroll = 8`, non-linear `@explore`, or unencoded `Norm`)                                  | Increase `--timeout`, add `assume len(xs) <= 3`, or keep `@explore` linear               |
-| `z3`                 | Error           | The `z3` binary could not be launched                                                                                                              | Install Z3 (`brew install z3`) or pass `--z3 <path>`                                     |
 
 ## Runtime diagnostics (`stone run`)
 

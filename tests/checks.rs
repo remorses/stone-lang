@@ -61,7 +61,6 @@ fn check_root(root: &Path) -> Vec<String> {
             let listed: BTreeSet<_> = entries.iter().filter(|e| at_of(e) == at).filter_map(|e| e["file"].as_str()).collect();
             let options = Options { today, ..Options::default() };
             let analysis = analyze_files(&compiled.program, &options, |f| listed.contains(compiled.sources.get(f).path.as_str()));
-            assert!(!analysis.diagnostics.iter().any(|d| d.code == "z3"), "z3 is not available");
             analyses.push((at, analysis));
         }
         let Some((_, analysis)) = analyses.iter().find(|(a, _)| *a == at) else { continue };

@@ -9,8 +9,7 @@ Proposals for files I do not own, and facts other phases should know.
 - `analysis::render_findings(&[Finding]) -> String`: one line per finding, for the CLI and snapshots.
 - `Status::Failed { witness }` has an empty witness for dead rules (nothing to show: no input exists).
 - Diagnostic codes: `conflict`, `gap`, `dead-rule` (warning), `missing-key` (dict key and list index, like eval),
-  `division`, `assert`, `empty`, `date`, `range`, `precondition`, `check-failed`, `cycle`, `unknown` (warning),
-  and one `z3` error (no labels) when the solver cannot be started.
+  `division`, `assert`, `empty`, `date`, `range`, `precondition`, `check-failed`, `cycle`, `unknown` (warning, including solver errors).
 
 ## Proposals
 

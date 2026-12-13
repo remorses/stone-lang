@@ -1,7 +1,7 @@
 //! `stone` CLI.
 //!
 //!   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
-//!   stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms] [--at YYYY-MM-DD]
+//!   stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
 
 use stone::{analysis, eval, value};
 use std::path::{Path, PathBuf};
@@ -10,11 +10,14 @@ use std::process::ExitCode;
 const USAGE: &str = "\
 usage:
   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
-  stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms] [--at YYYY-MM-DD]
+  stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
 
 --root     directory that module paths start from (default: current directory)
 --input    JSON object mapping each parameter name to its value
 --trace    print the rules that applied, in order
+--timeout  wall-clock limit per solver query in milliseconds (0 disables it)
+--rlimit   Z3 work limit per solver query (0 disables it)
+--dump-smt write the SMT-LIB queries to this directory
 --at       date of application: `today()` and the versions in force (run: default today;
            check: default any day of 1900-2200)
 ";
@@ -23,26 +26,31 @@ struct Args {
     positional: Vec<String>,
     input: Option<PathBuf>,
     root: Option<PathBuf>,
-    z3: Option<String>,
     timeout_ms: Option<u32>,
+    rlimit: Option<u32>,
+    dump_smt: Option<PathBuf>,
     trace: bool,
     /// `--at`: days since 1970.
     at: Option<i64>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
-    let mut args = Args { positional: vec![], input: None, root: None, z3: None, timeout_ms: None, trace: false, at: None };
+    let mut args = Args { positional: vec![], input: None, root: None, timeout_ms: None, rlimit: None, dump_smt: None, trace: false, at: None };
     let mut it = raw.iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
         match a.as_str() {
             "--input" => args.input = Some(value("--input")?.into()),
             "--root" => args.root = Some(value("--root")?.into()),
-            "--z3" => args.z3 = Some(value("--z3")?),
             "--timeout" => {
                 let v = value("--timeout")?;
                 args.timeout_ms = Some(v.parse().map_err(|_| format!("--timeout: not a number: {v}"))?);
             }
+            "--rlimit" => {
+                let v = value("--rlimit")?;
+                args.rlimit = Some(v.parse().map_err(|_| format!("--rlimit: not a number: {v}"))?);
+            }
+            "--dump-smt" => args.dump_smt = Some(value("--dump-smt")?.into()),
             "--trace" => args.trace = true,
             "--at" => {
                 let v = value("--at")?;
@@ -189,12 +197,19 @@ fn check(args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     let mut options = analysis::Options::default();
-    if let Some(z3) = &args.z3 {
-        options.z3 = z3.clone();
-    }
     if let Some(t) = args.timeout_ms {
         options.timeout_ms = t;
     }
+    if let Some(n) = args.rlimit {
+        options.rlimit = n;
+    }
+    if let Some(dir) = &args.dump_smt
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        eprintln!("error: cannot create SMT dump directory `{}`: {e}", dir.display());
+        return ExitCode::from(1);
+    }
+    options.dump_smt = args.dump_smt.clone();
     options.today = args.at;
     let result = analysis::analyze_files(&compiled.program, &options, |file| {
         entries.iter().any(|entry| entry == Path::new(&compiled.sources.get(file).path))

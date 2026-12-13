@@ -196,7 +196,7 @@ def suspension_only_against_a_breach(s: Subscription, on: Date):
     assert not may_suspend(s, on) or customer_in_breach(s, on)
 
 
-@expect("check-failed", "real: a suspension before 30 days past due is a provider breach while the customer is in breach too (invoice due 1969-12-31, suspended 1970-01-01); art. 1460 c.c. is for a court")
+@expect("check-failed", "A suspension before an invoice is 30 days past due is a provider breach while the unpaid invoice is a customer breach: both parties are in breach, and art. 1460 c.c. leaves the excuse to a court.")
 @check
 def never_both_in_breach(s: Subscription, on: Date):
     assert not (customer_in_breach(s, on) and provider_in_breach(s, on))

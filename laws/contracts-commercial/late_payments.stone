@@ -93,7 +93,7 @@ def days_in(s: Int, first: Date, last: Date) -> Int:
     return max(after_last - from_day, 0)
 
 
-@expect("missing-key", "a semester with no ECB rate in the given dict is a real fact gap, kept (README); witness: all ecb rates missing")
+@expect("missing-key", "a semester with no ECB rate in the given dict is a real fact gap, kept (README)")
 @expect("unknown", "the sum over semesters calls days_in per semester; a witness may need lists longer than 3 items (the semester range)")
 def late_interest(t: Terms, amount: Money, due: Date, until: Date, ecb: dict[Date, Percent]) -> Money:
     """Simple daily interest from the day after `due` to `until`, at the rate of each semester."""

@@ -1,6 +1,7 @@
 //! Runs `stone check` on every file listed in `examples/checks.json` and compares the failed
 //! findings `(kind, function)` and the proved `@check` functions with the expected ones.
-//! One analysis of the whole examples root; findings are split by the file of their span.
+//! One analysis of the whole examples root (one per `"at"` date); findings are split by the
+//! file of their span.
 //! Unknown results are ignored: they depend on solver limits, not on the law.
 
 use stone::analysis::{Finding, Options, Status, analyze};
@@ -44,12 +45,19 @@ fn check_root(root: &Path) -> Vec<String> {
     if compiled.has_errors() {
         return vec![format!("{}:\n{}", root.display(), compiled.sources.render(&compiled.diagnostics))];
     }
-    let analysis = analyze(&compiled.program, &Options::default());
-    assert!(!analysis.diagnostics.iter().any(|d| d.code == "z3"), "z3 is not available");
-
+    // One analysis per date of application: entries without `"at"` check every day.
+    let mut analyses: Vec<(Option<&str>, stone::analysis::Analysis)> = Vec::new();
     let mut failures = Vec::new();
     for entry in &entries {
         let file = entry["file"].as_str().expect("file");
+        let at = entry.get("at").and_then(|v| v.as_str());
+        if !analyses.iter().any(|(a, _)| *a == at) {
+            let today = at.map(|d| stone::value::parse_date(d).unwrap_or_else(|| panic!("{file}: bad \"at\" {d}")));
+            let analysis = analyze(&compiled.program, &Options { today, ..Options::default() });
+            assert!(!analysis.diagnostics.iter().any(|d| d.code == "z3"), "z3 is not available");
+            analyses.push((at, analysis));
+        }
+        let Some((_, analysis)) = analyses.iter().find(|(a, _)| *a == at) else { continue };
         let in_file: Vec<&Finding> =
             analysis.findings.iter().filter(|f| compiled.sources.get(f.span.file).path == file).collect();
         let failed: BTreeSet<(String, String)> = in_file

@@ -167,6 +167,8 @@ impl P {
             body,
             is_check,
             is_amendment: false,
+            in_force: Window::default(),
+            versions: vec![],
             span: sp(900),
         });
         id

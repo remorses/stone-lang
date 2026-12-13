@@ -1054,6 +1054,8 @@ pub enum ErrorKind {
     Range,
     /// A call that can break the callee's `assume` (a precondition).
     Precondition,
+    /// A call to a function not in force at `today()` (eval's `repealed`).
+    Repealed,
 }
 
 impl ErrorKind {
@@ -1066,6 +1068,7 @@ impl ErrorKind {
             ErrorKind::Date => "date",
             ErrorKind::Range => "range",
             ErrorKind::Precondition => "precondition",
+            ErrorKind::Repealed => "repealed-reference",
         }
     }
 }
@@ -1074,7 +1077,7 @@ impl ErrorKind {
 pub struct Site {
     pub kind: ErrorKind,
     pub span: Span,
-    /// For `Precondition`: the callee and its `assume`.
+    /// For `Precondition`: the callee and its `assume`. For `Repealed`: the callee and its `@in_force`.
     pub precondition: Option<(FuncId, Span)>,
     pub guard: TermId,
 }
@@ -1120,7 +1123,14 @@ pub struct Config {
     pub unroll: u32,
     /// Symbolic items per list.
     pub list_items: u32,
+    /// `today()` fixed (`stone check --at`), else a symbolic date in `TODAY_RANGE`.
+    pub today: Option<i64>,
 }
+
+/// Name of the symbolic `today()`; parentheses keep it apart from parameter names.
+pub const TODAY: &str = "today()";
+/// Years a symbolic `today()` ranges over.
+const TODAY_YEARS: (i64, i64) = (1900, 2200);
 
 /// One function compiled with its parameters as symbolic inputs.
 pub struct SymFunc {
@@ -1176,6 +1186,14 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
         params.push((local.name.clone(), local.ty.clone()));
     }
     cx.frames.push(Frame { func: Some(func), call: f.span, env });
+    // A function (one version) is analyzed while it is in force, like an `assume` at its start.
+    if !f.in_force.always() {
+        let ok = cx.repeals_ok(func, f.span);
+        let window = cx.window_holds(&f.in_force);
+        let in_force = cx.t.and([ok, window]);
+        let out = cx.t.not(in_force);
+        cx.add_err(out);
+    }
     let tt = cx.t.bool(true);
     cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
     cx.finish(params)
@@ -1720,8 +1738,93 @@ impl<'p> Ctx<'p> {
         v
     }
 
+    /// A call runs the version in force at `today()` (the first one, as `eval.rs` picks);
+    /// none in force is a `Repealed` error of the caller.
     fn call(&mut self, id: FuncId, args: &[Expr], ty: &Type, span: Span) -> Val {
         let vals: Vec<Val> = args.iter().map(|a| self.expr(a)).collect();
+        let program = self.program;
+        let f = program.func(id);
+        if f.versions.is_empty() && f.in_force.always() {
+            let tt = self.tt();
+            return self.inline(id, vals, tt, ty, span);
+        }
+        let ok = self.repeals_ok(id, span);
+        let versions = if f.versions.is_empty() { vec![id] } else { f.versions.clone() };
+        let mut taken = self.ff();
+        let mut picks = Vec::with_capacity(versions.len());
+        for v in versions {
+            let window = self.window_holds(&program.func(v).in_force);
+            let first = self.t.not(taken);
+            let c = self.t.and([ok, window, first]);
+            taken = self.t.or([taken, c]);
+            picks.push((v, c));
+        }
+        let none = self.t.not(taken);
+        let live = self.live();
+        let guard = self.t.and([live, none]);
+        if self.t.as_bool(guard) != Some(false) {
+            if self.root() {
+                self.sites.push(Site { kind: ErrorKind::Repealed, span, precondition: Some((id, f.in_force.span)), guard });
+            }
+            self.add_err(guard);
+        }
+        let mut out = self.default(ty);
+        for (v, c) in picks.into_iter().rev() {
+            if self.t.as_bool(c) != Some(false) {
+                let x = self.inline(v, vals.clone(), c, ty, span);
+                out = self.merge(c, x, out);
+            }
+        }
+        out
+    }
+
+    /// `today()`: fixed by `Config::today`, else a date in `TODAY_YEARS`.
+    fn today(&mut self) -> TermId {
+        if let Some(d) = self.cfg.today {
+            return self.t.int(d);
+        }
+        let (t, new) = self.t.var(TODAY, Sort::Int);
+        if new {
+            let lo = self.t.int(value::days_from_civil(TODAY_YEARS.0, 1, 1));
+            let hi = self.t.int(value::days_from_civil(TODAY_YEARS.1, 12, 31));
+            let a = self.t.le(lo, t);
+            let b = self.t.le(t, hi);
+            let axiom = self.t.and([a, b]);
+            self.axioms.push(axiom);
+        }
+        t
+    }
+
+    /// `today()` is inside the literal window.
+    fn window_holds(&mut self, w: &crate::ir::Window) -> TermId {
+        let mut conds = Vec::new();
+        if let Some(s) = w.since {
+            let today = self.today();
+            let s = self.t.int(s);
+            conds.push(self.t.le(s, today));
+        }
+        if let Some(u) = w.until {
+            let today = self.today();
+            let u = self.t.int(u);
+            conds.push(self.t.lt(today, u));
+        }
+        self.t.and(conds)
+    }
+
+    /// `today()` is before every repeal date of `f`; each date is a call, whose errors stop the path.
+    fn repeals_ok(&mut self, f: FuncId, span: Span) -> TermId {
+        let mut conds = Vec::new();
+        for r in self.program.func(f).in_force.repealed_by.clone() {
+            let v = self.call(r, &[], &Type::Date, span);
+            let date = self.prim_of(&v, &Type::Date);
+            let today = self.today();
+            conds.push(self.t.lt(today, date));
+        }
+        self.t.and(conds)
+    }
+
+    /// Inline the body of `id` with `vals` as its parameters, entered where `cond` holds.
+    fn inline(&mut self, id: FuncId, vals: Vec<Val>, cond: TermId, ty: &Type, span: Span) -> Val {
         let program = self.program;
         let f = program.func(id);
         let depth = self.frames.iter().filter(|fr| fr.func == Some(id)).count();
@@ -1739,8 +1842,7 @@ impl<'p> Ctx<'p> {
             }
         }
         self.frames.push(Frame { func: Some(id), call: span, env });
-        let tt = self.tt();
-        let v = self.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+        let v = self.scoped(cond, &f.ret, |cx| cx.block(&f.body));
         self.frames.pop();
         v
     }
@@ -2049,6 +2151,19 @@ impl<'p> Ctx<'p> {
                 self.fail(ErrorKind::Date, span, bad);
                 r
             }
+            Builtin::MonthsBetween => {
+                let a = self.arg(args, 0, &Type::Date);
+                let b = self.arg(args, 1, &Type::Date);
+                self.months_between(a, b)
+            }
+            Builtin::EndOfMonth => {
+                let d = self.arg(args, 0, &Type::Date);
+                let (y, m, dd) = self.civil_from_days(d);
+                let dim = self.days_in_month(y, m);
+                let rest = self.t.sub(dim, dd);
+                self.t.add(d, rest)
+            }
+            Builtin::Today => self.today(),
             Builtin::Year | Builtin::Month | Builtin::Day => {
                 let d = self.arg(args, 0, &Type::Date);
                 let (y, m, dd) = self.civil_from_days(d);
@@ -2273,6 +2388,26 @@ impl<'p> Ctx<'p> {
         let shorter = self.t.lt(dim, d);
         let d2 = self.t.ite(shorter, dim, d);
         self.days_from_civil(y2, m2, d2)
+    }
+
+    /// `months_between(a, b)` as `value::months_between`: the month difference, one less when
+    /// `add_months` overshoots `b` (one more when going back).
+    fn months_between(&mut self, a: TermId, b: TermId) -> TermId {
+        let (ya, ma, _) = self.civil_from_days(a);
+        let (yb, mb, _) = self.civil_from_days(b);
+        let years = self.t.sub(yb, ya);
+        let n = self.t.mul_int(years, 12);
+        let n = self.t.add(n, mb);
+        let n = self.t.sub(n, ma);
+        let x = self.add_months(a, n);
+        let forward = self.t.le(a, b);
+        let over = self.t.lt(b, x);
+        let under = self.t.lt(x, b);
+        let less = self.t.add_int(n, -1);
+        let more = self.t.add_int(n, 1);
+        let fwd = self.t.ite(over, less, n);
+        let back = self.t.ite(under, more, n);
+        self.t.ite(forward, fwd, back)
     }
 
     // ---- values ----
@@ -2537,7 +2672,11 @@ fn same(a: &Val, b: &Val) -> bool {
 impl SymFunc {
     /// Every parameter as `name = value`. Parts the law never reads show their default value.
     pub fn witness(&self, program: &Program, model: &mut Model) -> String {
-        let parts: Vec<String> = self.params.iter().map(|(name, ty)| format!("{name} = {}", self.render_input(program, model, name, &[], ty))).collect();
+        let mut parts: Vec<String> = self.params.iter().map(|(name, ty)| format!("{name} = {}", self.render_input(program, model, name, &[], ty))).collect();
+        // The date of application, when the law depends on it.
+        if self.terms.find_var(TODAY).is_some() {
+            parts.push(format!("{TODAY} = {}", self.render_input(program, model, TODAY, &[], &Type::Date)));
+        }
         parts.join(", ")
     }
 

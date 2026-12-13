@@ -72,6 +72,44 @@ pub fn days_in_month(y: i64, m: u32) -> u32 {
     (next - days_from_civil(y, m, 1)) as u32
 }
 
+/// `add_months(d, n)`: same day `n` months later, clamped to the last day of a shorter month.
+/// `n` must be small enough (callers bound it) for the year to stay in range.
+pub fn add_months(days: i64, n: i64) -> i64 {
+    let (y, m, d) = civil_from_days(days);
+    let total = y * 12 + (m as i64 - 1) + n;
+    let (ny, nm) = (total.div_euclid(12), (total.rem_euclid(12) + 1) as u32);
+    days_from_civil(ny, nm, d.min(days_in_month(ny, nm)))
+}
+
+/// Whole months from `a` to `b`, truncated toward zero and anchored at `a` (dateutil's
+/// `relativedelta(b, a)` in months): for `a <= b` the largest `n` with `add_months(a, n) <= b`,
+/// for `b < a` the smallest `n` with `add_months(a, n) >= b`. 31 Jan to 28 Feb is 1.
+pub fn months_between(a: i64, b: i64) -> i64 {
+    let (ya, ma, _) = civil_from_days(a);
+    let (yb, mb, _) = civil_from_days(b);
+    let n = 12 * (yb - ya) + mb as i64 - ma as i64;
+    let x = add_months(a, n);
+    if a <= b && b < x {
+        n - 1
+    } else if b < a && x < b {
+        n + 1
+    } else {
+        n
+    }
+}
+
+/// The last day of the month of `days`.
+pub fn end_of_month(days: i64) -> i64 {
+    let (y, m, d) = civil_from_days(days);
+    days + (days_in_month(y, m) - d) as i64
+}
+
+/// Today's date in UTC, as days since 1970: the default date of application.
+pub fn system_today() -> i64 {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    (secs / 86_400) as i64
+}
+
 pub fn format_date(days: i64) -> String {
     let (y, m, d) = civil_from_days(days);
     format!("{y:04}-{m:02}-{d:02}")

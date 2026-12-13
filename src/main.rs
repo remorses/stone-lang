@@ -1,7 +1,7 @@
 //! `stone` CLI.
 //!
-//!   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace]
-//!   stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms]
+//!   stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
+//!   stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms] [--at YYYY-MM-DD]
 
 use stone::{analysis, eval, value};
 use std::path::{Path, PathBuf};
@@ -9,12 +9,14 @@ use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage:
-  stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace]
-  stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms]
+  stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [--at YYYY-MM-DD]
+  stone check <file.stone>... [--root dir] [--z3 path] [--timeout ms] [--at YYYY-MM-DD]
 
 --root     directory that module paths start from (default: current directory)
 --input    JSON object mapping each parameter name to its value
 --trace    print the rules that applied, in order
+--at       date of application: `today()` and the versions in force (run: default today;
+           check: default any day of 1900-2200)
 ";
 
 struct Args {
@@ -24,10 +26,12 @@ struct Args {
     z3: Option<String>,
     timeout_ms: Option<u32>,
     trace: bool,
+    /// `--at`: days since 1970.
+    at: Option<i64>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
-    let mut args = Args { positional: vec![], input: None, root: None, z3: None, timeout_ms: None, trace: false };
+    let mut args = Args { positional: vec![], input: None, root: None, z3: None, timeout_ms: None, trace: false, at: None };
     let mut it = raw.iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
@@ -40,6 +44,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 args.timeout_ms = Some(v.parse().map_err(|_| format!("--timeout: not a number: {v}"))?);
             }
             "--trace" => args.trace = true,
+            "--at" => {
+                let v = value("--at")?;
+                args.at = Some(stone::value::parse_date(&v).ok_or(format!("--at: not a date like 2026-12-08: {v}"))?);
+            }
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => args.positional.push(a.clone()),
@@ -164,7 +172,8 @@ fn run(args: &Args) -> ExitCode {
             }
         }
     }
-    match eval::call(program, fid, values) {
+    let today = args.at.unwrap_or_else(value::system_today);
+    match eval::call_at(program, fid, values, today) {
         Ok((result, trace)) => {
             if args.trace {
                 eprint!("{}", eval::render_trace(program, &trace));
@@ -196,6 +205,7 @@ fn check(args: &Args) -> ExitCode {
     if let Some(t) = args.timeout_ms {
         options.timeout_ms = t;
     }
+    options.today = args.at;
     let result = analysis::analyze(&compiled.program, &options);
     // Report only findings located in the files named on the command line.
     let wanted: Vec<String> = entry_paths(args, &args.positional).iter().map(|p| p.to_string_lossy().into_owned()).collect();

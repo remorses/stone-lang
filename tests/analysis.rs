@@ -55,6 +55,8 @@ impl B {
             body: vec![],
             is_check: false,
             is_amendment: false,
+            in_force: Window::default(),
+            versions: vec![],
             span,
         });
         id

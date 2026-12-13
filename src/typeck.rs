@@ -3044,18 +3044,33 @@ def f(o: Ok) -> Int:
     }
 
     #[test]
-    fn loader_reads_files_under_root() {
+    fn loader_follows_imports_and_amendments_but_ignores_other_errors() {
         let root = std::env::temp_dir().join(format!("stone-loader-{}", std::process::id()));
         std::fs::create_dir_all(root.join("usc/t26")).unwrap();
         std::fs::write(root.join("usc/t26/s164.stone"), "CAP = $10_000\n").unwrap();
-        std::fs::write(root.join("main.stone"), "from usc.t26.s164 import CAP\n\ndef cap() -> Money:\n    return CAP\n").unwrap();
+        std::fs::write(root.join("main.stone"), "from usc.t26.s164 import CAP\n\ndef cap() -> Money:\n    rule \"base\": return CAP\n").unwrap();
+        std::fs::write(root.join("extra.stone"), "from main import cap\nfrom helper import greater\n\n@amends(cap)\ndef bump() -> Money:\n    rule \"amend\" if True, beats \"base\": return greater()\n").unwrap();
+        std::fs::write(root.join("helper.stone"), "def greater() -> Money:\n    rule \"initial\": return $20_000\n").unwrap();
+        std::fs::write(root.join("second.stone"), "@amends(helper.greater)\ndef raise_again() -> Money:\n    rule \"later\" if True, beats \"initial\": return $30_000\n").unwrap();
+        std::fs::write(root.join("not_in_scope.stone"), "def unfinished(:\n").unwrap();
+        std::fs::write(root.join("also_not_in_scope.stone"), "from main import no_such_function\n").unwrap();
         let c = crate::compile_files(&root, &[root.join("main.stone")]);
-        let out = format!("{}{}", c.sources.render(&c.diagnostics), dump(&c.program));
+        let out = match c.program.find_func("main.cap").filter(|_| !c.has_errors()) {
+            Some(id) => {
+                let (v, trace) = crate::eval::call(&c.program, id, vec![]).unwrap();
+                format!("{}\n{}", crate::value::to_json(&c.program, &crate::ir::Type::Money, &v), crate::eval::render_trace(&c.program, &trace))
+            }
+            None => c.sources.render(&c.diagnostics),
+        };
         std::fs::remove_dir_all(&root).ok();
-        insta::assert_snapshot!(out, @"
-        const usc.t26.s164.CAP: Money = $10000
-        def main.cap() -> Money
-          return CAP
-        ");
+        insta::assert_snapshot!(out, @r#"
+        "30000"
+        main.cap = 30000
+          applicable: "base", "amend"
+          by "amend"
+          helper.greater = 30000
+            applicable: "initial", "later"
+            by "later"
+        "#);
     }
 }

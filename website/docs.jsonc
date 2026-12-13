@@ -70,6 +70,7 @@
             "pages": [
               "docs/guides/preconditions",
               "docs/guides/checks",
+              "docs/guides/state-machines",
               "docs/guides/explore",
               "docs/guides/duties",
               "docs/guides/contracts",

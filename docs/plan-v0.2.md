@@ -31,7 +31,7 @@ Rule: keep the language small and Pythonic. Prefer a decorator, a builtin or an 
 13. **Done: `@explore`.** Report the minimum and maximum of a returned value with witnesses (Z3 Optimize).
 14. **Done: shared amendments** (contracts-work). `@amends(pay, bonus)` applies one statute to named clauses with matching signatures. Each target resolves its own `beats` cites.
 15. **Lists**: done for comprehensions `[e for x in xs if c]` and `+` on lists and text. Open: `fold` for running balances over dated events (contracts-work, contracts-commercial).
-16. Norm lifecycle (fulfilled / breached / excused), conditional duties, daily penalties (contracts). Bigger design; after the above.
+16. **Partially done** (`docs/plan-state-machines.md`, `docs/spec.md` section 12): Norm lifecycle (`pending`, `fulfilled`, `breached`, `excused` via `fulfill`/`breach`/`excuse`, `is_pending`/`is_fulfilled`/`is_breached`/`is_excused`/`is_overdue`, readable `n.by`/`n.action`/`n.kind` in `eval` and Z3) and state-machine invariants (`@invariant` induction + bounded traces). Still open: first-class daily penalties.
 17. Smaller: `**` power (**done**, constant exponent), `min`/`max` on dates (**done**), `by=` on `may` (**done**), modulo, durations (`months_between`, `end_of_month` **done**; days are `b - a`), dict literals (**done**, and iterating a dict's keys). Done: trace shows call arguments and groups repeated calls.
 
 ## Checker output

@@ -1,0 +1,117 @@
+"""Notification worker queue without an idempotency key (buggy version).
+
+Two workers (`W1`, `W2`) pull a notification job from a queue, send it to an external delivery
+provider, and then mark the job `SENT` in the database. If a worker crashes after `SEND` and
+before `MARK_SENT`, the job's lease expires and returns to `QUEUED` for retry.
+
+Because the external provider has no idempotency key, a retry delivers the notification a second
+time. `stone check` finds the shortest 5-step interleaving automatically via bounded trace search.
+"""
+
+
+class Worker(Enum):
+    W1
+    W2
+
+
+class JobStatus(Enum):
+    QUEUED
+    IN_PROGRESS
+    SENT
+
+
+class Action(Enum):
+    CLAIM                           # worker claims a QUEUED job
+    SEND                            # worker calls the external provider to deliver the notification
+    MARK_SENT                       # worker writes SENT back to the database
+    CRASH                           # worker crashes; its lease expires and the job returns to QUEUED
+
+
+class Event:
+    worker: Worker
+    action: Action
+
+
+class State:
+    db_status: JobStatus
+    w1_claimed: Bool
+    w1_sent: Bool
+    w2_claimed: Bool
+    w2_sent: Bool
+    deliveries: Int
+    assume deliveries >= 0
+
+
+def init() -> State:
+    return State(
+        db_status=QUEUED,
+        w1_claimed=False,
+        w1_sent=False,
+        w2_claimed=False,
+        w2_sent=False,
+        deliveries=0,
+    )
+
+
+def worker_claimed(s: State, w: Worker) -> Bool:
+    match w:
+        case W1: return s.w1_claimed
+        case W2: return s.w2_claimed
+
+
+def worker_sent(s: State, w: Worker) -> Bool:
+    match w:
+        case W1: return s.w1_sent
+        case W2: return s.w2_sent
+
+
+def set_worker(s: State, w: Worker, claimed: Bool, sent: Bool) -> State:
+    match w:
+        case W1: return replace(s, w1_claimed=claimed, w1_sent=sent)
+        case W2: return replace(s, w2_claimed=claimed, w2_sent=sent)
+
+
+def step(s: State, ev: Event) -> State:
+    claimed = worker_claimed(s, ev.worker)
+    sent = worker_sent(s, ev.worker)
+    rule "claim" if ev.action == CLAIM and s.db_status == QUEUED and not claimed:
+        "A worker claims a queued job and marks it in progress."
+        return replace(set_worker(s, ev.worker, True, False), db_status=IN_PROGRESS)
+    rule "send" if ev.action == SEND and claimed and not sent:
+        "The worker delivers the notification to the external provider (before updating the database)."
+        return replace(set_worker(s, ev.worker, True, True), deliveries=s.deliveries + 1)
+    rule "mark-sent" if ev.action == MARK_SENT and claimed and sent:
+        "After delivery succeeds, the worker records SENT in the database."
+        return replace(set_worker(s, ev.worker, False, False), db_status=SENT)
+    rule "crash" if ev.action == CRASH and claimed:
+        "If the worker crashes while holding the job, its local state is lost and an uncompleted job returns to the queue."
+        next_status = QUEUED if s.db_status == IN_PROGRESS else s.db_status
+        return replace(set_worker(s, ev.worker, False, False), db_status=next_status)
+    rule "stutter" else:
+        "Disabled actions have no effect."
+        return s
+
+
+def replay(events: list[Event]) -> State:
+    return reduce(lambda s, ev: step(s, ev), events, init())
+
+
+def deliveries_after(events: list[Event]) -> Int:
+    return replay(events).deliveries
+
+
+@invariant(init=init, step=step, depth=5)
+def no_duplicate_notifications(s: State):
+    """A notification must be delivered to the user at most once."""
+    assert s.deliveries <= 1, "duplicate notification delivered"
+
+
+test "crash between send and mark-sent causes a duplicate notification":
+    s = replay([
+        Event(worker=W1, action=CLAIM),
+        Event(worker=W1, action=SEND),
+        Event(worker=W1, action=CRASH),
+        Event(worker=W2, action=CLAIM),
+        Event(worker=W2, action=SEND),
+    ])
+    assert s.deliveries == 2

@@ -145,6 +145,16 @@ pub struct Test {
     pub span: Span,
 }
 
+/// State-machine specification for an `@invariant` function.
+#[derive(Debug, Clone)]
+pub struct InvariantSpec {
+    pub init: FuncId,
+    pub step: FuncId,
+    /// `Some(k)` for bounded trace checking up to `k` events; `None` for induction.
+    pub depth: Option<u32>,
+    pub span: Span,
+}
+
 #[derive(Debug)]
 pub struct Func {
     pub id: FuncId,
@@ -159,6 +169,8 @@ pub struct Func {
     pub ret: Type,
     pub body: Block,
     pub is_check: bool,
+    /// `@invariant(init=..., step=..., depth=...)` state-machine invariant.
+    pub invariant: Option<InvariantSpec>,
     /// `@amends` functions: their rules were copied into the target; not callable.
     pub is_amendment: bool,
     /// When this function (this version) is in force: `@in_force` and `@repeals` of other laws.
@@ -172,6 +184,10 @@ pub struct Func {
 impl Func {
     pub fn local(&self, id: LocalId) -> &Local {
         &self.locals[id.0 as usize]
+    }
+    /// True for `@check` and `@invariant` property functions.
+    pub fn is_property(&self) -> bool {
+        self.is_check || self.invariant.is_some()
     }
 }
 
@@ -432,6 +448,55 @@ fn iter_uses_prior(iter: &Iter) -> bool {
     }
 }
 
+/// True if `e` references `local`.
+pub fn expr_uses_local(e: &Expr, local: LocalId) -> bool {
+    match &e.kind {
+        ExprKind::Local(l) => *l == local,
+        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Const(_) | ExprKind::Variant { .. } | ExprKind::Prior => false,
+        ExprKind::Some(x)
+        | ExprKind::IntToNum(x)
+        | ExprKind::Unary { expr: x, .. }
+        | ExprKind::Field { base: x, .. }
+        | ExprKind::Unwrap(x)
+        | ExprKind::Fails { expr: x, .. } => expr_uses_local(x, local),
+        ExprKind::Call { args, .. } | ExprKind::Builtin { args, .. } | ExprKind::List(args) | ExprKind::Record { fields: args, .. } => {
+            args.iter().any(|a| expr_uses_local(a, local))
+        }
+        ExprKind::Replace { base, fields } => expr_uses_local(base, local) || fields.iter().any(|(_, v)| expr_uses_local(v, local)),
+        ExprKind::Dict(pairs) => pairs.iter().any(|(k, v)| expr_uses_local(k, local) || expr_uses_local(v, local)),
+        ExprKind::Binary { lhs, rhs, .. } | ExprKind::Index { base: lhs, index: rhs } => {
+            expr_uses_local(lhs, local) || expr_uses_local(rhs, local)
+        }
+        ExprKind::If { cond, then, else_ } => {
+            expr_uses_local(cond, local) || expr_uses_local(then, local) || expr_uses_local(else_, local)
+        }
+        ExprKind::Aggregate { iter, cond, elem, .. } => {
+            iter_uses_local(iter, local) || cond.as_ref().is_some_and(|c| expr_uses_local(c, local)) || expr_uses_local(elem, local)
+        }
+        ExprKind::Next { iter, cond, elem, default } => {
+            iter_uses_local(iter, local)
+                || cond.as_ref().is_some_and(|c| expr_uses_local(c, local))
+                || expr_uses_local(elem, local)
+                || default.as_ref().is_some_and(|d| expr_uses_local(d, local))
+        }
+        ExprKind::ArgExtreme { iter, key, .. } => expr_uses_local(iter, local) || expr_uses_local(key, local),
+        ExprKind::Sorted { iter, key, reverse, .. } => {
+            expr_uses_local(iter, local) || expr_uses_local(key, local) || expr_uses_local(reverse, local)
+        }
+        ExprKind::Reduce { iter, init, body, .. } => {
+            expr_uses_local(iter, local) || expr_uses_local(init, local) || expr_uses_local(body, local)
+        }
+    }
+}
+
+fn iter_uses_local(iter: &Iter, local: LocalId) -> bool {
+    match iter {
+        Iter::Single { iter, .. } => expr_uses_local(iter, local),
+        Iter::Zip { iters, .. } => iters.iter().any(|i| expr_uses_local(i, local)),
+        Iter::Enumerate { iter, start, .. } => expr_uses_local(iter, local) || expr_uses_local(start, local),
+    }
+}
+
 /// Indices of the rules of `group` evaluated by `prior` when read from a rule with `origin`:
 /// the merged group minus `origin`'s own rules, and minus any other relative amendment (an origin
 /// that also uses `prior`) unless `origin` strictly outranks it via `beats` without a cycle.
@@ -529,6 +594,20 @@ pub enum Builtin {
     Must,
     May,
     MustNot,
+    /// Norm lifecycle transitions (`Norm -> Norm`) and queries.
+    Fulfill,
+    Breach,
+    Excuse,
+    IsPending,
+    IsFulfilled,
+    IsBreached,
+    IsExcused,
+    /// `is_overdue(norm, on)`: true iff `norm` is `must`, `pending`, has a `by` date, and `on > by`.
+    IsOverdue,
+    /// Norm field projections: `n.by` (`Optional[Date]`), `n.action` (`Text`), `n.kind` (`Text`).
+    NormBy,
+    NormAction,
+    NormKind,
     /// `x in xs` (args: x, xs): `xs` is a list, or a dict whose keys are searched.
     In,
     /// `x ** n` (args: x, n): `n` is a non-negative `Int` literal.

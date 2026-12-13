@@ -29,6 +29,7 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
         c.lower_const(i, None);
     }
     c.resolve_time();
+    c.resolve_state_invariants();
     for fi in 0..c.funcs.len() {
         c.lower_func(fi);
     }
@@ -44,9 +45,13 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
 
 const BUILTINS: &[&str] = &[
     "min", "max", "abs", "floor", "ceil", "round", "len", "range", "date", "year", "month", "day", "must", "may",
-    "must_not", "add_months", "sum", "any", "all", "count", "today", "months_between", "end_of_month", "replace",
+    "must_not", "fulfill", "breach", "excuse", "is_pending", "is_fulfilled", "is_breached", "is_excused", "is_overdue",
+    "add_months", "sum", "any", "all", "count", "today", "months_between", "end_of_month", "replace",
     "fails", "sorted", "next", "reduce", "zip", "enumerate",
 ];
+
+/// Maximum bounded trace depth accepted by `@invariant(..., depth=k)` and `--depth k`.
+pub const MAX_BMC_DEPTH: u32 = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Def {
@@ -90,6 +95,7 @@ struct FuncSlot<'a> {
     state: FuncState,
     in_force: Option<&'a ast::Decorator>,
     repeals: Option<&'a ast::Expr>,
+    invariant: Option<&'a ast::Decorator>,
 }
 
 /// What the decorators of one `def` say.
@@ -98,6 +104,7 @@ struct Decorations<'a> {
     amends: Vec<&'a ast::Expr>,
     in_force: Option<&'a ast::Decorator>,
     repeals: Option<&'a ast::Expr>,
+    invariant: Option<&'a ast::Decorator>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -263,7 +270,7 @@ impl<'a> Checker<'a> {
                     }
                     ast::Item::Func(f) => {
                         let id = FuncId(self.p.funcs.len() as u32);
-                        let Decorations { is_check, amends, in_force, repeals } = self.decorators(f, id);
+                        let Decorations { is_check, amends, in_force, repeals, invariant } = self.decorators(f, id);
                         self.p.funcs.push(ir::Func {
                             id,
                             name: f.name.name.clone(),
@@ -275,12 +282,13 @@ impl<'a> Checker<'a> {
                             ret: Type::Error,
                             body: vec![],
                             is_check,
+                            invariant: None,
                             is_amendment: !amends.is_empty(),
                             in_force: ir::Window::default(),
                             versions: vec![],
                             span: f.span,
                         });
-                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], state: FuncState::Todo, in_force, repeals });
+                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], state: FuncState::Todo, in_force, repeals, invariant });
                         self.beats.push(vec![]);
                         // A second `def` of a name is a version; `resolve_time` checks it.
                         match self.own[mi].get(&f.name.name) {
@@ -324,6 +332,7 @@ impl<'a> Checker<'a> {
         let mut amends = vec![];
         let mut in_force = None;
         let mut repeals = None;
+        let mut invariant = None;
         for d in &f.decorators {
             match d.name.name.as_str() {
                 "check" => {
@@ -338,6 +347,8 @@ impl<'a> Checker<'a> {
                     }
                     explore = Some(d.span);
                 }
+                "invariant" if invariant.is_some() => self.err("syntax", "`@invariant` is given twice", d.span),
+                "invariant" => invariant = Some(d),
                 "amends" => {
                     if d.args.is_empty() || d.args.iter().any(|a| a.name.is_some()) {
                         self.err("syntax", "`@amends` takes one or more function names: `@amends(f, g)`", d.span);
@@ -353,27 +364,33 @@ impl<'a> Checker<'a> {
                 },
                 other => self.err(
                     "name",
-                    format!("unknown decorator `@{other}`; use `@check`, `@explore`, `@amends(target)`, `@in_force(since=..., until=...)` or `@repeals(target)`"),
+                    format!("unknown decorator `@{other}`; use `@check`, `@invariant`, `@explore`, `@amends(target)`, `@in_force(since=..., until=...)` or `@repeals(target)`"),
                     d.name.span,
                 ),
             }
         }
+        let is_prop = is_check || invariant.is_some();
+        if is_check && invariant.is_some() {
+            self.err("type", "a function cannot be both `@check` and `@invariant`", f.name.span);
+            invariant = None;
+        }
         if let Some(span) = explore {
-            if is_check || !amends.is_empty() {
-                self.err("type", "`@explore` cannot be combined with `@check` or `@amends`", span);
+            if is_prop || !amends.is_empty() {
+                self.err("type", "`@explore` cannot be combined with `@check`, `@invariant` or `@amends`", span);
             } else {
                 self.p.explores.insert(id);
             }
         }
-        if is_check && !amends.is_empty() {
-            self.err("amend", "a function cannot be both `@check` and `@amends`", f.name.span);
+        if is_prop && !amends.is_empty() {
+            let what = if is_check { "`@check`" } else { "`@invariant`" };
+            self.err("amend", format!("a function cannot be both {what} and `@amends`"), f.name.span);
             amends.clear();
         }
-        if repeals.is_some() && (is_check || !amends.is_empty()) {
-            self.err("repeal", "a `@repeals` function cannot be `@check` or `@amends`", f.name.span);
+        if repeals.is_some() && (is_prop || !amends.is_empty()) {
+            self.err("repeal", "a `@repeals` function cannot be `@check`, `@invariant` or `@amends`", f.name.span);
             repeals = None;
         }
-        Decorations { is_check, amends, in_force, repeals }
+        Decorations { is_check, amends, in_force, repeals, invariant }
     }
 
     fn resolve_imports(&mut self) {
@@ -572,9 +589,11 @@ impl<'a> Checker<'a> {
                 let ty = self.resolve_type(mi, &p.ty);
                 locals.push(ir::Local { name: p.name.name.clone(), ty, span: p.name.span });
             }
-            let ret = if self.p.funcs[fi].is_check {
+            let is_prop = self.p.funcs[fi].is_check || self.funcs[fi].invariant.is_some();
+            let ret = if is_prop {
                 if let Some(t) = &def.ret {
-                    self.err("type", "`@check` functions do not return a value; remove `-> ...`", t.span);
+                    let what = if self.p.funcs[fi].is_check { "`@check`" } else { "`@invariant`" };
+                    self.err("type", format!("{what} functions do not return a value; remove `-> ...`"), t.span);
                 }
                 Type::Unit
             } else {
@@ -637,8 +656,9 @@ impl<'a> Checker<'a> {
             self.err("amend", "a function cannot amend itself", e.span);
         } else if tf.is_amendment {
             self.err("amend", format!("`{shown}` is an amendment; amend the function it amends"), e.span);
-        } else if tf.is_check {
-            self.err("amend", format!("`{shown}` is a `@check` function and cannot be amended"), e.span);
+        } else if tf.is_check || self.funcs[t.0 as usize].invariant.is_some() {
+            let what = if tf.is_check { "`@check`" } else { "`@invariant`" };
+            self.err("amend", format!("`{shown}` is a {what} function and cannot be amended"), e.span);
         } else {
             return Some(t);
         }
@@ -760,10 +780,10 @@ impl<'a> Checker<'a> {
         let mut ok = true;
         for &fi in group {
             let (slot, f) = (&self.funcs[fi], &self.p.funcs[fi]);
-            let not_plain = f.is_check || f.is_amendment || slot.repeals.is_some();
+            let not_plain = f.is_check || slot.invariant.is_some() || f.is_amendment || slot.repeals.is_some();
             if slot.in_force.is_none() || not_plain {
                 let note = if not_plain {
-                    "`@check`, `@amends` and `@repeals` functions cannot have versions".to_string()
+                    "`@check`, `@invariant`, `@amends` and `@repeals` functions cannot have versions".to_string()
                 } else {
                     format!("versions of a function need `@in_force(since=..., until=...)` on every `def {name}`")
                 };
@@ -827,13 +847,137 @@ impl<'a> Checker<'a> {
             self.err("repeal", msg, self.funcs[fi].def.name.span);
             return;
         }
-        if t.0 as usize == fi || tf.is_amendment || tf.is_check {
+        if t.0 as usize == fi || tf.is_amendment || tf.is_check || self.funcs[t.0 as usize].invariant.is_some() {
             self.err("repeal", format!("`{shown}` cannot be repealed; repeal a function that laws call"), e.span);
             return;
         }
         let targets = if tf.versions.is_empty() { vec![t] } else { tf.versions.clone() };
         for v in targets {
             self.p.funcs[v.0 as usize].in_force.repealed_by.push(FuncId(fi as u32));
+        }
+    }
+
+    /// Resolve `@invariant(init=..., step=..., depth=...)` decorators and verify matching signatures:
+    ///   `init(c_1: C_1, ..., c_m: C_m) -> S`
+    ///   `step(c_1: C_1, ..., c_m: C_m, state: S, event: E) -> S`
+    ///   `@invariant def inv(c_1: C_1, ..., c_m: C_m, state: S):`
+    fn resolve_state_invariants(&mut self) {
+        for fi in 0..self.funcs.len() {
+            let Some(d) = self.funcs[fi].invariant else { continue };
+            let names = ["init", "step", "depth"];
+            let bound = self.bind_args(&d.args, &names, "@invariant", true);
+            let init_id = match bound[0] {
+                Some(e) => self.resolve_machine_func(fi, e, "init"),
+                None => self.resolve_default_machine_func(fi, "init", d.span),
+            };
+            let step_id = match bound[1] {
+                Some(e) => self.resolve_machine_func(fi, e, "step"),
+                None => self.resolve_default_machine_func(fi, "step", d.span),
+            };
+            let mut depth = None;
+            if let Some(e) = bound[2] {
+                let mut b = Body { module: self.funcs[fi].module, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false, narrow: vec![], in_amendment: false };
+                let x = self.check(&mut b, e, &Type::Int);
+                if !has_error(&x.ty) {
+                    let val = match &x.kind {
+                        K::Lit(Lit::Int(n)) => Some(n.clone()),
+                        _ => match self.comptime(&x) {
+                            Some(value::Value::Int(n)) => Some(n),
+                            _ => None,
+                        },
+                    };
+                    match val.and_then(|n| u32::try_from(&n).ok()) {
+                        Some(n) if n <= MAX_BMC_DEPTH => depth = Some(n),
+                        Some(n) => self.err("invariant", format!("`depth={n}` exceeds the maximum bounded trace depth of {MAX_BMC_DEPTH}"), e.span),
+                        None => self.err("invariant", format!("`depth=` needs a non-negative integer constant from 0 to {MAX_BMC_DEPTH}"), e.span),
+                    }
+                }
+            }
+            let (Some(init), Some(step)) = (init_id, step_id) else { continue };
+            if init.0 as usize == fi || step.0 as usize == fi {
+                self.err("invariant", "an `@invariant` function cannot be its own `init` or `step`", d.span);
+                continue;
+            }
+            let sig = |f: &ir::Func| -> (Vec<Type>, Type) {
+                (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone())
+            };
+            let (init_params, state_ty) = sig(&self.p.funcs[init.0 as usize]);
+            let (step_params, step_ret) = sig(&self.p.funcs[step.0 as usize]);
+            let (inv_params, _) = sig(&self.p.funcs[fi]);
+            let broken = init_params.iter().chain(&step_params).chain(&inv_params).chain([&state_ty, &step_ret]).any(has_error);
+            if broken {
+                continue;
+            }
+            if state_ty == Type::Unit {
+                self.err("invariant", format!("`init` function `{}` must return a state value", self.p.func(init).name), d.span);
+                continue;
+            }
+            let m = init_params.len();
+            let step_ok = step_params.len() == m + 2
+                && step_params[..m] == init_params[..]
+                && step_params[m] == state_ty
+                && step_ret == state_ty;
+            if !step_ok {
+                let mut expected: Vec<String> = init_params.iter().map(|t| self.ty_name(t)).collect();
+                expected.push(self.ty_name(&state_ty));
+                expected.push("Event".into());
+                let msg = format!(
+                    "`step` function `{}` must have signature `({}) -> {}` to match `init` function `{}`",
+                    self.p.func(step).name,
+                    expected.join(", "),
+                    self.ty_name(&state_ty),
+                    self.p.func(init).name,
+                );
+                let diag = Diagnostic::error("invariant", msg, d.span)
+                    .with_label(self.funcs[step.0 as usize].def.name.span, "step defined here");
+                self.diags.push(diag);
+                continue;
+            }
+            let inv_ok = inv_params.len() == m + 1
+                && inv_params[..m] == init_params[..]
+                && inv_params[m] == state_ty;
+            if !inv_ok {
+                let mut expected: Vec<String> = init_params.iter().map(|t| self.ty_name(t)).collect();
+                expected.push(self.ty_name(&state_ty));
+                let msg = format!(
+                    "invariant `{}` must take parameters `({})` to match `init` function `{}`",
+                    self.p.funcs[fi].name,
+                    expected.join(", "),
+                    self.p.func(init).name,
+                );
+                self.err("invariant", msg, self.funcs[fi].def.name.span);
+                continue;
+            }
+            self.p.funcs[fi].invariant = Some(ir::InvariantSpec { init, step, depth, span: d.span });
+        }
+    }
+
+    fn resolve_machine_func(&mut self, fi: usize, e: &'a ast::Expr, role: &str) -> Option<FuncId> {
+        let (t, shown) = self.resolve_func_ref(fi, e, "invariant", "@invariant")?;
+        let tf = &self.p.funcs[t.0 as usize];
+        if tf.is_amendment || tf.is_check || self.funcs[t.0 as usize].invariant.is_some() || self.funcs[t.0 as usize].repeals.is_some() {
+            self.err("invariant", format!("`{shown}` cannot be used as `{role}=` of `@invariant`"), e.span);
+            return None;
+        }
+        Some(t)
+    }
+
+    fn resolve_default_machine_func(&mut self, fi: usize, role: &str, span: Span) -> Option<FuncId> {
+        let mi = self.funcs[fi].module;
+        match self.scope[mi].get(role).copied() {
+            Some(Def::Func(t)) => {
+                let tf = &self.p.funcs[t.0 as usize];
+                if tf.is_amendment || tf.is_check || self.funcs[t.0 as usize].invariant.is_some() || self.funcs[t.0 as usize].repeals.is_some() {
+                    self.err("invariant", format!("`{role}` cannot be used as `{role}=` of `@invariant`"), span);
+                    None
+                } else {
+                    Some(t)
+                }
+            }
+            _ => {
+                self.err("invariant", format!("`@invariant` needs `{role}=...` (or a function named `{role}` in this module)"), span);
+                None
+            }
         }
     }
 
@@ -885,7 +1029,7 @@ impl<'a> Checker<'a> {
         let (def, mi) = (self.funcs[fi].def, self.funcs[fi].module);
         let f = &self.p.funcs[fi];
         let explore = self.p.explores.contains(&f.id);
-        let ctx = if f.is_check { Ctx::Check } else { Ctx::Func };
+        let ctx = if f.is_property() || self.funcs[fi].invariant.is_some() { Ctx::Check } else { Ctx::Func };
         let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
         let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], row: None, at_start: true, narrow: vec![], in_amendment: false };
         let mut body = if f.is_amendment {
@@ -2156,7 +2300,18 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            Type::Optional(inner) if matches!(**inner, Type::Record(_)) => {
+            Type::Norm => match attr.name.as_str() {
+                "by" => mk(K::Builtin { op: Builtin::NormBy, args: vec![base] }, Type::Optional(Box::new(Type::Date)), span),
+                "action" => mk(K::Builtin { op: Builtin::NormAction, args: vec![base] }, Type::Text, span),
+                "kind" => mk(K::Builtin { op: Builtin::NormKind, args: vec![base] }, Type::Text, span),
+                _ => {
+                    let d = Diagnostic::error("name", format!("`Norm` has no field `{}`", attr.name), attr.span)
+                        .with_note("fields: by, action, kind");
+                    self.diags.push(d);
+                    error_expr(span)
+                }
+            },
+            Type::Optional(inner) if matches!(**inner, Type::Record(_) | Type::Norm) => {
                 let msg = format!("this value is `{}` and may be None; test `is not None` first or use `match`", self.ty_name(&base.ty));
                 self.err("type", msg, base.span);
                 error_expr(span)
@@ -2498,8 +2653,9 @@ impl<'a> Checker<'a> {
             self.err("amend", format!("`{name}` is an amendment and cannot be called; call the function it amends"), span);
             return error_expr(span);
         }
-        if func.is_check {
-            self.err("type", format!("`{name}` is a `@check` function and cannot be called"), span);
+        if func.is_property() || self.funcs[f.0 as usize].invariant.is_some() {
+            let what = if func.is_check { "`@check`" } else { "`@invariant`" };
+            self.err("type", format!("`{name}` is a {what} function and cannot be called"), span);
             return error_expr(span);
         }
         if b.ctx == Ctx::Const && !func.params.is_empty() {
@@ -2741,6 +2897,39 @@ impl<'a> Checker<'a> {
                     }
                 };
                 builtin(op, xs, Type::Norm)
+            }
+            "fulfill" | "breach" | "excuse" => {
+                let names = ["norm"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 1, name, span);
+                let n = self.arg_check(b, bound[0], &Type::Norm, span);
+                let op = match name {
+                    "fulfill" => Builtin::Fulfill,
+                    "breach" => Builtin::Breach,
+                    _ => Builtin::Excuse,
+                };
+                builtin(op, vec![n], Type::Norm)
+            }
+            "is_pending" | "is_fulfilled" | "is_breached" | "is_excused" => {
+                let names = ["norm"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 1, name, span);
+                let n = self.arg_check(b, bound[0], &Type::Norm, span);
+                let op = match name {
+                    "is_pending" => Builtin::IsPending,
+                    "is_fulfilled" => Builtin::IsFulfilled,
+                    "is_breached" => Builtin::IsBreached,
+                    _ => Builtin::IsExcused,
+                };
+                builtin(op, vec![n], Type::Bool)
+            }
+            "is_overdue" => {
+                let names = ["norm", "on"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 2, name, span);
+                let n = self.arg_check(b, bound[0], &Type::Norm, span);
+                let on = self.arg_check(b, bound[1], &Type::Date, span);
+                builtin(Builtin::IsOverdue, vec![n, on], Type::Bool)
             }
             "replace" => self.replace(b, args, span),
             "fails" => self.fails(b, args, span),
@@ -3268,6 +3457,11 @@ fn path_of(e: &ir::Expr, row: Option<&(LocalId, ir::Expr)>) -> Option<Path> {
         K::Field { base, index } => {
             let (l, mut fields) = path_of(base, row)?;
             fields.push(*index);
+            Some((l, fields))
+        }
+        K::Builtin { op: Builtin::NormBy, args } if args.len() == 1 => {
+            let (l, mut fields) = path_of(&args[0], row)?;
+            fields.push(u32::MAX);
             Some((l, fields))
         }
         K::Unwrap(x) => path_of(x, row),
@@ -3808,15 +4002,19 @@ pub fn dump(p: &ir::Program) -> String {
     for f in &p.funcs {
         let params: Vec<String> = f.params.iter().map(|l| f.local(*l)).map(|l| format!("{}: {}", l.name, type_name(p, &l.ty))).collect();
         let mut flags = if f.is_check {
-            " @check"
+            " @check".to_string()
+        } else if let Some(inv) = &f.invariant {
+            match inv.depth {
+                Some(d) => format!(" @invariant(init={}, step={}, depth={d})", p.func(inv.init).qualified, p.func(inv.step).qualified),
+                None => format!(" @invariant(init={}, step={})", p.func(inv.init).qualified, p.func(inv.step).qualified),
+            }
         } else if f.is_amendment {
-            " @amends (rules merged into the target)"
+            " @amends (rules merged into the target)".to_string()
         } else if p.explores.contains(&f.id) {
-            " @explore"
+            " @explore".to_string()
         } else {
-            ""
-        }
-        .to_string();
+            String::new()
+        };
         if f.in_force.dated() {
             write!(flags, " @in_force({})", f.in_force.describe()).ok();
         }

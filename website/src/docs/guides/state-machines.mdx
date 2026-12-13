@@ -1,0 +1,180 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "State machines, bounded traces, and deadlines"
+sidebarTitle: State machines
+description: "Verify evolving contracts and concurrent systems with @invariant induction, Apalache-style bounded traces, norm deadlines, and event replay."
+icon: "lucide:git-branch"
+prompt: |
+  Write the State machines guide from @/docs/spec.md section 12, @/docs/plan-state-machines.md,
+  @/website/snippets/state_machines/queue.stone, @/examples/contracts/escrow.stone, and
+  @/examples/systems/notifications/. Cover init/step/@invariant, induction and strengthening,
+  bounded traces (depth=k and --depth k), norm deadline properties, and stone run --replay.
+---
+
+Pure `@check` functions prove properties of a single call. Contracts and distributed systems also evolve over **sequences of events** — payments, deliveries, deadlines, worker retries, and crashes. Stone checks them with **`@invariant`** over ordinary `init` and `step` functions, inspired by TLA+ and Apalache without untyped set theory, fairness, or temporal logic.
+
+## Declaring a state machine
+
+A state machine is just two pure functions:
+
+- **`init(c_1, ..., c_m) -> S`** builds the initial state `S` from zero or more constant context parameters (such as contract terms).
+- **`step(c_1, ..., c_m, s: S, ev: E) -> S`** computes the next state from the current state and one event `ev`. When `ev` carries an actor or worker field, Z3 explores **every interleaving** of all actors.
+
+```stone title="queue.stone"
+class Worker(Enum):
+    W1
+    W2
+
+class Action(Enum):
+    CLAIM
+    SEND
+    MARK_SENT
+    CRASH
+
+class Event:
+    worker: Worker
+    action: Action
+
+class QueueState:
+    queued: Bool
+    w1_claimed: Bool
+    w1_sent: Bool
+    w2_claimed: Bool
+    w2_sent: Bool
+    provider_seen: Bool
+    deliveries: Int
+    assume deliveries >= 0
+
+def init() -> QueueState:
+    return QueueState(
+        queued=True, w1_claimed=False, w1_sent=False,
+        w2_claimed=False, w2_sent=False, provider_seen=False, deliveries=0,
+    )
+
+def step(s: QueueState, ev: Event) -> QueueState:
+    claimed = s.w1_claimed if ev.worker == W1 else s.w2_claimed
+    sent = s.w1_sent if ev.worker == W1 else s.w2_sent
+    rule "claim" if ev.action == CLAIM and s.queued and not claimed:
+        if ev.worker == W1:
+            return replace(s, queued=False, w1_claimed=True, w1_sent=False)
+        return replace(s, queued=False, w2_claimed=True, w2_sent=False)
+    rule "send-first" if ev.action == SEND and claimed and not sent and not s.provider_seen:
+        if ev.worker == W1:
+            return replace(s, w1_sent=True, provider_seen=True, deliveries=s.deliveries + 1)
+        return replace(s, w2_sent=True, provider_seen=True, deliveries=s.deliveries + 1)
+    rule "send-dedup" if ev.action == SEND and claimed and not sent and s.provider_seen:
+        if ev.worker == W1:
+            return replace(s, w1_sent=True)
+        return replace(s, w2_sent=True)
+    rule "mark-sent" if ev.action == MARK_SENT and claimed and sent:
+        if ev.worker == W1:
+            return replace(s, w1_claimed=False, w1_sent=False)
+        return replace(s, w2_claimed=False, w2_sent=False)
+    rule "crash" if ev.action == CRASH and claimed:
+        if ev.worker == W1:
+            return replace(s, queued=True, w1_claimed=False, w1_sent=False)
+        return replace(s, queued=True, w2_claimed=False, w2_sent=False)
+    rule "noop" else:
+        return s
+
+@invariant(init=init, step=step)
+def at_most_once(s: QueueState):
+    assert s.deliveries <= 1, "duplicate notification delivered"
+    assert s.deliveries == 0 or s.provider_seen
+```
+
+Run `stone check queue.stone`:
+
+```bash
+stone check queue.stone
+```
+
+```text
+proved: at_most_once
+19 queries: 19 proved, 0 failed, 0 unknown
+```
+
+## Proving invariants by induction
+
+When `@invariant` has **no `depth=`**, Stone proves it **for all trace lengths** by induction:
+
+1. **Base case:** `init` satisfies the invariant for every valid context.
+2. **Inductive step:** for every state `s` satisfying the invariant and every admissible event `ev`, `step(..., s, ev)` still satisfies the invariant.
+
+If the base case fails, Stone reports `[invariant-failed]` at step `0`. If the inductive step fails, Stone prints the counterexample `s`, `ev`, and `next` state and notes that `s` may be unreachable — meaning the invariant needs strengthening. In `queue.stone` above, removing `assert s.deliveries == 0 or s.provider_seen` fails induction on an unreachable state where `deliveries == 1` and `provider_seen == False`; adding that clause makes the invariant inductive.
+
+Bare `@invariant` defaults to `init` and `step` in the current module. Explicit `@invariant(init=..., step=...)` lets you check multiple machines in one file or import them from another module.
+
+## Bounded traces (Apalache-style BMC)
+
+To search every sequence of up to `k` events from `init`, pass `depth=k` on the decorator (up to 32) or `--depth k` on the CLI:
+
+```stone
+@invariant(init=init, step=step, depth=5)
+def no_duplicate_notifications(s: State):
+    assert s.deliveries <= 1, "duplicate notification delivered"
+```
+
+Stone checks depths `0, 1, ..., k` in order and stops at the **shortest** trace that breaks the invariant. On `examples/systems/notifications/buggy.stone` (the queue without an idempotency key), `stone check` finds the exact 5-step crash-and-retry bug:
+
+```bash
+stone check examples/systems/notifications/buggy.stone --root examples
+```
+
+```text
+[invariant-failed] Error: invariant `no_duplicate_notifications` fails after 5 steps
+     ╭─[ systems/notifications/buggy.stone:106:5 ]
+     │
+ 106 │     assert s.deliveries <= 1, "duplicate notification delivered"
+     │     ──────────────────────────────┬─────────────────────────────
+     │                                   ╰─────────────────────────────── this assert fails
+     │
+     │ Note 1: message: duplicate notification delivered
+     │
+     │ Note 2: trace:
+     │           0. init -> State(db_status=QUEUED, w1_claimed=False, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=0)
+     │           1. ev = Event(worker=W1, action=CLAIM) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=0)
+     │           2. ev = Event(worker=W1, action=SEND) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=True, w2_claimed=False, w2_sent=False, deliveries=1)
+     │           3. ev = Event(worker=W1, action=CRASH) -> State(db_status=QUEUED, w1_claimed=False, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=1)
+     │           4. ev = Event(worker=W1, action=CLAIM) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=False, w2_claimed=False, w2_sent=False, deliveries=1)
+     │           5. ev = Event(worker=W1, action=SEND) -> State(db_status=IN_PROGRESS, w1_claimed=True, w1_sent=True, w2_claimed=False, w2_sent=False, deliveries=2)
+─────╯
+14 queries: 13 proved, 1 failed, 0 unknown
+```
+
+When `--depth k` is passed for a plain inductive `@invariant` whose inductive step fails, Stone automatically runs bounded search up to `k` steps to tell you whether there is a real reachable counterexample trace or no counterexample within `k` steps (suggesting strengthening).
+
+## Contract deadlines and norm lifecycles
+
+Contracts store duties (`must`), permissions (`may`), and prohibitions (`must_not`) inside state and transition them with `fulfill(n)`, `breach(n)`, and `excuse(n)`. Combined with `is_overdue(n, on)`, an `@invariant` checks that no duty stays `pending` past its `by` deadline (see `examples/contracts/escrow.stone`):
+
+```stone
+@invariant(init=init, step=step)
+def duties_resolved_by_deadline(e: Escrow, s: EscrowState):
+    assert s.payment.by == e.pay_by and s.delivery.by == e.deliver_by
+    assert s.status == AWAITING_PAYMENT or not is_pending(s.payment)
+    assert s.status in [AWAITING_PAYMENT, AWAITING_DELIVERY] or not is_pending(s.delivery)
+    if s.last_on is not None:
+        assert not is_overdue(s.payment, s.last_on), "payment duty cannot stay pending past pay_by"
+        assert not is_overdue(s.delivery, s.last_on), "delivery duty cannot stay pending past deliver_by"
+```
+
+## Replaying events with `stone run --replay`
+
+Replay a concrete list of events from `init` through `step` and print the numbered state and rule trace:
+
+```bash
+stone run examples/contracts/escrow.stone step --replay \
+  --input examples/contracts/escrow.happy.json --root examples --trace
+```
+
+- `--init <fn>` selects the initial-state function (default: `init`).
+- If `step` is omitted with `--replay`, Stone defaults to `step`.
+- `--input` takes a JSON object with the context parameters of `init` plus `"events"` (or a bare JSON array when `init` takes no parameters).
+- Stdout prints the final state as JSON; `--trace` prints each numbered step and the rules that decided it on stderr.
+
+## Limits
+
+- **Symbolic list bound (3 items):** as elsewhere in Stone, symbolic `list[T]` fields in `State` are modeled up to 3 items during induction. Prefer scalar, enum, record, or `Norm` fields in `State` for unbounded inductive proofs.
+- **Depth cap:** `depth` is capped at 32. Use induction for unbounded trace proofs.
+- **No fairness or general temporal logic:** Stone checks safety invariants (inductive or bounded) and deadline invariants (`is_overdue`), not eventual progress under fairness assumptions.

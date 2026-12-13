@@ -81,6 +81,21 @@ Two common patterns show up across contracts and regulations:
 - **Conditional duty (`Optional[Norm]`)** — Return `None` when an exemption applies (such as a low-risk GDPR breach in `examples/eu/gdpr/art33.stone`).
 - **Party checklist (`list[Norm]`)** — Return every active obligation, permission, and prohibition for a given date (such as `duties(l, on)` in [Residential lease](../examples/lease.mdx) and `doveri(c, on)` in [Employment contract](../examples/employment.mdx)).
 
+## Norm lifecycle and readable fields
+
+A `Norm` starts in status **`pending`** and can transition cleanly in contracts and [state machines](./state-machines.mdx):
+
+| Builtin / Field | Type | Meaning |
+| --- | --- | --- |
+| `fulfill(n)` | `Norm -> Norm` | Returns a copy of `n` marked `fulfilled` |
+| `breach(n)` | `Norm -> Norm` | Returns a copy of `n` marked `breached` |
+| `excuse(n)` | `Norm -> Norm` | Returns a copy of `n` marked `excused` |
+| `is_pending(n)`, `is_fulfilled(n)`, `is_breached(n)`, `is_excused(n)` | `Norm -> Bool` | Tests the lifecycle status of `n` |
+| `is_overdue(n, on)` | `(Norm, Date) -> Bool` | `True` when `n` is `must`, `pending`, has a `by` date, and `on > by` |
+| `n.by`, `n.action`, `n.kind` | `Optional[Date]`, `Text`, `Text` | Reads the deadline (with `is not None` narrowing), action text, or kind (`"must"`, `"may"`, `"must_not"`) |
+
+In JSON output, `"status"` is omitted while `pending` and appears as `"fulfilled"`, `"breached"`, or `"excused"` after a transition.
+
 ## Checker behavior for `Norm`
 
-Z3 currently does **not** encode `Norm` values symbolically, though in Stone v0.2 **dead-rule analysis** still works cleanly on `Norm`-returning rule groups because deadness depends only on conditions and `beats`. Functions that compare or branch on `Norm` values may still emit `[unknown]` warnings; keep pure calculations (like `fine_cap` or `amount_owed`) in separate functions so Z3 proves all arithmetic properties cleanly.
+Z3 encodes each `Norm`'s `kind`, `action`, `by` deadline, and lifecycle `status` symbolically, so deadline properties (`assert not is_overdue(s.payment, s.last_on)`) and field checks (`n.by == due`) are proved directly in `@check` and `@invariant`. Dead-rule analysis also works on `Norm`-returning rule groups. Polymorphic `who` and `else_` values are preserved at runtime and in JSON, and `Norm` values cannot be compared with `==`.

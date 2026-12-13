@@ -6,7 +6,7 @@
 
 use crate::diag::{Diagnostic, Span};
 use crate::ir::{Agg, BinOp, Block, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Iter, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
-use crate::value::{self, NormKind, NormValue, Value};
+use crate::value::{self, NormKind, NormStatus, NormValue, Value};
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
@@ -63,6 +63,15 @@ pub struct Trace {
     pub groups: Vec<GroupTrace>,
 }
 
+/// One step in a concrete state-machine replay: step 0 (`event: None`) is `init`,
+/// steps `1..=n` apply `step` to each event.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReplayStep {
+    pub event: Option<Value>,
+    pub state: Value,
+    pub trace: Trace,
+}
+
 /// A run-time failure. Each maps to a diagnostic with the law's location.
 /// Codes: `gap`, `conflict`, `missing-key`, `assert`, `assume`, `invariant`, `division`, `recursion`,
 /// `empty`, `date`, `range`, and `internal` for states the type checker should have ruled out.
@@ -97,6 +106,42 @@ pub fn call(program: &Program, func: FuncId, args: Vec<Value>) -> Result<(Value,
 /// `call` with `today()` set to `today` (days since 1970): the law as in force on that date.
 pub fn call_at(program: &Program, func: FuncId, args: Vec<Value>, today: i64) -> Result<(Value, Trace), EvalError> {
     Evaluator::at(program, today).call(func, args)
+}
+
+/// Replay `events` from `init(ctx...)` through `step(ctx..., state, event)` at `today`.
+/// Returns the final state and the numbered steps (`0..=events.len()`).
+pub fn replay_at(
+    program: &Program,
+    init: FuncId,
+    step: FuncId,
+    ctx: Vec<Value>,
+    events: Vec<Value>,
+    today: i64,
+) -> Result<(Value, Vec<ReplayStep>), EvalError> {
+    let mut ev = Evaluator::at(program, today);
+    let (mut state, init_trace) = ev.call(init, ctx.clone())?;
+    let mut steps = Vec::with_capacity(events.len() + 1);
+    steps.push(ReplayStep { event: None, state: state.clone(), trace: init_trace });
+    for event in events {
+        let mut args = ctx.clone();
+        args.push(state);
+        args.push(event.clone());
+        let (next, step_trace) = ev.call(step, args)?;
+        steps.push(ReplayStep { event: Some(event), state: next.clone(), trace: step_trace });
+        state = next;
+    }
+    Ok((state, steps))
+}
+
+/// Replay `events` at today's system date (UTC).
+pub fn replay(
+    program: &Program,
+    init: FuncId,
+    step: FuncId,
+    ctx: Vec<Value>,
+    events: Vec<Value>,
+) -> Result<(Value, Vec<ReplayStep>), EvalError> {
+    replay_at(program, init, step, ctx, events, value::system_today())
 }
 
 /// Evaluate a top-level constant.
@@ -884,7 +929,63 @@ impl<'p> Evaluator<'p> {
                     },
                     None => None,
                 };
-                Ok(Value::Norm(Box::new(NormValue { kind, who, action, by, consequence })))
+                Ok(Value::Norm(Box::new(NormValue { kind, who, action, by, consequence, status: NormStatus::Pending })))
+            }
+            Builtin::Fulfill | Builtin::Breach | Builtin::Excuse => {
+                let Value::Norm(mut n) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("expected a Norm value", span));
+                };
+                n.status = match op {
+                    Builtin::Fulfill => NormStatus::Fulfilled,
+                    Builtin::Breach => NormStatus::Breached,
+                    _ => NormStatus::Excused,
+                };
+                Ok(Value::Norm(n))
+            }
+            Builtin::IsPending | Builtin::IsFulfilled | Builtin::IsBreached | Builtin::IsExcused => {
+                let Value::Norm(n) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("expected a Norm value", span));
+                };
+                let want = match op {
+                    Builtin::IsPending => NormStatus::Pending,
+                    Builtin::IsFulfilled => NormStatus::Fulfilled,
+                    Builtin::IsBreached => NormStatus::Breached,
+                    _ => NormStatus::Excused,
+                };
+                Ok(Value::Bool(n.status == want))
+            }
+            Builtin::IsOverdue => {
+                let Value::Norm(n) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("expected a Norm value", span));
+                };
+                let Value::Date(on) = self.eval(arg(1)?, frame)? else {
+                    return Err(internal("expected a Date value", span));
+                };
+                let overdue = n.kind == NormKind::Must && n.status == NormStatus::Pending && n.by.is_some_and(|by| on > by);
+                Ok(Value::Bool(overdue))
+            }
+            Builtin::NormBy => {
+                let Value::Norm(n) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("expected a Norm value", span));
+                };
+                Ok(Value::Opt(n.by.map(|d| Box::new(Value::Date(d)))))
+            }
+            Builtin::NormAction => {
+                let Value::Norm(n) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("expected a Norm value", span));
+                };
+                Ok(Value::Text(n.action))
+            }
+            Builtin::NormKind => {
+                let Value::Norm(n) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("expected a Norm value", span));
+                };
+                let kind = match n.kind {
+                    NormKind::Must => "must",
+                    NormKind::May => "may",
+                    NormKind::MustNot => "must_not",
+                };
+                Ok(Value::Text(kind.into()))
             }
             Builtin::In => self.membership(arg(0)?, arg(1)?, span, frame),
             Builtin::Pow => self.power(arg(0)?, arg(1)?, span, frame),
@@ -1291,6 +1392,34 @@ pub fn render_trace(program: &Program, trace: &Trace) -> String {
                 Some(q) => out.push_str(&format!("{pad}  by {cite:?}: {q:?}\n")),
                 None => out.push_str(&format!("{pad}  by {cite:?}\n")),
             }
+        }
+    }
+    out
+}
+
+/// A numbered state-machine replay trace (states, events, and any rule groups that fired).
+pub fn render_replay_trace(program: &Program, init: FuncId, step: FuncId, steps: &[ReplayStep]) -> String {
+    let init_fn = program.func(init);
+    let step_fn = program.func(step);
+    let state_ty = &init_fn.ret;
+    let event_param = step_fn.params.last().map(|&p| step_fn.local(p));
+    let currency = Some(program.currency(step_fn.span.file));
+    let mut out = String::new();
+    for (i, s) in steps.iter().enumerate() {
+        let shown_state = value::format_value_with_currency(program, state_ty, &s.state, currency);
+        match (&s.event, event_param) {
+            (None, _) => out.push_str(&format!("{i}. {} -> {shown_state}\n", init_fn.name)),
+            (Some(ev), Some(ep)) => {
+                let shown_ev = value::format_value_with_currency(program, &ep.ty, ev, currency);
+                out.push_str(&format!("{i}. {} = {shown_ev} -> {shown_state}\n", ep.name));
+            }
+            (Some(_), None) => out.push_str(&format!("{i}. -> {shown_state}\n")),
+        }
+        let rule_trace = render_trace(program, &s.trace);
+        for line in rule_trace.lines() {
+            out.push_str("  ");
+            out.push_str(line);
+            out.push('\n');
         }
     }
     out

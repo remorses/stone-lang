@@ -71,6 +71,7 @@ class Taxpayer:                                 # record (like a dataclass); fie
 LIMIT = $10_000                                 # constant, evaluated at build time
 
 @check                                          # property checked for every input
+@invariant(init=init, step=step, depth=4)       # state-machine invariant (section 12)
 @explore                                        # minimum and maximum of a returned value
 @amends(target)                                 # adds this function's rules to `target` (another law)
 @in_force(since=date(2024, 7, 1))               # when the function is law (section 10)
@@ -305,8 +306,12 @@ Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons (`== != 
 | `end_of_month(d)` | the last day of `d`'s month |
 | `today()` | the date of application (section 10); a constant may not use it, nor call a function that does or that has a window |
 | `date(y, m, d)`, `year(d)`, `month(d)`, `day(d)` | dates; arguments may be any `Int` expressions, an invalid date is a run-time error |
-| `must(who, action, by=date, else_=value)` | a duty; `by` and `else_` are optional |
+| `must(who, action, by=date, else_=value)` | a duty (starts `pending`); `by` and `else_` are optional |
 | `may(who, action, by=date)`, `must_not(who, action, else_=value)` | permission (lapses after `by`, optional), prohibition |
+| `fulfill(n)`, `breach(n)`, `excuse(n)` | return a copy of `n: Norm` with lifecycle status `fulfilled`, `breached`, or `excused` |
+| `is_pending(n)`, `is_fulfilled(n)`, `is_breached(n)`, `is_excused(n)` | `Bool`: test the lifecycle status of `n: Norm` |
+| `is_overdue(n, on)` | `Bool`: true iff `n` is `must`, `pending`, has a `by` date, and `on > by` |
+| `n.by`, `n.action`, `n.kind` | read fields of `n: Norm`: `Optional[Date]` (supports `is not None` narrowing), `Text`, `Text` (`"must"`, `"may"`, `"must_not"`) |
 | `replace(r, field=value, ...)` | copy of a record with fields changed |
 
 Rounding defaults to zero decimal places. The magnitude of `digits` must be at most 1000. Negative digits round to the left of the decimal point. For `Percent`, digits count percentage points. For example, `floor(24.567%, 1)` gives `24.5%`.
@@ -332,7 +337,11 @@ Direct recursion is allowed only when one `Int` argument of every recursive call
 
 ## 8. Running (the judge)
 
-`stone run file.stone function --input facts.json [--at 2026-12-08]` evaluates a function. `--at` sets the date of application (`today()`, section 10); the default is the current date (UTC). The JSON object maps parameter names to values:
+`stone run file.stone function --input facts.json [--at 2026-12-08]` evaluates a function. `--at` sets the date of application (`today()`, section 10); the default is the current date (UTC).
+
+To replay a state machine over a list of events: `stone run file.stone [step] --replay [--init init] --input scenario.json [--trace] [--at YYYY-MM-DD]`. `step` defaults to `step` and `--init` defaults to `init`. The JSON object holds the context parameters of `init` plus `"events"` (or a bare JSON array when `init` takes no parameters). `--trace` prints each numbered step (`0. init -> ...`, `1. ev = ... -> ...`) together with the rule groups that fired on that step, and stdout prints the final state as JSON.
+
+The JSON object maps parameter names to values:
 
 | Type | JSON |
 | --- | --- |
@@ -363,14 +372,37 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
    - **dead rule**: a rule can never win. If it is always beaten, the finding names its beaters. Rule return values do not determine deadness.
 4. Every **missing dict key** and **list index out of range** the solver can reach (a gap in the facts), and every record built in code that can break an **invariant**.
 5. Every `@check` function: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error. A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
-6. Every `@explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
-7. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
+6. Every `@invariant` function (section 12): proves state-machine safety by induction (base case + inductive step) or checks bounded traces up to `depth` events (`depth=k` on the decorator or `--depth k` on the CLI).
+7. Every `@explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
+8. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
 
 Results are `proved`, `failed` (with a witness) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
 
 `stone check` runs each SMT-LIB query in a child process of the Stone binary (one worker per core, with a 2 GB per-worker memory limit). Z3 is statically linked, so no separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 40 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 30,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.
 
 Use `--dump-smt dir` to save the generated `.smt2` files. The files include the timeout. The embedded solver applies the work limit separately.
+
+### Cache, shards and merge
+
+The work limit decides answers, so the same query gives the same answer on every machine. `stone check` uses this in two ways.
+
+**Cache.** Each answer is stored under a key: a hash of the Z3 version, the solver settings (`--rlimit`) and the SMT-LIB script (without its timeout line). The next run reads the answer instead of solving the query again, so a check after a small edit solves only the queries that changed. The default directory is `$XDG_CACHE_HOME/stone`, else `~/.cache/stone`, shared by every checkout. `--cache dir` picks another directory, `--no-cache` always runs Z3. Answers stopped by `--timeout` or a crashed worker are never cached; answers stopped by `--rlimit` are. Delete the directory to clear it.
+
+**Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished, `@explore` asks twice), so units are never split. A unit's ID is its qualified name, like `it.tuir.art84.carried` (`#2`, `#3` for later units with the same name).
+
+```bash
+stone check it/ --shard 0/4 --json out/shard-0.json    # one machine per shard, 0/4 to 3/4
+stone check --merge out/*.json                          # the unsharded report and exit code
+```
+
+- Every shard compiles and plans everything, then solves its units: a hash of the unit ID modulo `n`.
+- `--timings file` takes the `--json` result of an earlier run. Units with a known cost go longest first to the least loaded shard. The cost is the Z3 work units the unit used, which does not depend on the machine. Units without a known cost use the hash. If the file does not exist, all units use the hash.
+- `--json file` writes the result: format version, Stone and Z3 versions, root and files as typed, the options that decide answers (`rlimit`, `timeout_ms`, `at`, `unroll`, `list_items`), the shard, the units solved with their cost, the findings (kind, function, subject, file, line, column, status, witness or reason), and the records (key, Z3 output or error, work units, `timed_out`).
+- Shard 0 also reports the findings that need no solver (cycles, version gaps), so each finding appears in exactly one shard.
+- `--merge` reads the root, files and options from the results and runs from the same directory as the shards. It compiles and plans the sources again, then runs the normal check with the recorded answers instead of Z3. The report and the exit code are the same as one unsharded run. With `--json`, the merged result can be the `--timings` file of the next run.
+- A recorded answer is used only for a query with the same key, and `--merge` fails when a query has no recorded answer. So a merge cannot report a function that no shard solved, or sources that changed after the shards ran. For clearer errors it first checks that all results come from this Stone and Z3 version, one set of options and the same shard count, and that each shard appears exactly once.
+
+A directory on the command line stands for every `.stone` file in it.
 
 The checker models up to three items per symbolic list input by default. Longer inputs can make a comprehension, concatenation or aggregate `unknown`. A check can use `assume len(xs) <= 3` when that bound fits the law. Constant rule tables expand in full.
 
@@ -454,3 +486,31 @@ test "two rules apply with no priority":
 - **`fails(expr)` and `fails(expr, "kind")`**: builtin available only inside `test` blocks. Evaluates `expr` and returns `True` when it fails with a run-time error (or specifically with error code `"kind"` when given). Valid error codes match `stone run`: `conflict`, `gap`, `missing-key`, `assert`, `assume`, `invariant`, `repealed`, `division`, `recursion`, `empty`, `date`, `range`, `cycle`. An unknown kind is a type error. Missing `at` (`no-date`) is never swallowed by `fails`.
 - **`stone test [files...] [--root dir] [--filter text]`**: compiles the requested files (default: every `.stone` file under `--root`), runs matching tests, prints one `PASS` / `FAIL` line per test with diagnostics on failure (including the assert span, message, and `left: ..., right: ...` for comparison asserts), prints `N passed, M failed`, and exits with code 1 if any test fails.
 - `stone run` and `stone check` type-check `test` blocks so tests never rot, but `stone check` does not analyze them symbolically.
+
+## 12. State machines and `@invariant`
+
+A contract or protocol over time is a pair of ordinary functions:
+
+- `init(c_1: C_1, ..., c_m: C_m) -> S`: returns the initial state `S` for `m >= 0` constant context parameters `c_1..c_m` (such as contract terms, or zero parameters for a standalone system).
+- `step(c_1: C_1, ..., c_m: C_m, state: S, event: E) -> S`: returns the next state after one event `E` (events may carry an actor or worker to cover concurrent interleavings). Leading `assume` preconditions in `init` restrict valid contexts, and leading `assume` preconditions in `step` restrict admissible events (like enabled actions in TLA+).
+
+An `@invariant` function states a safety or deadline property over `(c_1: C_1, ..., c_m: C_m, state: S)`:
+
+```python
+@invariant(init=init, step=step)                # induction over all reachable states
+def never_both_paid(e: Escrow, s: EscrowState):
+    assert s.paid_to_seller == €0 or s.paid_to_buyer == €0
+    assert s.status == COMPLETE or s.paid_to_seller == €0
+    assert s.status == REFUNDED or s.paid_to_buyer == €0
+
+@invariant(init=init, step=step, depth=5)       # bounded trace check up to 5 events
+def no_duplicate_notifications(s: State):
+    assert s.deliveries <= 1, "duplicate notification delivered"
+```
+
+- **Defaults**: `@invariant` without `init=` or `step=` looks up functions named `init` and `step` in the current module. Explicit `init=` and `step=` may name any function in scope or a qualified `module.function`.
+- **Restrictions**: like `@check`, an `@invariant` has no return type, no `return`, no rules, cannot be called or amended, and cannot be combined with `@check`, `@explore`, `@amends`, `@repeals`, or versions.
+- **Induction (no `depth=`)**: `stone check` verifies the base case (`init`) and the inductive step (`Inv(c, s) => Inv(c, step(c, s, ev))`). If both are `unsat`, the invariant is **proved** for traces of any length. If `init` breaks it, `stone check` reports `[invariant-failed]` at step `0`. If the inductive step fails, `stone check` shows the counterexample `state`, `event`, and `next` state and notes that the state may be unreachable so the invariant may need strengthening. When `--depth k` is passed on the CLI, `stone check` also searches traces of length `1..=k` from `init` to distinguish a real reachable bug (reporting the shortest trace) from an un-strengthened invariant.
+- **Bounded traces (`depth=k`, `0 <= k <= 32`)**: `stone check` checks traces of exact length `0, 1, ..., k` in order and stops at the **shortest** length that violates the invariant, printing a numbered list of events and states (`0. init -> ...`, `1. ev = ... -> ...`). If all depths `0..=k` are `unsat`, the finding is proved for `bounded (depth k)`. `--depth m` on the CLI overrides `k`.
+- **Norm lifecycle and deadlines**: `Norm` values start `pending` and transition via `fulfill(n)`, `breach(n)`, and `excuse(n)`. In JSON output, `"status"` is omitted when `pending` and emitted as `"fulfilled"`, `"breached"`, or `"excused"` otherwise. Both `eval` and `smt` encode `n.by`, `n.action`, `n.kind`, `is_pending`, `is_fulfilled`, `is_breached`, `is_excused`, and `is_overdue(n, on)`, so contract deadline invariants (`assert not is_overdue(s.payment, s.last_on)`) work in both induction and bounded traces.
+- **Limits**: symbolic `list[T]` fields in `State` remain subject to Stone's 3-item symbolic list bound; prefer scalar, enum, record, or `Norm` fields for unbounded inductive proofs. Fairness and general temporal logic (`<>`, `~>`, `[]<>`) are not part of Stone.

@@ -33,7 +33,17 @@
   {
     "file": "contracts/escrow.stone",
     "expect": [],
-    "proved": ["never_both_released_and_refunded", "complete_stays_complete", "refunded_stays_refunded", "no_refund_before_deadline"]
+    "proved": ["never_both_released_and_refunded", "duties_resolved_by_deadline", "complete_stays_complete", "refunded_stays_refunded", "no_refund_before_deadline"]
+  },
+  {
+    "file": "systems/notifications/buggy.stone",
+    "expect": [{ "kind": "invariant-failed", "func": "no_duplicate_notifications" }],
+    "proved": []
+  },
+  {
+    "file": "systems/notifications/fixed.stone",
+    "expect": [],
+    "proved": ["no_duplicate_notifications"]
   },
   {
     "file": "it/cp/art624.stone",

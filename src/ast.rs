@@ -242,8 +242,10 @@ pub enum ExprKind {
     Comprehension(Box<Expr>),
     /// `{key: value, ...}`
     Dict(Vec<(Expr, Expr)>),
-    /// `elem for var in iter if cond`; only valid as the single argument of an aggregate call.
-    Generator { elem: Box<Expr>, var: Ident, iter: Box<Expr>, cond: Option<Box<Expr>> },
+    /// `elem for var[, var2...] in iter if cond`; only valid in comprehensions and aggregate/next calls.
+    Generator { elem: Box<Expr>, vars: Vec<Ident>, iter: Box<Expr>, cond: Option<Box<Expr>> },
+    /// `lambda x[, y...]: expr`; only valid as an argument to builtins (`sorted`, `min`, `max`, `reduce`).
+    Lambda { params: Vec<Ident>, body: Box<Expr> },
 }
 
 #[derive(Clone, Debug, PartialEq)]

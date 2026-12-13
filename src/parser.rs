@@ -651,8 +651,21 @@ impl Parser<'_> {
         self.at_name()
             || matches!(
                 self.kind(),
-                T::Int | T::Number | T::Percent | T::Money | T::String | T::True | T::False | T::None | T::LParen | T::LBracket | T::LBrace | T::Minus | T::Not
-        )
+                T::Int
+                    | T::Number
+                    | T::Percent
+                    | T::Money
+                    | T::String
+                    | T::True
+                    | T::False
+                    | T::None
+                    | T::LParen
+                    | T::LBracket
+                    | T::LBrace
+                    | T::Minus
+                    | T::Not
+                    | T::Lambda
+            )
     }
 
     fn expr(&mut self) -> PResult<Expr> {
@@ -662,6 +675,9 @@ impl Parser<'_> {
     /// Pratt loop: parse operators that bind tighter than `min`.
     fn expr_bp(&mut self, min: Prec) -> PResult<Expr> {
         self.nested(|p| {
+            if min == Prec::Lowest && p.at(T::Lambda) {
+                return p.lambda_expr();
+            }
             let mut lhs = p.prefix()?;
             loop {
                 let prec = match p.kind() {
@@ -804,15 +820,34 @@ impl Parser<'_> {
         Ok(args)
     }
 
-    /// At `for`: `elem for var in iter [if cond]`.
+    /// `lambda x[, y...]: expr`
+    fn lambda_expr(&mut self) -> PResult<Expr> {
+        let start = self.bump().span;
+        let mut params = Vec::new();
+        if !self.at(T::Colon) {
+            params.push(self.ident("a parameter name")?);
+            while self.eat(T::Comma) {
+                params.push(self.ident("a parameter name")?);
+            }
+        }
+        self.expect(T::Colon, "`:`")?;
+        let body = self.expr()?;
+        let span = self.span_from(start);
+        Ok(Expr { kind: ExprKind::Lambda { params, body: Box::new(body) }, span })
+    }
+
+    /// At `for`: `elem for var[, var2...] in iter [if cond]`.
     fn generator(&mut self, elem: Expr) -> PResult<Expr> {
         self.bump();
-        let var = self.ident("a loop variable name")?;
+        let mut vars = vec![self.ident("a loop variable name")?];
+        while self.eat(T::Comma) {
+            vars.push(self.ident("a loop variable name")?);
+        }
         self.expect(T::In, "`in`")?;
         let iter = self.expr_bp(Prec::IfElse)?;
         let cond = if self.eat(T::If) { Some(Box::new(self.expr_bp(Prec::IfElse)?)) } else { None };
         let span = self.span_from(elem.span);
-        Ok(Expr { kind: ExprKind::Generator { elem: Box::new(elem), var, iter: Box::new(iter), cond }, span })
+        Ok(Expr { kind: ExprKind::Generator { elem: Box::new(elem), vars, iter: Box::new(iter), cond }, span })
     }
 
     fn atom(&mut self) -> PResult<Expr> {
@@ -838,6 +873,12 @@ impl Parser<'_> {
             T::LParen => {
                 self.bump();
                 let mut inner = self.expr()?;
+                if self.at(T::For) {
+                    let mut generator = self.generator(inner)?;
+                    self.expect(T::RParen, "`)`")?;
+                    generator.span = self.span_from(t.span);
+                    return Ok(generator);
+                }
                 if self.at(T::Comma) {
                     return Err(self.error_here("tuples are not supported"));
                 }
@@ -1140,9 +1181,11 @@ fn expr(e: &Expr) -> String {
         ExprKind::Dict(pairs) => {
             format!("(dict{})", pairs.iter().map(|(k, v)| format!(" {}: {}", expr(k), expr(v))).collect::<String>())
         }
-        ExprKind::Generator { elem, var, iter, cond } => {
+        ExprKind::Generator { elem, vars, iter, cond } => {
             let cond = cond.as_ref().map_or(String::new(), |c| format!(" if {}", expr(c)));
-            format!("(gen {} for {} in {}{})", expr(elem), var.name, expr(iter), cond)
+            let vars = names(vars);
+            format!("(gen {} for {vars} in {}{})", expr(elem), expr(iter), cond)
         }
+        ExprKind::Lambda { params, body } => format!("(lambda ({}) {})", names(params), expr(body)),
     }
 }

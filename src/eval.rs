@@ -5,7 +5,7 @@
 //! missing key, division by zero, failed assert) is an `EvalError` with the law's span.
 
 use crate::diag::{Diagnostic, Span};
-use crate::ir::{Agg, BinOp, Block, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
+use crate::ir::{Agg, BinOp, Block, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Iter, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
 use crate::value::{self, NormKind, NormValue, Value};
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -749,48 +749,11 @@ impl<'p> Evaluator<'p> {
                 Ok(Value::Bool(ok))
             }
             ExprKind::Prior => self.eval_prior(span, frame),
-            ExprKind::Aggregate { agg, var, iter, cond, elem } => {
-                let items = match self.eval(iter, frame)? {
-                    Value::List(items) => items,
-                    Value::Dict(pairs) => pairs.into_iter().map(|(k, _)| k).collect(),
-                    other => return Err(internal(format!("iterating {other:?}"), span)),
-                };
-                let mut acc: Option<Value> = match agg {
-                    Agg::Collect => Some(Value::List(vec![])),
-                    Agg::Sum => Some(zero_of(&elem.ty)),
-                    Agg::Count => Some(Value::Int(BigInt::zero())),
-                    Agg::Any => Some(Value::Bool(false)),
-                    Agg::All => Some(Value::Bool(true)),
-                    Agg::Min | Agg::Max => None,
-                };
-                for item in items {
-                    frame.set(*var, item);
-                    if let Some(c) = cond
-                        && !self.eval_bool(c, frame)?
-                    {
-                        continue;
-                    }
-                    if *agg == Agg::Count {
-                        acc = acc.map(|a| binary(BinOp::Add, a, Value::Int(BigInt::from(1)), span)).transpose()?;
-                        continue;
-                    }
-                    let v = self.eval(elem, frame)?;
-                    acc = Some(match (agg, acc) {
-                        (Agg::Collect, Some(Value::List(mut xs))) => {
-                            xs.push(v);
-                            Value::List(xs)
-                        }
-                        (Agg::Sum, Some(a)) => binary(BinOp::Add, a, v, span)?,
-                        (Agg::Any, _) if v == Value::Bool(true) => return Ok(v),
-                        (Agg::All, _) if v == Value::Bool(false) => return Ok(v),
-                        (Agg::Any | Agg::All, Some(a)) => a,
-                        (Agg::Min, Some(a)) => pick(a, v, Ordering::Less, span)?,
-                        (Agg::Max, Some(a)) => pick(a, v, Ordering::Greater, span)?,
-                        (_, _) => v,
-                    });
-                }
-                acc.ok_or_else(|| fail("empty", format!("{} of an empty sequence", if *agg == Agg::Min { "min" } else { "max" }), span))
-            }
+            ExprKind::Aggregate { agg, iter, cond, elem } => self.eval_aggregate(*agg, iter, cond.as_deref(), elem, span, frame),
+            ExprKind::Next { iter, cond, elem, default } => self.eval_next(iter, cond.as_deref(), elem, default.as_deref(), span, frame),
+            ExprKind::ArgExtreme { is_max, var, iter, key } => self.eval_arg_extreme(*is_max, *var, iter, key, span, frame),
+            ExprKind::Sorted { var, iter, key, reverse } => self.eval_sorted(*var, iter, key, reverse, span, frame),
+            ExprKind::Reduce { acc, var, iter, init, body } => self.eval_reduce(*acc, *var, iter, init, body, span, frame),
         }
     }
 
@@ -930,6 +893,174 @@ impl<'p> Evaluator<'p> {
 
     // The helpers below are apart from `eval` and `builtin` so their locals do not grow the
     // stack frame of every recursive call (debug builds do not share frame slots between arms).
+
+    fn eval_seq(&mut self, iter: &Expr, span: Span, frame: &mut Frame) -> R<Vec<Value>> {
+        match self.eval(iter, frame)? {
+            Value::List(items) => Ok(items),
+            Value::Dict(pairs) => Ok(pairs.into_iter().map(|(k, _)| k).collect()),
+            other => Err(internal(format!("iterating {other:?}"), span)),
+        }
+    }
+
+    fn eval_iter_bindings(&mut self, iter: &Iter, span: Span, frame: &mut Frame) -> R<Vec<Vec<(LocalId, Value)>>> {
+        match iter {
+            Iter::Single { var, iter } => {
+                let items = self.eval_seq(iter, span, frame)?;
+                Ok(items.into_iter().map(|v| vec![(*var, v)]).collect())
+            }
+            Iter::Zip { vars, iters } => {
+                let mut seqs: Vec<Vec<Value>> = Vec::with_capacity(iters.len());
+                for it in iters {
+                    seqs.push(self.eval_seq(it, span, frame)?);
+                }
+                let n = seqs.iter().map(Vec::len).min().unwrap_or(0);
+                let mut rows = Vec::with_capacity(n);
+                for i in 0..n {
+                    let row = vars.iter().enumerate().map(|(k, &v)| (v, seqs[k][i].clone())).collect();
+                    rows.push(row);
+                }
+                Ok(rows)
+            }
+            Iter::Enumerate { index, var, iter, start } => {
+                let items = self.eval_seq(iter, span, frame)?;
+                let start_n = self.eval_int(start, frame)?;
+                Ok(items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, v)| vec![(*index, Value::Int(&start_n + i)), (*var, v)])
+                    .collect())
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn eval_aggregate(&mut self, agg: Agg, iter: &Iter, cond: Option<&Expr>, elem: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+        let rows = self.eval_iter_bindings(iter, span, frame)?;
+        let mut acc: Option<Value> = match agg {
+            Agg::Collect => Some(Value::List(vec![])),
+            Agg::Sum => Some(zero_of(&elem.ty)),
+            Agg::Count => Some(Value::Int(BigInt::zero())),
+            Agg::Any => Some(Value::Bool(false)),
+            Agg::All => Some(Value::Bool(true)),
+            Agg::Min | Agg::Max => None,
+        };
+        for row in rows {
+            for (l, v) in row {
+                frame.set(l, v);
+            }
+            if let Some(c) = cond
+                && !self.eval_bool(c, frame)?
+            {
+                continue;
+            }
+            if agg == Agg::Count {
+                acc = acc.map(|a| binary(BinOp::Add, a, Value::Int(BigInt::from(1)), span)).transpose()?;
+                continue;
+            }
+            let v = self.eval(elem, frame)?;
+            acc = Some(match (agg, acc) {
+                (Agg::Collect, Some(Value::List(mut xs))) => {
+                    xs.push(v);
+                    Value::List(xs)
+                }
+                (Agg::Sum, Some(a)) => binary(BinOp::Add, a, v, span)?,
+                (Agg::Any, _) if v == Value::Bool(true) => return Ok(v),
+                (Agg::All, _) if v == Value::Bool(false) => return Ok(v),
+                (Agg::Any | Agg::All, Some(a)) => a,
+                (Agg::Min, Some(a)) => pick(a, v, Ordering::Less, span)?,
+                (Agg::Max, Some(a)) => pick(a, v, Ordering::Greater, span)?,
+                (_, _) => v,
+            });
+        }
+        acc.ok_or_else(|| fail("empty", format!("{} of an empty sequence", if agg == Agg::Min { "min" } else { "max" }), span))
+    }
+
+    #[inline(never)]
+    fn eval_next(&mut self, iter: &Iter, cond: Option<&Expr>, elem: &Expr, default: Option<&Expr>, span: Span, frame: &mut Frame) -> R<Value> {
+        let rows = self.eval_iter_bindings(iter, span, frame)?;
+        let def = default.map(|d| self.eval(d, frame)).transpose()?;
+        for row in rows {
+            for (l, v) in row {
+                frame.set(l, v);
+            }
+            if let Some(c) = cond
+                && !self.eval_bool(c, frame)?
+            {
+                continue;
+            }
+            return self.eval(elem, frame);
+        }
+        def.ok_or_else(|| fail("empty", "next of an empty sequence", span))
+    }
+
+    #[inline(never)]
+    fn eval_arg_extreme(&mut self, is_max: bool, var: LocalId, iter: &Expr, key: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+        let items = self.eval_seq(iter, span, frame)?;
+        let want = if is_max { Ordering::Greater } else { Ordering::Less };
+        let mut best: Option<(Value, Value)> = None;
+        for item in items {
+            frame.set(var, item.clone());
+            let k = self.eval(key, frame)?;
+            let take = match &best {
+                None => true,
+                Some((_, bk)) => compare(&k, bk, span)? == want,
+            };
+            if take {
+                best = Some((item, k));
+            }
+        }
+        match best {
+            Some((v, _)) => Ok(v),
+            None => Err(fail("empty", format!("{} of an empty sequence", if is_max { "max" } else { "min" }), span)),
+        }
+    }
+
+    #[inline(never)]
+    fn eval_sorted(&mut self, var: LocalId, iter: &Expr, key: &Expr, reverse: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+        let items = self.eval_seq(iter, span, frame)?;
+        let rev = self.eval_bool(reverse, frame)?;
+        let mut keyed: Vec<(Value, Value)> = Vec::with_capacity(items.len());
+        for item in items {
+            frame.set(var, item.clone());
+            let k = self.eval(key, frame)?;
+            keyed.push((item, k));
+        }
+        let mut err: Option<EvalError> = None;
+        keyed.sort_by(|(_, ka), (_, kb)| {
+            if err.is_some() {
+                return Ordering::Equal;
+            }
+            match compare(ka, kb, span) {
+                Ok(ord) => {
+                    if rev {
+                        ord.reverse()
+                    } else {
+                        ord
+                    }
+                }
+                Err(e) => {
+                    err = Some(e);
+                    Ordering::Equal
+                }
+            }
+        });
+        if let Some(e) = err {
+            return Err(e);
+        }
+        Ok(Value::List(keyed.into_iter().map(|(v, _)| v).collect()))
+    }
+
+    #[inline(never)]
+    fn eval_reduce(&mut self, acc: LocalId, var: LocalId, iter: &Expr, init: &Expr, body: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+        let items = self.eval_seq(iter, span, frame)?;
+        let mut val = self.eval(init, frame)?;
+        for item in items {
+            frame.set(acc, val);
+            frame.set(var, item);
+            val = self.eval(body, frame)?;
+        }
+        Ok(val)
+    }
 
     #[inline(never)]
     fn eval_prior(&mut self, span: Span, frame: &mut Frame) -> R<Value> {

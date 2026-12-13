@@ -510,7 +510,7 @@ fn aggregates() {
     let item = || local(1, Type::Record(loss));
     let deductible = || Some(Box::new(field(item(), 1, Type::Bool)));
     let agg = |agg: Agg, cond: Option<Box<Expr>>, elem: Expr, ty: Type| {
-        ex(ExprKind::Aggregate { agg, var: LocalId(1), iter: Box::new(local(0, losses_ty.clone())), cond, elem: Box::new(elem) }, ty)
+        ex(ExprKind::Aggregate { agg, iter: stone::ir::Iter::Single { var: LocalId(1), iter: Box::new(local(0, losses_ty.clone())) }, cond, elem: Box::new(elem) }, ty)
     };
     let amount = || field(item(), 0, Type::Money);
     let cases: Vec<(&str, Expr)> = vec![

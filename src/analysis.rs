@@ -883,11 +883,35 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
             walk_expr(rhs, true, out);
         }
         ExprKind::Aggregate { iter, cond, elem, .. } => {
-            walk_expr(iter, guarded, out);
+            walk_iter(iter, guarded, out);
             if let Some(c) = cond {
                 walk_expr(c, true, out);
             }
             walk_expr(elem, true, out);
+        }
+        ExprKind::Next { iter, cond, elem, default } => {
+            walk_iter(iter, guarded, out);
+            if let Some(c) = cond {
+                walk_expr(c, true, out);
+            }
+            walk_expr(elem, true, out);
+            if let Some(d) = default {
+                walk_expr(d, guarded, out);
+            }
+        }
+        ExprKind::ArgExtreme { iter, key, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(key, true, out);
+        }
+        ExprKind::Sorted { iter, key, reverse, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(key, true, out);
+            walk_expr(reverse, guarded, out);
+        }
+        ExprKind::Reduce { iter, init, body, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(init, guarded, out);
+            walk_expr(body, true, out);
         }
         ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) | ExprKind::Fails { expr: x, .. } => {
             walk_expr(x, guarded, out)
@@ -918,6 +942,21 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
 }
 
 /// `param - k` with a constant `k > 0`.
+fn walk_iter<'a>(iter: &'a crate::ir::Iter, guarded: bool, out: &mut Vec<CallSite<'a>>) {
+    match iter {
+        crate::ir::Iter::Single { iter, .. } => walk_expr(iter, guarded, out),
+        crate::ir::Iter::Zip { iters, .. } => {
+            for it in iters {
+                walk_expr(it, guarded, out);
+            }
+        }
+        crate::ir::Iter::Enumerate { iter, start, .. } => {
+            walk_expr(iter, guarded, out);
+            walk_expr(start, guarded, out);
+        }
+    }
+}
+
 fn decreases(arg: Option<&Expr>, param: crate::ir::LocalId) -> bool {
     let Some(Expr { kind: ExprKind::Binary { op: crate::ir::BinOp::Sub, lhs, rhs }, .. }) = arg else { return false };
     matches!(lhs.kind, ExprKind::Local(l) if l == param) && matches!(&rhs.kind, ExprKind::Lit(Lit::Int(k)) if k.is_positive())

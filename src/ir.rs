@@ -347,13 +347,32 @@ pub enum ExprKind {
     Dict(Vec<(Expr, Expr)>),
     /// List index (`Int`, from 0) or dict lookup. Fails at run time when out of range or missing.
     Index { base: Box<Expr>, index: Box<Expr> },
-    /// `agg(elem for var in iter if cond)`
-    Aggregate { agg: Agg, var: LocalId, iter: Box<Expr>, cond: Option<Box<Expr>>, elem: Box<Expr> },
+    /// `agg(elem for ... in iter if cond)`
+    Aggregate { agg: Agg, iter: Iter, cond: Option<Box<Expr>>, elem: Box<Expr> },
+    /// `next((elem for ... in iter if cond)[, default])`
+    Next { iter: Iter, cond: Option<Box<Expr>>, elem: Box<Expr>, default: Option<Box<Expr>> },
+    /// `min(xs[, key=lambda x: e])` / `max(xs[, key=lambda x: e])`: returns the winning element.
+    ArgExtreme { is_max: bool, var: LocalId, iter: Box<Expr>, key: Box<Expr> },
+    /// `sorted(xs[, key=lambda x: e][, reverse=rev])`: stably sorted list.
+    Sorted { var: LocalId, iter: Box<Expr>, key: Box<Expr>, reverse: Box<Expr> },
+    /// `reduce(lambda acc, x: body, xs, init)`: left fold.
+    Reduce { acc: LocalId, var: LocalId, iter: Box<Expr>, init: Box<Expr>, body: Box<Expr> },
     /// `fails(expr)` or `fails(expr, "kind")`: only inside `test` blocks.
     Fails { expr: Box<Expr>, kind: Option<String> },
     /// Inside an `@amends` function's rule condition or body: the value the target's rule group
     /// would return without this amendment's rules.
     Prior,
+}
+
+/// What a generator or comprehension iterates over.
+#[derive(Debug, Clone)]
+pub enum Iter {
+    /// `for var in iter`
+    Single { var: LocalId, iter: Box<Expr> },
+    /// `for v0, v1, ... in zip(i0, i1, ...)`: truncates to the shortest sequence.
+    Zip { vars: Vec<LocalId>, iters: Vec<Expr> },
+    /// `for index, var in enumerate(iter[, start])`: `index` starts at `start` (default 0).
+    Enumerate { index: LocalId, var: LocalId, iter: Box<Expr>, start: Box<Expr> },
 }
 
 /// True if `rule`'s condition or body reads `prior`.
@@ -391,8 +410,25 @@ fn expr_uses_prior(e: &Expr) -> bool {
         ExprKind::Binary { lhs, rhs, .. } | ExprKind::Index { base: lhs, index: rhs } => expr_uses_prior(lhs) || expr_uses_prior(rhs),
         ExprKind::If { cond, then, else_ } => expr_uses_prior(cond) || expr_uses_prior(then) || expr_uses_prior(else_),
         ExprKind::Aggregate { iter, cond, elem, .. } => {
-            expr_uses_prior(iter) || cond.as_ref().is_some_and(|c| expr_uses_prior(c)) || expr_uses_prior(elem)
+            iter_uses_prior(iter) || cond.as_ref().is_some_and(|c| expr_uses_prior(c)) || expr_uses_prior(elem)
         }
+        ExprKind::Next { iter, cond, elem, default } => {
+            iter_uses_prior(iter)
+                || cond.as_ref().is_some_and(|c| expr_uses_prior(c))
+                || expr_uses_prior(elem)
+                || default.as_ref().is_some_and(|d| expr_uses_prior(d))
+        }
+        ExprKind::ArgExtreme { iter, key, .. } => expr_uses_prior(iter) || expr_uses_prior(key),
+        ExprKind::Sorted { iter, key, reverse, .. } => expr_uses_prior(iter) || expr_uses_prior(key) || expr_uses_prior(reverse),
+        ExprKind::Reduce { iter, init, body, .. } => expr_uses_prior(iter) || expr_uses_prior(init) || expr_uses_prior(body),
+    }
+}
+
+fn iter_uses_prior(iter: &Iter) -> bool {
+    match iter {
+        Iter::Single { iter, .. } => expr_uses_prior(iter),
+        Iter::Zip { iters, .. } => iters.iter().any(expr_uses_prior),
+        Iter::Enumerate { iter, start, .. } => expr_uses_prior(iter) || expr_uses_prior(start),
     }
 }
 

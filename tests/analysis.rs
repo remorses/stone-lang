@@ -611,10 +611,10 @@ def losses_sum_positive(p: Person):
         _ => unreachable!(),
     };
     let all = ex(
-        ExprKind::Aggregate { agg: Agg::All, var: LocalId(xi), iter: Box::new(losses()), cond: None, elem: Box::new(bin(BinOp::Ge, x(), money(0))) },
+        ExprKind::Aggregate { agg: Agg::All, iter: stone::ir::Iter::Single { var: LocalId(xi), iter: Box::new(losses()) }, cond: None, elem: Box::new(bin(BinOp::Ge, x(), money(0))) },
         Type::Bool,
     );
-    let sum = ex(ExprKind::Aggregate { agg: Agg::Sum, var: LocalId(xi), iter: Box::new(losses()), cond: None, elem: Box::new(x()) }, Type::Money);
+    let sum = ex(ExprKind::Aggregate { agg: Agg::Sum, iter: stone::ir::Iter::Single { var: LocalId(xi), iter: Box::new(losses()) }, cond: None, elem: Box::new(x()) }, Type::Money);
     b.body(
         check,
         vec![
@@ -980,7 +980,7 @@ def stuck(x: Int) -> Int:
     let ExprKind::Local(iv) = i().kind else { unreachable!() };
     let range = builtin(Builtin::Range, vec![int(0), int(65)], Type::List(Box::new(Type::Int)));
     let min = ex(
-        ExprKind::Aggregate { agg: Agg::Min, var: iv, iter: Box::new(range), cond: Some(Box::new(bin(BinOp::Lt, i(), int(0)))), elem: Box::new(i()) },
+        ExprKind::Aggregate { agg: Agg::Min, iter: stone::ir::Iter::Single { var: iv, iter: Box::new(range) }, cond: Some(Box::new(bin(BinOp::Lt, i(), int(0)))), elem: Box::new(i()) },
         Type::Int,
     );
     let min = spanned(min, b.at("", "min(i for i"));

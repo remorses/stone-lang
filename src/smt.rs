@@ -25,7 +25,7 @@
 //! approximation excluded.
 
 use crate::diag::Span;
-use crate::ir::{Agg, BinOp, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
+use crate::ir::{Agg, BinOp, Builtin, ConstId, Expr, ExprKind, FuncId, Invariant, Iter, Lit, LocalId, Pat, Program, RecordId, RuleGroup, Stmt, Type, UnOp};
 use crate::value;
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -1378,6 +1378,14 @@ impl Ctx<'_> {
     }
 }
 
+struct SymIter {
+    len: TermId,
+    slots: Vec<Vec<(LocalId, Val)>>,
+    stand_in: Vec<(LocalId, Type)>,
+    exact: bool,
+    past_reason: String,
+}
+
 struct Scope {
     /// Disjunction of the guards of the returns so far.
     ret: TermId,
@@ -1982,7 +1990,11 @@ impl<'p> Ctx<'p> {
                 Val::Dict(Rc::new(Dict::Entries(entries)))
             }
             ExprKind::Index { base, index } => self.index(base, index, &e.ty, e.span),
-            ExprKind::Aggregate { agg, var, iter, cond, elem } => self.aggregate(*agg, *var, iter, cond.as_deref(), elem, &e.ty, e.span),
+            ExprKind::Aggregate { agg, iter, cond, elem } => self.aggregate(*agg, iter, cond.as_deref(), elem, &e.ty, e.span),
+            ExprKind::Next { iter, cond, elem, default } => self.next_expr(iter, cond.as_deref(), elem, default.as_deref(), &e.ty, e.span),
+            ExprKind::ArgExtreme { is_max, var, iter, key } => self.arg_extreme(*is_max, *var, iter, key, &e.ty, e.span),
+            ExprKind::Sorted { var, iter, key, reverse } => self.sorted(*var, iter, key, reverse, &e.ty),
+            ExprKind::Reduce { acc, var, iter, init, body } => self.reduce(*acc, *var, iter, init, body, &e.ty),
             ExprKind::Fails { .. } => self.unknown(&e.ty, "internal: `fails` outside a test"),
             ExprKind::Prior => {
                 let (Some(func_id), Some(rule_index)) = (self.frame().func, self.frame().rule_index) else {
@@ -2404,8 +2416,7 @@ impl<'p> Ctx<'p> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn aggregate(&mut self, agg: Agg, var: LocalId, iter: &Expr, cond: Option<&Expr>, elem: &Expr, ty: &Type, span: Span) -> Val {
+    fn eval_seq_sym(&mut self, iter: &Expr) -> (TermId, Rc<Vec<Val>>, bool, Type, String) {
         let it = self.expr(iter);
         let (elem_ty, past_reason) = match &iter.ty {
             Type::List(t) => ((**t).clone(), format!("lists longer than {} items", self.cfg.list_items)),
@@ -2419,17 +2430,73 @@ impl<'p> Ctx<'p> {
         };
         let (len, items, exact) = match (forced, keys) {
             (Val::List { len, items, exact }, _) => (len, items, exact),
-            // A dict literal with literal keys: its keys are known.
             (_, Some(keys)) => {
                 let len = self.t.int(keys.len());
                 (len, Rc::new(keys.into_iter().map(Val::Prim).collect()), true)
             }
-            // Keys of a dict input are unknown: no encoded items, everything is past them.
             _ => {
                 let len = self.fresh_prim(&Type::Int);
                 (len, Rc::new(vec![]), false)
             }
         };
+        (len, items, exact, elem_ty, past_reason)
+    }
+
+    fn eval_iter(&mut self, iter: &Iter) -> SymIter {
+        match iter {
+            Iter::Single { var, iter } => {
+                let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+                let slots = items.iter().map(|v| vec![(*var, v.clone())]).collect();
+                SymIter { len, slots, stand_in: vec![(*var, elem_ty)], exact, past_reason }
+            }
+            Iter::Zip { vars, iters } => {
+                let mut seqs = Vec::with_capacity(iters.len());
+                for it in iters {
+                    seqs.push(self.eval_seq_sym(it));
+                }
+                let slot_count = seqs.iter().map(|(_, items, _, _, _)| items.len()).min().unwrap_or(0);
+                let mut len = seqs[0].0;
+                for (l, _, _, _, _) in &seqs[1..] {
+                    let lt = self.t.lt(*l, len);
+                    len = self.t.ite(lt, *l, len);
+                }
+                let capped_by_exact = seqs.iter().any(|(l, _, ex, _, _)| {
+                    *ex && self.t.as_num(*l).and_then(|r| r.to_integer().to_usize()).is_some_and(|n| n <= slot_count)
+                });
+                let exact = capped_by_exact || seqs.iter().all(|(_, _, ex, _, _)| *ex);
+                let past_reason = seqs
+                    .iter()
+                    .find(|(_, _, ex, _, _)| !*ex)
+                    .map(|(_, _, _, _, r)| r.clone())
+                    .unwrap_or_else(|| format!("lists longer than {} items", self.cfg.list_items));
+                let mut slots = Vec::with_capacity(slot_count);
+                for j in 0..slot_count {
+                    let row = vars.iter().enumerate().map(|(k, &v)| (v, seqs[k].1[j].clone())).collect();
+                    slots.push(row);
+                }
+                let stand_in = vars.iter().enumerate().map(|(k, &v)| (v, seqs[k].3.clone())).collect();
+                SymIter { len, slots, stand_in, exact, past_reason }
+            }
+            Iter::Enumerate { index, var, iter, start } => {
+                let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+                let start_t = self.prim(start);
+                let slots = items
+                    .iter()
+                    .enumerate()
+                    .map(|(j, v)| {
+                        let jt = self.t.int(j);
+                        let idx = self.t.add(start_t, jt);
+                        vec![(*index, Val::Prim(idx)), (*var, v.clone())]
+                    })
+                    .collect();
+                SymIter { len, slots, stand_in: vec![(*index, Type::Int), (*var, elem_ty)], exact, past_reason }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn aggregate(&mut self, agg: Agg, iter: &Iter, cond: Option<&Expr>, elem: &Expr, ty: &Type, span: Span) -> Val {
+        let SymIter { len, slots, stand_in, exact, past_reason } = self.eval_iter(iter);
         let p = self.path;
         let sort = sort_of(ty);
         let mut acc = match agg {
@@ -2442,7 +2509,7 @@ impl<'p> Ctx<'p> {
         let mut collected: Vec<Val> = vec![];
         let one = self.t.int(1);
         let zero_int = self.t.int(0);
-        for (j, item) in items.iter().enumerate() {
+        for (j, bindings) in slots.iter().enumerate() {
             let jt = self.t.int(j);
             let in_j = self.t.lt(jt, len);
             let go = match agg {
@@ -2453,7 +2520,9 @@ impl<'p> Ctx<'p> {
                 _ => in_j,
             };
             self.path = self.t.and([p, go]);
-            self.bind(var, item.clone());
+            for (var, val) in bindings {
+                self.bind(*var, val.clone());
+            }
             let c = match cond {
                 Some(c) => self.prim(c),
                 None => self.tt(),
@@ -2516,7 +2585,7 @@ impl<'p> Ctx<'p> {
         self.path = p;
         let mut beyond = self.ff();
         if !exact {
-            let k = self.t.int(items.len());
+            let k = self.t.int(slots.len());
             beyond = self.t.lt(k, len);
             let reached = match agg {
                 Agg::Any | Agg::All => {
@@ -2529,8 +2598,10 @@ impl<'p> Ctx<'p> {
             // One stand-in item for all items past the encoded ones: their errors may happen.
             self.path = self.t.and([p, reached]);
             self.tentative += 1;
-            let stand_in = self.fresh(&elem_ty);
-            self.bind(var, stand_in);
+            for (var, ety) in &stand_in {
+                let v = self.fresh(ety);
+                self.bind(*var, v);
+            }
             let c = match cond {
                 Some(c) => self.prim(c),
                 None => self.tt(),
@@ -2569,6 +2640,224 @@ impl<'p> Ctx<'p> {
             return Val::List { len: acc, items: Rc::new(collected), exact };
         }
         Val::Prim(acc)
+    }
+
+    fn next_expr(&mut self, iter: &Iter, cond: Option<&Expr>, elem: &Expr, default: Option<&Expr>, ty: &Type, span: Span) -> Val {
+        let SymIter { len, slots, stand_in, exact, past_reason } = self.eval_iter(iter);
+        let def_val = default.map(|d| self.expr(d));
+        let p = self.path;
+        let mut found = self.ff();
+        let mut result = def_val.unwrap_or_else(|| self.default(ty));
+        for (j, bindings) in slots.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            let undecided = self.t.not(found);
+            let go = self.t.and([in_j, undecided]);
+            self.path = self.t.and([p, go]);
+            for (var, val) in bindings {
+                self.bind(*var, val.clone());
+            }
+            let c = match cond {
+                Some(c) => self.prim(c),
+                None => self.tt(),
+            };
+            let sel = self.t.and([go, c]);
+            self.path = self.t.and([p, sel]);
+            let v = self.expr(elem);
+            self.path = p;
+            result = self.merge(sel, v, result);
+            found = self.t.or([found, sel]);
+        }
+        self.path = p;
+        let mut beyond = self.ff();
+        if !exact {
+            let k = self.t.int(slots.len());
+            beyond = self.t.lt(k, len);
+            let undecided = self.t.not(found);
+            let reached = self.t.and([beyond, undecided]);
+            self.approx(reached, &past_reason);
+            self.path = self.t.and([p, reached]);
+            self.tentative += 1;
+            for (var, ety) in &stand_in {
+                let v = self.fresh(ety);
+                self.bind(*var, v);
+            }
+            let c = match cond {
+                Some(c) => self.prim(c),
+                None => self.tt(),
+            };
+            self.path = self.t.and([p, reached, c]);
+            self.expr(elem);
+            if default.is_none() {
+                self.path = p;
+                self.fail(ErrorKind::Empty, span, reached);
+            }
+            self.tentative -= 1;
+            self.path = p;
+            let u = self.fresh(ty);
+            result = self.merge(reached, u, result);
+        }
+        if default.is_none() {
+            let nf = self.t.not(found);
+            let nb = self.t.not(beyond);
+            let empty = self.t.and([nf, nb]);
+            self.fail(ErrorKind::Empty, span, empty);
+        }
+        result
+    }
+
+    fn arg_extreme(&mut self, is_max: bool, var: LocalId, iter: &Expr, key: &Expr, ty: &Type, span: Span) -> Val {
+        let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+        let p = self.path;
+        let mut found = self.ff();
+        let mut best_key = self.t.zero(sort_of(&key.ty));
+        let mut best_val = self.default(ty);
+        for (j, item) in items.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            self.path = self.t.and([p, in_j]);
+            self.bind(var, item.clone());
+            let k = self.prim(key);
+            self.path = p;
+            let better = if is_max { self.t.lt(best_key, k) } else { self.t.lt(k, best_key) };
+            let first = self.t.not(found);
+            let take = self.t.or([first, better]);
+            let take = self.t.and([in_j, take]);
+            best_key = self.t.ite(take, k, best_key);
+            best_val = self.merge(take, item.clone(), best_val);
+            found = self.t.or([found, in_j]);
+        }
+        self.path = p;
+        let mut beyond = self.ff();
+        if !exact {
+            let k = self.t.int(items.len());
+            beyond = self.t.lt(k, len);
+            self.approx(beyond, &past_reason);
+            self.path = self.t.and([p, beyond]);
+            self.tentative += 1;
+            let stand_in = self.fresh(&elem_ty);
+            self.bind(var, stand_in);
+            self.expr(key);
+            self.path = p;
+            let nf = self.t.not(found);
+            let maybe_empty = self.t.and([nf, beyond]);
+            self.fail(ErrorKind::Empty, span, maybe_empty);
+            self.tentative -= 1;
+            let u = self.fresh(ty);
+            best_val = self.merge(beyond, u, best_val);
+        }
+        let nf = self.t.not(found);
+        let nb = self.t.not(beyond);
+        let empty = self.t.and([nf, nb]);
+        self.fail(ErrorKind::Empty, span, empty);
+        best_val
+    }
+
+    fn sorted(&mut self, var: LocalId, iter: &Expr, key: &Expr, reverse: &Expr, ty: &Type) -> Val {
+        const MAX_SYMBOLIC_SORT: usize = 4;
+        let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+        let rev = self.prim(reverse);
+        let p = self.path;
+        let mut keys = Vec::with_capacity(items.len());
+        let mut valids = Vec::with_capacity(items.len());
+        for (j, item) in items.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            self.path = self.t.and([p, in_j]);
+            self.bind(var, item.clone());
+            keys.push(self.prim(key));
+            valids.push(in_j);
+        }
+        self.path = p;
+        let mut beyond = self.ff();
+        if !exact {
+            let k = self.t.int(items.len());
+            beyond = self.t.lt(k, len);
+            self.approx(beyond, &past_reason);
+            self.path = self.t.and([p, beyond]);
+            self.tentative += 1;
+            let stand_in = self.fresh(&elem_ty);
+            self.bind(var, stand_in);
+            self.expr(key);
+            self.tentative -= 1;
+            self.path = p;
+        }
+        // Fast path: concrete constant length, direction, and keys -> sort concretely in Rust.
+        if exact
+            && let Some(n) = self.t.as_num(len).and_then(|r| r.to_integer().to_usize())
+            && n == items.len()
+            && let Some(rev_bool) = self.t.as_bool(rev)
+            && let Some(concrete_keys) = keys.iter().map(|&k| self.t.as_num(k)).collect::<Option<Vec<_>>>()
+        {
+            let mut pairs: Vec<(BigRational, Val)> = concrete_keys.into_iter().zip(items.iter().cloned()).collect();
+            pairs.sort_by(|(ka, _), (kb, _)| if rev_bool { kb.cmp(ka) } else { ka.cmp(kb) });
+            let sorted_items: Vec<Val> = pairs.into_iter().map(|(_, v)| v).collect();
+            return Val::List { len, items: Rc::new(sorted_items), exact: true };
+        }
+        if items.len() > MAX_SYMBOLIC_SORT {
+            return self.unknown(ty, &format!("sorting a symbolic list longer than {MAX_SYMBOLIC_SORT} items"));
+        }
+        // Stable bubble sort over the bounded symbolic slots: adjacent swaps with strict `<`
+        // preserve original order of equal keys and move invalid slots (`j >= len`) to the end.
+        let mut slots: Vec<(TermId, TermId, Val)> = valids.into_iter().zip(keys).zip(items.iter().cloned()).map(|((v, k), x)| (v, k, x)).collect();
+        let n = slots.len();
+        for pass in 0..n {
+            for i in 0..n.saturating_sub(1 + pass) {
+                let (va, ka, xa) = slots[i].clone();
+                let (vb, kb, xb) = slots[i + 1].clone();
+                let lt_asc = self.t.lt(kb, ka);
+                let lt_desc = self.t.lt(ka, kb);
+                let key_swap = self.t.ite(rev, lt_desc, lt_asc);
+                let not_va = self.t.not(va);
+                let should = self.t.or([not_va, key_swap]);
+                let swap = self.t.and([vb, should]);
+                if self.t.as_bool(swap) != Some(false) {
+                    slots[i] = (self.t.ite(swap, vb, va), self.t.ite(swap, kb, ka), self.merge(swap, xb.clone(), xa.clone()));
+                    slots[i + 1] = (self.t.ite(swap, va, vb), self.t.ite(swap, ka, kb), self.merge(swap, xa, xb));
+                }
+            }
+        }
+        let mut out_items: Vec<Val> = slots.into_iter().map(|(_, _, x)| x).collect();
+        if !exact {
+            for slot in &mut out_items {
+                let u = self.fresh(&elem_ty);
+                *slot = self.merge(beyond, u, slot.clone());
+            }
+        }
+        Val::List { len, items: Rc::new(out_items), exact }
+    }
+
+    fn reduce(&mut self, acc: LocalId, var: LocalId, iter: &Expr, init: &Expr, body: &Expr, ty: &Type) -> Val {
+        let (len, items, exact, elem_ty, past_reason) = self.eval_seq_sym(iter);
+        let mut val = self.expr(init);
+        let p = self.path;
+        for (j, item) in items.iter().enumerate() {
+            let jt = self.t.int(j);
+            let in_j = self.t.lt(jt, len);
+            self.path = self.t.and([p, in_j]);
+            self.bind(acc, val.clone());
+            self.bind(var, item.clone());
+            let next = self.expr(body);
+            self.path = p;
+            val = self.merge(in_j, next, val);
+        }
+        if !exact {
+            let k = self.t.int(items.len());
+            let beyond = self.t.lt(k, len);
+            self.approx(beyond, &past_reason);
+            self.path = self.t.and([p, beyond]);
+            self.tentative += 1;
+            let stand_acc = self.fresh(ty);
+            let stand_item = self.fresh(&elem_ty);
+            self.bind(acc, stand_acc);
+            self.bind(var, stand_item);
+            self.expr(body);
+            self.tentative -= 1;
+            self.path = p;
+            let u = self.fresh(ty);
+            val = self.merge(beyond, u, val);
+        }
+        val
     }
 
     fn builtin(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span) -> Val {

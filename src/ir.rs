@@ -351,6 +351,106 @@ pub enum ExprKind {
     Aggregate { agg: Agg, var: LocalId, iter: Box<Expr>, cond: Option<Box<Expr>>, elem: Box<Expr> },
     /// `fails(expr)` or `fails(expr, "kind")`: only inside `test` blocks.
     Fails { expr: Box<Expr>, kind: Option<String> },
+    /// Inside an `@amends` function's rule condition or body: the value the target's rule group
+    /// would return without this amendment's rules.
+    Prior,
+}
+
+/// True if `rule`'s condition or body reads `prior`.
+pub fn rule_uses_prior(rule: &Rule) -> bool {
+    rule.cond.as_ref().is_some_and(expr_uses_prior) || block_uses_prior(&rule.body)
+}
+
+fn block_uses_prior(block: &[Stmt]) -> bool {
+    block.iter().any(|s| match s {
+        Stmt::Let { value, .. } | Stmt::Return(value) => expr_uses_prior(value),
+        Stmt::If { cond, then, else_ } => expr_uses_prior(cond) || block_uses_prior(then) || block_uses_prior(else_),
+        Stmt::Match { scrutinee, arms, .. } => expr_uses_prior(scrutinee) || arms.iter().any(|a| block_uses_prior(&a.body)),
+        Stmt::Rules(g) => g.rules.iter().any(rule_uses_prior),
+        Stmt::Assert { cond, message, .. } | Stmt::Assume { cond, message, .. } => {
+            expr_uses_prior(cond) || message.as_ref().is_some_and(expr_uses_prior)
+        }
+    })
+}
+
+fn expr_uses_prior(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Prior => true,
+        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Local(_) | ExprKind::Const(_) | ExprKind::Variant { .. } => false,
+        ExprKind::Some(x)
+        | ExprKind::IntToNum(x)
+        | ExprKind::Unary { expr: x, .. }
+        | ExprKind::Field { base: x, .. }
+        | ExprKind::Unwrap(x)
+        | ExprKind::Fails { expr: x, .. } => expr_uses_prior(x),
+        ExprKind::Call { args, .. } | ExprKind::Builtin { args, .. } | ExprKind::List(args) | ExprKind::Record { fields: args, .. } => {
+            args.iter().any(expr_uses_prior)
+        }
+        ExprKind::Replace { base, fields } => expr_uses_prior(base) || fields.iter().any(|(_, v)| expr_uses_prior(v)),
+        ExprKind::Dict(pairs) => pairs.iter().any(|(k, v)| expr_uses_prior(k) || expr_uses_prior(v)),
+        ExprKind::Binary { lhs, rhs, .. } | ExprKind::Index { base: lhs, index: rhs } => expr_uses_prior(lhs) || expr_uses_prior(rhs),
+        ExprKind::If { cond, then, else_ } => expr_uses_prior(cond) || expr_uses_prior(then) || expr_uses_prior(else_),
+        ExprKind::Aggregate { iter, cond, elem, .. } => {
+            expr_uses_prior(iter) || cond.as_ref().is_some_and(|c| expr_uses_prior(c)) || expr_uses_prior(elem)
+        }
+    }
+}
+
+/// Indices of the rules of `group` evaluated by `prior` when read from a rule with `origin`:
+/// the merged group minus `origin`'s own rules, and minus any other relative amendment (an origin
+/// that also uses `prior`) unless `origin` strictly outranks it via `beats` without a cycle.
+/// Shared by `eval` and `smt` so concrete and symbolic semantics stay identical.
+pub fn prior_rule_indices(group: &RuleGroup, origin: &str) -> Vec<usize> {
+    use std::collections::{HashMap, HashSet};
+    let mut relative_origins: HashSet<&str> = HashSet::new();
+    for r in &group.rules {
+        if rule_uses_prior(r) {
+            relative_origins.insert(r.origin.as_str());
+        }
+    }
+    let mut beats_origin: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for r in &group.rules {
+        for &b in &r.beats {
+            if let Some(target) = group.rules.get(b)
+                && target.origin != r.origin
+            {
+                beats_origin.entry(r.origin.as_str()).or_default().insert(target.origin.as_str());
+            }
+        }
+    }
+    let can_reach = |start: &str, goal: &str| -> bool {
+        let mut seen = HashSet::new();
+        let mut stack = vec![start];
+        while let Some(cur) = stack.pop() {
+            if let Some(nexts) = beats_origin.get(cur) {
+                for &n in nexts {
+                    if n == goal {
+                        return true;
+                    }
+                    if seen.insert(n) {
+                        stack.push(n);
+                    }
+                }
+            }
+        }
+        false
+    };
+    group
+        .rules
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| {
+            let o = r.origin.as_str();
+            if o == origin {
+                return false;
+            }
+            if relative_origins.contains(o) && !(can_reach(origin, o) && !can_reach(o, origin)) {
+                return false;
+            }
+            true
+        })
+        .map(|(i, _)| i)
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

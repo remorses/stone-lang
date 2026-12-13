@@ -913,7 +913,7 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
                 walk_expr(x, guarded, out);
             }
         }
-        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Local(_) | ExprKind::Const(_) | ExprKind::Variant { .. } => {}
+        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Local(_) | ExprKind::Const(_) | ExprKind::Variant { .. } | ExprKind::Prior => {}
     }
 }
 

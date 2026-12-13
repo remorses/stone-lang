@@ -128,6 +128,8 @@ struct Body {
     at_start: bool,
     /// Optional paths known to be non-`None` here (narrowing); read as their `T`.
     narrow: Vec<Path>,
+    /// True inside an `@amends` function's rule conditions and bodies (enables `prior`).
+    in_amendment: bool,
 }
 
 /// A local and the record fields under it: `c.spouse` is `(c, [index of spouse])`.
@@ -549,7 +551,7 @@ impl<'a> Checker<'a> {
             let scope: HashMap<String, LocalId> = locals.iter().enumerate().map(|(i, l)| (l.name.clone(), LocalId(i as u32))).collect();
             let mut invariants = vec![];
             for inv in &rdef.invariants {
-                let mut b = Body { module: mi, ctx: Ctx::Func, ret: Type::Unit, locals: locals.clone(), scopes: vec![scope.clone()], row: None, at_start: false, narrow: vec![] };
+                let mut b = Body { module: mi, ctx: Ctx::Func, ret: Type::Unit, locals: locals.clone(), scopes: vec![scope.clone()], row: None, at_start: false, narrow: vec![], in_amendment: false };
                 let cond = self.check(&mut b, &inv.cond, &Type::Bool);
                 let (_, when_false) = facts(&cond, None);
                 let message = inv.message.as_ref().map(|m| self.narrowed(&mut b, when_false, |c, b| c.check(b, m, &Type::Text)));
@@ -721,7 +723,7 @@ impl<'a> Checker<'a> {
             }
             return;
         }
-        let mut b = Body { module: self.funcs[fi].module, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false, narrow: vec![] };
+        let mut b = Body { module: self.funcs[fi].module, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false, narrow: vec![], in_amendment: false };
         let mut days = [None, None];
         for (i, arg) in bound.iter().enumerate() {
             let Some(e) = arg else { continue };
@@ -852,7 +854,7 @@ impl<'a> Checker<'a> {
         }
         self.consts[i].state = ConstState::Busy;
         let (def, mi) = (self.consts[i].def, self.consts[i].module);
-        let mut b = Body { module: mi, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false, narrow: vec![] };
+        let mut b = Body { module: mi, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false, narrow: vec![], in_amendment: false };
         let value = match &def.ty {
             Some(t) => {
                 let ty = self.resolve_type(mi, t);
@@ -885,7 +887,7 @@ impl<'a> Checker<'a> {
         let explore = self.p.explores.contains(&f.id);
         let ctx = if f.is_check { Ctx::Check } else { Ctx::Func };
         let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
-        let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], row: None, at_start: true, narrow: vec![] };
+        let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], row: None, at_start: true, narrow: vec![], in_amendment: false };
         let mut body = if f.is_amendment {
             self.lower_amendment_body(&mut b, fi, def)
         } else {
@@ -1072,6 +1074,8 @@ impl<'a> Checker<'a> {
         let cite = self.citation(b, &r.cite).unwrap_or_default();
         let beats = r.beats.iter().filter_map(|e| self.citation(b, e).map(|value| ast::StrLit { value, span: e.span })).collect();
         self.beats[fi].push(Citations { span: row.unwrap_or(r.cite.span), beats });
+        let saved_amend = b.in_amendment;
+        b.in_amendment = self.p.funcs[fi].is_amendment;
         let (cond, is_else) = match &r.cond {
             ast::RuleCond::Always => (None, false),
             ast::RuleCond::If(e) => (Some(self.check(b, e, &Type::Bool)), false),
@@ -1088,6 +1092,7 @@ impl<'a> Checker<'a> {
         let (body, done) = self.lower_stmts(b, &r.body);
         b.scopes.pop();
         b.narrow.truncate(mark);
+        b.in_amendment = saved_amend;
         if !done {
             self.err("return", format!("rule \"{cite}\" does not return a value on every path"), r.cite.span);
         }
@@ -1457,6 +1462,7 @@ impl<'a> Checker<'a> {
                     row: None,
                     at_start: false,
                     narrow: vec![],
+                    in_amendment: false,
                 };
                 let x = self.check(&mut ab, e, &Type::Date);
                 if has_error(&x.ty) {
@@ -1479,6 +1485,7 @@ impl<'a> Checker<'a> {
                 row: None,
                 at_start: false,
                 narrow: vec![],
+                in_amendment: false,
             };
             let (body, _) = self.lower_body(&mut b, 0, &def.body);
             self.p.tests.push(ir::Test {
@@ -1669,7 +1676,10 @@ impl<'a> Checker<'a> {
         match &e.kind {
             A::None => true,
             A::Name(id) => {
-                b.lookup(&id.name).is_none() && !self.scope[b.module].contains_key(&id.name) && self.bare_variants(b.module, &id.name).len() != 1
+                !(b.in_amendment && id.name == "prior")
+                    && b.lookup(&id.name).is_none()
+                    && !self.scope[b.module].contains_key(&id.name)
+                    && self.bare_variants(b.module, &id.name).len() != 1
             }
             _ => false,
         }
@@ -2024,6 +2034,9 @@ impl<'a> Checker<'a> {
         let span = id.span;
         if let Some((local, row)) = &b.row && b.lookup(&id.name) == Some(*local) {
             return row.clone();
+        }
+        if b.in_amendment && id.name == "prior" && b.lookup("prior").is_none() {
+            return mk(K::Prior, b.ret.clone(), span);
         }
         match self.resolve_name(b, &id.name) {
             Resolved::Local(l) => self.unwrap_narrowed(b, mk(K::Local(l), b.locals[l.0 as usize].ty.clone(), span)),
@@ -3181,7 +3194,7 @@ fn each_expr(block: &ir::Block, f: &mut impl FnMut(&ir::Expr)) {
 fn each_sub(e: &ir::Expr, f: &mut impl FnMut(&ir::Expr)) {
     f(e);
     match &e.kind {
-        K::Local(_) | K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
+        K::Local(_) | K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } | K::Prior => {}
         K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } => each_sub(x, f),
         K::Call { args, .. } | K::Builtin { args, .. } | K::List(args) | K::Record { fields: args, .. } => args.iter().for_each(|a| each_sub(a, f)),
         K::Replace { base, fields } => {
@@ -3254,7 +3267,7 @@ fn remap_block(block: &mut ir::Block, map: &[LocalId]) {
 fn remap_expr(e: &mut ir::Expr, map: &[LocalId]) {
     match &mut e.kind {
         K::Local(l) => *l = map[l.0 as usize],
-        K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
+        K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } | K::Prior => {}
         K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } => remap_expr(x, map),
         K::Replace { base, fields } => {
             remap_expr(base, map);
@@ -3537,6 +3550,7 @@ impl Dump<'_> {
             K::Index { base, index } => format!("{}[{}]", self.expr(base), self.expr(index)),
             K::Fails { expr, kind: Some(k) } => format!("fails({}, {k:?})", self.expr(expr)),
             K::Fails { expr, kind: None } => format!("fails({})", self.expr(expr)),
+            K::Prior => "prior".into(),
             K::Aggregate { agg, var, iter, cond, elem } => {
                 let cond = cond.as_ref().map(|c| format!(" if {}", self.expr(c))).unwrap_or_default();
                 let agg = format!("{agg:?}").to_lowercase();

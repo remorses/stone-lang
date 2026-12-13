@@ -118,7 +118,7 @@ pub fn run_test(program: &Program, test: &crate::ir::Test) -> Result<(), EvalErr
         today: test.at,
     };
     ev.on_big_stack(|ev| {
-        let mut frame = Frame { func: None, locals: vec![None; test.locals.len()] };
+        let mut frame = Frame::new(None, test.locals.len());
         ev.exec_block(&test.body, &mut frame)?;
         Ok(())
     })
@@ -128,7 +128,7 @@ pub fn run_test(program: &Program, test: &crate::ir::Test) -> Result<(), EvalErr
 pub(crate) fn comptime(program: &Program, expr: &Expr) -> R<Value> {
     let mut ev = Evaluator::new(program);
     ev.comptime = true;
-    ev.on_big_stack(|ev| ev.eval(expr, &mut Frame { func: None, locals: vec![] }))
+    ev.on_big_stack(|ev| ev.eval(expr, &mut Frame::new(None, 0)))
 }
 
 #[derive(Clone)]
@@ -159,9 +159,17 @@ struct Frame {
     /// `None` while evaluating a constant.
     func: Option<FuncId>,
     locals: Vec<Option<Value>>,
+    /// Index of the rule currently being evaluated in `func`'s rule group (for `prior`).
+    rule_index: Option<usize>,
+    /// Memoized `prior` results per amending origin within one rule-group evaluation.
+    prior_cache: HashMap<String, R<Value>>,
 }
 
 impl Frame {
+    fn new(func: Option<FuncId>, local_count: usize) -> Frame {
+        Frame { func, locals: vec![None; local_count], rule_index: None, prior_cache: HashMap::new() }
+    }
+
     fn set(&mut self, id: LocalId, value: Value) {
         let i = id.0 as usize;
         if i >= self.locals.len() {
@@ -261,7 +269,7 @@ impl<'p> Evaluator<'p> {
         }
         self.consts[id.0 as usize] = ConstState::Running;
         let info = self.program.const_(id);
-        let mut frame = Frame { func: None, locals: vec![] };
+        let mut frame = Frame::new(None, 0);
         let result = self.eval(&info.value, &mut frame);
         self.consts[id.0 as usize] = match &result {
             Ok(v) => ConstState::Done(v.clone()),
@@ -314,7 +322,7 @@ impl<'p> Evaluator<'p> {
                 let name = &program.record(record).name;
                 return Err(fail("recursion", format!("invariants nested deeper than {MAX_DEPTH} (in `{name}`)"), inv.span));
             }
-            let mut frame = Frame { func: None, locals: vec![None; inv.locals.len()] };
+            let mut frame = Frame::new(None, inv.locals.len());
             for (i, v) in fields.iter().enumerate() {
                 frame.set(LocalId(i as u32), v.clone());
             }
@@ -359,7 +367,7 @@ impl<'p> Evaluator<'p> {
         }
         let id = self.version_in_force(id, span)?;
         let f = self.program.func(id);
-        let mut frame = Frame { func: Some(id), locals: vec![None; f.locals.len()] };
+        let mut frame = Frame::new(Some(id), f.locals.len());
         for (param, arg) in f.params.iter().zip(args) {
             frame.set(*param, arg);
         }
@@ -555,23 +563,33 @@ impl<'p> Evaluator<'p> {
 
     /// Applicable rules, the rules left after `beats`, and the value they agree on.
     fn decide(&mut self, group: &RuleGroup, frame: &mut Frame, func_id: FuncId) -> R<(Vec<usize>, Vec<usize>, Value)> {
+        let all: Vec<usize> = (0..group.rules.len()).collect();
+        self.decide_subset(group, &all, frame, func_id)
+    }
+
+    /// Evaluate a subset of rules of `group` (all rules normally, or `prior_rule_indices` for `prior`).
+    fn decide_subset(&mut self, group: &RuleGroup, subset: &[usize], frame: &mut Frame, func_id: FuncId) -> R<(Vec<usize>, Vec<usize>, Value)> {
         let func = self.program.func(func_id);
         let rules = &group.rules;
+        let prev_rule = frame.rule_index;
         let mut applicable = Vec::new();
-        for (i, rule) in rules.iter().enumerate() {
+        for &i in subset {
+            let rule = &rules[i];
             if rule.is_else {
                 continue;
             }
+            frame.rule_index = Some(i);
             let holds = match &rule.cond {
-                Some(cond) => self.eval_bool(cond, frame)?,
-                None => true,
+                Some(cond) => self.eval_bool(cond, frame),
+                None => Ok(true),
             };
-            if holds {
+            frame.rule_index = prev_rule;
+            if holds? {
                 applicable.push(i);
             }
         }
         let candidates: Vec<usize> = if applicable.is_empty() {
-            applicable = rules.iter().enumerate().filter(|(_, r)| r.is_else).map(|(i, _)| i).collect();
+            applicable = subset.iter().copied().filter(|&i| rules[i].is_else).collect();
             applicable.clone()
         } else {
             applicable.iter().copied().filter(|&i| !applicable.iter().any(|&j| j != i && rules[j].beats.contains(&i))).collect()
@@ -579,8 +597,8 @@ impl<'p> Evaluator<'p> {
 
         if candidates.is_empty() {
             let mut cites: Vec<String> = Vec::new();
-            for rule in rules {
-                let cite = format!("{:?}", rule.cite);
+            for &i in subset {
+                let cite = format!("{:?}", rules[i].cite);
                 if !cites.contains(&cite) {
                     cites.push(cite);
                 }
@@ -597,7 +615,10 @@ impl<'p> Evaluator<'p> {
 
         let mut results: Vec<(usize, Value)> = Vec::new();
         for &i in &candidates {
-            match self.exec_block(&rules[i].body, frame)? {
+            frame.rule_index = Some(i);
+            let flow = self.exec_block(&rules[i].body, frame);
+            frame.rule_index = prev_rule;
+            match flow? {
                 Flow::Return(v) => results.push((i, v)),
                 Flow::Next => return Err(internal(format!("rule {:?} ended without a return", rules[i].cite), rules[i].span)),
             }
@@ -727,6 +748,7 @@ impl<'p> Evaluator<'p> {
                 let (ok, _) = self.eval_fails(expr, kind.as_deref(), span, frame)?;
                 Ok(Value::Bool(ok))
             }
+            ExprKind::Prior => self.eval_prior(span, frame),
             ExprKind::Aggregate { agg, var, iter, cond, elem } => {
                 let items = match self.eval(iter, frame)? {
                     Value::List(items) => items,
@@ -908,6 +930,24 @@ impl<'p> Evaluator<'p> {
 
     // The helpers below are apart from `eval` and `builtin` so their locals do not grow the
     // stack frame of every recursive call (debug builds do not share frame slots between arms).
+
+    #[inline(never)]
+    fn eval_prior(&mut self, span: Span, frame: &mut Frame) -> R<Value> {
+        let (Some(func_id), Some(rule_index)) = (frame.func, frame.rule_index) else {
+            return Err(internal("`prior` evaluated outside an amendment rule", span));
+        };
+        let Some(Stmt::Rules(group)) = self.program.func(func_id).body.last() else {
+            return Err(internal("`prior` evaluated without a rule group", span));
+        };
+        let origin = group.rules[rule_index].origin.clone();
+        if let Some(cached) = frame.prior_cache.get(&origin) {
+            return cached.clone();
+        }
+        let subset = crate::ir::prior_rule_indices(group, &origin);
+        let res = self.decide_subset(group, &subset, frame, func_id).map(|(_, _, v)| v);
+        frame.prior_cache.insert(origin, res.clone());
+        res
+    }
 
     #[inline(never)]
     fn eval_fails(&mut self, expr: &Expr, kind: Option<&str>, span: Span, frame: &mut Frame) -> R<(bool, Option<String>)> {

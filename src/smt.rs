@@ -1328,7 +1328,7 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
         env[p.0 as usize] = Some(Val::Input(Rc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
         params.push((local.name.clone(), local.ty.clone()));
     }
-    cx.frames.push(Frame { func: Some(func), call: f.span, env });
+    cx.frames.push(Frame { func: Some(func), call: f.span, env, rule_index: None });
     // A function (one version) is analyzed while it is in force, like an `assume` at its start.
     if !f.in_force.always() {
         let ok = cx.repeals_ok(func, f.span);
@@ -1350,7 +1350,7 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
 pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
     let info = program.const_(id);
     let mut cx = Ctx::new(program, cfg);
-    cx.frames.push(Frame { func: None, call: info.span, env: vec![] });
+    cx.frames.push(Frame { func: None, call: info.span, env: vec![], rule_index: None });
     let tt = cx.t.bool(true);
     cx.scoped(tt, &info.ty, |cx| {
         let v = cx.expr(&info.value);
@@ -1390,6 +1390,8 @@ struct Frame {
     /// The call expression that inlined this frame (the function's own span for the root).
     call: Span,
     env: Vec<Option<Val>>,
+    /// Index of the rule currently being evaluated in `func`'s rule group (for `prior`).
+    rule_index: Option<usize>,
 }
 
 struct Ctx<'p> {
@@ -1734,51 +1736,71 @@ impl<'p> Ctx<'p> {
     /// minus beaten ones remain; the `else` rules are the candidates when none applies; no
     /// candidate is a gap (none applicable) or a conflict (all beaten); remaining bodies must agree.
     fn rules(&mut self, group: &RuleGroup) {
+        let all: Vec<usize> = (0..group.rules.len()).collect();
+        let value = self.eval_rule_subset(group, &all, None);
+        self.ret(value);
+    }
+
+    /// Evaluate a subset of `group`'s rules (`prior_span == None`: full group; `Some(span)`: `prior`
+    /// evaluated inside an amendment rule).
+    fn eval_rule_subset(&mut self, group: &RuleGroup, subset: &[usize], prior_span: Option<Span>) -> Val {
         let ret = match self.frame().func {
             Some(func) => self.program.func(func).ret.clone(),
             None => Type::Unit,
         };
         let rules = &group.rules;
-        let n = rules.len();
-        let mut app = Vec::with_capacity(n);
-        for r in rules {
+        let m = subset.len();
+        let prev_rule = self.frame().rule_index;
+        let mut app = Vec::with_capacity(m);
+        for &idx in subset {
+            let r = &rules[idx];
+            self.frame().rule_index = Some(idx);
             let a = match (&r.cond, r.is_else) {
                 (_, true) => self.ff(),
                 (Some(c), false) => self.prim(c),
                 (None, false) => self.tt(),
             };
+            self.frame().rule_index = prev_rule;
             app.push(a);
         }
         let p1 = self.live();
-        let any = self.t.or((0..n).filter(|&i| !rules[i].is_else).map(|i| app[i]));
+        let any = self.t.or((0..m).filter(|&k| !rules[subset[k]].is_else).map(|k| app[k]));
         let none_applies = self.t.not(any);
-        let mut rem = Vec::with_capacity(n);
-        for (i, r) in rules.iter().enumerate() {
+        let mut rem = Vec::with_capacity(m);
+        for (k, &idx) in subset.iter().enumerate() {
+            let r = &rules[idx];
             if r.is_else {
                 rem.push(none_applies);
                 continue;
             }
-            let beaten = self.t.or((0..n).filter(|&j| j != i && !rules[j].is_else && rules[j].beats.contains(&i)).map(|j| app[j]));
+            let beaten = self.t.or(
+                (0..m)
+                    .filter(|&j| j != k && !rules[subset[j]].is_else && rules[subset[j]].beats.contains(&idx))
+                    .map(|j| app[j]),
+            );
             let nb = self.t.not(beaten);
-            let r = self.t.and([app[i], nb]);
+            let r = self.t.and([app[k], nb]);
             rem.push(r);
         }
         let condition_approximations = self.approx.len();
-        let mut vals: Vec<Option<Val>> = vec![None; n];
-        for (i, r) in rules.iter().enumerate() {
-            if self.t.as_bool(rem[i]) != Some(false) {
-                vals[i] = Some(self.scoped(rem[i], &ret, |cx| cx.block(&r.body)).0);
+        let mut vals: Vec<Option<Val>> = vec![None; m];
+        for (k, &idx) in subset.iter().enumerate() {
+            let r = &rules[idx];
+            if self.t.as_bool(rem[k]) != Some(false) {
+                self.frame().rule_index = Some(idx);
+                vals[k] = Some(self.scoped(rem[k], &ret, |cx| cx.block(&r.body)).0);
+                self.frame().rule_index = prev_rule;
             }
         }
-        let has_else = rules.iter().any(|r| r.is_else);
+        let has_else = subset.iter().any(|&idx| rules[idx].is_else);
         let gap = if has_else { self.ff() } else { none_applies };
-        let any_remains = self.t.or((0..n).filter(|&i| !rules[i].is_else).map(|i| rem[i]));
+        let any_remains = self.t.or((0..m).filter(|&k| !rules[subset[k]].is_else).map(|k| rem[k]));
         let none_remains = self.t.not(any_remains);
         let all_beaten = self.t.and([any, none_remains]);
         let mut conflicts = vec![all_beaten];
         let saved = self.path;
-        for i in 0..n {
-            for j in i + 1..n {
+        for i in 0..m {
+            for j in i + 1..m {
                 if let (Some(a), Some(b)) = (vals[i].clone(), vals[j].clone()) {
                     let both = self.t.and([rem[i], rem[j]]);
                     self.path = self.t.and([saved, both]);
@@ -1793,34 +1815,48 @@ impl<'p> Ctx<'p> {
         let p2 = self.live();
         let gap_guard = self.t.and([p2, gap]);
         let conflict_guard = self.t.and([p2, conflict]);
-        if self.root() {
-            let mut sites = Vec::with_capacity(n);
-            for (i, r) in rules.iter().enumerate() {
-                let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[i] }]);
-                let remaining = self.t.and([p1, rem[i]]);
-                let beaters = rules.iter().enumerate()
-                    .filter(|&(j, o)| j != i && !o.is_else && o.beats.contains(&i) && self.t.as_bool(app[j]) != Some(false))
-                    .map(|(_, o)| o.cite.clone()).collect();
-                sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[i].clone(), beaters });
+        if let Some(span) = prior_span {
+            if self.root() || (self.checking() && self.in_const == 0) {
+                for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
+                    if self.t.as_bool(guard) != Some(false) {
+                        self.sites.push(Site { kind, span, precondition: None, invariant: None, message: None, guard, report: self.root() });
+                    }
+                }
             }
-            self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard, condition_approximations });
-        }
-        if self.checking() && self.in_const == 0 {
-            for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
-                if self.t.as_bool(guard) != Some(false) {
-                    self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, report: false });
+        } else {
+            if self.root() {
+                let mut sites = Vec::with_capacity(m);
+                for (k, &idx) in subset.iter().enumerate() {
+                    let r = &rules[idx];
+                    let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[k] }]);
+                    let remaining = self.t.and([p1, rem[k]]);
+                    let beaters = subset
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, &jdx)| j != k && !rules[jdx].is_else && rules[jdx].beats.contains(&idx) && self.t.as_bool(app[j]) != Some(false))
+                        .map(|(_, &jdx)| rules[jdx].cite.clone())
+                        .collect();
+                    sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[k].clone(), beaters });
+                }
+                self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard, condition_approximations });
+            }
+            if self.checking() && self.in_const == 0 {
+                for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
+                    if self.t.as_bool(guard) != Some(false) {
+                        self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, report: false });
+                    }
                 }
             }
         }
         let failed = self.t.or([gap_guard, conflict_guard]);
         self.add_err(failed);
         let mut value = self.default(&ret);
-        for i in (0..n).rev() {
-            if let Some(v) = vals[i].take() {
-                value = self.merge(rem[i], v, value);
+        for k in (0..m).rev() {
+            if let Some(v) = vals[k].take() {
+                value = self.merge(rem[k], v, value);
             }
         }
-        self.ret(value);
+        value
     }
 
     // ---- expressions ----
@@ -1948,6 +1984,17 @@ impl<'p> Ctx<'p> {
             ExprKind::Index { base, index } => self.index(base, index, &e.ty, e.span),
             ExprKind::Aggregate { agg, var, iter, cond, elem } => self.aggregate(*agg, *var, iter, cond.as_deref(), elem, &e.ty, e.span),
             ExprKind::Fails { .. } => self.unknown(&e.ty, "internal: `fails` outside a test"),
+            ExprKind::Prior => {
+                let (Some(func_id), Some(rule_index)) = (self.frame().func, self.frame().rule_index) else {
+                    return self.unknown(&e.ty, "internal: `prior` outside an amendment rule");
+                };
+                let Some(Stmt::Rules(group)) = self.program.func(func_id).body.last() else {
+                    return self.unknown(&e.ty, "internal: `prior` without a rule group");
+                };
+                let origin = &group.rules[rule_index].origin;
+                let subset = crate::ir::prior_rule_indices(group, origin);
+                self.eval_rule_subset(group, &subset, Some(e.span))
+            }
         }
     }
 
@@ -1987,7 +2034,7 @@ impl<'p> Ctx<'p> {
         for (slot, v) in env.iter_mut().zip(fields) {
             *slot = Some(v.clone());
         }
-        self.frames.push(Frame { func: None, call: inv.span, env });
+        self.frames.push(Frame { func: None, call: inv.span, env, rule_index: None });
         let holds = self.prim(&inv.cond);
         let msg = if eval_msg {
             inv.message.as_ref().and_then(|m| {
@@ -2178,7 +2225,7 @@ impl<'p> Ctx<'p> {
                 *slot = Some(v);
             }
         }
-        self.frames.push(Frame { func: Some(id), call: span, env });
+        self.frames.push(Frame { func: Some(id), call: span, env, rule_index: None });
         let (v, _) = self.scoped(cond, &f.ret, |cx| cx.block(&f.body));
         self.frames.pop();
         v

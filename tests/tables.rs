@@ -43,3 +43,40 @@ def joined(xs: list[Int], ys: list[Int]):
     checks: 3
     "#);
 }
+
+#[test]
+fn shared_floor() {
+    let src = r#"
+def pay(p: Int) -> Int:
+    rule "contract": return p
+
+def bonus(b: Int) -> Int:
+    amount = b + 1
+    rule "other" if b == 99: return 100
+    rule "contract" if b != 99: return amount
+
+@amends(pay, bonus)
+def floor_2077(amount: Int) -> Int:
+    rule "2077" if amount < 10, beats "contract":
+        minimum = 10
+        return minimum
+
+@check
+def both(p: Int):
+    assert pay(p) >= 10 and bonus(p) >= 10
+    assert p < 10 or bonus(p) == p + 1
+
+def total() -> Int:
+    return pay(3) + bonus(4)
+"#;
+    insta::assert_snapshot!(run_and_check(src, "total", vec![]), @r#"
+    Int(20)
+      law.pay = 10
+        applicable: "contract", "2077"
+        by "2077"
+      law.bonus = 10
+        applicable: "contract", "2077"
+        by "2077"
+    checks: 1
+    "#);
+}

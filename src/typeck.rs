@@ -76,8 +76,8 @@ struct ConstSlot<'a> {
 struct FuncSlot<'a> {
     def: &'a ast::FuncDef,
     module: usize,
-    amends: Option<&'a ast::Expr>,
-    target: Option<FuncId>,
+    amends: Vec<&'a ast::Expr>,
+    targets: Vec<FuncId>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -223,10 +223,10 @@ impl<'a> Checker<'a> {
                             ret: Type::Error,
                             body: vec![],
                             is_check,
-                            is_amendment: amends.is_some(),
+                            is_amendment: !amends.is_empty(),
                             span: f.span,
                         });
-                        self.funcs.push(FuncSlot { def: f, module: mi, amends, target: None });
+                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![] });
                         self.beats.push(vec![]);
                         self.define(mi, &f.name, Def::Func(id));
                     }
@@ -245,9 +245,9 @@ impl<'a> Checker<'a> {
         self.own[mi].insert(name.name.clone(), (def, name.span));
     }
 
-    fn decorators(&mut self, f: &'a ast::FuncDef) -> (bool, Option<&'a ast::Expr>) {
+    fn decorators(&mut self, f: &'a ast::FuncDef) -> (bool, Vec<&'a ast::Expr>) {
         let mut is_check = false;
-        let mut amends = None;
+        let mut amends = vec![];
         for d in &f.decorators {
             match d.name.name.as_str() {
                 "check" => {
@@ -256,16 +256,18 @@ impl<'a> Checker<'a> {
                     }
                     is_check = true;
                 }
-                "amends" => match d.args.as_slice() {
-                    [arg] if arg.name.is_none() => amends = Some(&arg.value),
-                    _ => self.err("syntax", "`@amends` takes one function name: `@amends(target)`", d.span),
-                },
+                "amends" => {
+                    if d.args.is_empty() || d.args.iter().any(|a| a.name.is_some()) {
+                        self.err("syntax", "`@amends` takes one or more function names: `@amends(f, g)`", d.span);
+                    }
+                    amends.extend(d.args.iter().map(|a| &a.value));
+                }
                 other => self.err("name", format!("unknown decorator `@{other}`; use `@check` or `@amends(target)`"), d.name.span),
             }
         }
-        if is_check && amends.is_some() {
+        if is_check && !amends.is_empty() {
             self.err("amend", "a function cannot be both `@check` and `@amends`", f.name.span);
-            amends = None;
+            amends.clear();
         }
         (is_check, amends)
     }
@@ -458,30 +460,41 @@ impl<'a> Checker<'a> {
             f.ret = ret;
         }
         for fi in 0..self.funcs.len() {
-            let Some(e) = self.funcs[fi].amends else { continue };
-            let target = self.resolve_amends(fi, e);
-            let Some(t) = target else { continue };
-            let (a, tf) = (&self.p.funcs[fi], &self.p.funcs[t.0 as usize]);
-            let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
-            let (a_sig, t_sig) = (sig(a), sig(tf));
-            let broken = a_sig.0.iter().chain(t_sig.0.iter()).chain([&a_sig.1, &t_sig.1]).any(has_error);
-            if a_sig != t_sig && !broken {
-                let shown = format!(
-                    "({}) -> {}",
-                    t_sig.0.iter().map(|t| self.ty_name(t)).collect::<Vec<_>>().join(", "),
-                    self.ty_name(&t_sig.1)
-                );
-                let d = Diagnostic::error(
-                    "amend",
-                    format!("`{}` must have the same parameter types and return type as `{}`", a.name, tf.name),
-                    self.funcs[fi].def.name.span,
-                )
-                .with_label(self.funcs[t.0 as usize].def.name.span, format!("target: {shown}"));
-                self.diags.push(d);
-                continue;
+            for e in std::mem::take(&mut self.funcs[fi].amends) {
+                let Some(t) = self.resolve_amends(fi, e) else { continue };
+                if self.funcs[fi].targets.contains(&t) {
+                    self.err("amend", "duplicate amendment target", e.span);
+                    continue;
+                }
+                self.check_amendment(fi, t);
             }
-            self.funcs[fi].target = Some(t);
         }
+    }
+
+    fn check_amendment(&mut self, fi: usize, t: FuncId) {
+        let (a, tf) = (&self.p.funcs[fi], &self.p.funcs[t.0 as usize]);
+        let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
+        let (a_sig, t_sig) = (sig(a), sig(tf));
+        let broken = a_sig.0.iter().chain(t_sig.0.iter()).chain([&a_sig.1, &t_sig.1]).any(has_error);
+        if broken {
+            return;
+        }
+        if a_sig != t_sig {
+            let shown = format!(
+                "({}) -> {}",
+                t_sig.0.iter().map(|t| self.ty_name(t)).collect::<Vec<_>>().join(", "),
+                self.ty_name(&t_sig.1)
+            );
+            let d = Diagnostic::error(
+                "amend",
+                format!("`{}` must have the same parameter types and return type as `{}`", a.name, tf.name),
+                self.funcs[fi].def.name.span,
+            )
+            .with_label(self.funcs[t.0 as usize].def.name.span, format!("target: {shown}"));
+            self.diags.push(d);
+            return;
+        }
+        self.funcs[fi].targets.push(t);
     }
 
     fn resolve_amends(&mut self, fi: usize, e: &'a ast::Expr) -> Option<FuncId> {
@@ -900,43 +913,47 @@ impl<'a> Checker<'a> {
 
     fn apply_amendments(&mut self) {
         for fi in 0..self.funcs.len() {
-            let Some(t) = self.funcs[fi].target else { continue };
-            let ti = t.0 as usize;
-            let body = std::mem::take(&mut self.p.funcs[fi].body);
-            let Some(ir::Stmt::Rules(group)) = body.into_iter().last() else { continue };
-            if !matches!(self.p.funcs[ti].body.last(), Some(ir::Stmt::Rules(_))) {
-                let d = Diagnostic::error("amend", format!("`{}` has no rule group to amend", self.p.funcs[ti].name), self.funcs[fi].def.name.span)
-                    .with_label(self.funcs[ti].def.name.span, "target defined here");
-                self.diags.push(d);
+            if self.funcs[fi].targets.is_empty() {
                 continue;
             }
-            // Parameters become the target's parameters; other locals are appended.
-            let a = &self.p.funcs[fi];
-            let target = &self.p.funcs[ti];
-            let mut map = vec![];
-            let mut extra = vec![];
-            for (i, l) in a.locals.iter().enumerate() {
-                if i < a.params.len() {
-                    map.push(target.params[i]);
-                } else {
-                    map.push(LocalId((target.locals.len() + extra.len()) as u32));
-                    extra.push(l.clone());
-                }
-            }
-            let mut rules = group.rules;
-            for r in &mut rules {
-                if let Some(c) = &mut r.cond {
-                    remap_expr(c, &map);
-                }
-                remap_block(&mut r.body, &map);
-            }
-            let target = &mut self.p.funcs[ti];
-            target.locals.extend(extra);
-            if let Some(ir::Stmt::Rules(g)) = target.body.last_mut() {
-                g.rules.extend(rules);
-            }
+            let body = std::mem::take(&mut self.p.funcs[fi].body);
+            let Some(ir::Stmt::Rules(group)) = body.into_iter().last() else { continue };
             let pending = std::mem::take(&mut self.beats[fi]);
-            self.beats[ti].extend(pending);
+            for t in std::mem::take(&mut self.funcs[fi].targets) {
+                let ti = t.0 as usize;
+                if !matches!(self.p.funcs[ti].body.last(), Some(ir::Stmt::Rules(_))) {
+                    let d = Diagnostic::error("amend", format!("`{}` has no rule group to amend", self.p.funcs[ti].name), self.funcs[fi].def.name.span)
+                        .with_label(self.funcs[ti].def.name.span, "target defined here");
+                    self.diags.push(d);
+                    continue;
+                }
+                // Parameters become the target's parameters; other locals are appended.
+                let a = &self.p.funcs[fi];
+                let target = &self.p.funcs[ti];
+                let mut map = vec![];
+                let mut extra = vec![];
+                for (i, l) in a.locals.iter().enumerate() {
+                    if i < a.params.len() {
+                        map.push(target.params[i]);
+                    } else {
+                        map.push(LocalId((target.locals.len() + extra.len()) as u32));
+                        extra.push(l.clone());
+                    }
+                }
+                let mut rules = group.rules.clone();
+                for r in &mut rules {
+                    if let Some(c) = &mut r.cond {
+                        remap_expr(c, &map);
+                    }
+                    remap_block(&mut r.body, &map);
+                }
+                let target = &mut self.p.funcs[ti];
+                target.locals.extend(extra);
+                if let Some(ir::Stmt::Rules(g)) = target.body.last_mut() {
+                    g.rules.extend(rules);
+                }
+                self.beats[ti].extend_from_slice(&pending);
+            }
         }
     }
 

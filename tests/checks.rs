@@ -1,7 +1,7 @@
 //! Runs `stone check` on every file listed in `examples/checks.json` and compares the failed
 //! findings `(kind, function)` and the proved `@check` functions with the expected ones.
 //! Analyze only definitions from files listed in the manifest, with imports available to inline.
-//! Unknown results are ignored: they depend on solver limits, not on the law.
+//! Unknown results are not listed as failures or proofs.
 
 use stone::analysis::{Finding, Options, Status, analyze_files};
 use std::collections::BTreeSet;

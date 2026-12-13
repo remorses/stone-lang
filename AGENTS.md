@@ -13,7 +13,7 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
  lexer.rs ──▶ parser.rs ──▶ ast.rs            frontend: tokens with INDENT/DEDENT (Ruff),
      │                                         recursive descent + Pratt, always returns a tree + errors
      ▼
- loader.rs                                    finds modules for `from a.b import x` (root/a/b.stone)
+ loader.rs                                    selects entry files, imports, and amendments
      │
      ▼
  typeck.rs ──────────────▶ ir.rs              resolve names, check types and units, merge @amends,
@@ -33,6 +33,7 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
 - `diag.rs`: `Span`, `Diagnostic`, `SourceMap::render` (ariadne, no colors). Every phase reports `Diagnostic`s; none panics on bad input.
 - `ast.rs`: untyped syntax tree. `ir.rs`: typed core IR; the only input of `eval` and `smt`.
 - `eval.rs` and `smt.rs` implement the same semantics twice (concrete and symbolic), like Cedar's evaluator and SymCC. Keep them in sync: a rule group must mean the same in both (docs/spec.md section 5).
+- The compiler validates call cycles after merging amendments. The checker analyzes definitions in the named files and encodes imported calls as needed.
 - `value.rs`: runtime values, exact rationals (never floats), dates as days since 1970, JSON in and out.
 
 ## Rules for contributors

@@ -44,12 +44,22 @@ pub struct EnumDef {
     pub span: Span,
 }
 
-/// `class Name:` followed by `field: Type` lines.
+/// `class Name:` followed by `field: Type` lines and `assume cond` invariants.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordDef {
     pub name: Ident,
     pub doc: Option<String>,
     pub fields: Vec<Field>,
+    pub invariants: Vec<Invariant>,
+    pub span: Span,
+}
+
+/// `assume cond` in a class body: holds for every value of the record.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Invariant {
+    pub cond: Expr,
+    /// The condition as written, for messages.
+    pub text: String,
     pub span: Span,
 }
 
@@ -218,6 +228,8 @@ pub enum ExprKind {
     IfElse { cond: Box<Expr>, then: Box<Expr>, else_: Box<Expr> },
     List(Vec<Expr>),
     Comprehension(Box<Expr>),
+    /// `{key: value, ...}`
+    Dict(Vec<(Expr, Expr)>),
     /// `elem for var in iter if cond`; only valid as the single argument of an aggregate call.
     Generator { elem: Box<Expr>, var: Ident, iter: Box<Expr>, cond: Option<Box<Expr>> },
 }
@@ -241,6 +253,8 @@ pub enum BinOp {
     Sub,
     Mul,
     Div,
+    /// `**`
+    Pow,
     And,
     Or,
 }
@@ -253,4 +267,9 @@ pub enum CmpOp {
     Le,
     Gt,
     Ge,
+    In,
+    NotIn,
+    /// `is None`, sugar for `== None`.
+    Is,
+    IsNot,
 }

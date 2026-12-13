@@ -148,7 +148,7 @@ impl B {
     fn record(&mut self, name: &str, fields: &[(&str, Type)]) -> RecordId {
         let span = self.at("", &format!("class {name}"));
         let fields = fields.iter().map(|(n, t)| (n.to_string(), t.clone())).collect();
-        self.p.records.push(RecordInfo { name: name.into(), qualified: format!("law.{name}"), fields, span });
+        self.p.records.push(RecordInfo { name: name.into(), qualified: format!("law.{name}"), fields, invariants: vec![], span });
         RecordId(self.p.records.len() as u32 - 1)
     }
 

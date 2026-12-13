@@ -75,11 +75,7 @@ def document(b: Breach) -> Norm:
 
 def late(b: Breach) -> Bool:
     assume in_scope(b)
-    match b.notified_on:
-        case None:
-            return True
-        case sent:
-            return sent > deadline(b)
+    return b.notified_on is None or b.notified_on > deadline(b)
 
 
 def infringes_33_1(b: Breach) -> Bool:

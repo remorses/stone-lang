@@ -37,6 +37,7 @@ enum Prec {
     Add,
     Mul,
     Unary,
+    Pow,
 }
 
 struct Parser<'s> {
@@ -313,6 +314,7 @@ impl Parser<'_> {
         let mut doc = None;
         let mut variants = Vec::new();
         let mut fields = Vec::new();
+        let mut invariants = Vec::new();
         if self.open_block() {
             if self.at_docstring() {
                 doc = Some(self.docstring()?.value);
@@ -320,6 +322,18 @@ impl Parser<'_> {
             self.block_lines(|p| {
                 if p.eat(T::Pass) {
                     return p.expect_line_end();
+                }
+                if p.at(T::Assume) {
+                    let start = p.bump().span;
+                    let cond = p.expr()?;
+                    let span = p.span_from(start);
+                    if is_enum {
+                        p.error_at(span, "an enum cannot have invariants");
+                    }
+                    let text = p.text(cond.span).to_string();
+                    p.expect_line_end()?;
+                    invariants.push(Invariant { cond, text, span });
+                    return Ok(());
                 }
                 if is_enum {
                     let variant = p.ident("an enum variant name")?;
@@ -340,7 +354,7 @@ impl Parser<'_> {
         Ok(if is_enum {
             Item::Enum(EnumDef { name, doc, variants, span })
         } else {
-            Item::Record(RecordDef { name, doc, fields, span })
+            Item::Record(RecordDef { name, doc, fields, invariants, span })
         })
     }
 
@@ -617,7 +631,7 @@ impl Parser<'_> {
         self.at_name()
             || matches!(
                 self.kind(),
-                T::Int | T::Number | T::Percent | T::Money | T::String | T::True | T::False | T::None | T::LParen | T::LBracket | T::Minus | T::Not
+                T::Int | T::Number | T::Percent | T::Money | T::String | T::True | T::False | T::None | T::LParen | T::LBracket | T::LBrace | T::Minus | T::Not
         )
     }
 
@@ -634,13 +648,25 @@ impl Parser<'_> {
                     T::If => Prec::IfElse,
                     T::Or => Prec::Or,
                     T::And => Prec::And,
-                    T::EqEq | T::NotEq | T::Lt | T::Le | T::Gt | T::Ge => Prec::Compare,
+                    T::EqEq | T::NotEq | T::Lt | T::Le | T::Gt | T::Ge | T::In | T::Is => Prec::Compare,
+                    T::Not if p.nth(1) == T::In => Prec::Compare,
                     T::Plus | T::Minus => Prec::Add,
                     T::Star | T::Slash => Prec::Mul,
+                    T::StarStar => Prec::Pow,
                     _ => break,
                 };
                 if prec <= min {
                     break;
+                }
+                if let Some(op) = p.cmp_op() {
+                    // `a < b <= c` is one chain, not nested comparisons.
+                    let mut rest = vec![(op, p.expr_bp(Prec::Compare)?)];
+                    while let Some(op) = p.cmp_op() {
+                        rest.push((op, p.expr_bp(Prec::Compare)?));
+                    }
+                    let span = p.span_from(lhs.span);
+                    lhs = Expr { kind: ExprKind::Compare { first: Box::new(lhs), rest }, span };
+                    continue;
                 }
                 let kind = p.bump().kind;
                 lhs = if kind == T::If {
@@ -650,15 +676,6 @@ impl Parser<'_> {
                     let else_ = p.expr_bp(Prec::Lowest)?;
                     let span = lhs.span.to(else_.span);
                     Expr { kind: ExprKind::IfElse { cond: Box::new(cond), then: Box::new(lhs), else_: Box::new(else_) }, span }
-                } else if let Some(op) = cmp_op(kind) {
-                    // `a < b <= c` is one chain, not nested comparisons.
-                    let mut rest = vec![(op, p.expr_bp(Prec::Compare)?)];
-                    while let Some(op) = cmp_op(p.kind()) {
-                        p.bump();
-                        rest.push((op, p.expr_bp(Prec::Compare)?));
-                    }
-                    let span = p.span_from(lhs.span);
-                    Expr { kind: ExprKind::Compare { first: Box::new(lhs), rest }, span }
                 } else {
                     let op = match kind {
                         T::Or => BinOp::Or,
@@ -666,15 +683,33 @@ impl Parser<'_> {
                         T::Plus => BinOp::Add,
                         T::Minus => BinOp::Sub,
                         T::Star => BinOp::Mul,
+                        T::StarStar => BinOp::Pow,
                         _ => BinOp::Div,
                     };
-                    let rhs = p.expr_bp(prec)?;
+                    // `**` is right associative and binds tighter than a unary minus on its left.
+                    let rhs = if op == BinOp::Pow { p.expr_bp(Prec::Unary)? } else { p.expr_bp(prec)? };
                     let span = lhs.span.to(rhs.span);
                     Expr { kind: ExprKind::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) }, span }
                 };
             }
             Ok(lhs)
         })
+    }
+
+    /// A comparison operator at the current token (`not in` and `is not` are two tokens); consumed.
+    fn cmp_op(&mut self) -> Option<CmpOp> {
+        let op = match (self.kind(), self.nth(1)) {
+            (T::Not, T::In) => CmpOp::NotIn,
+            (T::Is, T::Not) => CmpOp::IsNot,
+            (T::In, _) => CmpOp::In,
+            (T::Is, _) => CmpOp::Is,
+            (kind, _) => cmp_op(kind)?,
+        };
+        self.bump();
+        if matches!(op, CmpOp::NotIn | CmpOp::IsNot) {
+            self.bump();
+        }
+        Some(op)
     }
 
     fn prefix(&mut self) -> PResult<Expr> {
@@ -808,6 +843,20 @@ impl Parser<'_> {
                 }
                 return Ok(Expr { kind: ExprKind::List(items), span: self.span_from(t.span) });
             }
+            T::LBrace => {
+                self.bump();
+                let mut pairs = Vec::new();
+                while !self.eat(T::RBrace) {
+                    let key = self.expr()?;
+                    self.expect(T::Colon, "`:` and the value")?;
+                    pairs.push((key, self.expr()?));
+                    if !self.eat(T::Comma) {
+                        self.expect(T::RBrace, "`,` or `}`")?;
+                        break;
+                    }
+                }
+                return Ok(Expr { kind: ExprKind::Dict(pairs), span: self.span_from(t.span) });
+            }
             _ => return Err(self.expected("an expression")),
         };
         self.bump();
@@ -886,6 +935,9 @@ fn dump_item(out: &mut String, item: &Item) {
             }
             for f in &r.fields {
                 line(out, 1, format!("{}: {}", f.name.name, ty(&f.ty)));
+            }
+            for inv in &r.invariants {
+                line(out, 1, format!("assume {}", expr(&inv.cond)));
             }
         }
         Item::Const(c) => {
@@ -1021,6 +1073,7 @@ fn expr(e: &Expr) -> String {
                 BinOp::Sub => "-",
                 BinOp::Mul => "*",
                 BinOp::Div => "/",
+                BinOp::Pow => "**",
                 BinOp::And => "and",
                 BinOp::Or => "or",
             };
@@ -1036,6 +1089,10 @@ fn expr(e: &Expr) -> String {
                     CmpOp::Le => "<=",
                     CmpOp::Gt => ">",
                     CmpOp::Ge => ">=",
+                    CmpOp::In => "in",
+                    CmpOp::NotIn => "not in",
+                    CmpOp::Is => "is",
+                    CmpOp::IsNot => "is not",
                 };
                 let _ = write!(s, " {op} {}", expr(e));
             }
@@ -1047,6 +1104,9 @@ fn expr(e: &Expr) -> String {
             format!("(list{})", items.iter().map(|i| format!(" {i}")).collect::<String>())
         }
         ExprKind::Comprehension(g) => format!("(list {})", expr(g)),
+        ExprKind::Dict(pairs) => {
+            format!("(dict{})", pairs.iter().map(|(k, v)| format!(" {}: {}", expr(k), expr(v))).collect::<String>())
+        }
         ExprKind::Generator { elem, var, iter, cond } => {
             let cond = cond.as_ref().map_or(String::new(), |c| format!(" if {}", expr(c)));
             format!("(gen {} for {} in {}{})", expr(elem), var.name, expr(iter), cond)

@@ -21,7 +21,7 @@
 //! for their values; their errors stop the caller's path, and they are reported in the callee.
 
 use crate::diag::{Diagnostic, Severity, Span};
-use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, Stmt, Type};
+use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
 use crate::smt::{self, Answer, ErrorKind, MVal, Model, OptBound, SymFunc, TermId};
 use num_traits::Signed;
 use std::path::PathBuf;
@@ -69,7 +69,7 @@ pub enum Extremum {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     /// "check", "conflict", "gap", "dead-rule", "cycle", or an error code: "missing-key",
-    /// "division", "assert", "empty", "date", "range", "precondition".
+    /// "division", "assert", "empty", "date", "range", "precondition", "invariant".
     pub kind: &'static str,
     /// Function (qualified name) the finding is about.
     pub func: String,
@@ -194,7 +194,7 @@ enum Question {
     Conflict { group: usize, q: usize },
     Gap { group: usize, q: usize },
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
-    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, q: usize },
+    Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, q: usize },
     Check { property: usize, errors: usize },
 }
 
@@ -233,7 +233,7 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
         if !site.report || (f.is_check && site.kind == ErrorKind::Assert) {
             continue;
         }
-        let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition;
+        let same = |s: &smt::Site| s.kind == site.kind && s.span == site.span && s.precondition == site.precondition && s.invariant == site.invariant;
         match errors.iter_mut().find(|(s, _)| same(s)) {
             Some((_, guards)) => guards.push(site.guard),
             None => errors.push((site, vec![site.guard])),
@@ -241,7 +241,7 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
     }
     for (i, (site, guards)) in errors.into_iter().enumerate() {
         let q = add(guards, format!("e{i}-{}", site.kind.code()), sym.approx.len());
-        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, q });
+        questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, invariant: site.invariant, q });
     }
     if f.is_check {
         let guards = |property| sym.sites.iter().filter(|s| (s.report && s.kind == ErrorKind::Assert) == property).map(|s| s.guard).collect();
@@ -605,12 +605,12 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                 };
                 push(out, "dead-rule", format!("rule {:?}", r.cite), r.span, status, diag);
             }
-            Question::Error { kind, span, precondition, q } => {
+            Question::Error { kind, span, precondition, invariant, q } => {
                 let (status, diag) = match &outcomes[*q] {
                     Outcome::Sat(model) => {
                         let witness = sym.witness(program, &mut model.clone());
-                        let mut d = match precondition {
-                            Some((callee, window)) if *kind == ErrorKind::Repealed => {
+                        let mut d = match (precondition, invariant) {
+                            (Some((callee, window)), _) if *kind == ErrorKind::Repealed => {
                                 let message = format!("`{name}` can call `{}` when it is not in force", program.func(*callee).name);
                                 let d = Diagnostic::error(kind.code(), message, *span);
                                 if *window == Span::default() {
@@ -619,14 +619,25 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                                     d.with_label(*window, in_force_text(program, *callee))
                                 }
                             }
-                            Some((callee, assume)) => {
+                            (Some((callee, assume)), _) => {
                                 let callee = &program.func(*callee).name;
                                 let message = format!("`{name}` can call `{callee}` when its precondition does not hold");
                                 Diagnostic::error(kind.code(), message, *span).with_label(*assume, format!("precondition of `{callee}`"))
                             }
-                            None => Diagnostic::error(kind.code(), format!("{} in `{name}`", error_message(*kind)), *span),
+                            (None, Some((record, assume))) => {
+                                let record = &program.record(*record).name;
+                                let message = format!("`{name}` can build a `{record}` that breaks its invariant");
+                                Diagnostic::error(kind.code(), message, *span).with_label(*assume, format!("invariant of `{record}`"))
+                            }
+                            (None, None) => Diagnostic::error(kind.code(), format!("{} in `{name}`", error_message(*kind)), *span),
                         };
-                        d.labels[0].1 = if precondition.is_some() { "this call".into() } else { "here".into() };
+                        d.labels[0].1 = if precondition.is_some() {
+                            "this call".into()
+                        } else if invariant.is_some() {
+                            "this record".into()
+                        } else {
+                            "here".into()
+                        };
                         d = d.with_note(witness_note(&witness));
                         (Status::Failed { witness }, Some(d))
                     }
@@ -648,7 +659,10 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
                         let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at).with_note(witness_note(&witness));
                         if let Some(s) = site {
-                            let span = s.precondition.map_or(s.span, |(_, assume)| assume);
+                            let span = match (s.precondition, s.invariant) {
+                                (Some((_, assume)), _) | (None, Some((_, assume))) => assume,
+                                (None, None) => s.span,
+                            };
                             if at == span {
                                 d.labels[0].1 = "this assert fails".into();
                             } else {
@@ -710,6 +724,7 @@ fn error_message(kind: ErrorKind) -> &'static str {
         ErrorKind::Constant => "a constant fails",
         ErrorKind::UnencodedCall => "a call is not fully encoded",
         ErrorKind::Repealed => "a call can reach a function that is not in force",
+        ErrorKind::Invariant => "a record can break its invariant",
     }
 }
 
@@ -726,6 +741,7 @@ fn error_subject(kind: ErrorKind) -> &'static str {
         ErrorKind::Gap | ErrorKind::Conflict => "rule group",
         ErrorKind::Constant => "constant",
         ErrorKind::UnencodedCall => "call",
+        ErrorKind::Invariant => "record",
     }
 }
 
@@ -842,7 +858,21 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
             }
             walk_expr(elem, true, out);
         }
-        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } => walk_expr(x, guarded, out),
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) => {
+            walk_expr(x, guarded, out)
+        }
+        ExprKind::Replace { base, fields } => {
+            walk_expr(base, guarded, out);
+            for (_, v) in fields {
+                walk_expr(v, guarded, out);
+            }
+        }
+        ExprKind::Dict(pairs) => {
+            for (k, v) in pairs {
+                walk_expr(k, guarded, out);
+                walk_expr(v, guarded, out);
+            }
+        }
         ExprKind::Binary { lhs, rhs, .. } | ExprKind::Index { base: lhs, index: rhs } => {
             walk_expr(lhs, guarded, out);
             walk_expr(rhs, guarded, out);

@@ -100,6 +100,18 @@ pub struct RecordInfo {
     pub name: String,
     pub qualified: String,
     pub fields: Vec<(String, Type)>,
+    /// `assume` lines of the class body: hold for every value of the record.
+    pub invariants: Vec<Invariant>,
+    pub span: Span,
+}
+
+/// A record invariant. Its first `fields.len()` locals are the fields, in order.
+#[derive(Debug)]
+pub struct Invariant {
+    pub cond: Expr,
+    /// The condition as written, for messages.
+    pub text: String,
+    pub locals: Vec<Local>,
     pub span: Span,
 }
 
@@ -312,7 +324,13 @@ pub enum ExprKind {
     If { cond: Box<Expr>, then: Box<Expr>, else_: Box<Expr> },
     Variant { enum_id: EnumId, index: u32 },
     Record { record: RecordId, fields: Vec<Expr> },
+    /// `replace(base, field=value, ...)`: a copy of the record `base` with fields changed (by index, in source order).
+    Replace { base: Box<Expr>, fields: Vec<(u32, Expr)> },
+    /// The `T` of an `Optional[T]` known to be non-`None` (narrowed by a condition).
+    Unwrap(Box<Expr>),
     List(Vec<Expr>),
+    /// `{key: value, ...}`; a later duplicate key replaces the value of an earlier one.
+    Dict(Vec<(Expr, Expr)>),
     /// List index (`Int`, from 0) or dict lookup. Fails at run time when out of range or missing.
     Index { base: Box<Expr>, index: Box<Expr> },
     /// `agg(elem for var in iter if cond)`
@@ -355,10 +373,14 @@ pub enum Builtin {
     Year,
     Month,
     Day,
-    /// args: who, action (`Text`), by (`Optional[Date]`), else_ (`Optional[T]`). `MustNot` has the same 4 args; `May` has 2.
+    /// args: who, action (`Text`), by (`Optional[Date]`), else_ (`Optional[T]`). `MustNot` has the same 4 args; `May` has the first 3.
     Must,
     May,
     MustNot,
+    /// `x in xs` (args: x, xs): `xs` is a list, or a dict whose keys are searched.
+    In,
+    /// `x ** n` (args: x, n): `n` is a non-negative `Int` literal.
+    Pow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

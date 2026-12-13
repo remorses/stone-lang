@@ -2,7 +2,7 @@
 $schema: https://holocron.so/frontmatter.json
 title: "CLI commands, flags, and exit codes"
 sidebarTitle: CLI commands
-description: "Reference for stone run and stone check, including date and input flags, solver limits, SMT-LIB dumps, entry-closure compilation, and exit codes."
+description: "Reference for stone run and stone check, including date and input flags, solver limits, SMT-LIB dumps, the answer cache, sharding across machines, entry-closure compilation, and exit codes."
 icon: "lucide:square-terminal"
 prompt: |
   Write the CLI reference for Stone v0.2 from @/src/main.rs and @/docs/spec.md sections 8, 9, and 10.
@@ -58,19 +58,27 @@ Because `--trace` prints to **stderr** and JSON prints to **stdout**, you can pi
 Verify rule groups, runtime error reachability, preconditions, class invariants, temporal validity, `@check` properties, and `@explore` extrema. **Z3** is built into Stone.
 
 ```bash
-stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+stone check <file.stone|dir>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
+            [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
+stone check --merge <result.json>... [--json file]
 ```
 
 ### Arguments and flags
 
 | Flag / Arg          | Default                 | Description                                                                                                                    |
 | ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `<file.stone>...`   | required (1+)           | One or more `.stone` files to analyze (only definitions in these named files are analyzed; callees are encoded only as needed) |
+| `<file.stone>...`   | required (1+)           | One or more `.stone` files to analyze (only definitions in these named files are analyzed; callees are encoded only as needed). A directory stands for every `.stone` file in it |
 | `--root <dir>`      | `.` (current directory) | Module root; compiles only the entry closure (errors in unrelated modules under `--root` do not stop the check)                |
 | `--timeout <ms>`    | `30000` (30 seconds)    | Wall-clock safety limit per query. `0` disables it.                                                                            |
 | `--rlimit <n>`      | `40000000`              | Z3 work units per query, independent of machine speed. `0` disables it.                                                        |
 | `--dump-smt <dir>`  | not set                 | Save generated SMT-LIB scripts to a directory. The scripts include the timeout, but not the work limit.                        |
 | `--at <YYYY-MM-DD>` | any day in `1900..2200` | Pin `today()` to a single date instead of checking across all dates from `1900-01-01` to `2200-12-31`                          |
+| `--cache <dir>`     | `$XDG_CACHE_HOME/stone`, else `~/.cache/stone` | Directory of cached solver answers                                                                      |
+| `--no-cache`        | off                     | Always run Z3                                                                                                                  |
+| `--shard <i/n>`     | not set                 | Solve only shard `i` of `n` (0-based). Whole functions and checks, split by a hash of their name                               |
+| `--timings <file>`  | not set                 | A `--json` result of an earlier run: balance `--shard` by the work of each function. Ignored if the file does not exist        |
+| `--json <file>`     | not set                 | Write the result: versions, options, findings, solver answers and work per function                                            |
+| `--merge`           | off                     | The arguments are `--json` results of every shard; print the report of one unsharded run                                       |
 
 ### Output format
 
@@ -88,10 +96,94 @@ explore increase.increase_range maximum: explored: $400 (witness: l = Lease(rent
 8 queries: 4 proved, 0 failed, 0 unknown, 4 explored
 ```
 
+## Answer cache
+
+`--rlimit` decides every answer, so the same query gives the same answer on every machine. Each answer is stored under a hash of the Z3 version, `--rlimit` and the SMT-LIB script. The next `stone check` reads it instead of running Z3 again, so a check after a small edit solves only the queries that changed. Answers stopped by `--timeout` or a crashed worker are never cached. Delete the directory to clear it.
+
+## Sharding across machines
+
+A function or check, with all of its queries, is one **unit**; units are never split, because their queries depend on each other. Every shard compiles and plans the same units, so it must run from the same directory with the same files and options.
+
+```bash
+stone check it/ --shard 0/4 --json out/shard-0.json     # machine 0 of 4
+stone check it/ --shard 1/4 --json out/shard-1.json     # machine 1 of 4, and so on
+stone check --merge out/*.json --json out/timings.json  # the unsharded report and exit code
+```
+
+A shard prints the report of its own units and a line on stderr:
+
+```text
+shard 0/2: 9 of 13 functions
+```
+
+`--merge` compiles the sources again and prints what one unsharded `stone check` prints, with the same exit code, using the recorded answers instead of Z3. It fails when a query has no recorded answer: a shard is missing, the shards used different `--timings`, or the sources changed after the shards ran. Errors look like this:
+
+```text
+error: missing shard 1/2
+error: the shards have no answer for 1 of 4 queries: they ran on other sources, with another Stone build or with different --timings; run them again
+```
+
+The merged `--json` result holds the work of every function. Pass it as `--timings` to the next run, and the shards are balanced longest first instead of by hash.
+
+### GitHub Actions
+
+Four shards of one pack, then the merge. The example assumes `stone` is on the `PATH` (built once and cached, or downloaded).
+
+```yaml
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/stone
+          key: stone-answers-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: stone-answers-${{ matrix.shard }}-
+      - uses: actions/cache/restore@v4
+        with:
+          path: out/timings.json
+          key: stone-timings-${{ github.sha }}
+          restore-keys: stone-timings-
+      - run: stone check --root laws/it-tax laws/it-tax --shard ${{ matrix.shard }}/4 --timings out/timings.json --json out/shard-${{ matrix.shard }}.json
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.cache/stone
+          key: stone-answers-${{ matrix.shard }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out/shard-${{ matrix.shard }}.json
+  report:
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: stone check --merge out/shard-*.json --json out/timings.json
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: out/timings.json
+          key: stone-timings-${{ github.sha }}
+```
+
+A shard job fails when its own units have errors, so the cache and upload steps use `if: always()`. The merge job runs anyway, and its exit code is the verdict. The merged `out/timings.json` balances the next run.
+
 ## Exit codes
 
 | Code | Meaning                                                                                                                                                                                           |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success (`stone run` returned a value; `stone check` had zero Error diagnostics — warnings like `[dead-rule]`, `[version-gap]`, `[spent-amendment]`, `[unknown]` and `@explore` results exit `0`) |
-| `1`  | Compile error, runtime error, bad JSON input, missing Z3, or one or more Error diagnostics from `stone check`                                                                                     |
+| `1`  | Compile error, runtime error, bad JSON input, missing Z3, one or more Error diagnostics from `stone check`, or `--merge` results that do not fit together                                         |
 | `2`  | Invalid CLI usage, bad `--at` date, or unknown option (`-h` / `--help` exits `2`)                                                                                                                 |

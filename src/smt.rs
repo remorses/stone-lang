@@ -5,7 +5,7 @@
 //!  ir::Func ──compile()──▶ SymFunc { terms: hash-consed DAG, error sites, rule groups, approximations }
 //!                              │  analysis.rs picks the guards to ask about
 //!                              ▼
-//!  Terms::script() ──SMT-LIB text──▶ run_z3() (embedded) ──▶ Answer::Sat(leaf values) | Unsat | Unknown
+//!  Terms::script() ──SMT-LIB text──▶ run_script() (embedded) ──parse_answer()──▶ Answer::Sat(leaf values) | Unsat | Unknown
 //!                              │
 //!  Model::eval() evaluates any term on the leaf values: witnesses and a self-check of the model
 //! ```
@@ -818,23 +818,15 @@ pub enum Answer {
     Unknown(String),
 }
 
-/// Run one script in a fresh Z3 context.
-pub(crate) fn run_z3(script: &str, rlimit: u32, values: usize, exe: Option<&Path>) -> Answer {
-    run_script(script, rlimit, exe).map_or_else(Answer::Unknown, |out| parse_answer(&out, values))
-}
-
 pub(crate) enum OptBound {
     Finite(BigRational),
     Infinite { positive: bool },
     Open,
 }
 
-pub(crate) fn run_optimize(script: &str, rlimit: u32, values: usize, exe: Option<&Path>) -> (Answer, Option<OptBound>) {
-    let stdout = match run_script(script, rlimit, exe) {
-        Ok(stdout) => stdout,
-        Err(e) => return (Answer::Unknown(e), None),
-    };
-    let output = parse_sexps(&stdout);
+/// The answer and objective bound of an `optimize_script` output.
+pub(crate) fn parse_optimize(stdout: &str, values: usize) -> (Answer, Option<OptBound>) {
+    let output = parse_sexps(stdout);
     let bound = output.iter().find_map(|s| {
         let Sexp::List(items) = s else { return None };
         let [Sexp::Atom(head), Sexp::List(pair)] = items.as_slice() else { return None };
@@ -857,7 +849,7 @@ pub(crate) fn run_optimize(script: &str, rlimit: u32, values: usize, exe: Option
             _ => None,
         }
     });
-    let answer = decode_answer(&output, values, &stdout);
+    let answer = decode_answer(&output, values, stdout);
     if matches!(answer, Answer::Sat(_)) {
         for item in &output {
             if matches!(item, Sexp::Atom(s) if s == "timeout") {
@@ -883,7 +875,9 @@ fn has_atom(s: &Sexp, name: &str) -> bool {
     }
 }
 
-fn run_script(script: &str, rlimit: u32, exe: Option<&Path>) -> Result<String, String> {
+/// Z3's output for one script, run in a fresh context: in the worker `exe`, else in this process.
+/// The output ends with `(:rlimit n)`, the work it used.
+pub(crate) fn run_script(script: &str, rlimit: u32, exe: Option<&Path>) -> Result<String, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
@@ -937,14 +931,38 @@ pub fn solver_stdio(rlimit: u32) -> Result<(), String> {
     std::io::stdout().write_all(output.as_bytes()).map_err(|e| format!("could not write solver output: {e}"))
 }
 
+/// Z3 work units a script used: the `(:rlimit n)` line `z3::eval` appends.
+pub(crate) fn rlimit_used(stdout: &str) -> Option<u64> {
+    stdout.lines().rev().find_map(|l| l.strip_prefix("(:rlimit ")?.strip_suffix(')')?.parse().ok())
+}
+
+/// `5.4.1.0`.
+pub fn z3_version() -> String {
+    // SAFETY: Z3 returns a static NUL-terminated string.
+    unsafe {
+        let s = z3_sys::Z3_get_full_version();
+        if s.is_null() { String::new() } else { std::ffi::CStr::from_ptr(s).to_string_lossy().into_owned() }
+    }
+}
+
+/// The settings z3 gets before every script. A setting that can change an answer goes here.
+fn settings(rlimit: u32) -> String {
+    format!("(set-option :reproducible-resource-limit {rlimit})")
+}
+
+/// With a script's body, everything that decides z3's answer: the solver build and its settings.
+/// An answer is cached under a hash of both, so it is never read back for another solver setup.
+pub(crate) fn solver_id(rlimit: u32) -> String {
+    format!("{}\n{}", z3_version(), settings(rlimit))
+}
+
+/// A script's timeout line and its body. The timeout is a safety net, not part of the question.
+pub(crate) fn split_timeout(script: &str) -> Option<(&str, &str)> {
+    script.split_once('\n').filter(|(line, _)| line.starts_with("(set-option :timeout "))
+}
+
 fn script_timeout_ms(script: &str) -> Option<u32> {
-    script
-        .lines()
-        .next()?
-        .strip_prefix("(set-option :timeout ")?
-        .strip_suffix(')')?
-        .parse()
-        .ok()
+    split_timeout(script)?.0.strip_prefix("(set-option :timeout ")?.strip_suffix(')')?.parse().ok()
 }
 
 mod z3 {
@@ -966,12 +984,9 @@ mod z3 {
     }
 
     pub(super) fn eval(script: &str, rlimit: u32) -> Result<String, String> {
-        let (timeout, body) = script.split_once('\n')
-            .filter(|(line, _)| line.starts_with("(set-option :timeout "))
-            .ok_or("z3 script is missing its timeout option")?;
-        let setup = CString::new(format!("{timeout}\n(set-option :reproducible-resource-limit {rlimit})"))
-            .map_err(|_| "z3 settings contain a NUL byte")?;
-        let body = CString::new(body).map_err(|_| "z3 script contains a NUL byte")?;
+        let (timeout, body) = super::split_timeout(script).ok_or("z3 script is missing its timeout option")?;
+        let setup = CString::new(format!("{timeout}\n{}", super::settings(rlimit))).map_err(|_| "z3 settings contain a NUL byte")?;
+        let body = CString::new(format!("{body}\n(get-info :rlimit)")).map_err(|_| "z3 script contains a NUL byte")?;
         // SAFETY: The context stays on this thread. Copy its output before deleting it.
         unsafe {
             let config = Z3_mk_config().ok_or("could not create z3 configuration")?;
@@ -1003,7 +1018,7 @@ mod z3 {
     }
 }
 
-fn parse_answer(stdout: &str, values: usize) -> Answer {
+pub(crate) fn parse_answer(stdout: &str, values: usize) -> Answer {
     decode_answer(&parse_sexps(stdout), values, stdout)
 }
 
@@ -1038,7 +1053,7 @@ fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
                         reason = r.clone();
                     }
                 }
-                Some(Sexp::Atom(head)) if head == "objectives" => {}
+                Some(Sexp::Atom(head)) if head == "objectives" || head == ":rlimit" => {}
                 _ if status == Some("sat") => {
                     let pairs: Option<Vec<Option<MVal>>> = items
                         .iter()
@@ -4521,11 +4536,14 @@ mod tests {
             s,
             "(set-option :timeout 1000)\n(declare-const |c.magi| Real)\n(define-fun t2 () Bool (< (/ 21.0 2.0) |c.magi|))\n(assert t2)\n(check-sat)\n(get-info :reason-unknown)\n(get-value (|c.magi|))\n"
         );
-        let answer = parse_answer("sat\n(:reason-unknown \"\")\n((|c.magi| (/ 23.0 2.0)))\n", 1);
+        let answer = parse_answer("sat\n(:reason-unknown \"\")\n((|c.magi| (/ 23.0 2.0)))\n(:rlimit 42)\n", 1);
         assert_eq!(answer, Answer::Sat(vec![Some(MVal::Num(BigRational::new(23.into(), 2.into())))]));
+        assert_eq!(rlimit_used("sat\n(:rlimit 42)\n"), Some(42));
         assert_eq!(parse_answer("unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n", 1), Answer::Unsat);
         assert_eq!(parse_answer("(error \"line 3: unknown constant\")\nsat\n", 0), Answer::Unknown("z3 error: line 3: unknown constant".into()));
-        assert!(matches!(run_z3("(set-option :timeout 0)\n(check-sat)\n(assert undeclared)", 0, 0, None), Answer::Unknown(reason) if reason.contains("undeclared")));
+        let output = run_script("(set-option :timeout 0)\n(check-sat)\n(assert undeclared)", 0, None).unwrap_or_default();
+        assert!(matches!(parse_answer(&output, 0), Answer::Unknown(reason) if reason.contains("undeclared")));
+        assert!(rlimit_used(&output).is_some());
         // Integers use the plain SMT core instead of z3's default strategy.
         let (n, _) = t.var("n", Sort::Int);
         let one = t.int(1);

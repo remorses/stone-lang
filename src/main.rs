@@ -317,19 +317,19 @@ impl Plan {
 /// Check a compiled plan, print the report, and write the `--json` result.
 fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], options: &analysis::Options, json: Option<&Path>) -> ExitCode {
     let result = analysis::analyze_files(&compiled.program, options, selected(&compiled, entries));
-    if let Some(replay) = &options.replay
-        && let Some(missing) = result.records.iter().find(|r| !replay.contains_key(&r.key))
-    {
-        eprintln!("error: no shard has an answer for query {}; the shards asked different questions", missing.key);
-        return ExitCode::from(1);
+    if let Some(replay) = &options.replay {
+        let missing = result.records.iter().filter(|r| !replay.contains_key(&r.key)).count();
+        if missing > 0 {
+            eprintln!("error: the shards have no answer for {missing} of {} queries: they ran on other sources, with another Stone build or with different --timings; run them again", result.records.len());
+            return ExitCode::from(1);
+        }
     }
     if let Some(shard) = &options.shard {
         let solved = result.units.iter().filter(|u| u.solved).count();
         eprintln!("shard {}/{}: {solved} of {} functions", shard.index, shard.count, result.units.len());
     }
     if let Some(path) = json {
-        let ids = result.units.iter().map(|u| u.id.as_str());
-        let mut out = result_header(plan, options, &plan_hash(&compiled, ids));
+        let mut out = result_header(plan, options);
         out["units"] = result.units.iter().filter(|u| u.solved).map(|u| serde_json::json!({ "id": u.id, "cost": u.cost })).collect();
         out["findings"] = result.findings.iter().map(|f| finding_json(&compiled.sources, f)).collect();
         out["records"] = result.records.iter().map(analysis::Record::to_json).collect();
@@ -364,21 +364,8 @@ fn selected<'a>(compiled: &'a stone::Compiled, entries: &'a [PathBuf]) -> impl F
     move |file| entries.iter().any(|entry| entry == Path::new(&compiled.sources.get(file).path))
 }
 
-/// Same sources and same units: shards of one plan solve the same questions.
-fn plan_hash<'a>(compiled: &stone::Compiled, units: impl Iterator<Item = &'a str>) -> String {
-    let mut text = String::new();
-    for file in &compiled.sources.files {
-        text.push_str(&format!("{}\n{}\0", file.path, file.text));
-    }
-    for unit in units {
-        text.push_str(unit);
-        text.push('\n');
-    }
-    analysis::fingerprint(&text)
-}
-
 /// Everything shards of one run must share.
-fn result_header(plan: &Plan, o: &analysis::Options, hash: &str) -> serde_json::Value {
+fn result_header(plan: &Plan, o: &analysis::Options) -> serde_json::Value {
     let (index, count) = o.shard.as_ref().map_or((0, 1), |s| (s.index, s.count));
     serde_json::json!({
         "format": RESULT_FORMAT,
@@ -387,7 +374,6 @@ fn result_header(plan: &Plan, o: &analysis::Options, hash: &str) -> serde_json::
         "root": plan.root,
         "files": plan.files,
         "options": { "rlimit": o.rlimit, "timeout_ms": o.timeout_ms, "at": o.today.map(value::format_date), "unroll": o.unroll, "list_items": o.list_items },
-        "plan": hash,
         "shard": { "index": index, "count": count },
     })
 }
@@ -424,8 +410,10 @@ fn read_timings(path: &Path) -> HashMap<String, u64> {
     units.filter_map(|u| Some((u["id"].as_str()?.to_string(), u["cost"].as_u64()?))).collect()
 }
 
-/// `stone check --merge`: check that the shards cover one plan exactly once, then run the
-/// normal check with their recorded answers, so the report is the unsharded one.
+/// `stone check --merge`: run the normal check with the answers the shards recorded instead of
+/// z3, so the report is the unsharded one. The record keys make it safe: an answer is used only
+/// for the same script, and the merge fails when a query has none. The checks before that only
+/// give clearer errors.
 fn merge(args: &Args) -> Result<ExitCode, String> {
     if args.positional.is_empty() {
         return Err("--merge needs the --json results of every shard".into());
@@ -436,11 +424,14 @@ fn merge(args: &Args) -> Result<ExitCode, String> {
         shards.push((name, serde_json::from_str(&text).map_err(|e| format!("`{name}` is not a Stone result: {e}"))?));
     }
     let (first_name, first) = &shards[0];
-    if first["format"] != RESULT_FORMAT || first["stone"] != env!("CARGO_PKG_VERSION") {
-        return Err(format!("`{first_name}` was made by Stone {} (format {}); this is Stone {} (format {RESULT_FORMAT})", first["stone"], first["format"], env!("CARGO_PKG_VERSION")));
-    }
-    for (name, shard) in &shards[1..] {
-        for key in ["format", "stone", "z3", "root", "files", "options", "plan"] {
+    let here = serde_json::json!({ "format": RESULT_FORMAT, "stone": env!("CARGO_PKG_VERSION"), "z3": stone::smt::z3_version() });
+    for (name, shard) in &shards {
+        for key in ["format", "stone", "z3"] {
+            if shard[key] != here[key] {
+                return Err(format!("`{name}` was made by another Stone: {key} {} vs {} here", shard[key], here[key]));
+            }
+        }
+        for key in ["root", "files", "options"] {
             if shard[key] != first[key] {
                 return Err(format!("`{name}` and `{first_name}` come from different runs: {key} {} vs {}", shard[key], first[key]));
             }
@@ -474,30 +465,13 @@ fn merge(args: &Args) -> Result<ExitCode, String> {
         root: strings(&first["root"]).ok_or(format!("`{first_name}` has no root"))?,
         files: first["files"].as_array().into_iter().flatten().filter_map(strings).collect(),
     };
-    // Same sources and units as the shards, or their answers belong to another program.
     let (compiled, entries) = match plan.compile() {
         Ok(c) => c,
-        Err(code) => return Ok(code),
-    };
-    let ids = analysis::unit_ids(&compiled.program, selected(&compiled, &entries));
-    if first["plan"] != plan_hash(&compiled, ids.iter().map(String::as_str)) {
-        return Err(format!("the sources under `{}` changed since the shards ran; run them again", plan.root));
-    }
-    let mut solved: HashMap<&str, usize> = HashMap::new();
-    for (_, shard) in &shards {
-        for unit in shard["units"].as_array().into_iter().flatten() {
-            *solved.entry(unit["id"].as_str().unwrap_or_default()).or_default() += 1;
+        Err(code) => {
+            eprintln!("note: --merge compiles the sources again: run it in the directory the shards ran in");
+            return Ok(code);
         }
-    }
-    let unsolved: Vec<&str> = ids.iter().map(String::as_str).filter(|id| !solved.contains_key(id)).collect();
-    let twice: Vec<&str> = ids.iter().map(String::as_str).filter(|id| solved.get(id).is_some_and(|&n| n > 1)).collect();
-    if !unsolved.is_empty() || !twice.is_empty() {
-        return Err(format!(
-            "the shards do not split the functions exactly once (did they use different --timings?): unsolved: [{}], solved twice: [{}]",
-            unsolved.join(", "),
-            twice.join(", ")
-        ));
-    }
+    };
     let mut replay = HashMap::new();
     for (name, shard) in &shards {
         for record in shard["records"].as_array().into_iter().flatten() {

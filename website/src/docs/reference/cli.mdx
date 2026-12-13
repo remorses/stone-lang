@@ -77,7 +77,7 @@ stone check --merge <result.json>... [--json file]
 | `--no-cache`        | off                     | Always run Z3                                                                                                                  |
 | `--shard <i/n>`     | not set                 | Solve only shard `i` of `n` (0-based). Whole functions and checks, split by a hash of their name                               |
 | `--timings <file>`  | not set                 | A `--json` result of an earlier run: balance `--shard` by the work of each function. Ignored if the file does not exist        |
-| `--json <file>`     | not set                 | Write the result: versions, options, plan hash, findings, solver answers and work per function                                 |
+| `--json <file>`     | not set                 | Write the result: versions, options, findings, solver answers and work per function                                            |
 | `--merge`           | off                     | The arguments are `--json` results of every shard; print the report of one unsharded run                                       |
 
 ### Output format
@@ -116,10 +116,11 @@ A shard prints the report of its own units and a line on stderr:
 shard 0/2: 9 of 13 functions
 ```
 
-`--merge` checks that the results come from the same Stone and Z3 versions, options, sources and shard count, and that each shard and each unit appears exactly once. Then it prints what one unsharded `stone check` prints, with the same exit code, using the recorded answers instead of Z3. Errors look like this:
+`--merge` compiles the sources again and prints what one unsharded `stone check` prints, with the same exit code, using the recorded answers instead of Z3. It fails when a query has no recorded answer: a shard is missing, the shards used different `--timings`, or the sources changed after the shards ran. Errors look like this:
 
 ```text
 error: missing shard 1/2
+error: the shards have no answer for 1 of 4 queries: they ran on other sources, with another Stone build or with different --timings; run them again
 ```
 
 The merged `--json` result holds the work of every function. Pass it as `--timings` to the next run, and the shards are balanced longest first instead of by hash.

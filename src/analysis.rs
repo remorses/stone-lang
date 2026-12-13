@@ -26,9 +26,9 @@
 //! its queries depend on each other (`Query::after`, refine, polish, explore).
 //!
 //! ```text
-//! script ──record_key(z3 version, rlimit, script)──▶ replay (--merge) │ cache dir │ z3 worker
-//!                                                                    ▼
-//!                       Record { key, output, timed_out, rlimit } ──▶ Analysis::records (--json)
+//! script ──record_key(z3 version, settings, script)──▶ replay (--merge) │ cache dir │ z3 worker
+//!                                                                      ▼
+//!                         Record { key, output, timed_out, rlimit } ──▶ Analysis::records (--json)
 //! ```
 
 use crate::diag::{Diagnostic, Span};
@@ -180,11 +180,6 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     records.dedup_by(|a, b| a.key == b.key);
     out.records = records;
     out
-}
-
-/// The stable IDs of the units `analyze_files` plans for these files, in order.
-pub fn unit_ids(program: &Program, selected: impl Fn(crate::diag::FileId) -> bool) -> Vec<String> {
-    ids_of(&definitions(program, &selected))
 }
 
 enum Def {
@@ -706,42 +701,34 @@ fn fnv(text: &str) -> u128 {
     text.bytes().fold(0x6c62272e07bb014262b821756295c58d, |h, b| (h ^ b as u128).wrapping_mul(0x0000000001000000000000000000013b))
 }
 
-pub fn fingerprint(text: &str) -> String {
-    format!("{:032x}", fnv(text))
-}
-
-/// Everything that decides a z3 answer: the solver build, the work limit and the script.
-/// The timeout line is left out: only answers it did not stop are cached.
-fn record_key(config: &str, script: &str) -> String {
-    let body = match script.split_once('\n') {
-        Some((first, rest)) if first.starts_with("(set-option :timeout ") => rest,
-        _ => script,
-    };
-    fingerprint(&format!("{config}\n{body}"))
+/// Everything that decides a z3 answer: the solver build and settings (`smt::solver_id`) and the
+/// script. The timeout line is left out: only answers it did not stop are cached.
+fn record_key(solver_id: &str, script: &str) -> String {
+    let body = smt::split_timeout(script).map_or(script, |(_, body)| body);
+    format!("{:032x}", fnv(&format!("{solver_id}\n{body}")))
 }
 
 /// Where answers come from: recorded answers (`--merge`), else the cache, else z3.
 struct Solver<'a> {
     options: &'a Options,
-    /// Z3 version and work limit: part of every key.
-    config: String,
+    /// `smt::solver_id`: part of every key.
+    id: String,
     /// Every record used, with the unit (index into this run's units) that asked.
     used: Mutex<Vec<(usize, Record)>>,
 }
 
 impl Solver<'_> {
     fn new(options: &Options) -> Solver<'_> {
-        Solver { options, config: format!("{} rlimit={}", smt::z3_version(), options.rlimit), used: Mutex::new(vec![]) }
+        Solver { options, id: smt::solver_id(options.rlimit), used: Mutex::new(vec![]) }
     }
 
     fn run(&self, unit: usize, script: &str) -> Record {
         let options = self.options;
-        let key = record_key(&self.config, script);
-        let cached = options.cache.as_deref().and_then(|dir| read_cached(dir, &key));
+        let key = record_key(&self.id, script);
         let record = if let Some(replay) = &options.replay {
-            let missing = || Record { key: key.clone(), output: Err("no recorded answer in the merged results".into()), timed_out: false, rlimit: 0 };
-            replay.get(&key).cloned().unwrap_or_else(missing)
-        } else if let Some(record) = cached {
+            // Never ask z3 here: a record that is not in `replay` makes `--merge` fail.
+            replay.get(&key).cloned().unwrap_or_else(|| Record { key, output: Err("no recorded answer".into()), timed_out: false, rlimit: 0 })
+        } else if let Some(record) = options.cache.as_deref().and_then(|dir| read_cached(dir, &key)) {
             record
         } else {
             let started = std::time::Instant::now();

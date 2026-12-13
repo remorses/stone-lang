@@ -936,7 +936,7 @@ pub(crate) fn rlimit_used(stdout: &str) -> Option<u64> {
     stdout.lines().rev().find_map(|l| l.strip_prefix("(:rlimit ")?.strip_suffix(')')?.parse().ok())
 }
 
-/// `Z3 5.4.1.0`: part of every cache key, since another version can answer differently.
+/// `5.4.1.0`.
 pub fn z3_version() -> String {
     // SAFETY: Z3 returns a static NUL-terminated string.
     unsafe {
@@ -945,14 +945,24 @@ pub fn z3_version() -> String {
     }
 }
 
+/// The settings z3 gets before every script. A setting that can change an answer goes here.
+fn settings(rlimit: u32) -> String {
+    format!("(set-option :reproducible-resource-limit {rlimit})")
+}
+
+/// With a script's body, everything that decides z3's answer: the solver build and its settings.
+/// An answer is cached under a hash of both, so it is never read back for another solver setup.
+pub(crate) fn solver_id(rlimit: u32) -> String {
+    format!("{}\n{}", z3_version(), settings(rlimit))
+}
+
+/// A script's timeout line and its body. The timeout is a safety net, not part of the question.
+pub(crate) fn split_timeout(script: &str) -> Option<(&str, &str)> {
+    script.split_once('\n').filter(|(line, _)| line.starts_with("(set-option :timeout "))
+}
+
 fn script_timeout_ms(script: &str) -> Option<u32> {
-    script
-        .lines()
-        .next()?
-        .strip_prefix("(set-option :timeout ")?
-        .strip_suffix(')')?
-        .parse()
-        .ok()
+    split_timeout(script)?.0.strip_prefix("(set-option :timeout ")?.strip_suffix(')')?.parse().ok()
 }
 
 mod z3 {
@@ -974,11 +984,8 @@ mod z3 {
     }
 
     pub(super) fn eval(script: &str, rlimit: u32) -> Result<String, String> {
-        let (timeout, body) = script.split_once('\n')
-            .filter(|(line, _)| line.starts_with("(set-option :timeout "))
-            .ok_or("z3 script is missing its timeout option")?;
-        let setup = CString::new(format!("{timeout}\n(set-option :reproducible-resource-limit {rlimit})"))
-            .map_err(|_| "z3 settings contain a NUL byte")?;
+        let (timeout, body) = super::split_timeout(script).ok_or("z3 script is missing its timeout option")?;
+        let setup = CString::new(format!("{timeout}\n{}", super::settings(rlimit))).map_err(|_| "z3 settings contain a NUL byte")?;
         let body = CString::new(format!("{body}\n(get-info :rlimit)")).map_err(|_| "z3 script contains a NUL byte")?;
         // SAFETY: The context stays on this thread. Copy its output before deleting it.
         unsafe {

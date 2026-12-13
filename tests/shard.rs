@@ -1,5 +1,5 @@
 //! `stone check --shard i/n --json` on every shard, then `--merge`: the same report and exit
-//! code as one unsharded run. Plus the errors of a bad merge, and shard balancing.
+//! code as one unsharded run. Plus the errors of a bad merge, shard balancing, and the answer cache.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -95,6 +95,69 @@ fn merge_errors() {
     assert!(twice.contains("shard 0/3 given more than once"), "{twice}");
     let (_, options, _) = stone(&dir, &["--merge", &json("s0.json"), &json("s1.json"), &json("s2.json")]);
     assert!(options.contains("come from different runs: options"), "{options}");
+}
+
+/// The record keys are what makes a merge safe: a query of the merged plan that no shard
+/// answered (a dropped function, other sources) fails it.
+#[test]
+fn merge_needs_an_answer_for_every_query() {
+    let root = scratch("answers");
+    let source = std::fs::read_to_string(examples().join("us/usc/t16/s5502.stone")).unwrap();
+    std::fs::write(root.join("law.stone"), &source).unwrap();
+    let whole = stone(&root, &["law.stone", "--no-cache", "--json", "whole.json"]);
+    assert_eq!(stone(&root, &["--merge", "whole.json"]), whole);
+    // A shard result without one of its answers.
+    let mut json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("whole.json")).unwrap()).unwrap();
+    json["records"].as_array_mut().unwrap().pop();
+    std::fs::write(root.join("dropped.json"), json.to_string()).unwrap();
+    let (stdout, dropped, code) = stone(&root, &["--merge", "dropped.json"]);
+    assert_eq!((stdout.as_str(), code), ("", 1));
+    insta::assert_snapshot!(dropped, @"error: the shards have no answer for 1 of 4 queries: they ran on other sources, with another Stone build or with different --timings; run them again");
+    // The law changed after the shards ran.
+    std::fs::write(root.join("law.stone"), source.replace("date(1982, 7, 18)", "date(1982, 7, 19)")).unwrap();
+    let (stdout, changed, code) = stone(&root, &["--merge", "whole.json"]);
+    assert_eq!((stdout.as_str(), code), ("", 1));
+    assert!(changed.starts_with("error: the shards have no answer for "), "{changed}");
+}
+
+#[test]
+fn cache_answers_the_same_question_once() {
+    let out = scratch("cache");
+    let dir = examples();
+    let file = "us/usc/t16/s5502.stone";
+    let cache = out.join("cache");
+    let records = |dir: &Path| {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        files.sort();
+        files
+    };
+    let cached = |extra: &[&str]| stone(&dir, &[&[file, "--cache", cache.to_str().unwrap()], extra].concat());
+    let fresh = stone(&dir, &[file, "--no-cache"]);
+    assert_eq!(cached(&[]), fresh);
+    let first = records(&cache);
+    assert!(!first.is_empty() && first.iter().all(|f| f.extension().is_some_and(|e| e == "json")), "{first:?}");
+    // The timeout is not part of a question; the work limit is.
+    cached(&["--timeout", "60000"]);
+    assert_eq!(records(&cache), first);
+    cached(&["--rlimit", "1000000"]);
+    assert_eq!(records(&cache).len(), 2 * first.len());
+    // Answers come from the records: a changed record changes the report.
+    for path in &first {
+        let mut record: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        record["output"] = "unknown\n(:reason-unknown \"from the cache\")\n".into();
+        std::fs::write(path, record.to_string()).unwrap();
+    }
+    insta::assert_snapshot!(cached(&[]).0.lines().last().unwrap_or(""), @"4 queries: 0 proved, 0 failed, 4 unknown");
+    // A broken record is solved again and replaced.
+    for path in &first {
+        std::fs::write(path, "{\"key\":").unwrap();
+    }
+    assert_eq!(cached(&[]), fresh);
+    assert!(first.iter().all(|f| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(f).unwrap()).is_ok()));
+    // An answer the wall clock may have stopped is never stored: 1 ms is over before z3 starts.
+    let stopped = out.join("stopped");
+    stone(&dir, &[file, "--cache", stopped.to_str().unwrap(), "--timeout", "1"]);
+    assert_eq!(records(&stopped), Vec::<PathBuf>::new());
 }
 
 #[test]

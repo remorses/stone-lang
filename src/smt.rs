@@ -496,7 +496,7 @@ impl Terms {
         self.eq(a, back)
     }
 
-    /// Floor of a Real.
+    /// Floor of a Real. Native `to_int` lets Z3 handle comparisons between rounded values.
     pub fn to_int(&mut self, a: TermId) -> TermId {
         if self.sort(a) != Sort::Real {
             return a;
@@ -542,15 +542,8 @@ impl Terms {
             }
         }
         for &t in &order {
-            match self.node(t) {
-                Node::App(Op::ToInt, xs) => {
-                    let (v, x) = (self.atom(t), self.atom(xs[0]));
-                    let _ = writeln!(out, "(declare-const {v} Int)\n(assert (and (<= (to_real {v}) {x}) (< {x} (+ (to_real {v}) 1.0))))");
-                }
-                Node::Uf(..) | Node::App(..) => {
-                    let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
-                }
-                _ => {}
+            if let Node::Uf(..) | Node::App(..) = self.node(t) {
+                let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
             }
         }
         for &a in asserts {

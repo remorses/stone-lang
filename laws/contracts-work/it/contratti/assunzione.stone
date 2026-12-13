@@ -88,6 +88,7 @@ def retribuzione_annua(c: Contratto, y: Int) -> Money:
     return mesi + tredicesima(c, y) + luglio
 
 
+@expect("unknown", "tfr recurses over the years and reads the istat dict by year (missing-key) and the pay of each year; the solver runs out of memory")
 def tfr(c: Contratto, istat: dict[Int, Percent], y: Int) -> Money:
     """TFR fund at 31 December of `y`; `istat` holds the FOI rise of each later year."""
     assume realistic(c) and year(c.assunzione) <= y <= 2199
@@ -139,6 +140,7 @@ def permessi(c: Contratto, y: Int) -> Number:
     return round(sum(permessi_mese(c.assunzione, c.dipendenti, date(y, m, 1)) for m in range(1, 13) if mese_intero(c, date(y, m, 1))), 2)
 
 
+@expect("unknown", "malattia calls indennita on the list of sick events; a witness may need lists longer than 3 items")
 def malattia(c: Contratto, k: Int) -> Quota:
     assume certificati_validi(c.malattie) and 0 <= k < len(c.malattie)
     q = indennita(c.base_malattia, c.malattie, k)

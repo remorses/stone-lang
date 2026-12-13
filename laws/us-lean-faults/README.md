@@ -8,7 +8,7 @@ stone check usc/t5/s5343.stone                                                  
 stone run usc/t5/s5343.stone hourly_pay --input usc/t5/s5343.evening-to-night.json --trace   # the judge
 ```
 
-This folder is its own module root: `usc/t12/s635i_3.stone` is the module `usc.t12.s635i_3` (12 U.S.C. 635i-3). Every text was read on 2026-12-13 on Cornell LII; each module docstring says what was read and what is not encoded. `runs.json` and `checks.json` hold the expected results.
+This folder is its own module root: `usc/t12/s635i_3.stone` is the module `usc.t12.s635i_3` (12 U.S.C. 635i-3). Every text was read on 2026-12-13 on Cornell LII; each module docstring says what was read and what is not encoded. The `test` blocks in each `tests.stone` hold the expected runs, `@expect` decorators the expected findings.
 
 ## The faults
 
@@ -26,9 +26,9 @@ This folder is its own module root: `usc/t12/s635i_3.stone` is the module `usc.t
 
 ## Runs (the judge)
 
-Every case is in `runs.json`. A fault happens at run time in these:
+Every case is a `test` block in `tests.stone`. A fault happens at run time in these:
 
-| File | Function | Input | Result |
+| File | Function | Case | Result |
 | --- | --- | --- | --- |
 | `usc/t42/s12747.stone` | `receives_allocation` | `band-before` ($600,000, 2026-06-01) | `false`; `small-before` ($400,000) is `true`, `band-after` (2026-10-01) is `true` |
 | `usc/t12/s635i_3.stone` | `described_in` | `march-offer` (offer 2025-03-01, report 2025-10-15) | `false`, though `between_reports` is `true` |

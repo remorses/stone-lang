@@ -22,6 +22,7 @@ class Contract:
     navy_certified: Bool                # the (k)(2)(B) certification on large medium-speed diesel engines
 
 
+@expect("conflict", "10 U.S.C. 4864(k)(2)(A) has no end date, so after Dec. 23, 2024 without certification (A) excludes and (B) includes icebreakers (lean-us-law fault)")
 def icebreaker_is_auxiliary_ship(c: Contract) -> Bool:
     """(k)(2): whether "auxiliary ship" includes an icebreaker or a special mission ship."""
     assume NDAA_FY2020 < c.entered

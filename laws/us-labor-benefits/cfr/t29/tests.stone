@@ -1,0 +1,214 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from cfr.t29.p541 import WhiteCollar, exempt, salary_level
+from cfr.t29.p825 import EarlierService, Service, counted_weeks, employed_12_months
+
+
+test "p541.puerto-rico-455 exempt":
+    w = WhiteCollar(
+        location=TERRITORY,
+        federal_employer=False,
+        duties=EXEMPT,
+        salary_basis=True,
+        weekly_salary=$455,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$23_660,
+    )
+    assert exempt(w)
+
+
+test "p541.puerto-rico-federal exempt":
+    w = WhiteCollar(
+        location=TERRITORY,
+        federal_employer=True,
+        duties=EXEMPT,
+        salary_basis=True,
+        weekly_salary=$455,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$23_660,
+    )
+    assert not exempt(w)
+
+
+test "p541.hce exempt":
+    w = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=HCE_ONLY,
+        salary_basis=True,
+        weekly_salary=$700,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$110_000,
+    )
+    assert exempt(w)
+
+
+test "p541.computer-27-62 exempt":
+    w = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=COMPUTER,
+        salary_basis=False,
+        weekly_salary=$0,
+        weekly_bonus=$0,
+        hourly_rate=$27.62,
+        annual_compensation=$57_450,
+    )
+    assert not exempt(w)
+
+
+test "p541.computer-27-63 exempt":
+    w = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=COMPUTER,
+        salary_basis=False,
+        weekly_salary=$0,
+        weekly_bonus=$0,
+        hourly_rate=$27.63,
+        annual_compensation=$57_470,
+    )
+    assert exempt(w)
+
+
+test "p541.bonus-over-10-percent exempt":
+    w = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=EXEMPT,
+        salary_basis=True,
+        weekly_salary=$600,
+        weekly_bonus=$84,
+        hourly_rate=$0,
+        annual_compensation=$35_568,
+    )
+    assert not exempt(w)
+
+
+test "p541.doctor-no-salary exempt":
+    w = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=LICENSED_PROFESSIONAL,
+        salary_basis=False,
+        weekly_salary=$0,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$0,
+    )
+    assert exempt(w)
+
+
+test "p541.puerto-rico-455 salary_level":
+    w = WhiteCollar(
+        location=TERRITORY,
+        federal_employer=False,
+        duties=EXEMPT,
+        salary_basis=True,
+        weekly_salary=$455,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$23_660,
+    )
+    assert salary_level(w) == $455
+
+
+test "p541.puerto-rico-federal salary_level":
+    w = WhiteCollar(
+        location=TERRITORY,
+        federal_employer=True,
+        duties=EXEMPT,
+        salary_basis=True,
+        weekly_salary=$455,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$23_660,
+    )
+    assert salary_level(w) == $684
+
+
+test "p825.seven-years-exactly counted_weeks":
+    s = Service(
+        current_weeks=20,
+        earlier=EarlierService(
+            weeks=40,
+            left=date(2015, 3, 1),
+            returned=date(2022, 3, 1),
+            cause=USERRA,
+        ),
+        employer_counts_old_service=False,
+    )
+    assert counted_weeks(s) == 20
+
+
+test "p825.policy-counts counted_weeks":
+    s = Service(
+        current_weeks=20,
+        earlier=EarlierService(
+            weeks=40,
+            left=date(2010, 3, 1),
+            returned=date(2022, 3, 1),
+            cause=OTHER,
+        ),
+        employer_counts_old_service=True,
+    )
+    assert counted_weeks(s) == 60
+
+
+test "p825.short-break counted_weeks":
+    s = Service(
+        current_weeks=30,
+        earlier=EarlierService(
+            weeks=25,
+            left=date(2024, 1, 15),
+            returned=date(2025, 9, 1),
+            cause=OTHER,
+        ),
+        employer_counts_old_service=False,
+    )
+    assert counted_weeks(s) == 55
+
+
+test "p825.seven-years-exactly employed_12_months":
+    s = Service(
+        current_weeks=20,
+        earlier=EarlierService(
+            weeks=40,
+            left=date(2015, 3, 1),
+            returned=date(2022, 3, 1),
+            cause=USERRA,
+        ),
+        employer_counts_old_service=False,
+    )
+    assert not employed_12_months(s)
+
+
+test "p825.policy-counts employed_12_months":
+    s = Service(
+        current_weeks=20,
+        earlier=EarlierService(
+            weeks=40,
+            left=date(2010, 3, 1),
+            returned=date(2022, 3, 1),
+            cause=OTHER,
+        ),
+        employer_counts_old_service=True,
+    )
+    assert employed_12_months(s)
+
+
+test "p825.short-break employed_12_months":
+    s = Service(
+        current_weeks=30,
+        earlier=EarlierService(
+            weeks=25,
+            left=date(2024, 1, 15),
+            returned=date(2025, 9, 1),
+            cause=OTHER,
+        ),
+        employer_counts_old_service=False,
+    )
+    assert employed_12_months(s)

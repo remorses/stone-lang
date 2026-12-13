@@ -28,11 +28,11 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 ## Running (the judge)
 
-`stone run <file> <function> --input <json>`. 57 runs in `runs.json`, all passing. Money is exact: nothing is rounded unless the law says so.
+`stone run <file> <function> --input <json>`. 57 runs as `test` blocks in the `tests.stone` of each folder, all passing. Money is exact: nothing is rounded unless the law says so.
 
 ### FLSA
 
-| File | Function | Input | Expected | Why |
+| File | Function | Case | Expected | Why |
 | --- | --- | --- | --- | --- |
 | `s206` | `minimum_wage` | `youth-day-90` | `4.25` | hired 1 June, 29 August is the 90th day, age 18 |
 | `s206` | `minimum_wage` | `youth-day-91` | `7.25` | the 91st day |
@@ -54,7 +54,7 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 ### FMLA
 
-| File | Function | Input | Expected | Why |
+| File | Function | Case | Expected | Why |
 | --- | --- | --- | --- | --- |
 | `s2611` | `eligible` | `eligible` | `true` | 3 years, 1,300 h, worksite of 20 but 60 within 75 miles |
 | `s2611` | `eligible` | `small-worksite` | `false` | 20 at the worksite, 45 within 75 miles |
@@ -74,7 +74,7 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 ### Social Security
 
-| File | Function | Input | Expected | Why |
+| File | Function | Case | Expected | Why |
 | --- | --- | --- | --- | --- |
 | `s415` | `pia` | `first-bend-2025` | `1103.4` | 90% × 1,226 |
 | `s415` | `pia` | `above-second-2025` | `3317.5` | 1,103.40 + 32% × 6,165 + 15% × 1,609 = 3,317.55, down to a dime |
@@ -91,7 +91,7 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 ## Checking (the drafter)
 
-`stone check $(find . -name '*.stone')`: 217 queries, 212 proved, 2 failed, 3 unknown. `checks.json` holds the expected findings and proved checks.
+`stone check $(find . -name '*.stone')`: 217 queries, 212 proved, 2 failed, 3 unknown. Each failed and unknown finding has an `@expect` with its reason.
 
 | File | Proved | Failed | Unknown |
 | --- | --- | --- | --- |

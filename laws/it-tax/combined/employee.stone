@@ -57,18 +57,21 @@ def raise_of_one_euro(a: Worker, b: Worker) -> Bool:
             and a.employee_income < b.employee_income <= a.employee_income + €1)
 
 
+@expect("check-failed", "L. 207/2024 c. 4 applies one rate to the whole wage: at €8,500 the rate drops from 7.1% to 5.3% and take-home pay falls by about €153.")
 @check
 def no_cliff_up_to_12000(a: Worker, b: Worker):
     assume raise_of_one_euro(a, b) and b.employee_income <= €12_000
     assert take_home(b) >= take_home(a) - €1
 
 
+@expect("check-failed", "At €15,000 art. 13 lett. a) switches to b), the trattamento integrativo ends and the exempt sum rate drops from 5.3% to 4.8%, so take-home pay falls.")
 @check
 def no_cliff_12000_to_25000(a: Worker, b: Worker):
     assume raise_of_one_euro(a, b) and €12_000 < a.employee_income and b.employee_income <= €25_000
     assert take_home(b) >= take_home(a) - €1
 
 
+@expect("check-failed", "The €65 of art. 13 c. 1.1 stops at €35,000, so €1 more wage lowers take-home pay by €65.")
 @check
 def no_cliff_25000_to_40000(a: Worker, b: Worker):
     assume raise_of_one_euro(a, b) and €25_000 < a.employee_income and b.employee_income <= €40_000

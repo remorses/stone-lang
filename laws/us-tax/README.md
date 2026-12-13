@@ -41,10 +41,10 @@ does (it includes the $500 for other dependents), and taxable income floored at 
 
 ## Running (the judge)
 
-36 runs in `runs.json`, all passing. Amounts are exact: the credit formulas are not rounded
+36 runs as `test` blocks in `tests.stone`, all passing. Amounts are exact: the credit formulas are not rounded
 (32(f) tables and Form 1040 rounding are not modeled).
 
-| Function | Input | Expected | Why |
+| Function | Case | Expected | Why |
 | --- | --- | --- | --- |
 | `s1.tax` | `single-50k` | `5914` | 5,578.50 + 22% x 1,525 |
 | `s1.tax` | `joint-1m` | `294062.5` | 202,154.50 + 37% x 248,400 |
@@ -84,7 +84,7 @@ does (it includes the $500 for other dependents), and taxable income floored at 
 ## Checking (the drafter)
 
 `stone check` on the whole folder: 158 queries, 149 proved, 9 failed (all expected), 0 unknown,
-about 2 seconds. `checks.json` lists them.
+about 2 seconds. Each has an `@expect` with its reason.
 
 Proved:
 

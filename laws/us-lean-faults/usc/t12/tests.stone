@@ -1,0 +1,15 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t12.s635i_3 import between_reports, described_in
+
+
+test "s635i_3.march-offer described_in":
+    assert not described_in(date(2025, 3, 1), date(2025, 10, 15))
+
+
+test "s635i_3.march-offer between_reports":
+    assert between_reports(date(2025, 3, 1), date(2025, 10, 15))
+
+
+test "s635i_3.june-offer described_in":
+    assert described_in(date(2025, 6, 1), date(2025, 10, 15))

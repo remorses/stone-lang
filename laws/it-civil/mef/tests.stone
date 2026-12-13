@@ -1,0 +1,15 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from mef.saggio_legale import published_in_time
+
+
+test "saggio_legale.dm-2024 published_in_time":
+    assert published_in_time(date(2024, 12, 16), 2025)
+
+
+test "saggio_legale.dm-2025 published_in_time":
+    assert published_in_time(date(2025, 12, 13), 2026)
+
+
+test "saggio_legale.late-weekday published_in_time":
+    assert not published_in_time(date(2025, 12, 16), 2026)

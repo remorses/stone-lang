@@ -76,6 +76,7 @@ def growth(l: Loan, n: Int) -> Number:
         return growth(l, n - 1) * (1 + monthly(l) * 1)
 
 
+@expect("unknown", "installment divides by (1+i)^n - 1, which Stone builds by recursion on n; the checker cannot prove it is not 0 within 8 calls (README, ISSUES.md)")
 def installment(l: Loan) -> Money:
     assume realistic(l)
     f = growth(l, l.months)
@@ -145,6 +146,7 @@ def paid_by(l: Loan, k: Int, on: Date) -> Bool:
     return any(p.installment == k and p.paid_on <= on for p in l.payments)
 
 
+@expect("unknown", "min over the payments of one installment may be empty; a witness may need lists longer than 3 items (the payments list)")
 def days_late(l: Loan, k: Int, on: Date) -> Int:
     """Days from the due date to the first payment, or to `on` while unpaid."""
     assume realistic(l) and 0 <= k < l.months
@@ -160,6 +162,7 @@ def default_interest(l: Loan, k: Int, on: Date) -> Money:
         return round(row(l, k).amount * default_rate(l) * days_late(l, k, on) / DAYS_PER_YEAR, 2)
 
 
+@expect("unknown", "sums over payments and installments; a witness may need lists longer than 3 items, and two queries time out in the recursive default interest calls")
 def amount_owed(l: Loan, on: Date) -> Money:
     """Late installments plus default interest on every late installment, paid or not."""
     assume realistic(l)

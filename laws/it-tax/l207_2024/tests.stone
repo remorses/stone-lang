@@ -1,0 +1,116 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from l207_2024.art1 import exempt_sum, extra_detraction
+from tuir.art13 import Worker
+
+
+test "art1.edge-8500 exempt_sum":
+    w = Worker(
+        year=2025,
+        employee_income=€8_500,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert exempt_sum(w) == €603.5
+
+
+test "art1.over-8500 exempt_sum":
+    w = Worker(
+        year=2025,
+        employee_income=€8_500.01,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert exempt_sum(w) == €450.50053
+
+
+test "art1.part-year exempt_sum":
+    w = Worker(
+        year=2025,
+        employee_income=€6_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=120,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert exempt_sum(w) == €288
+
+
+test "art1.forfettario-side exempt_sum":
+    w = Worker(
+        year=2025,
+        employee_income=€15_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€6_000,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert exempt_sum(w) == €0
+
+
+test "art1.forfettario-side extra_detraction":
+    w = Worker(
+        year=2025,
+        employee_income=€15_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€6_000,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert extra_detraction(w) == €1_000
+
+
+test "art1.phase-out extra_detraction":
+    w = Worker(
+        year=2026,
+        employee_income=€36_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert extra_detraction(w) == €500
+
+
+test "art1.half-year extra_detraction":
+    w = Worker(
+        year=2025,
+        employee_income=€25_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=182,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert extra_detraction(w) == €36_400 / 73

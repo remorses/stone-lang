@@ -79,6 +79,7 @@ def employed_12_months(s: Service) -> Bool:
         return counted_weeks(s) >= WEEKS_IN_12_MONTHS
 
 
+@expect("check-failed", "29 CFR 825.110(b)(1) drops a break of seven years or more, but (b)(2) saves only a break of more than seven years: exactly seven years loses the service")
 @check
 def military_service_always_counts(s: Service, e: EarlierService):
     """A reservist called up for years keeps the service before the call-up (the purpose of

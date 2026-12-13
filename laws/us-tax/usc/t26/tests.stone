@@ -1,0 +1,488 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t26.s1 import tax
+from usc.t26.s24 import Family, child_tax_credit
+from usc.t26.s32 import Worker, eitc
+from usc.t26.s63 import Filer, standard_deduction
+
+
+test "s1.single-50k tax":
+    assert tax(SINGLE, $50_000) == $5_914
+
+
+test "s1.joint-1m tax":
+    assert tax(JOINT, $1_000_000) == $294_062.5
+
+
+test "s1.separate-400k tax":
+    assert tax(MARRIED_SEPARATE, $400_000) == $110_031.25
+
+
+test "s1.hoh-edge tax":
+    assert tax(HEAD_OF_HOUSEHOLD, $17_000) == $1_700
+
+
+test "s1.surviving-spouse tax":
+    assert tax(SURVIVING_SPOUSE, $96_950) == $11_157
+
+
+test "s63.single standard_deduction":
+    f = Filer(
+        filing=SINGLE,
+        earned_income=$0,
+        dependent_of_another=False,
+        aged=False,
+        blind=False,
+        spouse_aged=False,
+        spouse_blind=False,
+        spouse_exemption=False,
+        spouse_itemizes=False,
+        nonresident_alien=False,
+    )
+    assert standard_deduction(f, 2025) == $15_750
+
+
+test "s63.joint-aged-blind standard_deduction":
+    f = Filer(
+        filing=JOINT,
+        earned_income=$0,
+        dependent_of_another=False,
+        aged=True,
+        blind=False,
+        spouse_aged=True,
+        spouse_blind=True,
+        spouse_exemption=False,
+        spouse_itemizes=False,
+        nonresident_alien=False,
+    )
+    assert standard_deduction(f, 2025) == $36_300
+
+
+test "s63.hoh-aged-blind standard_deduction":
+    f = Filer(
+        filing=HEAD_OF_HOUSEHOLD,
+        earned_income=$0,
+        dependent_of_another=False,
+        aged=True,
+        blind=True,
+        spouse_aged=False,
+        spouse_blind=False,
+        spouse_exemption=False,
+        spouse_itemizes=False,
+        nonresident_alien=False,
+    )
+    assert standard_deduction(f, 2025) == $27_625
+
+
+test "s63.dependent standard_deduction":
+    f = Filer(
+        filing=SINGLE,
+        earned_income=$3_000,
+        dependent_of_another=True,
+        aged=False,
+        blind=False,
+        spouse_aged=False,
+        spouse_blind=False,
+        spouse_exemption=False,
+        spouse_itemizes=False,
+        nonresident_alien=False,
+    )
+    assert standard_deduction(f, 2025) == $3_450
+
+
+test "s63.separate-spouse-itemizes standard_deduction":
+    f = Filer(
+        filing=MARRIED_SEPARATE,
+        earned_income=$0,
+        dependent_of_another=False,
+        aged=False,
+        blind=False,
+        spouse_aged=False,
+        spouse_blind=False,
+        spouse_exemption=False,
+        spouse_itemizes=True,
+        nonresident_alien=False,
+    )
+    assert standard_deduction(f, 2025) == $0
+
+
+test "s63.year-2024 standard_deduction":
+    f = Filer(
+        filing=SINGLE,
+        earned_income=$0,
+        dependent_of_another=False,
+        aged=False,
+        blind=False,
+        spouse_aged=False,
+        spouse_blind=False,
+        spouse_exemption=False,
+        spouse_itemizes=False,
+        nonresident_alien=False,
+    )
+    assert fails(standard_deduction(f, 2024), "assume")
+
+
+test "s32.phase-in-1-child eitc":
+    w = Worker(
+        filing=SINGLE,
+        children=1,
+        earned_income=$10_000,
+        agi=$10_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $3_400
+
+
+test "s32.plateau-2-children eitc":
+    w = Worker(
+        filing=HEAD_OF_HOUSEHOLD,
+        children=2,
+        earned_income=$20_000,
+        agi=$20_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $7_152
+
+
+test "s32.phaseout-3-children-joint eitc":
+    w = Worker(
+        filing=JOINT,
+        children=3,
+        earned_income=$40_000,
+        agi=$40_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=35,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $6_038.982
+
+
+test "s32.childless-max eitc":
+    w = Worker(
+        filing=SINGLE,
+        children=0,
+        earned_income=$8_490,
+        agi=$8_490,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $649.485
+
+
+test "s32.childless-age-24 eitc":
+    w = Worker(
+        filing=SINGLE,
+        children=0,
+        earned_income=$8_490,
+        agi=$8_490,
+        disqualified_income=$0,
+        age=24,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $0
+
+
+test "s32.interest-11950 eitc":
+    w = Worker(
+        filing=HEAD_OF_HOUSEHOLD,
+        children=2,
+        earned_income=$20_000,
+        agi=$31_950,
+        disqualified_income=$11_950,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $5_340.84
+
+
+test "s32.interest-11951 eitc":
+    w = Worker(
+        filing=HEAD_OF_HOUSEHOLD,
+        children=2,
+        earned_income=$20_000,
+        agi=$31_951,
+        disqualified_income=$11_951,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $0
+
+
+test "s32.separate-together eitc":
+    w = Worker(
+        filing=MARRIED_SEPARATE,
+        children=1,
+        earned_income=$15_000,
+        agi=$15_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $0
+
+
+test "s32.separate-apart eitc":
+    w = Worker(
+        filing=MARRIED_SEPARATE,
+        children=1,
+        earned_income=$15_000,
+        agi=$15_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=True,
+    )
+    assert eitc(w) == $4_328.2
+
+
+test "s32.completed-phaseout eitc":
+    w = Worker(
+        filing=SINGLE,
+        children=1,
+        earned_income=$50_434,
+        agi=$50_434,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $0.1768
+
+
+test "s32.marriage-a eitc":
+    w = Worker(
+        filing=SINGLE,
+        children=0,
+        earned_income=$25_000,
+        agi=$25_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $0
+
+
+test "s32.marriage-b eitc":
+    w = Worker(
+        filing=HEAD_OF_HOUSEHOLD,
+        children=2,
+        earned_income=$25_000,
+        agi=$25_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=None,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $6_804.51
+
+
+test "s32.marriage-joint eitc":
+    w = Worker(
+        filing=JOINT,
+        children=2,
+        earned_income=$50_000,
+        agi=$50_000,
+        disqualified_income=$0,
+        age=30,
+        spouse_age=30,
+        us_abode_half_year=True,
+        dependent_of_another=False,
+        qualifying_child_of_another=False,
+        claims_911=False,
+        nonresident_alien=False,
+        lived_apart_from_spouse=False,
+    )
+    assert eitc(w) == $3_038.982
+
+
+test "s24.two-children-low-tax child_tax_credit":
+    f = Family(
+        filing=HEAD_OF_HOUSEHOLD,
+        qualifying_children=2,
+        other_dependents=0,
+        magi=$30_000,
+        earned_income=$30_000,
+        social_security_taxes=$2_295,
+        eitc=$5_592.09,
+        tax_limit=$500,
+        claims_911=False,
+    )
+    result = child_tax_credit(f)
+    assert result.nonrefundable == $500
+    assert result.refundable == $3_400
+
+
+test "s24.joint-phaseout child_tax_credit":
+    f = Family(
+        filing=JOINT,
+        qualifying_children=2,
+        other_dependents=0,
+        magi=$410_500,
+        earned_income=$410_500,
+        social_security_taxes=$17_000,
+        eitc=$0,
+        tax_limit=$100_000,
+        claims_911=False,
+    )
+    result = child_tax_credit(f)
+    assert result.nonrefundable == $3_850
+    assert result.refundable == $0
+
+
+test "s24.notch-200000 child_tax_credit":
+    f = Family(
+        filing=SINGLE,
+        qualifying_children=1,
+        other_dependents=0,
+        magi=$200_000,
+        earned_income=$200_000,
+        social_security_taxes=$15_300,
+        eitc=$0,
+        tax_limit=$40_000,
+        claims_911=False,
+    )
+    result = child_tax_credit(f)
+    assert result.nonrefundable == $2_200
+    assert result.refundable == $0
+
+
+test "s24.notch-200000.01 child_tax_credit":
+    f = Family(
+        filing=SINGLE,
+        qualifying_children=1,
+        other_dependents=0,
+        magi=$200_000.01,
+        earned_income=$200_000.01,
+        social_security_taxes=$15_300,
+        eitc=$0,
+        tax_limit=$40_000,
+        claims_911=False,
+    )
+    result = child_tax_credit(f)
+    assert result.nonrefundable == $2_150
+    assert result.refundable == $0
+
+
+test "s24.three-children-payroll child_tax_credit":
+    f = Family(
+        filing=HEAD_OF_HOUSEHOLD,
+        qualifying_children=3,
+        other_dependents=0,
+        magi=$16_000,
+        earned_income=$4_000,
+        social_security_taxes=$306,
+        eitc=$0,
+        tax_limit=$0,
+        claims_911=False,
+    )
+    result = child_tax_credit(f)
+    assert result.nonrefundable == $0
+    assert result.refundable == $306
+
+
+test "s24.other-dependents child_tax_credit":
+    f = Family(
+        filing=SURVIVING_SPOUSE,
+        qualifying_children=1,
+        other_dependents=1,
+        magi=$60_000,
+        earned_income=$60_000,
+        social_security_taxes=$4_590,
+        eitc=$0,
+        tax_limit=$1_000,
+        claims_911=False,
+    )
+    result = child_tax_credit(f)
+    assert result.nonrefundable == $1_000
+    assert result.refundable == $1_700
+
+
+test "s24.foreign-911 child_tax_credit":
+    f = Family(
+        filing=SINGLE,
+        qualifying_children=1,
+        other_dependents=0,
+        magi=$50_000,
+        earned_income=$50_000,
+        social_security_taxes=$0,
+        eitc=$0,
+        tax_limit=$0,
+        claims_911=True,
+    )
+    result = child_tax_credit(f)
+    assert result.nonrefundable == $0
+    assert result.refundable == $0

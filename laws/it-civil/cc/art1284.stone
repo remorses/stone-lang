@@ -102,6 +102,7 @@ def interest_in_year(c: Claim, y: Int) -> Money:
             return before + c.capital * rate(c, y, True) * (last - cut) / days_in_year
 
 
+@expect("unknown", "The solver cannot decide: a witness may need lists longer than 3 items and recursion deeper than 8 calls, because the sum runs over the years of the claim.")
 def interest(c: Claim) -> Money:
     assume realistic(c)
     return sum(interest_in_year(c, y) for y in range(year(c.start), year(c.end) + 1))

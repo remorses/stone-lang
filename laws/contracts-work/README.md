@@ -11,7 +11,7 @@ cd laws/contracts-work                    # module root: it/cc/art2120.stone is 
 ../../target/debug/stone check us/contracts/offer_letter.stone
 ```
 
-Language problems found while writing them are in [ISSUES.md](ISSUES.md). Machine-readable results: `runs.json` (44 runs) and `checks.json`.
+Language problems found while writing them are in [ISSUES.md](ISSUES.md). Expected results: 44 runs as `test` blocks in the `tests.stone` of each folder, and an `@expect` on each finding.
 
 ## Files
 
@@ -55,7 +55,7 @@ Money is € for `it/`, $ for `us/`. Amounts a payslip shows are rounded to the 
 
 ### CCNL and the Italian contract (hired 1/9/2025, IV level, € 1,850)
 
-| Function | Input | Expected | Why |
+| Function | Case | Expected | Why |
 | --- | --- | --- | --- |
 | `minimo` | `retribuzione.vii-feb2027` | `1450.05` | 848.91 + 2 x 24.31 + 27.78 + 5.16 + 517.51 + 2.07 (FILCAMS table: 1,450.05) |
 | `minimo` | `retribuzione.quadro-nov2026` | `3047.05` | 2,243.85 + 540.37 + 260.76 + 2.07 |
@@ -105,7 +105,7 @@ total        INPS 828.33                               employer 552.77
 
 ### California offer letter (start 15/1/2026, $ 150,000, 48,000 shares)
 
-| Function | Input | Expected | Why |
+| Function | Case | Expected | Why |
 | --- | --- | --- | --- |
 | `vested` | `stock_grant.day-before-cliff` | `0` | 14/1/2027: 11 months |
 | `vested` | `stock_grant.cliff` | `12000` | 15/1/2027: 12 months, 25% |

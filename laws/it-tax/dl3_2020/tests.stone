@@ -1,0 +1,52 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from dl3_2020.art1 import integrative
+from tuir.art13 import Worker
+
+
+test "art1.capiente integrative":
+    w = Worker(
+        year=2025,
+        employee_income=€12_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert integrative(w) == €1_200
+
+
+test "art1.incapiente integrative":
+    w = Worker(
+        year=2025,
+        employee_income=€8_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    assert integrative(w) == €0
+
+
+test "art1.second-period integrative":
+    w = Worker(
+        year=2025,
+        employee_income=€20_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€2_500,
+    )
+    assert integrative(w) == €542.207

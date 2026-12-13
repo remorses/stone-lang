@@ -1,0 +1,89 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t42.s402 import Claimant, drc_rate, monthly_benefit
+from usc.t42.s415 import bend_points, pia
+from usc.t42.s416 import Person, retirement_age
+
+
+test "s415.first-bend-2025 pia":
+    assert pia($1_226, 2025) == $1_103.4
+
+
+test "s415.above-second-2025 pia":
+    assert pia($9_000, 2025) == $3_317.5
+
+
+test "s415.cents-2026 pia":
+    assert pia($6_000.99, 2026) == $2_665.8
+
+
+test "s415.bends-2025 bend_points":
+    result = bend_points(2025)
+    assert result.first == $1_226
+    assert result.second == $7_391
+
+
+test "s415.bends-2022 bend_points":
+    assert fails(bend_points(2022), "assume")
+
+
+test "s416.born-1960-01-01 retirement_age":
+    p = Person(birth=date(1960, 1, 1))
+    assert retirement_age(p) == 802
+
+
+test "s416.born-1960-01-02 retirement_age":
+    p = Person(birth=date(1960, 1, 2))
+    assert retirement_age(p) == 804
+
+
+test "s416.born-1943-01-01 retirement_age":
+    p = Person(birth=date(1943, 1, 1))
+    assert retirement_age(p) == 790
+
+
+test "s402.fra-2025 monthly_benefit":
+    c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$6_000, first_month=60)
+    assert monthly_benefit(c) == $2_631
+
+
+test "s402.early-2025 monthly_benefit":
+    c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$6_000, first_month=1)
+    assert monthly_benefit(c) == $1_852
+
+
+test "s402.at-70-2025 monthly_benefit":
+    c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$6_000, first_month=96)
+    assert monthly_benefit(c) == $3_262
+
+
+test "s402.high-earner-69 monthly_benefit":
+    c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$9_000, first_month=84)
+    assert monthly_benefit(c) == $3_848
+
+
+test "s402.born-jan-1 monthly_benefit":
+    c = Claimant(person=Person(birth=date(1963, 1, 1)), aime=$6_000, first_month=60)
+    assert monthly_benefit(c) == $2_600
+
+
+test "s402.born-jan-2 monthly_benefit":
+    c = Claimant(person=Person(birth=date(1963, 1, 2)), aime=$6_000, first_month=60)
+    assert monthly_benefit(c) == $2_631
+
+
+test "s402.no-bend-points monthly_benefit":
+    c = Claimant(person=Person(birth=date(1960, 6, 15)), aime=$6_000, first_month=60)
+    assert fails(monthly_benefit(c), "assume")
+
+
+test "s402.drc-2004 drc_rate":
+    assert drc_rate(2004) == 0.625%
+
+
+test "s402.drc-1988 drc_rate":
+    assert drc_rate(1988) == 7% / 24
+
+
+test "s402.drc-2025 drc_rate":
+    assert drc_rate(2025) == 2% / 3

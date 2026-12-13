@@ -73,6 +73,7 @@ def comma_12(b: Business) -> Money:
         return €35_000
 
 
+@expect("check-failed", "The percentage of c. 4 applies to the whole income, not by bracket, so the exempt sum falls when the wage passes €8,500 or €15,000.")
 @check
 def exempt_sum_grows(a: Worker, b: Worker):
     """A drafter's expectation: more employment income never lowers the exempt sum. The

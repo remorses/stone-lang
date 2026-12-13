@@ -92,6 +92,7 @@ def end_date(s: Subscription) -> Date:
     return EPOCH + max(period_end(s, k) - EPOCH - 1 for k in range(0, MAX_PERIODS) if alive(s, k))
 
 
+@expect("unknown", "credits sums over the months list and indexes it by invoice period; a witness may need lists longer than 3 items")
 def credits(s: Subscription, j: Int) -> Money:
     """Service credits earned in invoice period j (months j*n to j*n + n - 1 of the list)."""
     assume realistic(s) and 0 <= j and all(measured(m) for m in s.months)
@@ -101,6 +102,7 @@ def credits(s: Subscription, j: Int) -> Money:
     return min(earned, invoice_period_cap(s.monthly_fee, s.invoice_months))
 
 
+@expect("unknown", "the 2-of-3 months test of SLA §2.4 indexes the months list with a variable; a witness may need lists longer than 3 items and one query hits the resource limit")
 def may_terminate_for_sla(s: Subscription) -> Bool:
     assume all(measured(m) for m in s.months)
     rule "SLA §2.4":
@@ -121,6 +123,7 @@ def unpaid(i: Invoice, on: Date) -> Bool:
         case d: return d > on
 
 
+@expect("unknown", "the 30-day test of CSA, Suspension adds days to each invoice due date in a list; a witness may need lists longer than 3 items (the invoices list)")
 def may_suspend(s: Subscription, on: Date) -> Bool:
     rule "CSA, Suspension":
         "If Customer (a) has an outstanding, undisputed balance on its account for more than 30 days [...] then Provider may temporarily suspend Customer's access to the Product"
@@ -157,6 +160,7 @@ def non_renewal_deadline(s: Subscription, on: Date) -> Date:
     return period_end(s, current_period(s, on)) - s.notice_days
 
 
+@expect("unknown", "the oldest unpaid invoice is the min over a list of invoices, which may be empty; a witness may need lists longer than 3 items")
 def oldest_unpaid(s: Subscription, on: Date) -> Optional[Date]:
     if any(not i.disputed and unpaid(i, on) for i in s.invoices):
         # `min` takes no dates: count days from EPOCH (ISSUES.md)
@@ -178,6 +182,7 @@ def suspension(s: Subscription, on: Date) -> Norm:
         return must_not(s.provider, "suspend the customer's access", else_="material breach: termination after 30 days' notice to cure (CSA, Termination)")
 
 
+@expect("unknown", "duties combines pay, suspension and SLA exit over the invoices and months lists; a witness may need lists longer than 3 items")
 def duties(s: Subscription, on: Date) -> list[Optional[Norm]]:
     assume realistic(s) and all(measured(m) for m in s.months)
     sla_exit = may(s.customer, "terminate the Order Form at once for missed uptime, with a prorated refund (SLA §2.4)")
@@ -191,6 +196,7 @@ def suspension_only_against_a_breach(s: Subscription, on: Date):
     assert not may_suspend(s, on) or customer_in_breach(s, on)
 
 
+@expect("check-failed", "real: a suspension before 30 days past due is a provider breach while the customer is in breach too (invoice due 1969-12-31, suspended 1970-01-01); art. 1460 c.c. is for a court")
 @check
 def never_both_in_breach(s: Subscription, on: Date):
     assert not (customer_in_breach(s, on) and provider_in_breach(s, on))

@@ -34,6 +34,7 @@ def night_minutes(s: Shift) -> Int:
     return overlap(s, 660, 1200) + overlap(s, 2100, 2640)
 
 
+@expect("conflict", "5 U.S.C. 5343(f)(1) and (f)(2) share 11 p.m. to midnight and have no priority rule: a shift can have a majority in both (lean-us-law contradiction)")
 def night_differential(s: Shift) -> Percent:
     """(f): the differential, as a share of the scheduled rate."""
     assume 0 <= s.start < 1440
@@ -56,6 +57,7 @@ def hourly_pay(rate: Money, s: Shift) -> Money:
     return rate + night_differential(s) * rate
 
 
+@expect("check-failed", "The 3 p.m. to midnight and 11 p.m. to 8 a.m. windows overlap, so even an 8 hour shift can have a majority in both under 5343(f)")
 @check
 def eight_hour_shifts_have_one_rate(s: Shift):
     """A standard 8-hour shift never has a majority in both windows."""

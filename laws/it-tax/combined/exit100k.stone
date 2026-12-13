@@ -47,6 +47,7 @@ def same_but_revenue(a: Professional, b: Professional) -> Bool:
             and a.startup_conditions == b.startup_conditions)
 
 
+@expect("check-failed", "L. 190/2014 c. 71 ends the regime for the whole year when revenue passes €100,000, so €1 of extra revenue moves the tax from the flat rate to ordinary IRPEF.")
 @check
 def no_jump_at_100k(a: Professional, b: Professional):
     """€1 more revenue never costs more than €1 of tax. Fails: c. 71 moves the whole year."""

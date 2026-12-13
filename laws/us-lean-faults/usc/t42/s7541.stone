@@ -59,6 +59,7 @@ def useful_life(v: Vehicle, s: Standard) -> UsefulLife:
         return UsefulLife(years=11, miles=120_000, test_years=7, test_miles=90_000)
 
 
+@expect("conflict", "Without the 7521(g) and (h) standards, a 6,000 lb diesel truck is in 7541(c)(6)(A) and (B); the real text has no conflict (false alarm)")
 def useful_life_naive(v: Vehicle) -> UsefulLife:
     """lean-us-law's reading: weight classes only, without the standards each clause is for."""
     assume v.diesel and v.gvwr > 0

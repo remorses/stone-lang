@@ -1,0 +1,23 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t11.s362 import Debtor, presumed_bad_faith_c3, presumed_bad_faith_c4
+
+
+test "s362.promising presumed_bad_faith_c3":
+    d = Debtor(substantial_change=False, outlook=WILL_BE_CONCLUDED)
+    assert not presumed_bad_faith_c3(d)
+
+
+test "s362.promising presumed_bad_faith_c4":
+    d = Debtor(substantial_change=False, outlook=WILL_BE_CONCLUDED)
+    assert presumed_bad_faith_c4(d)
+
+
+test "s362.doomed presumed_bad_faith_c3":
+    d = Debtor(substantial_change=False, outlook=WILL_NOT_BE_CONCLUDED)
+    assert presumed_bad_faith_c3(d)
+
+
+test "s362.doomed presumed_bad_faith_c4":
+    d = Debtor(substantial_change=False, outlook=WILL_NOT_BE_CONCLUDED)
+    assert not presumed_bad_faith_c4(d)

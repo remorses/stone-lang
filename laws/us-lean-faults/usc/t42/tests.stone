@@ -1,0 +1,102 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t42.s12747 import Jurisdiction, receives_allocation
+from usc.t42.s19502 import Landlord, eligible_if
+from usc.t42.s7541 import Vehicle, useful_life, useful_life_naive
+
+
+test "s12747.band-before receives_allocation":
+    j = Jurisdiction(
+        formula_amount=$600_000,
+        participating=True,
+        lapsed_consortium=False,
+        allocated_on=date(2026, 6, 1),
+    )
+    assert not receives_allocation(j)
+
+
+test "s12747.small-before receives_allocation":
+    j = Jurisdiction(
+        formula_amount=$400_000,
+        participating=True,
+        lapsed_consortium=False,
+        allocated_on=date(2026, 6, 1),
+    )
+    assert receives_allocation(j)
+
+
+test "s12747.band-after receives_allocation":
+    j = Jurisdiction(
+        formula_amount=$600_000,
+        participating=True,
+        lapsed_consortium=False,
+        allocated_on=date(2026, 10, 1),
+    )
+    assert receives_allocation(j)
+
+
+test "s19502.small-landlord-assumed-true eligible_if":
+    l = Landlord(
+        individual=True,
+        candidate_properties=4,
+        majority_affordable_units=True,
+        total_units=8,
+        majority_owned=True,
+        agrees_to_b3=True,
+    )
+    assert eligible_if(l, True)
+
+
+test "s19502.small-landlord-assumed-false eligible_if":
+    l = Landlord(
+        individual=True,
+        candidate_properties=4,
+        majority_affordable_units=True,
+        total_units=8,
+        majority_owned=True,
+        agrees_to_b3=True,
+    )
+    assert eligible_if(l, False)
+
+
+test "s19502.twelve-houses-assumed-true eligible_if":
+    l = Landlord(
+        individual=True,
+        candidate_properties=12,
+        majority_affordable_units=True,
+        total_units=12,
+        majority_owned=True,
+        agrees_to_b3=True,
+    )
+    assert not eligible_if(l, True)
+
+
+test "s19502.twelve-houses-assumed-false eligible_if":
+    l = Landlord(
+        individual=True,
+        candidate_properties=12,
+        majority_affordable_units=True,
+        total_units=12,
+        majority_owned=True,
+        agrees_to_b3=True,
+    )
+    assert eligible_if(l, False)
+
+
+test "s7541.truck-6000 useful_life":
+    v = Vehicle(kind=LIGHT_DUTY_TRUCK, diesel=True, gvwr=6000)
+    result = useful_life(v, SECTION_7521_G)
+    assert result.years == 10
+    assert result.miles == 100000
+    assert result.test_years == 7
+    assert result.test_miles == 75000
+
+
+test "s7541.truck-6000-h useful_life":
+    v = Vehicle(kind=LIGHT_DUTY_TRUCK, diesel=True, gvwr=6000)
+    assert fails(useful_life(v, SECTION_7521_H), "assume")
+
+
+test "s7541.truck-6000-naive useful_life_naive":
+    v = Vehicle(kind=LIGHT_DUTY_TRUCK, diesel=True, gvwr=6000)
+    assert fails(useful_life_naive(v), "conflict")

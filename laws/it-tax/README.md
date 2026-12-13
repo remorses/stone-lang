@@ -37,23 +37,23 @@ Each is a real property of the texts, shown with a witness and confirmed by `sto
 | `tuir/art13.stone` `no_drop_at_15000` | 73-day fixed-term job, income €15,000 → €15,001 | the €1,380 minimum is not reduced for the days worked, lett. b) is: €1,380 → €619.98 |
 | `tuir/art13.stone` `detraction_falls_with_income` | €0 vs €27,999 | the detraction is not decreasing in income (lett. a/b jump, +€65 step) |
 | `l207_2024/art1.stone` `exempt_sum_grows` | €6,346 vs €8,500.06 | the exempt sum falls when the wage rises past €8,500 |
-| `combined/exit100k.stone` `no_jump_at_100k` | revenue €100,000 → €100,001 | c. 71 moves **the whole year** to ordinary IRPEF: €7,050 → €17,140 in the witness, €9,900 → €23,590 in `exit100k.over-100k.json` |
+| `combined/exit100k.stone` `no_jump_at_100k` | revenue €100,000 → €100,001 | c. 71 moves **the whole year** to ordinary IRPEF: €7,050 → €17,140 in the witness, €9,900 → €23,590 in `exit100k.over-100k` |
 
 Also found while modelling, not by the solver:
 
 - **Truncation micro-cliffs.** Art. 13 c. 6 truncates the ratio to four decimals, so between €28,000 and €50,000 the detraction drops by €0.191 every €2.20. Take-home pay falls by up to €0.19 for a 1-cent raise, about 10,000 times.
 - **Ambiguous years.** L. 207/2024 c. 12 raises the d-ter limit to €35,000 "per gli anni 2025 e 2026", but d-ter tests the income of "l'anno precedente". Read here as the regime year (2024 and 2025 income).
 - **Comma 1 or comma 1.1?** D.L. 3/2020 c. 1 counts "le detrazioni di cui agli articoli 12 e 13, comma 1". The +€65 is in comma 1.1, so it is left out of the trattamento integrativo test.
-- **Forfettario income counts for employee measures.** L. 190/2014 c. 75 adds it to the reddito complessivo for every income test: €15,000 of wages plus €6,000 forfettario income loses the €720 exempt sum (`l207_2024/art1.forfettario-side.json`).
+- **Forfettario income counts for employee measures.** L. 190/2014 c. 75 adds it to the reddito complessivo for every income test: €15,000 of wages plus €6,000 forfettario income loses the €720 exempt sum (`art1.forfettario-side`).
 - **ATECO 2025.** Allegato 4 still names ATECO 2007 codes; ATECO 2025 is in use since 1 April 2025.
 
 `stone check` found no conflict and no gap in any rule group: the thresholds of each article touch without holes.
 
 ## Runs
 
-`runs.json` holds 42 runs; all pass with `stone run` (outputs compared as JSON). Highlights:
+The 42 runs are `test` blocks in the `tests.stone` of each folder; all pass with `stone test`. Highlights:
 
-| File | Function | Input | Expected | Why |
+| File | Function | Case | Expected | Why |
 | --- | --- | --- | --- | --- |
 | `tuir/art11.stone` | `gross_tax` | `y2025-60k` | `18440` | 6,440 + 35% × 22,000 + 43% × 10,000 |
 | `tuir/art11.stone` | `gross_tax` | `y2026-60k` | `18000` | the middle bracket at 33% (L. 199/2025) |

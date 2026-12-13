@@ -42,6 +42,7 @@ def numero_evento(eventi: list[Malattia], k: Int) -> Int:
     return count(x for x in eventi if year(x.inizio) == year(e.inizio) and x.inizio <= e.inizio and not esclusa(x))
 
 
+@expect("unknown", "the event rank counts events of a list; a witness may need lists longer than 3 items (the 3rd to 5th event rules and the precondition on the list)")
 def integrazione_carenza(eventi: list[Malattia], k: Int) -> Percent:
     """Employer's share of the daily pay for days 1-3 (INPS pays nothing in the carenza)."""
     assume certificati_validi(eventi) and 0 <= k < len(eventi)
@@ -53,8 +54,10 @@ def integrazione_carenza(eventi: list[Malattia], k: Int) -> Percent:
     rule "art. 187 c. 2" if not esclusa(e) and n == 3, beats "art. 187 b) 1)":
         "l'integrazione di cui al punto 1) della lettera b) [...] viene corrisposta al 100% per i primi due eventi di malattia, al 66% per il terzo evento ed al 50% per il quarto evento, mentre cesserà di essere corrisposta a partire dal quinto evento"
         return 66%
+    @expect("unknown", "a witness for the 4th event needs 4 sick events in one year, so a witness may need lists longer than 3 items")
     rule "art. 187 c. 2" if not esclusa(e) and n == 4, beats "art. 187 b) 1)":
         return 50%
+    @expect("unknown", "a witness for the 5th event or later needs 5 sick events in one year, so a witness may need lists longer than 3 items")
     rule "art. 187 c. 2" if not esclusa(e) and n >= 5, beats "art. 187 b) 1)":
         return 0%
 
@@ -84,6 +87,7 @@ def giorni_prima(eventi: list[Malattia], k: Int) -> Int:
     return sum(x.giorni for x in eventi if year(x.inizio) == year(e.inizio) and x.inizio < e.inizio)
 
 
+@expect("unknown", "sums days over the events list and the days of one event; a witness may need lists longer than 3 items")
 def indennita(base: Money, eventi: list[Malattia], k: Int) -> Quota:
     """Total sick pay of event `k`, split between INPS and the employer."""
     assume certificati_validi(eventi) and 0 <= k < len(eventi)
@@ -94,6 +98,7 @@ def indennita(base: Money, eventi: list[Malattia], k: Int) -> Quota:
                  datore=sum(giorno(base, j, c, prima).datore for j in range(1, e.giorni + 1)))
 
 
+@expect("unknown", "the comporto of art. 186 sums the days of earlier events in the year; a witness may need lists longer than 3 items")
 def oltre_comporto(eventi: list[Malattia], k: Int) -> Bool:
     """Art. 186: past 180 days in the year the employer may dismiss (artt. 248, 249 apply)."""
     assume certificati_validi(eventi) and 0 <= k < len(eventi)

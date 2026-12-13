@@ -10,8 +10,8 @@ cd laws/contracts-commercial
 ../../target/debug/stone check consumer_loan.stone                                               # 2 checks proved
 ```
 
-This folder is its own module root. `runs.json` lists every run with its expected output,
-`checks.json` the expected `stone check` findings and proved checks. Language problems met on the
+This folder is its own module root. Every run below is a `test` block in `tests.stone` (`stone test`),
+and every `stone check` finding has an `@expect` with its reason in the code. Language problems met on the
 way are in [ISSUES.md](ISSUES.md).
 
 | Module | Contract or law | Overriding law | Checks |
@@ -33,17 +33,17 @@ where they say so.
 
 ECB rate on 1 Jan 2026 2.15%, on 1 Jul 2026 2.40%, so the legal late rate is 10.15% and 10.40%.
 
-| Input | Output | Why |
+| Case | Output | Why |
 | --- | --- | --- |
-| `late_payments.semester-split.json` | `42.4` | 5,000 due 20 June, paid 20 July: 10 days × 10.15% + 20 days × 10.40%, /365 |
-| `late_payments.zero-rate-clause.json` | `13.9` | clause "no late interest" (0%) is void (art. 7 c. 3): 10 days × 10.15% |
-| `late_payments.on-time.json` | `0` | paid on the due date |
-| `late_payments.agreed-rate.json` | `49.32` | agreed 12% between businesses (art. 5 c. 1): 30 days |
-| `late_payments.missing-rate.json` | error **missing-key** | no ECB rate given for 1 July 2026 |
+| `late_payments.semester-split` | `42.4` | 5,000 due 20 June, paid 20 July: 10 days × 10.15% + 20 days × 10.40%, /365 |
+| `late_payments.zero-rate-clause` | `13.9` | clause "no late interest" (0%) is void (art. 7 c. 3): 10 days × 10.15% |
+| `late_payments.on-time` | `0` | paid on the due date |
+| `late_payments.agreed-rate` | `49.32` | agreed 12% between businesses (art. 5 c. 1): 30 days |
+| `late_payments.missing-rate` | error **missing-key** | no ECB rate given for 1 July 2026 |
 
 ### Freelance agreement
 
-`freelance.september.json`, asked on 2026-09-30, 30-day term, 10-day acceptance:
+`freelance.september`, asked on 2026-09-30, 30-day term, 10-day acceptance:
 
 ```
 design  4,000  accepted 05-20, invoice 05-21 -> due 06-20, paid 07-20   interest 33.92 (10 d at 10.15%, 20 d at 10.40%)
@@ -51,68 +51,68 @@ build   6,000  delivered 07-10, silence -> accepted 07-20 -> due 08-19   unpaid:
 launch  2,000  due 09-15, not delivered: the professional may hold it (§7, build fee late since 08-19)
 ```
 
-| File | Function | Input | Output |
+| File | Function | Case | Output |
 | --- | --- | --- | --- |
-| `freelance_claims.stone` | `statement` | `freelance.september.json` | `{"fees_due": "6000", "interest": "105.72", "recovery_costs": "80"}` |
-| `freelance.stone` | `client_in_breach` / `professional_in_breach` | `freelance.september.json` | `true` / `false` |
-| `freelance_claims.stone` | `duties` | `freelance.september-build.json` | `[null, must(client, "pay the milestone fee", by 2026-08-19, else 111.8)]`: 71.80 + 40 |
-| `freelance_claims.stone` | `duties` | `freelance.september-launch.json` | `[may(professional, "hold the delivery ..."), null]` |
-| `freelance_claims.stone` | `statement` | `freelance.tie.json` | `{"fees_due": "4000", "interest": "5.56", "recovery_costs": "40"}`: fee due 06-20, delivery due 06-20 |
-| `freelance.stone` | `client_in_breach` / `professional_in_breach` | `freelance.tie.json` | `true` / `false`: a fee due on the same day comes first (§7) |
-| `freelance_claims.stone` | `statement` | `freelance.ninety-days-sme.json` | `{"fees_due": "4000", "interest": "12.26", "recovery_costs": "40"}`: 90 days agreed, but SME creditor and large debtor: 30 (art. 7 c. 4-bis) |
-| `freelance_claims.stone` | `statement` | `freelance.ninety-days-both-sme.json` | all `0`: both SMEs, 90 days stand, nothing due on 07-01 |
+| `freelance_claims.stone` | `statement` | `freelance.september` | `{"fees_due": "6000", "interest": "105.72", "recovery_costs": "80"}` |
+| `freelance.stone` | `client_in_breach` / `professional_in_breach` | `freelance.september` | `true` / `false` |
+| `freelance_claims.stone` | `duties` | `freelance.september-build` | `[null, must(client, "pay the milestone fee", by 2026-08-19, else 111.8)]`: 71.80 + 40 |
+| `freelance_claims.stone` | `duties` | `freelance.september-launch` | `[may(professional, "hold the delivery ..."), null]` |
+| `freelance_claims.stone` | `statement` | `freelance.tie` | `{"fees_due": "4000", "interest": "5.56", "recovery_costs": "40"}`: fee due 06-20, delivery due 06-20 |
+| `freelance.stone` | `client_in_breach` / `professional_in_breach` | `freelance.tie` | `true` / `false`: a fee due on the same day comes first (§7) |
+| `freelance_claims.stone` | `statement` | `freelance.ninety-days-sme` | `{"fees_due": "4000", "interest": "12.26", "recovery_costs": "40"}`: 90 days agreed, but SME creditor and large debtor: 30 (art. 7 c. 4-bis) |
+| `freelance_claims.stone` | `statement` | `freelance.ninety-days-both-sme` | all `0`: both SMEs, 90 days stand, nothing due on 07-01 |
 
 ### Consumer loan and usury
 
 Q4 2026 MEF decree: credito personale TEGM 12.08%, revolving 16.50%; default surcharge 1.9.
 
-| File | Function | Input | Output | Why |
+| File | Function | Case | Output | Why |
 | --- | --- | --- | --- | --- |
-| `consumer_loan.stone` | `installment` | `consumer_loan.ok-terms.json` | `311.06` | 10,000 at 7.5% over 36 months |
-| `consumer_loan.stone` | `row` | `consumer_loan.ok-last-row.json` | `{"due": "2029-10-10", "amount": "311.11", "interest": "1.93", "principal": "309.18", "balance": "0"}` | last row absorbs the rounding |
-| `consumer_loan.stone` | `amount_owed` | `consumer_loan.ok.json` | `626.25` | 2 late installments of 311.06 + default interest 3.32 (41 days) + 0.81 (10 days) at 9.5% |
-| `consumer_loan.stone` | `rate` | `consumer_loan.ok-terms.json` | `7.5%` | TAEG 8.9% ≤ 19.1% |
-| `consumer_loan.stone` | `rate` / `installment` / `default_rate` | `consumer_loan.usurious.json` | `0%` / `277.78` / `9.5%` | TAEG 19.5% > 19.1%: no interest (art. 1815); the default clause, 9.5% ≤ 21.475%, stands |
-| `consumer_loan.stone` | `rate` / `default_rate` | `consumer_loan.revolving-cap.json` | `0%` / `24%` | threshold capped at 16.5 + 8 = 24.5%, not 24.625%: TAEG 24.6% is usurious |
-| `consumer_loan.stone` | `installment` / `default_rate` | `consumer_loan.default-usurious.json` | `318` / `9%` | default 9 + 14 = 23% > 21.475%: void, TAN applies (art. 1224 c. 1) |
-| `consumer_loan.stone` | `installment` | `consumer_loan.tan-above-taeg.json` | error **assume** | TAN 9.5% above the stated TAEG 8.9% is not a real contract |
-| `usury.stone` | `threshold` | `usury.personal-q4-2026.json` / `usury.revolving-q4-2026.json` / `usury.before-2011.json` | `19.1%` / `24.5%` / `18.12%` | old text: TEGM × 1.5 |
-| `usury.stone` | `default_threshold` | `usury.personal-default-q4-2026.json` | `21.475%` | (12.08 + 1.9) × 1.25 + 4 |
+| `consumer_loan.stone` | `installment` | `consumer_loan.ok-terms` | `311.06` | 10,000 at 7.5% over 36 months |
+| `consumer_loan.stone` | `row` | `consumer_loan.ok-last-row` | `{"due": "2029-10-10", "amount": "311.11", "interest": "1.93", "principal": "309.18", "balance": "0"}` | last row absorbs the rounding |
+| `consumer_loan.stone` | `amount_owed` | `consumer_loan.ok` | `626.25` | 2 late installments of 311.06 + default interest 3.32 (41 days) + 0.81 (10 days) at 9.5% |
+| `consumer_loan.stone` | `rate` | `consumer_loan.ok-terms` | `7.5%` | TAEG 8.9% ≤ 19.1% |
+| `consumer_loan.stone` | `rate` / `installment` / `default_rate` | `consumer_loan.usurious` | `0%` / `277.78` / `9.5%` | TAEG 19.5% > 19.1%: no interest (art. 1815); the default clause, 9.5% ≤ 21.475%, stands |
+| `consumer_loan.stone` | `rate` / `default_rate` | `consumer_loan.revolving-cap` | `0%` / `24%` | threshold capped at 16.5 + 8 = 24.5%, not 24.625%: TAEG 24.6% is usurious |
+| `consumer_loan.stone` | `installment` / `default_rate` | `consumer_loan.default-usurious` | `318` / `9%` | default 9 + 14 = 23% > 21.475%: void, TAN applies (art. 1224 c. 1) |
+| `consumer_loan.stone` | `installment` | `consumer_loan.tan-above-taeg` | error **assume** | TAN 9.5% above the stated TAEG 8.9% is not a real contract |
+| `usury.stone` | `threshold` | `usury.personal-q4-2026` / `usury.revolving-q4-2026` / `usury.before-2011` | `19.1%` / `24.5%` / `18.12%` | old text: TEGM × 1.5 |
+| `usury.stone` | `default_threshold` | `usury.personal-default-q4-2026` | `21.475%` | (12.08 + 1.9) × 1.25 + 4 |
 
 ### SaaS subscription
 
 Monthly fee 2,000, cap 30% a month. January 99.78% up (10%), February 92.56% (50%, capped to
 600, but claimed on 03-10, after the 7-day window), March 98.88% (25%).
 
-| Function | Input | Output | Why |
+| Function | Case | Output | Why |
 | --- | --- | --- | --- |
-| `credits` | `saas.annual-credits.json` | `700` | 200 + 0 + 500; yearly invoice: cap one month (2,000) |
-| `credits` | `saas.monthly-credits.json` | `100` | monthly invoices: SLA §2.3 caps a period at 5% of its fees |
-| `may_terminate_for_sla` | `saas.sla-exit.json` | `true` | January and March missed and claimed (2 of 3) |
-| `end_date` | `saas.notice-in-time.json` | `2026-12-31` | notice 11-15, before the 12-02 Non-Renewal Notice Date |
-| `end_date` | `saas.notice-late.json` | `2027-12-31` | notice 12-10 is late: it stops the next renewal |
-| `end_date` | `saas.renewal-not-approved.json` | `2026-12-31` | renewal clause not approved in writing (art. 1341 c. 2) |
-| `non_renewal_deadline` | `saas.deadline.json` | `2027-12-02` | |
-| `customer_in_breach` / `provider_in_breach` | `saas.early-suspension.json` | `true` / `true` | invoice 15 days late, access suspended on day 10 |
-| `provider_in_breach` | `saas.lawful-suspension.json` | `false` | 36 days late: suspension allowed |
-| `duties` | `saas.early-suspension.json` | must pay by 04-30; must_not suspend; null | |
+| `credits` | `saas.annual-credits` | `700` | 200 + 0 + 500; yearly invoice: cap one month (2,000) |
+| `credits` | `saas.monthly-credits` | `100` | monthly invoices: SLA §2.3 caps a period at 5% of its fees |
+| `may_terminate_for_sla` | `saas.sla-exit` | `true` | January and March missed and claimed (2 of 3) |
+| `end_date` | `saas.notice-in-time` | `2026-12-31` | notice 11-15, before the 12-02 Non-Renewal Notice Date |
+| `end_date` | `saas.notice-late` | `2027-12-31` | notice 12-10 is late: it stops the next renewal |
+| `end_date` | `saas.renewal-not-approved` | `2026-12-31` | renewal clause not approved in writing (art. 1341 c. 2) |
+| `non_renewal_deadline` | `saas.deadline` | `2027-12-02` | |
+| `customer_in_breach` / `provider_in_breach` | `saas.early-suspension` | `true` / `true` | invoice 15 days late, access suspended on day 10 |
+| `provider_in_breach` | `saas.lawful-suspension` | `false` | 36 days late: suspension allowed |
+| `duties` | `saas.early-suspension` | must pay by 04-30; must_not suspend; null | |
 
 ### NDA
 
 Effective 2026-01-15, MNDA term 12 months, terminated 2026-06-30, confidentiality 36 months,
 penalty 50,000 plus further damages.
 
-| Input | `remedy` output | Why |
+| Case | `remedy` output | Why |
 | --- | --- | --- |
-| `nda.leak.json` | `{"penalty": "50000", "further_damages": true}` | disclosed 2027-03-01, after termination: §5 survival |
-| `nda.reduced.json` | `{"penalty": "20000", ...}` | court reduction, art. 1384 |
-| `nda.public.json` | `{"penalty": "0", "further_damages": false}` | public since 2026-12-01, §3 (a) |
-| `nda.expired.json` | `0` | 2029-02-01, after 36 months |
-| `nda.trade-secret.json` | `50000` | still a trade secret: no end date |
-| `nda.court-order-no-notice.json` / `nda.court-order.json` | `50000` / `0` | §4 needs notice to the discloser |
+| `nda.leak` | `{"penalty": "50000", "further_damages": true}` | disclosed 2027-03-01, after termination: §5 survival |
+| `nda.reduced` | `{"penalty": "20000", ...}` | court reduction, art. 1384 |
+| `nda.public` | `{"penalty": "0", "further_damages": false}` | public since 2026-12-01, §3 (a) |
+| `nda.expired` | `0` | 2029-02-01, after 36 months |
+| `nda.trade-secret` | `50000` | still a trade secret: no end date |
+| `nda.court-order-no-notice` / `nda.court-order` | `50000` / `0` | §4 needs notice to the discloser |
 
-`duties` on `nda.in-force.json` gives 3 norms (keep secret, return on request, may terminate);
-on `nda.terminated.json` 2.
+`duties` on `nda.in-force` gives 3 norms (keep secret, return on request, may terminate);
+on `nda.terminated` 2.
 
 ## Problems found by `stone check`
 

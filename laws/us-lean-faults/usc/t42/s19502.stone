@@ -34,6 +34,7 @@ def eligible_if(l: Landlord, assumed: Bool) -> Bool:
     return l.individual and counted < 10 and l.majority_affordable_units and l.total_units <= 25 and l.majority_owned and l.agrees_to_b3
 
 
+@expect("check-failed", "42 U.S.C. 19502(a)(4) and (5) define each other: with 10 or more properties neither answer is self-consistent (lean-us-law circular fault)")
 @check
 def some_reading_is_consistent(l: Landlord):
     """Eligible or not: at least one answer must agree with itself."""

@@ -1,0 +1,113 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from return2025 import Household, file
+
+
+test "return2025.hoh-2-children file":
+    h = Household(
+        filing=HEAD_OF_HOUSEHOLD,
+        wages=$35_000,
+        interest=$0,
+        children_under_17=2,
+        older_children=0,
+        age=40,
+        spouse_age=None,
+        social_security_taxes=$2_677.5,
+    )
+    result = file(h)
+    assert result.agi == $35_000
+    assert result.standard_deduction == $23_625
+    assert result.taxable_income == $11_375
+    assert result.income_tax == $1_137.5
+    assert result.child_credit == $1_137.5
+    assert result.additional_child_credit == $3_262.5
+    assert result.eitc == $4_698.51
+    assert result.balance == -$7_961.01
+
+
+test "return2025.joint-interest-11950 file":
+    h = Household(
+        filing=JOINT,
+        wages=$40_000,
+        interest=$11_950,
+        children_under_17=1,
+        older_children=0,
+        age=40,
+        spouse_age=40,
+        social_security_taxes=$3_060,
+    )
+    result = file(h)
+    assert result.agi == $51_950
+    assert result.standard_deduction == $31_500
+    assert result.taxable_income == $20_450
+    assert result.income_tax == $2_045
+    assert result.child_credit == $2_045
+    assert result.additional_child_credit == $155
+    assert result.eitc == $895.696
+    assert result.balance == -$1_050.696
+
+
+test "return2025.joint-interest-11951 file":
+    h = Household(
+        filing=JOINT,
+        wages=$40_000,
+        interest=$11_951,
+        children_under_17=1,
+        older_children=0,
+        age=40,
+        spouse_age=40,
+        social_security_taxes=$3_060,
+    )
+    result = file(h)
+    assert result.agi == $51_951
+    assert result.standard_deduction == $31_500
+    assert result.taxable_income == $20_451
+    assert result.income_tax == $2_045.1
+    assert result.child_credit == $2_045.1
+    assert result.additional_child_credit == $154.9
+    assert result.eitc == $0
+    assert result.balance == -$154.9
+
+
+test "return2025.single-120k file":
+    h = Household(
+        filing=SINGLE,
+        wages=$120_000,
+        interest=$0,
+        children_under_17=0,
+        older_children=0,
+        age=40,
+        spouse_age=None,
+        social_security_taxes=$9_180,
+    )
+    result = file(h)
+    assert result.agi == $120_000
+    assert result.standard_deduction == $15_750
+    assert result.taxable_income == $104_250
+    assert result.income_tax == $17_867
+    assert result.child_credit == $0
+    assert result.additional_child_credit == $0
+    assert result.eitc == $0
+    assert result.balance == $17_867
+
+
+test "return2025.retired-couple file":
+    h = Household(
+        filing=JOINT,
+        wages=$0,
+        interest=$40_000,
+        children_under_17=0,
+        older_children=0,
+        age=70,
+        spouse_age=67,
+        social_security_taxes=$0,
+    )
+    result = file(h)
+    assert result.agi == $40_000
+    assert result.standard_deduction == $34_700
+    assert result.taxable_income == $5_300
+    assert result.income_tax == $530
+    assert result.child_credit == $0
+    assert result.additional_child_credit == $0
+    assert result.eitc == $0
+    assert result.balance == $530

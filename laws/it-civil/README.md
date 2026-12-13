@@ -38,16 +38,16 @@ Read on 2026-12-13.
 | Other decrees, 2026 rate 1.6% (D.M. 10 dicembre 2025, G.U. n. 289 of 13-12-2025) | Brocardi notes, INPS circolare 1/2025, imposta.net, rivaluta.it (secondary) |
 | L. 297/1982 art. 3 | consolidated copy on tuttocamere.it (comma numbers uncertain) |
 | D.Lgs. 47/2000 art. 11 c. 3, L. 190/2014 c. 623 | quoted in Agenzia delle Entrate risoluzione 68/2023 |
-| FOI index December 2023/2024/2025: 118.9, 120.2, 121.5 | derived from the ISTAT TFR coefficients 2.320017% (2024) and 2.311148% (2025); the June 2026 index 122.1 in `art2120.cessation.json` is **hypothetical** |
-| Late payment rate 10.15% (2nd half 2025) in `art1284.demand.json` | an input fact (ECB rate 2.15% + 8 points), not checked |
+| FOI index December 2023/2024/2025: 118.9, 120.2, 121.5 | derived from the ISTAT TFR coefficients 2.320017% (2024) and 2.311148% (2025); the June 2026 index 122.1 in `art2120.cessation` is **hypothetical** |
+| Late payment rate 10.15% (2nd half 2025) in `art1284.demand` | an input fact (ECB rate 2.15% + 8 points), not checked |
 
 No legal rate for 2027 was found; the model keeps 1.6% ("rimane invariato") until a decree is added.
 
 ## Runs
 
-`runs.json` holds all 36 runs; all pass. Fractions are exact (`"1/3"`, `"13112/73"`).
+All 36 runs are `test` blocks in the `tests.stone` of each folder; all pass. Fractions are exact (`"1/3"`, `"13112/73"`).
 
-| File | Function | Input | Expected |
+| File | Function | Case | Expected |
 | --- | --- | --- | --- |
 | `cc/art565.stone` | `shares` | `spouse-two-children` | spouse 1/3, each child 1/3; parents and sibling excluded (581) |
 | | | `parents-siblings` | 2 parents, 1 full, 1 half sibling: by head 2+2+2+1 units, parents 4/7 ≥ 1/2 (571): parent 2/7, full 2/7, half 1/7 |
@@ -78,7 +78,7 @@ The TFR results were also computed independently with Python `fractions` and mat
 
 ## Checking
 
-`checks.json` holds the expected findings. One analysis of the whole folder: 223 queries,
+Each failed and unknown finding has an `@expect` with its reason. One analysis of the whole folder: 223 queries,
 216 proved, 2 failed, 5 unknown, about 30 seconds.
 
 | File | Proved | Failed |

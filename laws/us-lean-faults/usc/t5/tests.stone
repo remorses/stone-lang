@@ -1,0 +1,18 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t5.s5343 import Shift, hourly_pay
+
+
+test "s5343.evening-to-night hourly_pay":
+    s = Shift(start=450, minutes=480)
+    assert fails(hourly_pay($30, s), "conflict")
+
+
+test "s5343.swing hourly_pay":
+    s = Shift(start=240, minutes=480)
+    assert hourly_pay($30, s) == $32.25
+
+
+test "s5343.graveyard hourly_pay":
+    s = Shift(start=720, minutes=480)
+    assert hourly_pay($30, s) == $33

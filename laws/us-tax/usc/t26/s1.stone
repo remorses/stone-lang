@@ -146,6 +146,7 @@ def joint_is_separate_doubled(ti: Money):
     assert joint_table(2 * ti) == 2 * separate_table(ti)
 
 
+@expect("check-failed", "The 2025 joint 37% bracket starts at $751,600, less than 2 x $626,350, so two high earners pay more tax married (1(j))")
 @check
 def marriage_never_costs_more(a: Money, b: Money):
     """Two unmarried people who marry never pay more tax on a joint return. Fails: the 37%

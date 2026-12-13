@@ -44,6 +44,7 @@ def receives_allocation(j: Jurisdiction) -> Bool:
         return False
 
 
+@expect("check-failed", "42 U.S.C. 12747(b)(3) keeps $500,000 before July 11, 2026: $0 gets an allocation, $500,000 does not (lean-us-law gap)")
 @check
 def larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
     """Two jurisdictions alike except for the amount: the one with more need keeps its allocation."""
@@ -62,6 +63,7 @@ def participating_always_receives_after_amendment(j: Jurisdiction):
     assert receives_allocation(j)
 
 
+@expect("check-failed", "Before July 11, 2026 the $750,000 threshold does not apply, so a participating jurisdiction at $500,000 gets nothing (lean-us-law gap)")
 @check
 def participating_always_receives_before_amendment(j: Jurisdiction):
     """The same property before July 11, 2026: it fails between $500,000 and $750,000."""

@@ -183,6 +183,7 @@ def accessory(s: Speeding) -> Optional[Accessory]:
             return heavy(a, s.heavy_vehicle)
 
 
+@expect("unknown", "The solver cannot decide: a witness may need lists longer than 3 items, because combined sums and maxes fines over a list of violations.")
 def combined(vs: list[Speeding]) -> Fine:
     """C. 6-ter: several violations by the same vehicle within one hour on roads of one entity."""
     assume len(vs) >= 2 and all(violation(s) for s in vs)

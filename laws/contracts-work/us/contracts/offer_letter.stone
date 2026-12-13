@@ -97,6 +97,7 @@ def pto_balance(o: Offer, uses: list[PtoUse], n: Int) -> Number:
 def pto_payout(o: Offer, uses: list[PtoUse], s: Separation) -> Money:
     assume realistic(o) and o.start <= s.last_day <= o.start + MAX_DAYS
     hours = pto_balance(o, uses, months_elapsed(o.start, s.last_day))
+    @expect("dead-rule", "Lab. Code §227.3 beats Offer §4(c) in every case, so the forfeiture clause never applies: it is void")
     rule "Offer §4(c)":
         "Accrued but unused paid time off is forfeited when your employment ends."
         return $0
@@ -182,6 +183,7 @@ def noncompete_never_enforceable(o: Offer):
     assert not noncompete_enforceable(o)
 
 
+@expect("check-failed", "real: §16601 keeps a non-compete given by a seller of the business, so it is not never enforceable for every employee")
 @check
 def noncompete_never_enforceable_any_facts(o: Offer):
     """Expected to fail: §16601 keeps a non-compete given by a seller of the business."""

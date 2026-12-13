@@ -1,0 +1,28 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t25.s3803 import Dam, risk_hazard, risk_hazard_exclusive
+
+
+test "s3803.six-lives risk_hazard":
+    d = Dam(lives_at_risk=6, damage=LIMITED)
+    assert fails(risk_hazard(d), "conflict")
+
+
+test "s3803.six-lives risk_hazard_exclusive":
+    d = Dam(lives_at_risk=6, damage=LIMITED)
+    assert risk_hazard_exclusive(d) == HIGH
+
+
+test "s3803.one-life risk_hazard":
+    d = Dam(lives_at_risk=1, damage=LIMITED)
+    assert risk_hazard(d) == SIGNIFICANT
+
+
+test "s3803.one-life risk_hazard_exclusive":
+    d = Dam(lives_at_risk=1, damage=LIMITED)
+    assert fails(risk_hazard_exclusive(d), "gap")
+
+
+test "s3803.town risk_hazard":
+    d = Dam(lives_at_risk=10, damage=EXTENSIVE)
+    assert risk_hazard(d) == HIGH

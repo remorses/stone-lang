@@ -1,0 +1,18 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t10.s4864 import Contract, icebreaker_is_auxiliary_ship
+
+
+test "s4864.contract-2025 icebreaker_is_auxiliary_ship":
+    c = Contract(entered=date(2025, 3, 1), navy_certified=False)
+    assert fails(icebreaker_is_auxiliary_ship(c), "conflict")
+
+
+test "s4864.certified-2025 icebreaker_is_auxiliary_ship":
+    c = Contract(entered=date(2025, 3, 1), navy_certified=True)
+    assert not icebreaker_is_auxiliary_ship(c)
+
+
+test "s4864.contract-2022 icebreaker_is_auxiliary_ship":
+    c = Contract(entered=date(2022, 6, 1), navy_certified=False)
+    assert not icebreaker_is_auxiliary_ship(c)

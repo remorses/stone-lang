@@ -162,6 +162,7 @@ class Straordinario:
     notturno: Bool                  # between 22:00 and 6:00, not a regular night shift
 
 
+@expect("conflict", "art. 149 c. 2 (30%) and c. 3 (50%) both apply to a night overtime hour on a Sunday and the CCNL says only that surcharges are not cumulable, not which wins")
 def maggiorazione(s: Straordinario) -> Percent:
     """Overtime surcharge. "Le varie maggiorazioni [...] non sono cumulabili tra loro" says
     only one applies, not which one: a night hour on a Sunday gets both 30% and 50%."""

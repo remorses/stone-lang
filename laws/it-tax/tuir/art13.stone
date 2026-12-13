@@ -114,6 +114,7 @@ def full_year_bounded(rc: Money):
     assert €0 <= full_year_amount(rc) <= €3_100
 
 
+@expect("check-failed", "Lett. a) gives up to €1,955 until €15,000, lett. b) up to €3,100 just above, and the €65 of c. 1.1 stops: the detraction is not decreasing in income.")
 @check
 def detraction_falls_with_income(x: Money, y: Money):
     """A drafter's expectation: a higher income never gets a larger detraction. Fails twice:
@@ -122,6 +123,7 @@ def detraction_falls_with_income(x: Money, y: Money):
     assert full_year_amount(x) + bonus_65(x) >= full_year_amount(y) + bonus_65(y)
 
 
+@expect("check-failed", "For a short fixed-term job the €690 minimum is not reduced for the days worked and stops at €15,000, while lett. b) is reduced by the days worked.")
 @check
 def no_drop_at_15000(a: Worker, b: Worker):
     """€1 more income never costs more than €1 of detraction. Fails for short jobs: the €690

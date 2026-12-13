@@ -1,0 +1,11 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from dlgs47_2000.art11 import substitute_tax_rate
+
+
+test "art11.y2014 substitute_tax_rate":
+    assert substitute_tax_rate(2014) == 11%
+
+
+test "art11.y2026 substitute_tax_rate":
+    assert substitute_tax_rate(2026) == 17%

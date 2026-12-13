@@ -28,6 +28,7 @@ def in_force(o: Organisation) -> Bool:
 
 def minimum_members(o: Organisation) -> Number:
     assume in_force(o)
+    @expect("dead-rule", "D.Lgs. 99/2004 rewrote art. 27 c. 1 and halved the annex the same day, so the original rule \"27 c. 1\" alone never applies in this version.")
     rule "27 c. 1":
         "rappresentare un numero minimo di produttori aderenti come determinati in relazione a ciascun settore produttivo nell'allegato 1"
         return o.annex_minimum

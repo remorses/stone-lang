@@ -1,0 +1,1515 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from consumer_loan import Loan, Payment, amount_owed, default_rate, installment, rate, row
+from freelance import Agreement, Milestone, Response, client_in_breach, professional_in_breach
+from freelance_claims import duties, statement
+from late_payments import Terms, late_interest
+from nda import Disclosure, Info, Nda, remedy
+from saas import Invoice, Notice, Subscription, credits, customer_in_breach, end_date, may_terminate_for_sla, non_renewal_deadline, provider_in_breach
+from saas_sla import Month
+from usury import default_threshold, threshold
+
+
+test "late_payments.semester-split late_interest":
+    t = Terms(
+        payment_days=30,
+        payment_days_express=False,
+        creditor_sme=True,
+        debtor_sme=False,
+        acceptance_days=10,
+        acceptance_days_express=False,
+        agreed_late_rate=None,
+    )
+    ecb = {date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%}
+    assert late_interest(t, €5_000, date(2026, 6, 20), date(2026, 7, 20), ecb) == €42.4
+
+
+test "late_payments.zero-rate-clause late_interest":
+    t = Terms(
+        payment_days=30,
+        payment_days_express=False,
+        creditor_sme=True,
+        debtor_sme=False,
+        acceptance_days=10,
+        acceptance_days_express=False,
+        agreed_late_rate=0%,
+    )
+    ecb = {date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%}
+    assert late_interest(t, €5_000, date(2026, 6, 20), date(2026, 6, 30), ecb) == €13.9
+
+
+test "late_payments.on-time late_interest":
+    t = Terms(
+        payment_days=30,
+        payment_days_express=False,
+        creditor_sme=True,
+        debtor_sme=False,
+        acceptance_days=10,
+        acceptance_days_express=False,
+        agreed_late_rate=None,
+    )
+    ecb = {date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%}
+    assert late_interest(t, €5_000, date(2026, 6, 20), date(2026, 6, 20), ecb) == €0
+
+
+test "late_payments.agreed-rate late_interest":
+    t = Terms(
+        payment_days=30,
+        payment_days_express=False,
+        creditor_sme=True,
+        debtor_sme=False,
+        acceptance_days=10,
+        acceptance_days_express=False,
+        agreed_late_rate=12%,
+    )
+    ecb = {date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%}
+    assert late_interest(t, €5_000, date(2026, 6, 20), date(2026, 7, 20), ecb) == €49.32
+
+
+test "late_payments.missing-rate late_interest":
+    t = Terms(
+        payment_days=30,
+        payment_days_express=False,
+        creditor_sme=True,
+        debtor_sme=False,
+        acceptance_days=10,
+        acceptance_days_express=False,
+        agreed_late_rate=None,
+    )
+    assert fails(late_interest(t, €5_000, date(2026, 6, 20), date(2026, 7, 20), {date(2026, 1, 1): 2.15%}), "missing-key")
+
+
+test "freelance.september statement":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=date(2026, 7, 20),
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 7, 15),
+                delivered_on=date(2026, 7, 10),
+                response=None,
+                invoice_received=date(2026, 7, 10),
+                paid_on=None,
+            ),
+            Milestone(
+                name="launch",
+                fee=€2_000,
+                deliver_by=date(2026, 9, 15),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    result = statement(a, date(2026, 9, 30))
+    assert result.fees_due == €6_000
+    assert result.interest == €105.72
+    assert result.recovery_costs == €80
+
+
+test "freelance.tie statement":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=None,
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 6, 20),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    result = statement(a, date(2026, 6, 25))
+    assert result.fees_due == €4_000
+    assert result.interest == €5.56
+    assert result.recovery_costs == €40
+
+
+test "freelance.ninety-days-sme statement":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=90,
+            payment_days_express=True,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    result = statement(a, date(2026, 7, 1))
+    assert result.fees_due == €4_000
+    assert result.interest == €12.26
+    assert result.recovery_costs == €40
+
+
+test "freelance.ninety-days-both-sme statement":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=90,
+            payment_days_express=True,
+            creditor_sme=True,
+            debtor_sme=True,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    result = statement(a, date(2026, 7, 1))
+    assert result.fees_due == €0
+    assert result.interest == €0
+    assert result.recovery_costs == €0
+
+
+test "freelance.september client_in_breach":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=date(2026, 7, 20),
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 7, 15),
+                delivered_on=date(2026, 7, 10),
+                response=None,
+                invoice_received=date(2026, 7, 10),
+                paid_on=None,
+            ),
+            Milestone(
+                name="launch",
+                fee=€2_000,
+                deliver_by=date(2026, 9, 15),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    assert client_in_breach(a, date(2026, 9, 30))
+
+
+test "freelance.september professional_in_breach":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=date(2026, 7, 20),
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 7, 15),
+                delivered_on=date(2026, 7, 10),
+                response=None,
+                invoice_received=date(2026, 7, 10),
+                paid_on=None,
+            ),
+            Milestone(
+                name="launch",
+                fee=€2_000,
+                deliver_by=date(2026, 9, 15),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    assert not professional_in_breach(a, date(2026, 9, 30))
+
+
+test "freelance.tie client_in_breach":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=None,
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 6, 20),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    assert client_in_breach(a, date(2026, 6, 25))
+
+
+test "freelance.tie professional_in_breach":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=None,
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 6, 20),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    assert not professional_in_breach(a, date(2026, 6, 25))
+
+
+test "freelance.september-build duties":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=date(2026, 7, 20),
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 7, 15),
+                delivered_on=date(2026, 7, 10),
+                response=None,
+                invoice_received=date(2026, 7, 10),
+                paid_on=None,
+            ),
+            Milestone(
+                name="launch",
+                fee=€2_000,
+                deliver_by=date(2026, 9, 15),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    result = duties(a, 1, date(2026, 9, 30))
+    assert len(result) == 2
+    assert result[0] is None
+    item = result[1]
+    assert item is not None
+    assert item.kind == "must"
+    assert item.action == "pay the milestone fee"
+    assert item.by == date(2026, 8, 19)
+    assert is_pending(item)
+
+
+test "freelance.september-launch duties":
+    a = Agreement(
+        client="Officina Rossi S.r.l.",
+        professional="Giulia Neri",
+        terms=Terms(
+            payment_days=30,
+            payment_days_express=False,
+            creditor_sme=True,
+            debtor_sme=False,
+            acceptance_days=10,
+            acceptance_days_express=False,
+            agreed_late_rate=None,
+        ),
+        milestones=[
+            Milestone(
+                name="design",
+                fee=€4_000,
+                deliver_by=date(2026, 5, 15),
+                delivered_on=date(2026, 5, 14),
+                response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+                invoice_received=date(2026, 5, 21),
+                paid_on=date(2026, 7, 20),
+            ),
+            Milestone(
+                name="build",
+                fee=€6_000,
+                deliver_by=date(2026, 7, 15),
+                delivered_on=date(2026, 7, 10),
+                response=None,
+                invoice_received=date(2026, 7, 10),
+                paid_on=None,
+            ),
+            Milestone(
+                name="launch",
+                fee=€2_000,
+                deliver_by=date(2026, 9, 15),
+                delivered_on=None,
+                response=None,
+                invoice_received=None,
+                paid_on=None,
+            ),
+        ],
+        ecb={date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%},
+    )
+    result = duties(a, 2, date(2026, 9, 30))
+    assert len(result) == 2
+    item = result[0]
+    assert item is not None
+    assert item.kind == "may"
+    assert item.action == "hold the delivery until the late fees are paid (art. 1460 c.c.)"
+    assert item.by is None
+    assert is_pending(item)
+    assert result[1] is None
+
+
+test "consumer_loan.ok-terms installment":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=7.5%,
+        taeg=8.9%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert installment(l) == €311.06
+
+
+test "consumer_loan.ok-last-row row":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=7.5%,
+        taeg=8.9%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    result = row(l, 35)
+    assert result.due == date(2029, 10, 10)
+    assert result.amount == €311.11
+    assert result.interest == €1.93
+    assert result.principal == €309.18
+    assert result.balance == €0
+
+
+test "consumer_loan.ok amount_owed":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=7.5%,
+        taeg=8.9%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert amount_owed(l, date(2027, 2, 20)) == €626.25
+
+
+test "consumer_loan.ok-terms rate":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=7.5%,
+        taeg=8.9%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert rate(l) == 7.5%
+
+
+test "consumer_loan.usurious rate":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=7.5%,
+        taeg=19.5%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert rate(l) == 0%
+
+
+test "consumer_loan.usurious installment":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=7.5%,
+        taeg=19.5%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert installment(l) == €277.78
+
+
+test "consumer_loan.usurious default_rate":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=7.5%,
+        taeg=19.5%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert default_rate(l) == 9.5%
+
+
+test "consumer_loan.revolving-cap rate":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=22%,
+        taeg=24.6%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=16.5%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert rate(l) == 0%
+
+
+test "consumer_loan.revolving-cap default_rate":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=22%,
+        taeg=24.6%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=16.5%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert default_rate(l) == 24%
+
+
+test "consumer_loan.default-usurious installment":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=9%,
+        taeg=10.2%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=14%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert installment(l) == €318
+
+
+test "consumer_loan.default-usurious default_rate":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=9%,
+        taeg=10.2%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=14%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert default_rate(l) == 9%
+
+
+test "consumer_loan.tan-above-taeg installment":
+    l = Loan(
+        lender="Banca Esempio S.p.A.",
+        borrower="Marco Verdi",
+        signed=date(2026, 10, 10),
+        principal=€10_000,
+        tan=9.5%,
+        taeg=8.9%,
+        months=36,
+        first_due=date(2026, 11, 10),
+        default_spread=2%,
+        tegm=12.08%,
+        mora_surcharge=1.9%,
+        legal_rate=1.6%,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 11, 10)),
+            Payment(installment=1, paid_on=date(2026, 12, 9)),
+        ],
+    )
+    assert fails(installment(l), "assume")
+
+
+test "saas.annual-credits credits":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=12,
+        non_renewals=[],
+        months=[
+            Month(
+                start=date(2026, 1, 1),
+                available_minutes=44640,
+                downtime_minutes=100,
+                claimed_on=date(2026, 2, 5),
+            ),
+            Month(
+                start=date(2026, 2, 1),
+                available_minutes=40320,
+                downtime_minutes=3000,
+                claimed_on=date(2026, 3, 10),
+            ),
+            Month(
+                start=date(2026, 3, 1),
+                available_minutes=44640,
+                downtime_minutes=500,
+                claimed_on=date(2026, 4, 2),
+            ),
+        ],
+        invoices=[
+            Invoice(
+                due=date(2026, 1, 31),
+                amount=€24_000,
+                disputed=False,
+                paid_on=date(2026, 1, 20),
+            ),
+        ],
+        suspended_on=None,
+    )
+    assert credits(s, 0) == €700
+
+
+test "saas.monthly-credits credits":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=1,
+        non_renewals=[],
+        months=[
+            Month(
+                start=date(2026, 1, 1),
+                available_minutes=44640,
+                downtime_minutes=100,
+                claimed_on=date(2026, 2, 5),
+            ),
+            Month(
+                start=date(2026, 2, 1),
+                available_minutes=40320,
+                downtime_minutes=3000,
+                claimed_on=date(2026, 3, 10),
+            ),
+            Month(
+                start=date(2026, 3, 1),
+                available_minutes=44640,
+                downtime_minutes=500,
+                claimed_on=date(2026, 4, 2),
+            ),
+        ],
+        invoices=[
+            Invoice(
+                due=date(2026, 1, 31),
+                amount=€24_000,
+                disputed=False,
+                paid_on=date(2026, 1, 20),
+            ),
+        ],
+        suspended_on=None,
+    )
+    assert credits(s, 2) == €100
+
+
+test "saas.sla-exit may_terminate_for_sla":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=12,
+        non_renewals=[],
+        months=[
+            Month(
+                start=date(2026, 1, 1),
+                available_minutes=44640,
+                downtime_minutes=100,
+                claimed_on=date(2026, 2, 5),
+            ),
+            Month(
+                start=date(2026, 2, 1),
+                available_minutes=40320,
+                downtime_minutes=3000,
+                claimed_on=date(2026, 3, 10),
+            ),
+            Month(
+                start=date(2026, 3, 1),
+                available_minutes=44640,
+                downtime_minutes=500,
+                claimed_on=date(2026, 4, 2),
+            ),
+        ],
+        invoices=[
+            Invoice(
+                due=date(2026, 1, 31),
+                amount=€24_000,
+                disputed=False,
+                paid_on=date(2026, 1, 20),
+            ),
+        ],
+        suspended_on=None,
+    )
+    assert may_terminate_for_sla(s)
+
+
+test "saas.notice-in-time end_date":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=12,
+        non_renewals=[Notice(by=CUSTOMER, on=date(2026, 11, 15))],
+        months=[
+            Month(
+                start=date(2026, 1, 1),
+                available_minutes=44640,
+                downtime_minutes=100,
+                claimed_on=date(2026, 2, 5),
+            ),
+            Month(
+                start=date(2026, 2, 1),
+                available_minutes=40320,
+                downtime_minutes=3000,
+                claimed_on=date(2026, 3, 10),
+            ),
+            Month(
+                start=date(2026, 3, 1),
+                available_minutes=44640,
+                downtime_minutes=500,
+                claimed_on=date(2026, 4, 2),
+            ),
+        ],
+        invoices=[
+            Invoice(
+                due=date(2026, 1, 31),
+                amount=€24_000,
+                disputed=False,
+                paid_on=date(2026, 1, 20),
+            ),
+        ],
+        suspended_on=None,
+    )
+    assert end_date(s) == date(2026, 12, 31)
+
+
+test "saas.notice-late end_date":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=12,
+        non_renewals=[Notice(by=CUSTOMER, on=date(2026, 12, 10))],
+        months=[
+            Month(
+                start=date(2026, 1, 1),
+                available_minutes=44640,
+                downtime_minutes=100,
+                claimed_on=date(2026, 2, 5),
+            ),
+            Month(
+                start=date(2026, 2, 1),
+                available_minutes=40320,
+                downtime_minutes=3000,
+                claimed_on=date(2026, 3, 10),
+            ),
+            Month(
+                start=date(2026, 3, 1),
+                available_minutes=44640,
+                downtime_minutes=500,
+                claimed_on=date(2026, 4, 2),
+            ),
+        ],
+        invoices=[
+            Invoice(
+                due=date(2026, 1, 31),
+                amount=€24_000,
+                disputed=False,
+                paid_on=date(2026, 1, 20),
+            ),
+        ],
+        suspended_on=None,
+    )
+    assert end_date(s) == date(2027, 12, 31)
+
+
+test "saas.renewal-not-approved end_date":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=False,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=12,
+        non_renewals=[],
+        months=[
+            Month(
+                start=date(2026, 1, 1),
+                available_minutes=44640,
+                downtime_minutes=100,
+                claimed_on=date(2026, 2, 5),
+            ),
+            Month(
+                start=date(2026, 2, 1),
+                available_minutes=40320,
+                downtime_minutes=3000,
+                claimed_on=date(2026, 3, 10),
+            ),
+            Month(
+                start=date(2026, 3, 1),
+                available_minutes=44640,
+                downtime_minutes=500,
+                claimed_on=date(2026, 4, 2),
+            ),
+        ],
+        invoices=[
+            Invoice(
+                due=date(2026, 1, 31),
+                amount=€24_000,
+                disputed=False,
+                paid_on=date(2026, 1, 20),
+            ),
+        ],
+        suspended_on=None,
+    )
+    assert end_date(s) == date(2026, 12, 31)
+
+
+test "saas.deadline non_renewal_deadline":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=12,
+        non_renewals=[Notice(by=CUSTOMER, on=date(2026, 12, 10))],
+        months=[
+            Month(
+                start=date(2026, 1, 1),
+                available_minutes=44640,
+                downtime_minutes=100,
+                claimed_on=date(2026, 2, 5),
+            ),
+            Month(
+                start=date(2026, 2, 1),
+                available_minutes=40320,
+                downtime_minutes=3000,
+                claimed_on=date(2026, 3, 10),
+            ),
+            Month(
+                start=date(2026, 3, 1),
+                available_minutes=44640,
+                downtime_minutes=500,
+                claimed_on=date(2026, 4, 2),
+            ),
+        ],
+        invoices=[
+            Invoice(
+                due=date(2026, 1, 31),
+                amount=€24_000,
+                disputed=False,
+                paid_on=date(2026, 1, 20),
+            ),
+        ],
+        suspended_on=None,
+    )
+    assert non_renewal_deadline(s, date(2027, 3, 1)) == date(2027, 12, 2)
+
+
+test "saas.early-suspension customer_in_breach":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=1,
+        non_renewals=[],
+        months=[],
+        invoices=[
+            Invoice(
+                due=date(2026, 3, 31),
+                amount=€2_000,
+                disputed=False,
+                paid_on=date(2026, 3, 30),
+            ),
+            Invoice(due=date(2026, 4, 30), amount=€2_000, disputed=False, paid_on=None),
+            Invoice(due=date(2026, 5, 31), amount=€2_000, disputed=True, paid_on=None),
+        ],
+        suspended_on=date(2026, 5, 10),
+    )
+    assert customer_in_breach(s, date(2026, 5, 15))
+
+
+test "saas.early-suspension provider_in_breach":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=1,
+        non_renewals=[],
+        months=[],
+        invoices=[
+            Invoice(
+                due=date(2026, 3, 31),
+                amount=€2_000,
+                disputed=False,
+                paid_on=date(2026, 3, 30),
+            ),
+            Invoice(due=date(2026, 4, 30), amount=€2_000, disputed=False, paid_on=None),
+            Invoice(due=date(2026, 5, 31), amount=€2_000, disputed=True, paid_on=None),
+        ],
+        suspended_on=date(2026, 5, 10),
+    )
+    assert provider_in_breach(s, date(2026, 5, 15))
+
+
+test "saas.lawful-suspension provider_in_breach":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=1,
+        non_renewals=[],
+        months=[],
+        invoices=[
+            Invoice(
+                due=date(2026, 3, 31),
+                amount=€2_000,
+                disputed=False,
+                paid_on=date(2026, 3, 30),
+            ),
+            Invoice(due=date(2026, 4, 30), amount=€2_000, disputed=False, paid_on=None),
+            Invoice(due=date(2026, 5, 31), amount=€2_000, disputed=True, paid_on=None),
+        ],
+        suspended_on=date(2026, 5, 10),
+    )
+    assert not provider_in_breach(s, date(2026, 6, 5))
+
+
+test "saas.early-suspension duties":
+    s = Subscription(
+        customer="Studio Bianchi S.r.l.",
+        provider="Nuvola SaaS S.p.A.",
+        order_date=date(2026, 1, 1),
+        period_months=12,
+        notice_days=30,
+        renewal_approved=True,
+        monthly_fee=€2_000,
+        credit_cap=30%,
+        invoice_months=1,
+        non_renewals=[],
+        months=[],
+        invoices=[
+            Invoice(
+                due=date(2026, 3, 31),
+                amount=€2_000,
+                disputed=False,
+                paid_on=date(2026, 3, 30),
+            ),
+            Invoice(due=date(2026, 4, 30), amount=€2_000, disputed=False, paid_on=None),
+            Invoice(due=date(2026, 5, 31), amount=€2_000, disputed=True, paid_on=None),
+        ],
+        suspended_on=date(2026, 5, 10),
+    )
+    result = saas.duties(s, date(2026, 5, 15))
+    assert len(result) == 3
+    item = result[0]
+    assert item is not None
+    assert item.kind == "must"
+    assert item.action == "pay the oldest undisputed invoice"
+    assert item.by == date(2026, 4, 30)
+    assert is_pending(item)
+    item_2 = result[1]
+    assert item_2 is not None
+    assert item_2.kind == "must_not"
+    assert item_2.action == "suspend the customer's access"
+    assert item_2.by is None
+    assert is_pending(item_2)
+    assert result[2] is None
+
+
+test "nda.leak remedy":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    d = Disclosure(
+        info=Info(
+            marked=True,
+            sensitive=False,
+            trade_secret=False,
+            public_on=None,
+            known_before=False,
+            from_third_party=False,
+            independent=False,
+        ),
+        on=date(2027, 3, 1),
+        route=OTHER,
+        bound_representative=False,
+        approved=False,
+        notice_given=False,
+        notice_barred=False,
+    )
+    result = remedy(n, d, None)
+    assert result.penalty == €50_000
+    assert result.further_damages
+
+
+test "nda.reduced remedy":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    d = Disclosure(
+        info=Info(
+            marked=True,
+            sensitive=False,
+            trade_secret=False,
+            public_on=None,
+            known_before=False,
+            from_third_party=False,
+            independent=False,
+        ),
+        on=date(2027, 3, 1),
+        route=OTHER,
+        bound_representative=False,
+        approved=False,
+        notice_given=False,
+        notice_barred=False,
+    )
+    result = remedy(n, d, €20_000)
+    assert result.penalty == €20_000
+    assert result.further_damages
+
+
+test "nda.public remedy":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    d = Disclosure(
+        info=Info(
+            marked=True,
+            sensitive=False,
+            trade_secret=False,
+            public_on=date(2026, 12, 1),
+            known_before=False,
+            from_third_party=False,
+            independent=False,
+        ),
+        on=date(2027, 3, 1),
+        route=OTHER,
+        bound_representative=False,
+        approved=False,
+        notice_given=False,
+        notice_barred=False,
+    )
+    result = remedy(n, d, None)
+    assert result.penalty == €0
+    assert not result.further_damages
+
+
+test "nda.expired remedy":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    d = Disclosure(
+        info=Info(
+            marked=True,
+            sensitive=False,
+            trade_secret=False,
+            public_on=None,
+            known_before=False,
+            from_third_party=False,
+            independent=False,
+        ),
+        on=date(2029, 2, 1),
+        route=OTHER,
+        bound_representative=False,
+        approved=False,
+        notice_given=False,
+        notice_barred=False,
+    )
+    result = remedy(n, d, None)
+    assert result.penalty == €0
+    assert not result.further_damages
+
+
+test "nda.trade-secret remedy":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    d = Disclosure(
+        info=Info(
+            marked=True,
+            sensitive=False,
+            trade_secret=True,
+            public_on=None,
+            known_before=False,
+            from_third_party=False,
+            independent=False,
+        ),
+        on=date(2029, 2, 1),
+        route=OTHER,
+        bound_representative=False,
+        approved=False,
+        notice_given=False,
+        notice_barred=False,
+    )
+    result = remedy(n, d, None)
+    assert result.penalty == €50_000
+    assert result.further_damages
+
+
+test "nda.court-order-no-notice remedy":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    d = Disclosure(
+        info=Info(
+            marked=True,
+            sensitive=False,
+            trade_secret=False,
+            public_on=None,
+            known_before=False,
+            from_third_party=False,
+            independent=False,
+        ),
+        on=date(2027, 3, 1),
+        route=LEGAL_ORDER,
+        bound_representative=False,
+        approved=False,
+        notice_given=False,
+        notice_barred=False,
+    )
+    result = remedy(n, d, None)
+    assert result.penalty == €50_000
+    assert result.further_damages
+
+
+test "nda.court-order remedy":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    d = Disclosure(
+        info=Info(
+            marked=True,
+            sensitive=False,
+            trade_secret=False,
+            public_on=None,
+            known_before=False,
+            from_third_party=False,
+            independent=False,
+        ),
+        on=date(2027, 3, 1),
+        route=LEGAL_ORDER,
+        bound_representative=False,
+        approved=False,
+        notice_given=True,
+        notice_barred=False,
+    )
+    result = remedy(n, d, None)
+    assert result.penalty == €0
+    assert not result.further_damages
+
+
+test "nda.terminated duties":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    result = nda.duties(n, date(2026, 7, 1))
+    assert len(result) == 2
+    assert result[0].kind == "must_not"
+    assert result[0].action == "disclose Confidential Information without written approval or use it outside the Purpose (§2)"
+    assert result[0].by is None
+    assert is_pending(result[0])
+    assert result[1].kind == "must"
+    assert result[1].action == "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing (§6)"
+    assert result[1].by is None
+    assert is_pending(result[1])
+
+
+test "nda.in-force duties":
+    n = Nda(
+        discloser="Alfa Robotics S.r.l.",
+        recipient="Beta Ventures S.p.A.",
+        effective=date(2026, 1, 15),
+        term_months=12,
+        secrecy_months=36,
+        terminated_on=date(2026, 6, 30),
+        penalty=€50_000,
+        further_damages=True,
+    )
+    result = nda.duties(n, date(2026, 3, 1))
+    assert len(result) == 3
+    assert result[0].kind == "must_not"
+    assert result[0].action == "disclose Confidential Information without written approval or use it outside the Purpose (§2)"
+    assert result[1].kind == "must"
+    assert result[1].action == "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing (§6)"
+    assert result[2].kind == "may"
+    assert result[2].action == "terminate the MNDA by written notice, for any or no reason (§5)"
+
+
+test "usury.personal-q4-2026 threshold":
+    assert threshold(12.08%, date(2026, 10, 10)) == 19.1%
+
+
+test "usury.revolving-q4-2026 threshold":
+    assert threshold(16.5%, date(2026, 10, 10)) == 24.5%
+
+
+test "usury.before-2011 threshold":
+    assert threshold(12.08%, date(2010, 3, 1)) == 18.12%
+
+
+test "usury.personal-default-q4-2026 default_threshold":
+    assert default_threshold(12.08%, 1.9%, date(2026, 10, 10)) == 21.475%

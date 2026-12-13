@@ -1,0 +1,207 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from it.cp.art640 import Fraud, ex_officio, frame
+
+
+test "art640.simple frame":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=False,
+        minorata_difesa=False,
+        common_aggravating=0,
+        mitigating=0,
+        generic=False,
+        recidivism=NONE,
+        judgment=EQUIVALENT,
+        victim_incapable=False,
+    )
+    result = frame(f)
+    assert result.min_months == 6
+    assert result.max_months == 36
+    assert result.min_fine == €51
+    assert result.max_fine == €1_032
+
+
+test "art640.online-equivalent frame":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=True,
+        minorata_difesa=False,
+        common_aggravating=1,
+        mitigating=0,
+        generic=True,
+        recidivism=NONE,
+        judgment=EQUIVALENT,
+        victim_incapable=False,
+    )
+    result = frame(f)
+    assert result.min_months == 6
+    assert result.max_months == 36
+    assert result.min_fine == €51
+    assert result.max_fine == €1_032
+
+
+test "art640.online-aggravating frame":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=True,
+        minorata_difesa=False,
+        common_aggravating=1,
+        mitigating=0,
+        generic=True,
+        recidivism=NONE,
+        judgment=AGGRAVATING_PREVAIL,
+        victim_incapable=False,
+    )
+    result = frame(f)
+    assert result.min_months == 12
+    assert result.max_months == 80
+    assert result.min_fine == €309
+    assert result.max_fine == €6_196 / 3
+
+
+test "art640.repaid frame":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=False,
+        minorata_difesa=False,
+        common_aggravating=0,
+        mitigating=3,
+        generic=True,
+        recidivism=NONE,
+        judgment=EQUIVALENT,
+        victim_incapable=False,
+    )
+    result = frame(f)
+    assert result.min_months == 1.5
+    assert result.max_months == 36
+    assert result.min_fine == €12.75
+    assert result.max_fine == €1_032
+
+
+test "art640.elderly-state frame":
+    f = Fraud(
+        state_victim=True,
+        imaginary_danger=False,
+        remote=False,
+        minorata_difesa=True,
+        common_aggravating=0,
+        mitigating=1,
+        generic=False,
+        recidivism=NONE,
+        judgment=AGGRAVATING_PREVAIL,
+        victim_incapable=True,
+    )
+    result = frame(f)
+    assert result.min_months == 24
+    assert result.max_months == 96
+    assert result.min_fine == €700
+    assert result.max_fine == €4_000
+
+
+test "art640.recidivist frame":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=False,
+        minorata_difesa=False,
+        common_aggravating=0,
+        mitigating=0,
+        generic=False,
+        recidivism=REITERATED,
+        judgment=EQUIVALENT,
+        victim_incapable=False,
+    )
+    result = frame(f)
+    assert result.min_months == 9
+    assert result.max_months == 54
+    assert result.min_fine == €76.5
+    assert result.max_fine == €1_548
+
+
+test "art640.recidivist-online frame":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=True,
+        minorata_difesa=False,
+        common_aggravating=0,
+        mitigating=0,
+        generic=False,
+        recidivism=SIMPLE,
+        judgment=AGGRAVATING_PREVAIL,
+        victim_incapable=False,
+    )
+    result = frame(f)
+    assert result.min_months == 12
+    assert result.max_months == 80
+    assert result.min_fine == €309
+    assert result.max_fine == €6_196 / 3
+
+
+test "art640.recidivist-banned frame":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=False,
+        minorata_difesa=False,
+        common_aggravating=0,
+        mitigating=0,
+        generic=True,
+        recidivism=REITERATED,
+        judgment=MITIGATING_PREVAIL,
+        victim_incapable=False,
+    )
+    assert fails(frame(f), "assume")
+
+
+test "art640.online-equivalent ex_officio":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=True,
+        minorata_difesa=False,
+        common_aggravating=1,
+        mitigating=0,
+        generic=True,
+        recidivism=NONE,
+        judgment=EQUIVALENT,
+        victim_incapable=False,
+    )
+    assert not ex_officio(f)
+
+
+test "art640.elderly-state ex_officio":
+    f = Fraud(
+        state_victim=True,
+        imaginary_danger=False,
+        remote=False,
+        minorata_difesa=True,
+        common_aggravating=0,
+        mitigating=1,
+        generic=False,
+        recidivism=NONE,
+        judgment=AGGRAVATING_PREVAIL,
+        victim_incapable=True,
+    )
+    assert ex_officio(f)
+
+
+test "art640.incapable-victim ex_officio":
+    f = Fraud(
+        state_victim=False,
+        imaginary_danger=False,
+        remote=False,
+        minorata_difesa=False,
+        common_aggravating=0,
+        mitigating=0,
+        generic=False,
+        recidivism=NONE,
+        judgment=EQUIVALENT,
+        victim_incapable=True,
+    )
+    assert not ex_officio(f)

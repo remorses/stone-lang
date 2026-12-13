@@ -1,5 +1,0 @@
-{
-  "e": { "name": "Dee Cruz", "birth": "1980-09-09", "hired": "2019-01-07" },
-  "job": { "location": "STATES", "federal_employer": false, "duties": "EXEMPT", "salary_basis": true, "weekly_salary": "683", "weekly_bonus": "0", "hourly_rate": "0", "annual_compensation": "35516" },
-  "w": { "starts": "2026-11-29", "hours": 50, "hourly_rate": "13.66", "bonus": "0" }
-}

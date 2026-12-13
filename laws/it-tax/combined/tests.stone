@@ -1,0 +1,179 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from combined.employee import outcome
+from combined.exit100k import Professional, tax
+from tuir.art13 import Worker
+
+
+test "employee.at-8500 outcome":
+    w = Worker(
+        year=2025,
+        employee_income=€8_500,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    result = outcome(w)
+    assert result.gross_tax == €1_955
+    assert result.detractions == €1_955
+    assert result.irpef == €0
+    assert result.integrative == €1_200
+    assert result.exempt_sum == €603.5
+    assert result.take_home == €10_303.5
+
+
+test "employee.over-8500 outcome":
+    w = Worker(
+        year=2025,
+        employee_income=€8_500.01,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    result = outcome(w)
+    assert result.gross_tax == €1_955.0023
+    assert result.detractions == €1_955
+    assert result.irpef == €0.0023
+    assert result.integrative == €1_200
+    assert result.exempt_sum == €450.50053
+    assert result.take_home == €10_150.50823
+
+
+test "employee.at-15000 outcome":
+    w = Worker(
+        year=2025,
+        employee_income=€15_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    result = outcome(w)
+    assert result.gross_tax == €3_450
+    assert result.detractions == €1_955
+    assert result.irpef == €1_495
+    assert result.integrative == €1_200
+    assert result.exempt_sum == €795
+    assert result.take_home == €15_500
+
+
+test "employee.over-15000 outcome":
+    w = Worker(
+        year=2025,
+        employee_income=€15_000.01,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    result = outcome(w)
+    assert result.gross_tax == €3_450.0023
+    assert result.detractions == €3_099.881
+    assert result.irpef == €350.1213
+    assert result.integrative == €0
+    assert result.exempt_sum == €720.00048
+    assert result.take_home == €15_369.88918
+
+
+test "employee.at-35000 outcome":
+    w = Worker(
+        year=2026,
+        employee_income=€35_000,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    result = outcome(w)
+    assert result.gross_tax == €8_750
+    assert result.detractions == €1_992.238
+    assert result.irpef == €6_757.762
+    assert result.integrative == €0
+    assert result.exempt_sum == €0
+    assert result.take_home == €28_242.238
+
+
+test "employee.over-35000 outcome":
+    w = Worker(
+        year=2026,
+        employee_income=€35_000.01,
+        assimilated_income=€0,
+        other_income=€0,
+        main_home_income=€0,
+        forfettario_income=€0,
+        deductible=€0,
+        days=365,
+        fixed_term=False,
+        other_detractions=€0,
+    )
+    result = outcome(w)
+    assert result.gross_tax == €8_750.0033
+    assert result.detractions == €1_927.23675
+    assert result.irpef == €6_822.76655
+    assert result.integrative == €0
+    assert result.exempt_sum == €0
+    assert result.take_home == €28_177.24345
+
+
+test "exit100k.at-100k tax":
+    p = Professional(
+        year=2026,
+        started=2015,
+        ateco=6910,
+        prior_revenue=€80_000,
+        revenue=€100_000,
+        costs=€15_000,
+        contributions=€12_000,
+        startup_conditions=False,
+    )
+    assert tax(p) == €9_900
+
+
+test "exit100k.over-100k tax":
+    p = Professional(
+        year=2026,
+        started=2015,
+        ateco=6910,
+        prior_revenue=€80_000,
+        revenue=€100_001,
+        costs=€15_000,
+        contributions=€12_000,
+        startup_conditions=False,
+    )
+    assert tax(p) == €23_590.43
+
+
+test "exit100k.startup tax":
+    p = Professional(
+        year=2026,
+        started=2023,
+        ateco=6910,
+        prior_revenue=€70_000,
+        revenue=€90_000,
+        costs=€15_000,
+        contributions=€12_000,
+        startup_conditions=True,
+    )
+    assert tax(p) == €2_910

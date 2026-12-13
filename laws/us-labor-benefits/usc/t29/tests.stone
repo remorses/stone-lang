@@ -1,0 +1,317 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from cfr.t29.p541 import WhiteCollar
+from cfr.t29.p825 import EarlierService, Service
+from usc.t29.s206 import Employee, minimum_wage, pay_duty
+from usc.t29.s207 import Workweek, wages_due
+from usc.t29.s2611 import Employer, Worker, eligible
+from usc.t29.s2612 import Request, weeks_available
+
+
+test "s206.youth-day-90 minimum_wage":
+    e = Employee(name="Sam Lee", birth=date(2008, 3, 1), hired=date(2026, 6, 1))
+    assert minimum_wage(e, date(2026, 8, 29)) == $4.25
+
+
+test "s206.youth-day-91 minimum_wage":
+    e = Employee(name="Sam Lee", birth=date(2008, 3, 1), hired=date(2026, 6, 1))
+    assert minimum_wage(e, date(2026, 8, 30)) == $7.25
+
+
+test "s206.turns-20 minimum_wage":
+    e = Employee(name="Jo Park", birth=date(2006, 7, 1), hired=date(2026, 6, 1))
+    assert minimum_wage(e, date(2026, 7, 1)) == $7.25
+
+
+test "s206.day-before-2008-raise minimum_wage":
+    e = Employee(name="Bo Kim", birth=date(1970, 1, 1), hired=date(2000, 1, 1))
+    assert minimum_wage(e, date(2008, 7, 23)) == $5.85
+
+
+test "s206.pre-1997 minimum_wage":
+    e = Employee(name="Bo Kim", birth=date(1970, 1, 1), hired=date(1995, 1, 1))
+    assert fails(minimum_wage(e, date(1996, 6, 1)), "assume")
+
+
+test "s206.adult-2026 pay_duty":
+    e = Employee(name="Ana Ruiz", birth=date(1990, 5, 10), hired=date(2025, 1, 6))
+    result = pay_duty(e, "Acme Diner LLC", date(2026, 12, 7), 38, $250)
+    assert result.kind == "must"
+    assert result.action == "pay at least the minimum wage for every hour worked in the workweek"
+    assert result.by is None
+    assert is_pending(result)
+
+
+test "s207.cfr-778-110b wages_due":
+    e = Employee(name="Example of 778.110(b)", birth=date(1985, 2, 14), hired=date(2020, 3, 2))
+    job = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=NONE,
+        salary_basis=False,
+        weekly_salary=$0,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$0,
+    )
+    w = Workweek(starts=date(2026, 11, 29), hours=46, hourly_rate=$12, bonus=$46)
+    assert wages_due(e, job, w) == $637
+
+
+test "s207.below-minimum wages_due":
+    e = Employee(name="Lou Grant", birth=date(1985, 2, 14), hired=date(2020, 3, 2))
+    job = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=NONE,
+        salary_basis=False,
+        weekly_salary=$0,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$0,
+    )
+    w = Workweek(starts=date(2026, 11, 29), hours=45, hourly_rate=$5, bonus=$0)
+    assert wages_due(e, job, w) == $344.375
+
+
+test "s207.manager-683 wages_due":
+    e = Employee(name="Dee Cruz", birth=date(1980, 9, 9), hired=date(2019, 1, 7))
+    job = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=EXEMPT,
+        salary_basis=True,
+        weekly_salary=$683,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$35_516,
+    )
+    w = Workweek(starts=date(2026, 11, 29), hours=50, hourly_rate=$13.66, bonus=$0)
+    assert wages_due(e, job, w) == $751.3
+
+
+test "s207.manager-bonus wages_due":
+    e = Employee(name="Dee Cruz", birth=date(1980, 9, 9), hired=date(2019, 1, 7))
+    job = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=EXEMPT,
+        salary_basis=True,
+        weekly_salary=$620,
+        weekly_bonus=$64,
+        hourly_rate=$0,
+        annual_compensation=$35_568,
+    )
+    w = Workweek(starts=date(2026, 11, 29), hours=50, hourly_rate=$12.40, bonus=$64)
+    assert wages_due(e, job, w) == $684
+
+
+test "s207.no-hours wages_due":
+    e = Employee(name="Lou Grant", birth=date(1985, 2, 14), hired=date(2020, 3, 2))
+    job = WhiteCollar(
+        location=STATES,
+        federal_employer=False,
+        duties=NONE,
+        salary_basis=False,
+        weekly_salary=$0,
+        weekly_bonus=$0,
+        hourly_rate=$0,
+        annual_compensation=$0,
+    )
+    w = Workweek(starts=date(2026, 11, 29), hours=0, hourly_rate=$20, bonus=$100)
+    assert fails(wages_due(e, job, w), "assume")
+
+
+test "s2611.eligible eligible":
+    r = Employer(public_agency=False, weeks_with_50_current=30, weeks_with_50_preceding=52)
+    w = Worker(
+        federal_title_5=False,
+        service=Service(current_weeks=156, earlier=None, employer_counts_old_service=False),
+        hours_last_12_months=1_300,
+        employees_at_worksite=20,
+        employees_within_75_miles=60,
+    )
+    assert eligible(r, w)
+
+
+test "s2611.small-worksite eligible":
+    r = Employer(public_agency=False, weeks_with_50_current=30, weeks_with_50_preceding=52)
+    w = Worker(
+        federal_title_5=False,
+        service=Service(current_weeks=156, earlier=None, employer_counts_old_service=False),
+        hours_last_12_months=1_300,
+        employees_at_worksite=20,
+        employees_within_75_miles=45,
+    )
+    assert not eligible(r, w)
+
+
+test "s2611.hours-1249-5 eligible":
+    r = Employer(public_agency=False, weeks_with_50_current=30, weeks_with_50_preceding=52)
+    w = Worker(
+        federal_title_5=False,
+        service=Service(current_weeks=156, earlier=None, employer_counts_old_service=False),
+        hours_last_12_months=1_249.5,
+        employees_at_worksite=200,
+        employees_within_75_miles=200,
+    )
+    assert not eligible(r, w)
+
+
+test "s2611.userra-exactly-7-years eligible":
+    r = Employer(public_agency=False, weeks_with_50_current=30, weeks_with_50_preceding=52)
+    w = Worker(
+        federal_title_5=False,
+        service=Service(
+            current_weeks=20,
+            earlier=EarlierService(
+                weeks=40,
+                left=date(2015, 3, 1),
+                returned=date(2022, 3, 1),
+                cause=USERRA,
+            ),
+            employer_counts_old_service=False,
+        ),
+        hours_last_12_months=1_300,
+        employees_at_worksite=200,
+        employees_within_75_miles=200,
+    )
+    assert not eligible(r, w)
+
+
+test "s2611.userra-7-years-1-day eligible":
+    r = Employer(public_agency=False, weeks_with_50_current=30, weeks_with_50_preceding=52)
+    w = Worker(
+        federal_title_5=False,
+        service=Service(
+            current_weeks=20,
+            earlier=EarlierService(
+                weeks=40,
+                left=date(2015, 3, 1),
+                returned=date(2022, 3, 2),
+                cause=USERRA,
+            ),
+            employer_counts_old_service=False,
+        ),
+        hours_last_12_months=1_300,
+        employees_at_worksite=200,
+        employees_within_75_miles=200,
+    )
+    assert eligible(r, w)
+
+
+test "s2611.small-employer eligible":
+    r = Employer(public_agency=False, weeks_with_50_current=19, weeks_with_50_preceding=12)
+    w = Worker(
+        federal_title_5=False,
+        service=Service(current_weeks=156, earlier=None, employer_counts_old_service=False),
+        hours_last_12_months=2_000,
+        employees_at_worksite=49,
+        employees_within_75_miles=49,
+    )
+    assert not eligible(r, w)
+
+
+test "s2612.birth weeks_available":
+    r = Request(
+        reason=BIRTH,
+        starts=date(2026, 9, 1),
+        child_arrived=date(2026, 8, 20),
+        used_a1=4,
+        used_a3=0,
+        caregiver_period_start=None,
+        spouse_same_employer=False,
+        employer_limits_spouses=False,
+        spouse_used_f1=0,
+    )
+    assert weeks_available(r) == 8
+
+
+test "s2612.birth-expired weeks_available":
+    r = Request(
+        reason=BIRTH,
+        starts=date(2026, 6, 1),
+        child_arrived=date(2025, 6, 1),
+        used_a1=0,
+        used_a3=0,
+        caregiver_period_start=None,
+        spouse_same_employer=False,
+        employer_limits_spouses=False,
+        spouse_used_f1=0,
+    )
+    assert weeks_available(r) == 0
+
+
+test "s2612.caregiver weeks_available":
+    r = Request(
+        reason=SERVICEMEMBER_CARE,
+        starts=date(2026, 9, 1),
+        child_arrived=None,
+        used_a1=5,
+        used_a3=0,
+        caregiver_period_start=None,
+        spouse_same_employer=False,
+        employer_limits_spouses=False,
+        spouse_used_f1=0,
+    )
+    assert weeks_available(r) == 21
+
+
+test "s2612.caregiver-period-over weeks_available":
+    r = Request(
+        reason=SERVICEMEMBER_CARE,
+        starts=date(2026, 9, 1),
+        child_arrived=None,
+        used_a1=0,
+        used_a3=10,
+        caregiver_period_start=date(2025, 8, 1),
+        spouse_same_employer=False,
+        employer_limits_spouses=False,
+        spouse_used_f1=0,
+    )
+    assert weeks_available(r) == 0
+
+
+test "s2612.spouses-parent weeks_available":
+    r = Request(
+        reason=CARE_PARENT,
+        starts=date(2026, 9, 1),
+        child_arrived=None,
+        used_a1=1,
+        used_a3=0,
+        caregiver_period_start=None,
+        spouse_same_employer=True,
+        employer_limits_spouses=True,
+        spouse_used_f1=9,
+    )
+    assert weeks_available(r) == 2
+
+
+test "s2612.covid-2021 weeks_available":
+    r = Request(
+        reason=PUBLIC_HEALTH_EMERGENCY,
+        starts=date(2021, 1, 4),
+        child_arrived=None,
+        used_a1=0,
+        used_a3=0,
+        caregiver_period_start=None,
+        spouse_same_employer=False,
+        employer_limits_spouses=False,
+        spouse_used_f1=0,
+    )
+    assert weeks_available(r) == 0
+
+
+test "s2612.own-health-in-caregiver-period weeks_available":
+    r = Request(
+        reason=OWN_HEALTH,
+        starts=date(2026, 9, 1),
+        child_arrived=None,
+        used_a1=6,
+        used_a3=18,
+        caregiver_period_start=date(2026, 3, 1),
+        spouse_same_employer=False,
+        employer_limits_spouses=False,
+        spouse_used_f1=0,
+    )
+    assert weeks_available(r) == 2

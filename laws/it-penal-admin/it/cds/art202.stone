@@ -53,6 +53,7 @@ def paying_early_never_costs_more(s: Speeding, d: Int, e: Int):
     assert amount_due(s, d) <= amount_due(s, e)
 
 
+@expect("check-failed", "Art. 202 excludes the 30% discount where a suspension is provided; art. 142 c. 12 gives revocation to a repeat offender, which is not a suspension, so the literal reading differs.")
 @check
 def both_readings_agree(s: Speeding):
     """Fails: revocation (142 c. 12) is not a suspension."""

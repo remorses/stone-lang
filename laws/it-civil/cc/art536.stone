@@ -155,6 +155,7 @@ def reserve_within_estate(f: Family):
     assert available_quota(f) >= 1 / 4
 
 
+@expect("check-failed", "Art. 556 builds the asse from relictum, debts and donations; debts above them make it negative, so the reserved quotas exceed it.")
 @check
 def reserve_never_exceeds_estate(f: Family, e: Estate):
     """Fails: debts larger than relictum and donations make the asse of art. 556 negative."""

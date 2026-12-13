@@ -99,6 +99,7 @@ def raise_taxed_at_most_33_06_percent_below_200k(h: Household, d: Money):
     assert balance(with_more(h, d, $0)) - balance(h) <= 33.06% * d
 
 
+@expect("check-failed", "The 32(i)(1) cliff: one more cent of interest over $11,950 removes the whole EITC, so the cost passes 50% of the interest")
 @check
 def interest_taxed_at_most_50_percent(h: Household, d: Money):
     """Fails: the 32(i)(1) cliff. One more cent of interest over $11,950 removes the whole EITC."""
@@ -106,6 +107,7 @@ def interest_taxed_at_most_50_percent(h: Household, d: Money):
     assert balance(with_more(h, $0, d)) - balance(h) <= 50% * d
 
 
+@expect("check-failed", "The 24(b)(1) notch: one dollar over $200,000 of MAGI ($400,000 joint) costs $50 of credit, so a raise lowers take-home pay")
 @check
 def raise_never_lowers_take_home(h: Household, d: Money):
     """Fails at the 24(b)(1) notch: one dollar over $200,000 (or $400,000 joint) costs $50 of credit."""

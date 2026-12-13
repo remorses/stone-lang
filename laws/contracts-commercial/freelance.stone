@@ -156,6 +156,7 @@ def professional_in_breach(a: Agreement, on: Date) -> Bool:
         return any(professional_late(a, m, on) and not professional_excused(a, m, on) for m in a.milestones)
 
 
+@expect("unknown", "the check quantifies over the milestones list in both breach tests; a witness may need lists longer than 3 items (the 3-milestone case is covered by every_pair_has_an_excuse)")
 @check
 def never_both_in_breach(a: Agreement, on: Date):
     """With §7, at most one party is in breach on any day."""

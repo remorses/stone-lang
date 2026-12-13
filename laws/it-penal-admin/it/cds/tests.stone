@@ -1,0 +1,500 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from it.cds.art126bis import Deduction, Licence, deduction, points, together
+from it.cds.art142 import Speeding, accessory, band, combined, fine
+from it.cds.art202 import amount_due
+
+
+test "art142.c8-day band":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert band(s) == C8
+
+
+test "art142.edge-10 band":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=65,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert band(s) == C7
+
+
+test "art142.edge-10-1 band":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=65.1,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert band(s) == C8
+
+
+test "art142.within-tolerance band":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=55,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert band(s) == NONE
+
+
+test "art142.c9bis-repeat band":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=170,
+        limit_kmh=90,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=True,
+    )
+    assert band(s) == C9_BIS
+
+
+test "art142.c8-day fine":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    result = fine(s)
+    assert result.min == €173
+    assert result.max == €694
+
+
+test "art142.c8-night fine":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=1410,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    result = fine(s)
+    assert result.min == €692 / 3
+    assert result.max == €2_776 / 3
+
+
+test "art142.urban-repeat fine":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=75,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=True,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    result = fine(s)
+    assert result.min == €220
+    assert result.max == €880
+
+
+test "art142.heavy-c9 fine":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=135,
+        limit_kmh=80,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=True,
+        repeat_two_years=False,
+    )
+    result = fine(s)
+    assert result.min == €1_086
+    assert result.max == €4_340
+
+
+test "art142.within-tolerance fine":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=55,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert fails(fine(s), "assume")
+
+
+test "art142.before-2024-reform fine":
+    s = Speeding(
+        on=date(2024, 12, 13),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert fails(fine(s), "assume")
+
+
+test "art142.c8-day accessory":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert accessory(s) is None
+
+
+test "art142.urban-repeat accessory":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=75,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=True,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    result = accessory(s)
+    assert result is not None
+    assert not result.revocation
+    assert result.min.months == 0
+    assert result.min.days == 15
+    assert result.max.months == 0
+    assert result.max.days == 30
+
+
+test "art142.heavy-c9 accessory":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=135,
+        limit_kmh=80,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=True,
+        repeat_two_years=False,
+    )
+    result = accessory(s)
+    assert result is not None
+    assert not result.revocation
+    assert result.min.months == 2
+    assert result.min.days == 0
+    assert result.max.months == 6
+    assert result.max.days == 0
+
+
+test "art142.c9bis-repeat accessory":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=170,
+        limit_kmh=90,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=True,
+    )
+    result = accessory(s)
+    assert result is not None
+    assert result.revocation
+    assert result.min.months == 0
+    assert result.min.days == 0
+    assert result.max.months == 0
+    assert result.max.days == 0
+
+
+test "art142.two-in-an-hour combined":
+    vs = [
+        Speeding(
+            on=date(2026, 3, 10),
+            minute=600,
+            measured_kmh=160,
+            limit_kmh=130,
+            urban=False,
+            second_in_year=False,
+            heavy_vehicle=False,
+            repeat_two_years=False,
+        ),
+        Speeding(
+            on=date(2026, 3, 10),
+            minute=620,
+            measured_kmh=200,
+            limit_kmh=130,
+            urban=False,
+            second_in_year=False,
+            heavy_vehicle=False,
+            repeat_two_years=False,
+        ),
+    ]
+    result = combined(vs)
+    assert result.min == €716
+    assert result.max == €2_864
+
+
+test "art142.three-in-an-hour combined":
+    vs = [
+        Speeding(
+            on=date(2026, 3, 10),
+            minute=600,
+            measured_kmh=160,
+            limit_kmh=130,
+            urban=False,
+            second_in_year=False,
+            heavy_vehicle=False,
+            repeat_two_years=False,
+        ),
+        Speeding(
+            on=date(2026, 3, 10),
+            minute=620,
+            measured_kmh=150,
+            limit_kmh=110,
+            urban=False,
+            second_in_year=False,
+            heavy_vehicle=False,
+            repeat_two_years=False,
+        ),
+        Speeding(
+            on=date(2026, 3, 10),
+            minute=650,
+            measured_kmh=200,
+            limit_kmh=130,
+            urban=False,
+            second_in_year=False,
+            heavy_vehicle=False,
+            repeat_two_years=False,
+        ),
+    ]
+    result = combined(vs)
+    assert result.min == €724
+    assert result.max == €8_680 / 3
+
+
+test "art202.c8-day amount_due":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert amount_due(s, 5) == €121.1
+
+
+test "art202.c8-day-30 amount_due":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert amount_due(s, 30) == €173
+
+
+test "art202.c8-late amount_due":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert amount_due(s, 61) == €347
+
+
+test "art202.c8-night amount_due":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=1410,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert amount_due(s, 5) == €2_422 / 15
+
+
+test "art202.urban-repeat amount_due":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=75,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=True,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    assert amount_due(s, 3) == €220
+
+
+test "art202.c9bis-repeat amount_due":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=170,
+        limit_kmh=90,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=True,
+    )
+    assert amount_due(s, 5) == €845
+
+
+test "art126bis.c8 points":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=160,
+        limit_kmh=130,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    l = Licence(issued=date(1999, 5, 20), first_licence=True)
+    assert points(s, l) == 3
+
+
+test "art126bis.c7 points":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=65,
+        limit_kmh=50,
+        urban=True,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    l = Licence(issued=date(2025, 1, 15), first_licence=True)
+    assert points(s, l) == 0
+
+
+test "art126bis.new-driver-9bis points":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=170,
+        limit_kmh=90,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    l = Licence(issued=date(2025, 1, 15), first_licence=True)
+    assert points(s, l) == 20
+
+
+test "art126bis.anniversary points":
+    s = Speeding(
+        on=date(2028, 1, 15),
+        minute=600,
+        measured_kmh=170,
+        limit_kmh=90,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    l = Licence(issued=date(2025, 1, 15), first_licence=True)
+    assert points(s, l) == 20
+
+
+test "art126bis.three-years-later points":
+    s = Speeding(
+        on=date(2028, 1, 16),
+        minute=600,
+        measured_kmh=170,
+        limit_kmh=90,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    l = Licence(issued=date(2025, 1, 15), first_licence=True)
+    assert points(s, l) == 10
+
+
+test "art126bis.new-driver-9bis deduction":
+    s = Speeding(
+        on=date(2026, 3, 10),
+        minute=600,
+        measured_kmh=170,
+        limit_kmh=90,
+        urban=False,
+        second_in_year=False,
+        heavy_vehicle=False,
+        repeat_two_years=False,
+    )
+    l = Licence(issued=date(2025, 1, 15), first_licence=True)
+    result = deduction(s, l)
+    assert result.points == 20
+    assert result.suspension_or_revocation
+
+
+test "art126bis.capped together":
+    ds = [
+        Deduction(points=6, suspension_or_revocation=False),
+        Deduction(points=6, suspension_or_revocation=False),
+        Deduction(points=8, suspension_or_revocation=False),
+    ]
+    assert together(ds) == 15
+
+
+test "art126bis.not-capped together":
+    ds = [
+        Deduction(points=6, suspension_or_revocation=False),
+        Deduction(points=12, suspension_or_revocation=True),
+    ]
+    assert together(ds) == 18

@@ -42,7 +42,7 @@ All texts read on **2026-12-13** from Normattiva (`!vig=2026-12-08`, plus older 
 
 ### Fraud (art. 640)
 
-| Input `art640.*` | `frame` | Why |
+| Case `art640.*` | `frame` | Why |
 | --- | --- | --- |
 | `simple` | 6-36 months, EUR 51-1.032 | 640 c. 1; lire 500 x 40 x 5 / 1936,27 = 51,6 -> 51 |
 | `online-equivalent` | 6-36, 51-1.032 | 2-ter + art. 61 + 62-bis, judged equivalent: 69 c. 3 |
@@ -91,7 +91,7 @@ paid in 30 days                173                       after 60 days: 694 / 2 
 
 ## Checks (the drafter)
 
-`checks.json` lists every finding and proved check. 234 queries in total: 222 proved, 7 failed, 5 unknown (4 aggregate preconditions in `art142.combined`, 1 `Norm` dead-rule in `art22`: known issues).
+Every finding has an `@expect` with its reason in the code; `stone check` fails on any other. 234 queries in total: 222 proved, 7 failed, 5 unknown (4 aggregate preconditions in `art142.combined`, 1 `Norm` dead-rule in `art22`: known issues).
 
 ### Legal problems found
 

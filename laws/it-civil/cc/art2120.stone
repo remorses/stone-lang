@@ -74,6 +74,7 @@ def step(fund: Money, y: ServiceYear) -> Money:
     return fund + revaluation - substitute_tax(y.year, revaluation) + quota(y)
 
 
+@expect("unknown", "The solver cannot decide: fund_after is recursive on n and takes a list of years, so a witness may need lists longer than 3 items or recursion deeper than 8 calls.")
 def fund_after(years: list[ServiceYear], n: Int) -> Money:
     """The fund after the first `n` years of service. A fold written as recursion on `n - 1`."""
     assume 0 <= n <= len(years)
@@ -84,6 +85,7 @@ def fund_after(years: list[ServiceYear], n: Int) -> Money:
         return step(fund_after(years, n - 1), years[n - 1])
 
 
+@expect("unknown", "The solver cannot decide: tfr calls the recursive fund_after on a list of years, so a witness may need lists longer than 3 items.")
 def tfr(years: list[ServiceYear], advance: Money) -> Money:
     """What the employee gets at cessation, before income tax. C. 8: the advance "viene detratta"."""
     assume all(plausible(y) for y in years)
@@ -107,6 +109,7 @@ def quota_is_positive(y: ServiceYear):
     assert quota(y) <= y.pay / 13.5
 
 
+@expect("check-failed", "Art. 2120 c. 4 says \"incrementato\", but a price fall over 2% (index_end below index_start) makes the revaluation rate negative; the formalization keeps that.")
 @check
 def revaluation_never_negative(y: ServiceYear):
     """Fails: a fall of prices over 2% makes the rate negative though c. 4 says "incrementato"."""

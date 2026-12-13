@@ -1,0 +1,39 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from it.l449_1997.art24 import Refund, refund_allowed, refund_allowed_today
+from it.l449_1997.art51 import University, within_limit
+
+
+test "art24.year-2000 refund_allowed":
+    r = Refund(year=2000, on=date(2001, 3, 1), amount=$200_000)
+    assert refund_allowed(r)
+
+
+test "art24.year-2000-over refund_allowed":
+    r = Refund(year=2000, on=date(2001, 3, 1), amount=$300_000)
+    assert not refund_allowed(r)
+
+
+test "art24.year-2015 refund_allowed":
+    r = Refund(year=2015, on=date(2016, 5, 10), amount=$600_000)
+    assert fails(refund_allowed(r), "assume")
+
+
+test "art24.year-2015 refund_allowed_today":
+    r = Refund(year=2015, on=date(2016, 5, 10), amount=$600_000)
+    assert refund_allowed_today(r)
+
+
+test "art24.year-2026 refund_allowed_today":
+    r = Refund(year=2026, on=date(2027, 2, 1), amount=$600_000)
+    assert fails(refund_allowed_today(r), "assume")
+
+
+test "art51.year-2011 within_limit":
+    u = University(year=2011, staff_costs=$89_000_000, ffo=$100_000_000)
+    assert within_limit(u)
+
+
+test "art51.year-2012 within_limit":
+    u = University(year=2012, staff_costs=$89_000_000, ffo=$100_000_000)
+    assert fails(within_limit(u), "assume")

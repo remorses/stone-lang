@@ -26,6 +26,7 @@ def plausible(r: Refund) -> Bool:
     return r.year >= 1998 and year(r.on) > r.year
 
 
+@expect("precondition", "Art. 25 c. 2 D.Lgs. 241/1997 holds only \"fino all'anno 2000\", so the reference is empty for credits of 2001 or later (witness year=2001).")
 def refund_allowed(r: Refund) -> Bool:
     assume plausible(r)
     rule "449/1997, 24 c. 24":
@@ -33,6 +34,7 @@ def refund_allowed(r: Refund) -> Bool:
         return r.amount <= compensation_limit(r.year, r.on)
 
 
+@expect("precondition", "Art. 34 L. 388/2000, the successor of the cited limit, is repealed from 1-1-2027, so a refund decided after that date has no limit (witness on=2028-02-29).")
 def refund_allowed_today(r: Refund) -> Bool:
     """The reference read as pointing to the successor rule."""
     assume plausible(r) and r.year >= 2001

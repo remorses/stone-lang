@@ -26,11 +26,13 @@ def special_other_than_recidivism(f: Fraud) -> Bool:
 
 @amends(ex_officio)
 def art_649_bis(f: Fraud) -> Bool:
+    @expect("dead-rule", "Art. 649-bis cites \"640, terzo comma\"; since D.L. 48/2025 that is not the querela clause, which is now c. 4 and makes every c. 3 fact ex officio.")
     rule "649-bis" if f.minorata_difesa and on_complaint(f) and (special_other_than_recidivism(f) or f.victim_incapable), beats "640 c. 4":
         "Per i fatti perseguibili a querela preveduti dagli articoli 640, terzo comma, [...] si procede d'ufficio qualora ricorrano circostanze aggravanti ad effetto speciale, diverse dalla recidiva, ovvero se la persona offesa è incapace per età o per infermità"
         return True
 
 
+@expect("check-failed", "Since D.L. 48/2025 the cited c. 3 is no longer the querela clause, so by the letter a fraud against an incapable victim stays on complaint (witness victim_incapable=True).")
 @check
 def incapable_victim_ex_officio(f: Fraud):
     """What art. 649-bis meant in 2022: fails since 12-4-2025."""

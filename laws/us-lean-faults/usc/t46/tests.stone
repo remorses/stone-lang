@@ -1,0 +1,39 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from usc.t46.s2101 import Vessel, uninspected_passenger_vessel
+
+
+test "s2101.charter-yacht uninspected_passenger_vessel":
+    v = Vessel(
+        uninspected=True,
+        regulatory_tons=150,
+        convention_tons=None,
+        passengers=10,
+        passengers_for_hire=10,
+        chartered_with_crew=True,
+    )
+    assert not uninspected_passenger_vessel(v)
+
+
+test "s2101.two-tonnages uninspected_passenger_vessel":
+    v = Vessel(
+        uninspected=True,
+        regulatory_tons=120,
+        convention_tons=90,
+        passengers=6,
+        passengers_for_hire=6,
+        chartered_with_crew=False,
+    )
+    assert uninspected_passenger_vessel(v)
+
+
+test "s2101.six-pack uninspected_passenger_vessel":
+    v = Vessel(
+        uninspected=True,
+        regulatory_tons=30,
+        convention_tons=None,
+        passengers=6,
+        passengers_for_hire=6,
+        chartered_with_crew=False,
+    )
+    assert not uninspected_passenger_vessel(v)

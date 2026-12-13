@@ -56,6 +56,7 @@ def vested_at_termination(g: Grant, t: Termination) -> Int:
     return kept(g.shares, months_elapsed(g.vesting_start, t.on), t.without_cause)
 
 
+@expect("conflict", "Offer §6(c) accelerates vesting by six months but not the cliff of Grant §2(a): a cliff month with termination without cause gets 0 and some shares (shares=3, m=10)")
 def kept(shares: Int, m: Int, without_cause: Bool) -> Int:
     assume shares >= 0 and m >= 0
     rule "Grant §2(a)" if m < 12:

@@ -72,6 +72,7 @@ def qualifying_vessel_carries_at_most_6(v: Vessel):
     assert v.passengers <= 6
 
 
+@expect("check-failed", "46 U.S.C. 2101(55) joins (A) and (B) with and, so a large charter vessel with 7 to 12 passengers is left out; only two-tonnage vessels qualify")
 @check
 def large_charter_with_12_passengers_qualifies(v: Vessel):
     """What (A) is written for: an uninspected vessel of 100 tons or more chartered with crew, 7 to 12 passengers."""

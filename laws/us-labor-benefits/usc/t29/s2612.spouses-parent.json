@@ -1,7 +1,0 @@
-{
-  "r": {
-    "reason": "CARE_PARENT", "starts": "2026-09-01", "child_arrived": null,
-    "used_a1": "1", "used_a3": "0", "caregiver_period_start": null,
-    "spouse_same_employer": true, "employer_limits_spouses": true, "spouse_used_f1": "9"
-  }
-}

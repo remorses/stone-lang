@@ -1,0 +1,47 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from it.dl97_2004.art5 import Accounts, counted_costs, within_limit_2004
+
+
+test "art5.within within_limit_2004":
+    a = Accounts(
+        year=2004,
+        staff_costs=$95_000_000,
+        increments=$3_000_000,
+        ssn_staff_costs=$12_000_000,
+        ffo=$100_000_000,
+    )
+    assert within_limit_2004(a)
+
+
+test "art5.over within_limit_2004":
+    a = Accounts(
+        year=2008,
+        staff_costs=$97_000_000,
+        increments=$2_000_000,
+        ssn_staff_costs=$3_000_000,
+        ffo=$100_000_000,
+    )
+    assert not within_limit_2004(a)
+
+
+test "art5.after-2008 within_limit_2004":
+    a = Accounts(
+        year=2012,
+        staff_costs=$95_000_000,
+        increments=$3_000_000,
+        ssn_staff_costs=$12_000_000,
+        ffo=$100_000_000,
+    )
+    assert fails(within_limit_2004(a), "assume")
+
+
+test "art5.within counted_costs":
+    a = Accounts(
+        year=2004,
+        staff_costs=$95_000_000,
+        increments=$3_000_000,
+        ssn_staff_costs=$12_000_000,
+        ffo=$100_000_000,
+    )
+    assert counted_costs(a) == $88_000_000

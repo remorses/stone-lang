@@ -1,0 +1,69 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from it.dlgs228_2001.art27 import Organisation, minimum_members, recognisable
+
+
+test "art27.2003 recognisable":
+    o = Organisation(
+        on=date(2003, 9, 1),
+        members=120,
+        annex_minimum=200,
+        marketed_volume=40,
+        regional_volume=1_000,
+    )
+    assert fails(recognisable(o), "assume")
+
+
+test "art27.2004 recognisable":
+    o = Organisation(
+        on=date(2004, 9, 1),
+        members=120,
+        annex_minimum=200,
+        marketed_volume=40,
+        regional_volume=1_000,
+    )
+    assert recognisable(o)
+
+
+test "art27.2004-few recognisable":
+    o = Organisation(
+        on=date(2004, 9, 1),
+        members=90,
+        annex_minimum=200,
+        marketed_volume=40,
+        regional_volume=1_000,
+    )
+    assert not recognisable(o)
+
+
+test "art27.2004-big recognisable":
+    o = Organisation(
+        on=date(2004, 9, 1),
+        members=90,
+        annex_minimum=200,
+        marketed_volume=600,
+        regional_volume=1_000,
+    )
+    assert recognisable(o)
+
+
+test "art27.2026 recognisable":
+    o = Organisation(
+        on=date(2026, 9, 1),
+        members=120,
+        annex_minimum=200,
+        marketed_volume=40,
+        regional_volume=1_000,
+    )
+    assert fails(recognisable(o), "assume")
+
+
+test "art27.2004 minimum_members":
+    o = Organisation(
+        on=date(2004, 9, 1),
+        members=120,
+        annex_minimum=200,
+        marketed_volume=40,
+        regional_volume=1_000,
+    )
+    assert minimum_members(o) == 100

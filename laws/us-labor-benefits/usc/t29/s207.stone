@@ -110,6 +110,7 @@ def overtime_at_least_one_and_a_half_minimum_wage(e: Employee, job: WhiteCollar,
     assert wages_due(e, job, w) >= m * MAX_HOURS + 150% * m * (w.hours - MAX_HOURS)
 
 
+@expect("check-failed", "29 U.S.C. 213(a)(1) exempts from section 206 too and the salary level ignores hours, so $684 a week falls under $7.25 an hour past 94.3 hours")
 @check
 def exempt_salary_covers_minimum_wage(e: Employee, job: WhiteCollar, w: Workweek):
     """An employee exempt through the salary test still earns the minimum wage for every hour.

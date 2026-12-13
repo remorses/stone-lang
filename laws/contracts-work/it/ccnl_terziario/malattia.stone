@@ -7,9 +7,6 @@ dall'INPS"); each event falls inside one calendar year; a relapse is entered as 
 (dichiarazione a verbale n. 1); the unpaid leave of art. 192 is not modeled.
 """
 
-from it.ccnl_terziario.retribuzione import in_range
-
-
 COMPORTO = 180                      # days per calendar year (art. 186)
 
 
@@ -28,8 +25,8 @@ class Quota:
 
 
 def certificati_validi(eventi: list[Malattia]) -> Bool:
-    """Real certificates: dates 1900-2200, an event lasts 1 to 366 days."""
-    return all(in_range(x.inizio) and 1 <= x.giorni <= 366 and x.prognosi_iniziale >= 0 for x in eventi)
+    """Real certificates: an event lasts 1 to 366 days."""
+    return all(1 <= x.giorni <= 366 and x.prognosi_iniziale >= 0 for x in eventi)
 
 
 def esclusa(m: Malattia) -> Bool:

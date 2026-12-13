@@ -39,14 +39,13 @@ def credit_rate(m: Month) -> Percent:
 
 def claimed_in_time(m: Month) -> Bool:
     """SLA §2.2: notice within 7 days of the end of the month."""
-    assume date(1900, 1, 1) <= m.start <= date(2150, 1, 1)
     match m.claimed_on:
         case None: return False
         case d: return d <= add_months(m.start, 1) - 1 + CLAIM_DAYS
 
 
 def month_credit(m: Month, fee: Money, cap: Percent) -> Money:
-    assume measured(m) and date(1900, 1, 1) <= m.start <= date(2150, 1, 1)
+    assume measured(m)
     rule "SLA §2.2" if not claimed_in_time(m):
         "To receive a Service Credit, Customer must notify Provider within 7 days of the end of the month [...] otherwise Service Credit eligibility will expire for that month."
         return €0
@@ -68,14 +67,14 @@ def invoice_period_cap(fee: Money, invoice_months: Int) -> Money:
 
 def misses(m: Month) -> Bool:
     """The month missed the Target Uptime and the customer notified it in time (SLA §2.4)."""
-    assume measured(m) and date(1900, 1, 1) <= m.start <= date(2150, 1, 1)
+    assume measured(m)
     return credit_rate(m) > 0% and claimed_in_time(m)
 
 
 @check
 def month_credit_within_cap(m: Month, fee: Money, cap: Percent):
     """A month's credit never exceeds the cap of the Order Form."""
-    assume measured(m) and date(1900, 1, 1) <= m.start <= date(2150, 1, 1)
+    assume measured(m)
     assume fee >= €0 and 0% <= cap
     assert €0 <= month_credit(m, fee, cap) <= cap * fee
 

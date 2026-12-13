@@ -44,13 +44,13 @@ def legal_rate(year: Int) -> Percent:
 
 
 def realistic(c: Claim) -> Bool:
-    """Claims from 1997 (comma 1 in its current form) to 2200, with a non-negative capital."""
-    base = date(1997, 1, 1) <= c.start <= c.end <= date(2200, 12, 31) and c.capital >= €0
+    """Claims from 1997 (comma 1 in its current form), with a non-negative capital."""
+    base = date(1997, 1, 1) <= c.start <= c.end and c.capital >= €0
     match c.judicial_demand:
         case None:
             return base
         case d:
-            return base and date(1997, 1, 1) <= d <= date(2200, 12, 31)
+            return base and date(1997, 1, 1) <= d
 
 
 def demand_rule_applies(c: Claim) -> Bool:

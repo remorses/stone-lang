@@ -35,8 +35,8 @@ class Service:
 
 
 def realistic(e: EarlierService) -> Bool:
-    """Real breaks: dates between 1900 and 2200, the return after leaving."""
-    return date(1900, 1, 1) <= e.left <= e.returned <= date(2200, 1, 1)
+    """Real breaks: the return after leaving."""
+    return e.left <= e.returned
 
 
 def earlier_counts(s: Service, e: EarlierService) -> Bool:

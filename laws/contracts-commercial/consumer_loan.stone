@@ -43,8 +43,7 @@ class Loan:
 
 def realistic(l: Loan) -> Bool:
     return (1 <= l.months <= 360 and l.principal > €0 and l.tegm >= 0% and l.mora_surcharge >= 0%
-            and 0% <= l.tan <= l.taeg and 0% <= l.legal_rate
-            and date(1900, 1, 1) <= l.first_due <= date(2150, 1, 1))
+            and 0% <= l.tan <= l.taeg and 0% <= l.legal_rate)
 
 
 def usurious(l: Loan) -> Bool:

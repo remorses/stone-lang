@@ -31,7 +31,6 @@ def table(b: Band) -> Int:
 def new_driver(l: Licence, on: Date) -> Bool:
     """The three years end on the anniversary, included (dies a quo non computatur, art. 2963
     c.c. read by analogy; uncertain)."""
-    assume l.issued <= date(2200, 1, 1)     # add_months needs a year below 9999
     return l.issued > date(2003, 10, 1) and l.first_licence and on <= add_months(l.issued, 36)
 
 

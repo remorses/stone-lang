@@ -35,19 +35,10 @@ class Request:
     spouse_used_f1: Number          # the spouse's workweeks for (f)(1) reasons in the same period
 
 
-def real_day(d: Optional[Date]) -> Bool:
-    match d:
-        case None:
-            return True
-        case x:
-            return date(1900, 1, 1) <= x <= date(2200, 1, 1)
-
-
 def plausible(r: Request) -> Bool:
-    """Weeks used are never negative; the request is between 1993 (the Act) and 2200."""
+    """Weeks used are never negative; the request is from 1993 (the Act) on."""
     return (r.used_a1 >= 0 and r.used_a3 >= 0 and r.spouse_used_f1 >= 0
-            and date(1993, 2, 5) <= r.starts <= date(2200, 1, 1)
-            and real_day(r.child_arrived) and real_day(r.caregiver_period_start))
+            and date(1993, 2, 5) <= r.starts)
 
 
 def in_caregiver_period(r: Request) -> Bool:

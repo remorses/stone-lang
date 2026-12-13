@@ -132,7 +132,6 @@ Minor: D.L. 35/2013 art. 9 c. 2 calls the limit of art. 34 L. 388/2000 "516.000 
 | --- | --- | --- |
 | `art142.stone` | on 14-12-2024 or later, limit 5-150 km/h, speed 0-500 | text version encoded; c. 1: 150 km/h maximum |
 | `art640.stone` | at most 6 common circumstances of each kind; lawful art. 69 judgment | the checker unrolls recursion 8 deep (issue 5) |
-| `art126bis.stone` | licence issued before 2200 | `add_months` overflows near year 9999 |
 | `art24.stone` | credits from 1998, refund after the year | art. 25 c. 1: the regime starts in 1998 |
 | DVNS targets | sunset and repeal dates | Stone has no in-force dates (issue 1) |
 

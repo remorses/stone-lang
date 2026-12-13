@@ -49,28 +49,9 @@ class Agreement:
     ecb: dict[Date, Percent]        # ECB rate on 1 January and 1 July (art. 5 c. 2 D.Lgs. 231/2002)
 
 
-def in_range(d: Date) -> Bool:
-    return date(1900, 1, 1) <= d <= date(2150, 1, 1)
-
-
-def maybe_in_range(d: Optional[Date]) -> Bool:
-    match d:
-        case None: return True
-        case x: return in_range(x)
-
-
-def dated(m: Milestone) -> Bool:
-    return (in_range(m.deliver_by) and maybe_in_range(m.delivered_on)
-            and maybe_in_range(m.invoice_received) and maybe_in_range(m.paid_on))
-
-
 def sane(a: Agreement, on: Date) -> Bool:
-    """Domain of a real case: dates 1900-2150, terms under 10 years."""
-    return 0 <= a.terms.acceptance_days <= 3650 and 0 <= a.terms.payment_days <= 3650 and in_range(on)
-
-
-def realistic(a: Agreement, on: Date) -> Bool:
-    return sane(a, on) and all(dated(m) for m in a.milestones)
+    """Domain of a real case: terms under 10 years."""
+    return 0 <= a.terms.acceptance_days <= 3650 and 0 <= a.terms.payment_days <= 3650
 
 
 def seen(d: Optional[Date], on: Date) -> Optional[Date]:
@@ -88,7 +69,7 @@ def response_by(m: Milestone, verdict: Verdict, delivered: Date, deadline: Date)
 
 def accepted_on(a: Agreement, m: Milestone, on: Date) -> Optional[Date]:
     """Date the delivery counts as accepted, as known on `on`; None while pending or rejected."""
-    assume sane(a, on) and dated(m)
+    assume sane(a, on)
     match seen(m.delivered_on, on):
         case None: return None
         case d: return acceptance(m, d, d + acceptance_term(a.terms), on)
@@ -114,7 +95,7 @@ def acceptance(m: Milestone, delivered: Date, deadline: Date, on: Date) -> Optio
 def due_date(a: Agreement, m: Milestone, on: Date) -> Optional[Date]:
     """Payment deadline as known on `on`: the term runs from acceptance, or from the invoice when
     it arrives later (art. 4 c. 2 lett. a and d D.Lgs. 231/2002)."""
-    assume sane(a, on) and dated(m)
+    assume sane(a, on)
     match accepted_on(a, m, on):
         case None: return None
         case acc:
@@ -124,26 +105,26 @@ def due_date(a: Agreement, m: Milestone, on: Date) -> Optional[Date]:
 
 
 def client_late(a: Agreement, m: Milestone, on: Date) -> Bool:
-    assume sane(a, on) and dated(m)
+    assume sane(a, on)
     match due_date(a, m, on):
         case None: return False
         case due: return due < on and seen(m.paid_on, on) == None
 
 
 def professional_late(a: Agreement, m: Milestone, on: Date) -> Bool:
-    assume sane(a, on) and dated(m)
+    assume sane(a, on)
     return m.deliver_by < on and seen(m.delivered_on, on) == None
 
 
 def fee_due_by(a: Agreement, m: Milestone, d: Date, on: Date) -> Bool:
-    assume sane(a, on) and dated(m)
+    assume sane(a, on)
     match due_date(a, m, on):
         case None: return False
         case due: return due <= d
 
 
 def fee_due_after(a: Agreement, m: Milestone, d: Date, on: Date) -> Bool:
-    assume sane(a, on) and dated(m)
+    assume sane(a, on)
     match due_date(a, m, on):
         case None: return False
         case due: return d < due
@@ -151,26 +132,26 @@ def fee_due_after(a: Agreement, m: Milestone, d: Date, on: Date) -> Bool:
 
 def client_excused(a: Agreement, m: Milestone, on: Date) -> Bool:
     """§7: the client may hold a fee while a delivery due before that fee is late."""
-    assume realistic(a, on) and dated(m)
+    assume sane(a, on)
     return any(professional_late(a, x, on) and fee_due_after(a, m, x.deliver_by, on) for x in a.milestones)
 
 
 def professional_excused(a: Agreement, m: Milestone, on: Date) -> Bool:
     """§7: the professional may hold a delivery while a fee due on or before its date is late.
     "On or before" settles a tie; with "before" both parties are in breach (README.md)."""
-    assume realistic(a, on) and dated(m)
+    assume sane(a, on)
     return any(client_late(a, x, on) and fee_due_by(a, x, m.deliver_by, on) for x in a.milestones)
 
 
 def client_in_breach(a: Agreement, on: Date) -> Bool:
-    assume realistic(a, on)
+    assume sane(a, on)
     rule "§5, art. 1460 c.c.":
         "Nei contratti con prestazioni corrispettive, ciascuno dei contraenti può rifiutarsi di adempiere la sua obbligazione, se l'altro non adempie [...] salvo che termini diversi per l'adempimento siano stati stabiliti dalle parti"
         return any(client_late(a, m, on) and not client_excused(a, m, on) for m in a.milestones)
 
 
 def professional_in_breach(a: Agreement, on: Date) -> Bool:
-    assume realistic(a, on)
+    assume sane(a, on)
     rule "§3, art. 1460 c.c.":
         return any(professional_late(a, m, on) and not professional_excused(a, m, on) for m in a.milestones)
 
@@ -178,7 +159,7 @@ def professional_in_breach(a: Agreement, on: Date) -> Bool:
 @check
 def never_both_in_breach(a: Agreement, on: Date):
     """With §7, at most one party is in breach on any day."""
-    assume realistic(a, on)
+    assume sane(a, on)
     assert not (client_in_breach(a, on) and professional_in_breach(a, on))
 
 
@@ -186,6 +167,6 @@ def never_both_in_breach(a: Agreement, on: Date):
 def every_pair_has_an_excuse(a: Agreement, m: Milestone, x: Milestone, on: Date):
     """The list-free core of `never_both_in_breach`: a late fee `m` and a late delivery `x`
     always excuse one of the two (§7), whatever the dates."""
-    assume sane(a, on) and dated(m) and dated(x)
+    assume sane(a, on)
     assume client_late(a, m, on) and professional_late(a, x, on)
     assert fee_due_after(a, m, x.deliver_by, on) or fee_due_by(a, m, x.deliver_by, on)

@@ -7,7 +7,7 @@ that the February 2027 tranche overtakes, §5 a trial period longer than art. 12
 Money is rounded to the cent only where a payslip shows an amount (payroll practice).
 """
 
-from it.ccnl_terziario.retribuzione import Level, Straordinario, in_range, minimo, scatti, importo_scatto, normale_retribuzione, quota_oraria, maggiorazione, mesi_interi, in_servizio_fino, FIRST_TABLE
+from it.ccnl_terziario.retribuzione import Level, Straordinario, minimo, scatti, importo_scatto, normale_retribuzione, quota_oraria, maggiorazione, mesi_interi, in_servizio_fino, FIRST_TABLE
 from it.ccnl_terziario.rapporto import Durata, prova_massima, fascia, preavviso_licenziamento, preavviso_dimissioni, decorrenza_preavviso, ferie_maturate, permessi_mese
 from it.ccnl_terziario.malattia import Malattia, Quota, indennita, certificati_validi
 from it.cc.art2120 import tfr_dopo_un_anno, tfr_quota
@@ -39,7 +39,7 @@ class Preavviso:
 
 
 def realistic(c: Contratto) -> Bool:
-    return (FIRST_TABLE <= c.assunzione <= date(2200, 1, 1)
+    return (FIRST_TABLE <= c.assunzione
             and (c.ore_settimanali == 40 or c.ore_settimanali == 42 or c.ore_settimanali == 45))
 
 
@@ -49,7 +49,7 @@ def centesimi(x: Money) -> Money:
 
 def retribuzione(c: Contratto, d: Date) -> Money:
     """Monthly gross pay on `d` (retribuzione di fatto, art. 208 CCNL)."""
-    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1)
+    assume realistic(c) and c.assunzione <= d
     rule "Contratto §3":
         "La retribuzione mensile lorda è di € 1.850,00 per 14 mensilità, comprensiva del minimo tabellare del livello e di un superminimo individuale assorbibile da futuri aumenti contrattuali; gli scatti di anzianità maturano in aggiunta. La retribuzione è corrisposta entro il giorno 10 del mese successivo."
         return c.retribuzione_pattuita + importo_scatto(c.livello) * scatti(c.assunzione, d)
@@ -76,7 +76,6 @@ def quattordicesima(c: Contratto, y: Int) -> Money:
 
 def mese_intero(c: Contratto, inizio: Date) -> Bool:
     """Employed for the whole calendar month that starts on `inizio`."""
-    assume in_range(inizio)
     return c.assunzione <= inizio and in_servizio_fino(c.cessazione, add_months(inizio, 1) - 1)
 
 
@@ -101,7 +100,7 @@ def tfr(c: Contratto, istat: dict[Int, Percent], y: Int) -> Money:
 def straordinario(c: Contratto, d: Date, s: Straordinario) -> Money:
     """Pay of one overtime hour: hourly retribuzione di fatto plus the surcharge, which is
     computed on the normale retribuzione (no superminimo), art. 149 CCNL."""
-    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1)
+    assume realistic(c) and c.assunzione <= d
     assume s.ora_settimanale > 40
     fatto = quota_oraria(retribuzione(c, d), c.ore_settimanali)
     normale = quota_oraria(normale_retribuzione(c.livello, c.assunzione, d), c.ore_settimanali)
@@ -119,7 +118,7 @@ def prova(c: Contratto) -> Durata:
 
 
 def preavviso(c: Contratto, r: Recesso, comunicato: Date) -> Preavviso:
-    assume realistic(c) and c.assunzione <= comunicato <= date(2200, 1, 1)
+    assume realistic(c) and c.assunzione <= comunicato
     f = fascia(c.assunzione, comunicato)
     giorni = preavviso_licenziamento(c.livello, f) if r == LICENZIAMENTO else preavviso_dimissioni(c.livello, f)
     inizio = decorrenza_preavviso(comunicato)
@@ -148,7 +147,7 @@ def malattia(c: Contratto, k: Int) -> Quota:
 
 def doveri(c: Contratto, on: Date) -> list[Norm]:
     """What each party must, may or must not do on a date, while employed."""
-    assume realistic(c) and c.assunzione <= on <= date(2199, 1, 1)
+    assume realistic(c) and c.assunzione <= on
     y = year(on)
     luglio = date(y, 7, 1) if on <= date(y, 7, 1) else date(y + 1, 7, 1)
     dimissioni = preavviso(c, DIMISSIONI, on)
@@ -166,7 +165,7 @@ def doveri(c: Contratto, on: Date) -> list[Norm]:
 @check
 def pay_never_below_ccnl_minimum(c: Contratto, d: Date):
     """Contratto §3 plus art. 2077 c.c.: pay is never below the CCNL minimum and seniority."""
-    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1)
+    assume realistic(c) and c.assunzione <= d
     assert retribuzione(c, d) >= minimo(c.livello, d) + importo_scatto(c.livello) * scatti(c.assunzione, d)
 
 
@@ -179,6 +178,6 @@ def trial_never_longer_than_ccnl(c: Contratto):
 @check
 def overtime_pays_more_than_an_hour(c: Contratto, d: Date, s: Straordinario):
     """An overtime hour pays at least the 15% surcharge over the ordinary hour (art. 149)."""
-    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1) and c.retribuzione_pattuita >= €0
+    assume realistic(c) and c.assunzione <= d and c.retribuzione_pattuita >= €0
     assume s.ora_settimanale > 40 and not (s.festivo and s.notturno)
     assert straordinario(c, d, s) >= round(quota_oraria(retribuzione(c, d), c.ore_settimanali), 2)

@@ -111,7 +111,7 @@ Unknowns: the precondition of `interest_in_year` called inside `range` (timeout)
 | File | Precondition | Why |
 | --- | --- | --- |
 | `cc/art565.stone`, `cc/art536.stone` | `realistic(f)`: counts ≥ 0, at most 2 parents | people, not negative numbers |
-| `cc/art1284.stone` | `year >= 1997`; `realistic(c)`: dates 1997-2200, demand too, capital ≥ 0 | c. 1 in its current text (L. 662/1996) |
+| `cc/art1284.stone` | `year >= 1997`; `realistic(c)`: dates from 1997, demand too, capital ≥ 0 | c. 1 in its current text (L. 662/1996) |
 | `mef/saggio_legale.stone` | `1997 <= year <= 2200` | `date(year - 1, 12, 15)` must be a valid date |
 | `cc/art2120.stone` | `plausible(y)`: 2001-2200, 1-12 months, 0 ≤ contribution base ≤ pay, indexes > 0 | the substitute tax exists from 2001 |
 | `dlgs47_2000/art11.stone` | `year >= 2001` | revaluations taxed from 2001 |

@@ -29,7 +29,7 @@ class Jurisdiction:
 
 def receives_allocation(j: Jurisdiction) -> Bool:
     """(b)(3): which jurisdictions "shall receive an allocation"."""
-    assume FY2026 <= j.allocated_on <= date(2200, 12, 31)
+    assume FY2026 <= j.allocated_on
     assume j.formula_amount >= $0
     rule "(b)(3), $750,000 or more" if j.formula_amount >= $750_000:
         "jurisdictions that are allocated an amount of $750,000 or more"
@@ -47,7 +47,7 @@ def receives_allocation(j: Jurisdiction) -> Bool:
 @check
 def larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
     """Two jurisdictions alike except for the amount: the one with more need keeps its allocation."""
-    assume FY2026 <= a.allocated_on <= date(2200, 12, 31)
+    assume FY2026 <= a.allocated_on
     assume $0 <= a.formula_amount <= b.formula_amount
     assume b.participating == a.participating and b.lapsed_consortium == a.lapsed_consortium and b.allocated_on == a.allocated_on
     assert not receives_allocation(a) or receives_allocation(b)
@@ -56,7 +56,7 @@ def larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
 @check
 def participating_always_receives_after_amendment(j: Jurisdiction):
     """From July 11, 2026 every participating jurisdiction (not a lapsed consortium) is covered."""
-    assume AMENDMENT_DAY <= j.allocated_on <= date(2200, 12, 31)
+    assume AMENDMENT_DAY <= j.allocated_on
     assume j.formula_amount >= $0
     assume j.participating and not j.lapsed_consortium
     assert receives_allocation(j)

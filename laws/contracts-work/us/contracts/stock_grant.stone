@@ -20,16 +20,11 @@ class Termination:
     without_cause: Bool
 
 
-def in_range(d: Date) -> Bool:
-    return date(1900, 1, 1) <= d <= date(2200, 1, 1)
-
-
 def months_elapsed(start: Date, on: Date) -> Int:
     """Monthly anniversaries reached: same day of the month, or the last day of a shorter
     month (Grant §2(c)); the same rule as `add_months`. Written without `add_months`, which
     the solver handles poorly: the anniversary in the month of `on` is reached when its day
     is at least the start day, or `on` is the last day of its month."""
-    assume in_range(start) and in_range(on)
     m = 12 * (year(on) - year(start)) + month(on) - month(start)
     if on < start:
         return 0
@@ -51,13 +46,13 @@ def vested_by_months(shares: Int, m: Int) -> Int:
 
 def vested(g: Grant, on: Date) -> Int:
     """Shares vested on `on`, with service continuing."""
-    assume in_range(g.vesting_start) and in_range(on) and g.shares >= 0
+    assume g.shares >= 0
     return vested_by_months(g.shares, months_elapsed(g.vesting_start, on))
 
 
 def vested_at_termination(g: Grant, t: Termination) -> Int:
     """Shares the holder keeps; the rest are forfeited on the termination date (Grant §3)."""
-    assume in_range(g.vesting_start) and in_range(t.on) and g.shares >= 0
+    assume g.shares >= 0
     return kept(g.shares, months_elapsed(g.vesting_start, t.on), t.without_cause)
 
 
@@ -87,19 +82,19 @@ def monotone_in_months(shares: Int, a: Int, b: Int):
 
 @check
 def months_monotone_in_time(start: Date, a: Date, b: Date):
-    assume in_range(start) and in_range(a) and in_range(b) and a <= b
+    assume a <= b
     assert months_elapsed(start, a) <= months_elapsed(start, b)
 
 
 @check
 def vested_monotone_in_time(g: Grant, a: Date, b: Date):
     """With the two checks above, the composition: later never vests fewer shares."""
-    assume in_range(g.vesting_start) and in_range(a) and in_range(b) and a <= b and g.shares >= 0
+    assume a <= b and g.shares >= 0
     assert vested(g, a) <= vested(g, b)
 
 
 @check
 def all_vested_after_four_years(g: Grant, on: Date):
-    assume in_range(g.vesting_start) and in_range(on) and g.shares >= 0
+    assume g.shares >= 0
     assume on >= add_months(g.vesting_start, 48)
     assert vested(g, on) == g.shares

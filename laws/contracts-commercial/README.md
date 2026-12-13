@@ -127,8 +127,8 @@ on `nda.terminated.json` 2.
 | `late_payments.stone` | **missing-key** in `late_interest` | first draft: paid on the due date still read the ECB rate of its semester | fixed with `until >= first`; the remaining missing-key (a semester with no rate given) is a real fact gap, kept |
 | `saas_sla.stone` + `saas.stone` | (a run, not the checker) | monthly invoices: SLA §2.3 caps credits at 5% of the period's fees, so the 10/25/50% tiers never matter | drafting conflict between Common Paper's SLA and usual tiers |
 
-`stone check` on all modules: 305 queries, 252 proved, 2 failed (both expected), 51 unknown (lists
-longer than 3, `Norm` values, recursion; see ISSUES.md #2, #3, #8).
+`stone check` on all modules (2026-12-13, Z3 5.4.1, rlimit 40M): 295 queries, 275 proved, 2 failed
+(both expected), 18 unknown (lists longer than 3, recursion; see ISSUES.md #2, #3, #8).
 
 ## Sources
 

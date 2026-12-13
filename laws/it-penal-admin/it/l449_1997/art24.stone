@@ -22,8 +22,8 @@ class Refund:
 
 
 def plausible(r: Refund) -> Bool:
-    """Credits of 1998 or later (art. 25 c. 1), refunded after their year, before 2200."""
-    return r.year >= 1998 and year(r.on) > r.year and r.on <= date(2200, 1, 1)
+    """Credits of 1998 or later (art. 25 c. 1), refunded after their year."""
+    return r.year >= 1998 and year(r.on) > r.year
 
 
 def refund_allowed(r: Refund) -> Bool:

@@ -43,7 +43,6 @@ class Leaving(Enum):
 
 def final_wages_due(how: Leaving, last_day: Date, notice_hours: Int) -> Date:
     """Day by which all wages earned and unpaid are due."""
-    assume date(1900, 1, 1) <= last_day <= date(2200, 1, 1)
     rule "Lab. Code §201(a)" if how == DISCHARGE:
         "If an employer discharges an employee, the wages earned and unpaid at the time of discharge are due and payable immediately."
         return last_day

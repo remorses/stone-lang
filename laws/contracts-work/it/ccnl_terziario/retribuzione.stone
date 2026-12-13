@@ -121,19 +121,12 @@ def importo_scatto(l: Level) -> Money:
             case VII: return €19.47
 
 
-def in_range(d: Date) -> Bool:
-    """Dates of a real employment: 1900 to 2200. Outside it the solver finds day-number overflows."""
-    return date(1900, 1, 1) <= d <= date(2200, 1, 1)
-
-
 def primo_del_mese_dopo(d: Date) -> Date:
-    assume date(1900, 1, 1) <= d <= date(2300, 1, 1)     # wider: called on hire + 30 years
     return add_months(date(year(d), month(d), 1), 1)
 
 
 def scatti(hire: Date, d: Date) -> Int:
     """Number of seniority steps paid on `d` (staff hired after the CCNL of 28/3/1987)."""
-    assume in_range(hire) and in_range(d)
     rule "art. 205 c. 1, 4":
         "il personale ha diritto a dieci scatti triennali [...] viene corrisposto con decorrenza dal primo giorno del mese immediatamente successivo a quello in cui si compie il triennio di anzianità"
         return count(n for n in range(1, 11) if primo_del_mese_dopo(add_months(hire, 36 * n)) <= d)
@@ -142,7 +135,7 @@ def scatti(hire: Date, d: Date) -> Int:
 def normale_retribuzione(l: Level, hire: Date, d: Date) -> Money:
     """Art. 206: paga base, contingenza, terzi elementi, scatti, other collective elements.
     An individual superminimo is not part of it (it is not collective)."""
-    assume d >= FIRST_TABLE and in_range(hire) and in_range(d)
+    assume d >= FIRST_TABLE
     return minimo(l, d) + importo_scatto(l) * scatti(hire, d)
 
 
@@ -197,7 +190,6 @@ def in_servizio_fino(fine: Optional[Date], d: Date) -> Bool:
 def mesi_interi(hire: Date, fine: Optional[Date], da: Date) -> Int:
     """Whole calendar months of service in the 12 months from `da` (arts. 220, 221: "tanti
     dodicesimi [...] quanti sono i mesi interi di servizio prestato")."""
-    assume in_range(hire) and in_range(da)
     return count(k for k in range(0, 12)
                  if hire <= add_months(da, k) and in_servizio_fino(fine, add_months(da, k + 1) - 1))
 

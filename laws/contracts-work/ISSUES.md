@@ -142,6 +142,8 @@ The timeout is wall-clock, so results depend on load: with the 9 modules checked
 
 **Proposal**: a project-wide date domain (`--dates 1900..2200`) instead of per-function `assume`; encode a `Date` as a `(year, month, day)` triple with validity constraints next to the day number, so `year`, `month`, `day` and `add_months` are linear.
 
+**Resolved (2026-12-13):** input dates and `today()` now lie in 1900-01-01 to 2199-12-31 for both `stone run` and `stone check` (docs/spec.md section 3, Dates); computed dates keep years -9999 to 9999. The date-range helpers and assumes of this pack (`in_range`) are gone; the solver also knows the year of an input date is in 1900..2199. The triple encoding is not done.
+
 ## 6. Money prints as fractions
 
 ```python

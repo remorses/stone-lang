@@ -24,7 +24,7 @@ class Contract:
 
 def icebreaker_is_auxiliary_ship(c: Contract) -> Bool:
     """(k)(2): whether "auxiliary ship" includes an icebreaker or a special mission ship."""
-    assume NDAA_FY2020 < c.entered <= date(2200, 12, 31)
+    assume NDAA_FY2020 < c.entered
     rule "(k)(2)(A)" if c.entered > NDAA_FY2020:
         "with respect to a contract entered into after December 20, 2019, does not include an icebreaker or a special mission ship"
         return False

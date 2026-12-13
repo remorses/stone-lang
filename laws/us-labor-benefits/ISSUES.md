@@ -32,6 +32,8 @@ class Employee:
 
 A project-wide default (`stone check --dates 1900..2200`) would remove most of it too.
 
+**Resolved (2026-12-13):** input dates and `today()` now lie in 1900-01-01 to 2199-12-31 for both `stone run` and `stone check` (docs/spec.md section 3, Dates); computed dates keep years -9999 to 9999. The date-range helpers and assumes of this pack are gone.
+
 ## 2. `stone check <file>` analyses every module under the root
 
 Checking one file costs as much as checking the whole pack, because every module is loaded (good: amendments) and also analysed (not needed).

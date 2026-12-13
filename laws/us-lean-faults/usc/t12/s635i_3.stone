@@ -14,7 +14,7 @@ Only (g)(2)(B) is encoded; (A), (C) and (D) have no period.
 
 def described_in(offer: Date, report: Date) -> Bool:
     """(g)(2)(B): does the report submitted on `report` describe an offer made on `offer`?"""
-    assume date(2001, 1, 1) <= report <= date(2200, 12, 31)
+    assume date(2001, 1, 1) <= report
     rule "(g)(2)(B)":
         "all principal offers of tied aid credit financing by foreign countries during the previous 6-month period"
         return add_months(report, -6) <= offer and offer < report
@@ -22,14 +22,14 @@ def described_in(offer: Date, report: Date) -> Bool:
 
 def between_reports(offer: Date, report: Date) -> Bool:
     """(g)(1) "an annual report": the offer falls after the previous annual report and before this one."""
-    assume date(2001, 1, 1) <= report <= date(2200, 12, 31)
+    assume date(2001, 1, 1) <= report
     return add_months(report, -12) <= offer and offer < report
 
 
 @check
 def every_offer_is_reported(offer: Date, report: Date):
     """Every offer made since the previous annual report is described in the next one."""
-    assume date(2001, 1, 1) <= report <= date(2200, 12, 31)
+    assume date(2001, 1, 1) <= report
     assume between_reports(offer, report)
     assert described_in(offer, report)
 

@@ -181,14 +181,14 @@ Lease `duties` on 2026-03-30 (rent due on the 5th, March unpaid for 25 days):
 
 ### Preconditions
 
-Some functions start with `assume`: the domain a real case lives in. Without them the solver finds witnesses that are not cases at all (a lease starting in year -9600, a breach discovered on 9999-12-29). Each one cites why the limit is real:
+Some functions start with `assume`: the domain a real case lives in. Input dates need none: every input date and `today()` lies in 1900-01-01 to 2199-12-31 (docs/spec.md section 3, Dates). Each assume cites why the limit is real:
 
 | File | Precondition | Why |
 | --- | --- | --- |
 | `it/tuir/art84.stone` | `plausible(c)`: periods 1900-2200, founded ≤ sale ≤ period assessed; a loss is from an earlier period of the company | a sale after the period assessed cannot change a return already due |
 | `us/usc/t26/s164.stone` | `year >= 2018` | (6): "a taxable year beginning after December 31, 2017" |
-| `contracts/lease.stone` | `realistic(l)`: dates 1900-2200, term ≤ 360 months; `0 <= k <= l.term_months` | art. 1573 c.c. cuts a lease to 30 years; installments exist only during the term |
-| `eu/gdpr/art33.stone` | `in_scope(b)`: aware on or after 2018-05-25, before 2200 | art. 99(2): the GDPR applies from 25 May 2018 |
+| `contracts/lease.stone` | `realistic(l)`: term ≤ 360 months; `0 <= k <= l.term_months` | art. 1573 c.c. cuts a lease to 30 years; installments exist only during the term |
+| `eu/gdpr/art33.stone` | `in_scope(b)`: aware on or after 2018-05-25 | art. 99(2): the GDPR applies from 25 May 2018 |
 
 Preconditions never hide a finding of the law itself: the art. 84 conflict and missing key, the s164 gap and failed check stay. Known checker issues are in `ISSUES.md`.
 

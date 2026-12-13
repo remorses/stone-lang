@@ -85,7 +85,6 @@ def semester_start(s: Int) -> Date:
 def days_in(s: Int, first: Date, last: Date) -> Int:
     """Days of semester `s` between `first` and `last`, both included."""
     assume FIRST_SEMESTER <= s <= LAST_SEMESTER
-    assume date(1900, 1, 1) <= first and last <= date(2200, 1, 1)
     start = semester_start(s)
     next_start = semester_start(s + 1)
     # `min` and `max` do not take dates (ISSUES.md)
@@ -96,7 +95,6 @@ def days_in(s: Int, first: Date, last: Date) -> Int:
 
 def late_interest(t: Terms, amount: Money, due: Date, until: Date, ecb: dict[Date, Percent]) -> Money:
     """Simple daily interest from the day after `due` to `until`, at the rate of each semester."""
-    assume date(1900, 1, 1) <= due <= date(2200, 1, 1) and until <= date(2200, 1, 1)
     first = due + 1
     rule "art. 4 c. 1" if until >= first:
         "Gli interessi moratori decorrono, senza che sia necessaria la costituzione in mora, dal giorno successivo alla scadenza del termine per il pagamento."

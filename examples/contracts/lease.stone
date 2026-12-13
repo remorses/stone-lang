@@ -31,10 +31,8 @@ class Lease:
 
 def realistic(l: Lease) -> Bool:
     """Domain limits, used as preconditions. A lease longer than 30 years is cut to 30
-    (art. 1573 c.c.), and its dates fall between 1900 and 2200: other inputs are not leases."""
-    return (date(1900, 1, 1) <= l.start <= date(2200, 1, 1)
-            and date(1900, 1, 1) <= l.first_due <= date(2200, 1, 1)
-            and 0 <= l.term_months <= 360)
+    (art. 1573 c.c.)."""
+    return 0 <= l.term_months <= 360
 
 
 def due_date(l: Lease, k: Int) -> Date:
@@ -116,7 +114,6 @@ def landlord_position(l: Lease, on: Date) -> Norm:
 
 
 def withdrawal_date(l: Lease, notice_sent: Date) -> Date:
-    assume date(1900, 1, 1) <= notice_sent <= date(2200, 1, 1)     # same date limits as `realistic`
     rule "art. 3 c. 6 L. 431/1998":
         "Il conduttore può recedere in qualsiasi momento dal contratto qualora ricorrano gravi motivi, previo avviso da recapitarsi tramite lettera raccomandata almeno sei mesi prima."
         return add_months(notice_sent, 6)

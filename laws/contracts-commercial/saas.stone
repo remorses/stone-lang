@@ -52,7 +52,7 @@ class Subscription:
 
 def realistic(s: Subscription) -> Bool:
     return (1 <= s.period_months <= 60 and 0 <= s.notice_days <= 365 and 1 <= s.invoice_months <= 12
-            and EPOCH <= s.order_date <= date(2100, 1, 1) and s.monthly_fee >= €0 and s.credit_cap >= 0%)
+            and s.order_date <= date(2100, 1, 1) and s.monthly_fee >= €0 and s.credit_cap >= 0%)
 
 
 def period_end(s: Subscription, k: Int) -> Date:
@@ -94,7 +94,7 @@ def end_date(s: Subscription) -> Date:
 
 def credits(s: Subscription, j: Int) -> Money:
     """Service credits earned in invoice period j (months j*n to j*n + n - 1 of the list)."""
-    assume realistic(s) and 0 <= j and all(measured(m) and EPOCH <= m.start <= date(2150, 1, 1) for m in s.months)
+    assume realistic(s) and 0 <= j and all(measured(m) for m in s.months)
     first = j * s.invoice_months
     earned = sum(month_credit(s.months[i], s.monthly_fee, s.credit_cap)
                  for i in range(first, first + s.invoice_months) if i < len(s.months))
@@ -102,14 +102,10 @@ def credits(s: Subscription, j: Int) -> Money:
 
 
 def may_terminate_for_sla(s: Subscription) -> Bool:
-    assume all(measured(m) and EPOCH <= m.start <= date(2150, 1, 1) for m in s.months)
+    assume all(measured(m) for m in s.months)
     rule "SLA §2.4":
         "If the Cloud Service does not meet the Target Uptime for two (2) out of any three (3) consecutive months and Customer notified Provider of the failures within 7 days of the end of each impacted month, Customer may immediately terminate the affected Order Form"
         return any(count(i for i in range(k, k + 3) if misses(s.months[i])) >= 2 for k in range(0, len(s.months) - 2))
-
-
-def billed(s: Subscription) -> Bool:
-    return all(EPOCH <= i.due <= date(2150, 1, 1) for i in s.invoices)
 
 
 def customer_in_breach(s: Subscription, on: Date) -> Bool:
@@ -126,7 +122,6 @@ def unpaid(i: Invoice, on: Date) -> Bool:
 
 
 def may_suspend(s: Subscription, on: Date) -> Bool:
-    assume billed(s)
     rule "CSA, Suspension":
         "If Customer (a) has an outstanding, undisputed balance on its account for more than 30 days [...] then Provider may temporarily suspend Customer's access to the Product"
         return any(not i.disputed and i.due + SUSPENSION_DAYS < on and unpaid(i, on) for i in s.invoices)
@@ -134,14 +129,12 @@ def may_suspend(s: Subscription, on: Date) -> Bool:
 
 def provider_in_breach(s: Subscription, on: Date) -> Bool:
     """The service is suspended on `on` and the provider has no right to suspend on that day."""
-    assume billed(s)
     match s.suspended_on:
         case None: return False
         case d: return d <= on and not may_suspend(s, on)
 
 
 def may_terminate_for_breach(n: Notice, cured_on: Optional[Date], on: Date) -> Bool:
-    assume EPOCH <= n.on <= date(2150, 1, 1)
     rule "CSA, Termination":
         "Either party may terminate [...] immediately: if the other party fails to cure a material breach [...] following 30 days notice"
         return n.on + CURE_DAYS <= on and not cured_by(cured_on, n.on + CURE_DAYS)
@@ -165,7 +158,6 @@ def non_renewal_deadline(s: Subscription, on: Date) -> Date:
 
 
 def oldest_unpaid(s: Subscription, on: Date) -> Optional[Date]:
-    assume billed(s)
     if any(not i.disputed and unpaid(i, on) for i in s.invoices):
         # `min` takes no dates: count days from EPOCH (ISSUES.md)
         return EPOCH + min(i.due - EPOCH for i in s.invoices if not i.disputed and unpaid(i, on))
@@ -174,14 +166,12 @@ def oldest_unpaid(s: Subscription, on: Date) -> Optional[Date]:
 
 
 def pay(s: Subscription, on: Date) -> Optional[Norm]:
-    assume billed(s)
     match oldest_unpaid(s, on):
         case None: return None
         case due: return must(s.customer, "pay the oldest undisputed invoice", by=due, else_="suspension of access after 30 days (CSA, Suspension)")
 
 
 def suspension(s: Subscription, on: Date) -> Norm:
-    assume billed(s)
     rule "CSA, Suspension" if may_suspend(s, on):
         return may(s.provider, "suspend the customer's access until the balance is paid")
     rule "CSA, Suspension" else:
@@ -189,7 +179,7 @@ def suspension(s: Subscription, on: Date) -> Norm:
 
 
 def duties(s: Subscription, on: Date) -> list[Optional[Norm]]:
-    assume billed(s) and realistic(s) and all(measured(m) and EPOCH <= m.start <= date(2150, 1, 1) for m in s.months)
+    assume realistic(s) and all(measured(m) for m in s.months)
     sla_exit = may(s.customer, "terminate the Order Form at once for missed uptime, with a prorated refund (SLA §2.4)")
     return [pay(s, on), suspension(s, on), sla_exit if may_terminate_for_sla(s) else None]
 
@@ -197,11 +187,10 @@ def duties(s: Subscription, on: Date) -> list[Optional[Norm]]:
 @check
 def suspension_only_against_a_breach(s: Subscription, on: Date):
     """Whenever the provider may suspend, the customer is in breach."""
-    assume billed(s) and len(s.invoices) <= 3
+    assume len(s.invoices) <= 3
     assert not may_suspend(s, on) or customer_in_breach(s, on)
 
 
 @check
 def never_both_in_breach(s: Subscription, on: Date):
-    assume billed(s)
     assert not (customer_in_breach(s, on) and provider_in_breach(s, on))

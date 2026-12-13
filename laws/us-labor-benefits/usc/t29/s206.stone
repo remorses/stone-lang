@@ -24,13 +24,8 @@ class Employee:
 
 
 def in_scope(on: Date) -> Bool:
-    """Model limit: the 1996 rate is the oldest one encoded; after 2200 is not a real case."""
-    return date(1997, 9, 1) <= on <= date(2200, 1, 1)
-
-
-def plausible(e: Employee) -> Bool:
-    """Real people: born and hired between 1900 and 2200."""
-    return date(1900, 1, 1) <= e.birth <= date(2200, 1, 1) and date(1900, 1, 1) <= e.hired <= date(2200, 1, 1)
+    """Model limit: the 1996 rate is the oldest one encoded."""
+    return date(1997, 9, 1) <= on
 
 
 def standard_rate(on: Date) -> Money:
@@ -54,13 +49,12 @@ def youth_wage_allowed(e: Employee, on: Date) -> Bool:
     """(g)(1) and (g)(5). "During the first 90 consecutive calendar days after such employee is
     initially employed": read as the day of hire plus the next 89 days. The statute does not say
     whether the day of hire counts; uncertain."""
-    assume plausible(e)
     return on < add_months(e.birth, YOUTH_AGE_MONTHS) and e.hired <= on < e.hired + YOUTH_DAYS
 
 
 def minimum_wage(e: Employee, on: Date) -> Money:
     """The lowest hourly rate the employer may lawfully pay `e` for work on `on`."""
-    assume in_scope(on) and plausible(e)
+    assume in_scope(on)
     rule "(a)(1)":
         "Every employer shall pay to each of his employees [...] wages at the following rates"
         return standard_rate(on)
@@ -72,13 +66,13 @@ def minimum_wage(e: Employee, on: Date) -> Money:
 def shortfall(e: Employee, on: Date, hours: Number, paid: Money) -> Money:
     """Unpaid minimum wages for one workweek. The workweek is the unit (29 CFR 776.4(a)), so
     pay above the minimum in some hours covers other hours of the same week."""
-    assume in_scope(on) and plausible(e)
+    assume in_scope(on)
     return max(minimum_wage(e, on) * hours - paid, $0)
 
 
 def pay_duty(e: Employee, employer: Text, on: Date, hours: Number, paid: Money) -> Norm:
     """The duty of (a) for one workweek, with the liability of 216(b) as the sanction."""
-    assume in_scope(on) and plausible(e)
+    assume in_scope(on)
     rule "(a), 216(b)":
         "shall be liable to the employee or employees affected in the amount of their unpaid minimum wages, or their unpaid overtime compensation, as the case may be, and in an additional equal amount as liquidated damages."
         return must(employer, "pay at least the minimum wage for every hour worked in the workweek",
@@ -88,7 +82,7 @@ def pay_duty(e: Employee, employer: Text, on: Date, hours: Number, paid: Money) 
 @check
 def youth_wage_never_above_standard(e: Employee, on: Date):
     """(g) only ever lowers the floor."""
-    assume in_scope(on) and plausible(e)
+    assume in_scope(on)
     assert minimum_wage(e, on) <= standard_rate(on)
 
 
@@ -103,6 +97,6 @@ def rate_never_falls(a: Date, b: Date):
 @check
 def adult_gets_standard_rate(e: Employee, on: Date):
     """Nobody aged 20 or more is paid the youth wage."""
-    assume in_scope(on) and plausible(e)
+    assume in_scope(on)
     assume on >= add_months(e.birth, YOUTH_AGE_MONTHS)
     assert minimum_wage(e, on) == standard_rate(on)

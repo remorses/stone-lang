@@ -52,8 +52,7 @@ MAX_DAYS = 18_250                       # 50 years of employment, below the 600 
 
 def realistic(o: Offer) -> Bool:
     return (date(2025, 1, 1) <= o.start <= date(2027, 12, 31) and o.salary >= $0
-            and 0 <= o.pto_hours_per_month <= o.pto_cap_hours and o.grant.shares >= 0
-            and date(1900, 1, 1) <= o.grant.vesting_start <= date(2200, 1, 1))
+            and 0 <= o.pto_hours_per_month <= o.pto_cap_hours and o.grant.shares >= 0)
 
 
 def hourly_rate(o: Offer) -> Money:

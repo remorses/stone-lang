@@ -47,8 +47,8 @@ class Nda:
 
 
 def realistic(n: Nda) -> Bool:
-    """Dates 1900-2150 and a Term of Confidentiality under 100 years."""
-    return date(1900, 1, 1) <= n.effective <= date(2150, 1, 1) and months_ok(n.secrecy_months)
+    """A Term of Confidentiality under 100 years."""
+    return months_ok(n.secrecy_months)
 
 
 def months_ok(m: Optional[Int]) -> Bool:

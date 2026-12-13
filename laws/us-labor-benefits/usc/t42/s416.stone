@@ -15,7 +15,7 @@ class Person:
 
 
 def realistic(p: Person) -> Bool:
-    return date(1900, 1, 1) <= p.birth <= date(2100, 1, 1)
+    return p.birth <= date(2100, 1, 1)
 
 
 def attains(p: Person, months: Int) -> Date:

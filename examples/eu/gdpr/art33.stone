@@ -34,9 +34,8 @@ def max_fine(o: Organisation) -> Money:
 
 
 def in_scope(b: Breach) -> Bool:
-    """Domain limit, used as a precondition: the GDPR applies from 25 May 2018 (art. 99(2));
-    awareness after 2200 is not a real case."""
-    return date(2018, 5, 25) <= b.aware_on <= date(2200, 1, 1)
+    """Domain limit, used as a precondition: the GDPR applies from 25 May 2018 (art. 99(2))."""
+    return date(2018, 5, 25) <= b.aware_on
 
 
 def deadline(b: Breach) -> Date:

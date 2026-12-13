@@ -54,7 +54,7 @@ TEXT_IN_FORCE = date(2024, 12, 14)
 
 def plausible(s: Speeding) -> Bool:
     """Domain: today's text, a real limit (c. 1: at most 150 km/h), a real speed and time."""
-    return (TEXT_IN_FORCE <= s.on <= date(2200, 1, 1) and 0 <= s.minute < 1440
+    return (TEXT_IN_FORCE <= s.on and 0 <= s.minute < 1440
             and 5 <= s.limit_kmh <= 150 and 0 <= s.measured_kmh <= 500)
 
 

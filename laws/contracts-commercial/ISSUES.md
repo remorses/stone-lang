@@ -210,6 +210,8 @@ them only there to bound dates.
 **Proposal**: `min`/`max` on `Date` (plain and aggregate); a project-wide date domain
 (`stone.toml` or a module constant the checker reads) instead of per-function assumes.
 
+**Resolved (2026-12-13):** input dates and `today()` now lie in 1900-01-01 to 2199-12-31 for both `stone run` and `stone check` (docs/spec.md section 3, Dates); computed dates keep years -9999 to 9999. The date bounds of this pack are gone (`in_range`, `maybe_in_range`, `dated`, `billed`, `<= date(2150, 1, 1)`), and 24 `unknown` preconditions with them.
+
 ## 8. Interest over periods: no power, no day counts, no period split
 
 - **Power.** A French installment is `P * i * (1+i)^n / ((1+i)^n - 1)`. There is no `**`, so

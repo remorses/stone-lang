@@ -101,6 +101,10 @@ struct Body {
 }
 
 impl Body {
+    fn span(&self, span: Span) -> Span {
+        Span { row: self.row.as_ref().and_then(|(_, item)| item.span.row), ..span }
+    }
+
     fn lookup(&self, name: &str) -> Option<LocalId> {
         self.scopes.iter().rev().find_map(|s| s.get(name).copied())
     }
@@ -133,7 +137,6 @@ enum MatchKind {
 struct Citations {
     span: Span,
     beats: Vec<ast::StrLit>,
-    row: Option<(Span, usize)>,
 }
 
 struct Checker<'a> {
@@ -654,7 +657,7 @@ impl<'a> Checker<'a> {
         let mut rules = vec![];
         for s in stmts {
             match s {
-                ast::Stmt::Rule(r) => rules.push(self.lower_rule(b, fi, r, None)),
+                ast::Stmt::Rule(r) => rules.push(self.lower_rule(b, fi, r)),
                 ast::Stmt::RuleLoop { var, iter, body, .. } => {
                     if let Some(other) = body.iter().find(|stmt| !matches!(stmt, ast::Stmt::Rule(_))) {
                         self.err("rule", "a rule loop may contain only rules", head(other));
@@ -675,20 +678,23 @@ impl<'a> Checker<'a> {
                     self.check_unbound(b, var);
                     let id = b.bind(&var.name, *elem.clone(), var.span);
                     for (i, row) in rows.into_iter().enumerate() {
-                        let item = row_literal(&self.p, row, elem, var.span).unwrap_or_else(|| {
-                            let index = mk(K::Lit(Lit::Int(i.into())), Type::Int, var.span);
-                            mk(K::Index { base: Box::new(table.clone()), index: Box::new(index) }, *elem.clone(), var.span)
+                        let site = Span { row: Some(i as u32), ..header };
+                        let item = row_literal(&self.p, row, elem, site).unwrap_or_else(|| {
+                            let index = mk(K::Lit(Lit::Int(i.into())), Type::Int, site);
+                            mk(K::Index { base: Box::new(table.clone()), index: Box::new(index) }, *elem.clone(), site)
                         });
                         b.row = Some((id, item));
                         let start = self.diags.len();
                         for stmt in body {
                             if let ast::Stmt::Rule(r) = stmt {
-                                rules.push(self.lower_rule(b, fi, r, Some((header, i))));
+                                rules.push(self.lower_rule(b, fi, r));
                             }
                         }
                         if self.diags.len() > start {
                             for d in &mut self.diags[start..] {
-                                d.labels.push((header, format!("rule loop row {i}")));
+                                if !d.labels.iter().any(|(s, _)| s.row.is_some()) {
+                                    d.labels.push((site, String::new()));
+                                }
                             }
                             break;
                         }
@@ -725,11 +731,12 @@ impl<'a> Checker<'a> {
         Some(s)
     }
 
-    fn lower_rule(&mut self, b: &mut Body, fi: usize, r: &'a ast::Rule, row: Option<(Span, usize)>) -> ir::Rule {
+    fn lower_rule(&mut self, b: &mut Body, fi: usize, r: &'a ast::Rule) -> ir::Rule {
         b.at_start = false;
+        let row = b.row.as_ref().map(|(_, item)| item.span);
         let cite = self.citation(b, &r.cite).unwrap_or_default();
         let beats = r.beats.iter().filter_map(|e| self.citation(b, e).map(|value| ast::StrLit { value, span: e.span })).collect();
-        self.beats[fi].push(Citations { span: r.cite.span, beats, row });
+        self.beats[fi].push(Citations { span: row.unwrap_or(r.cite.span), beats });
         let (cond, is_else) = match &r.cond {
             ast::RuleCond::Always => (None, false),
             ast::RuleCond::If(e) => (Some(self.check(b, e, &Type::Bool)), false),
@@ -752,7 +759,7 @@ impl<'a> Checker<'a> {
             quote: r.quote.as_ref().map(|q| q.value.clone()),
             body,
             origin: self.p.funcs[fi].qualified.clone(),
-            span: r.span,
+            span: row.unwrap_or(r.span),
         }
     }
 
@@ -834,7 +841,7 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Assert { cond, span } => {
                 let cond = self.check(b, cond, &Type::Bool);
-                out.push(ir::Stmt::Assert { cond, span: *span });
+                out.push(ir::Stmt::Assert { cond, span: b.span(*span) });
                 false
             }
             ast::Stmt::Assume { cond, span } => {
@@ -1046,8 +1053,8 @@ impl<'a> Checker<'a> {
                         known.dedup();
                         let mut d = Diagnostic::error("rule", format!("no rule \"{}\" in this rule group", c.value), c.span)
                             .with_note(format!("rules of `{}`: {}", f.name, known.join(", ")));
-                        if let Some((header, row)) = cites_to_resolve.row {
-                            d.labels.push((header, format!("rule loop row {row}")));
+                        if cites_to_resolve.span.row.is_some() {
+                            d.labels.push((cites_to_resolve.span, String::new()));
                         }
                         self.diags.push(d);
                     }
@@ -1059,10 +1066,7 @@ impl<'a> Checker<'a> {
             }
             let elses: Vec<_> = g.rules.iter().zip(&pending).filter(|(r, _)| r.is_else).map(|(_, c)| c).collect();
             if elses.len() > 1 {
-                let mut d = Diagnostic::error("rule", "a rule group has at most one `else` rule", elses[1].span).with_label(elses[0].span, "first `else` rule");
-                if let Some((header, row)) = elses[1].row {
-                    d.labels.push((header, format!("rule loop row {row}")));
-                }
+                let d = Diagnostic::error("rule", "a rule group has at most one `else` rule", elses[1].span).with_label(elses[0].span, "first `else` rule");
                 self.diags.push(d);
             }
         }
@@ -1145,7 +1149,7 @@ impl<'a> Checker<'a> {
     }
 
     fn infer(&mut self, b: &mut Body, e: &'a ast::Expr) -> ir::Expr {
-        let span = e.span;
+        let span = b.span(e.span);
         match &e.kind {
             A::Int(s) => match s.parse::<BigInt>() {
                 Ok(n) => mk(K::Lit(Lit::Int(n)), Type::Int, span),

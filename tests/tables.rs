@@ -158,7 +158,7 @@ def dynamic(name: Text) -> Int:
         │
      13 │     for x in ROWS:
         │     ──────┬──────
-        │           ╰──────── rule loop row 0
+        │           ╰──────── row 0
     ────╯
     [rule] Error: no rule "missing" in this rule group
         ╭─[ law.stone:10:45 ]
@@ -169,9 +169,33 @@ def dynamic(name: Text) -> Int:
         │
       9 │     for x in ROWS:
         │     ──────┬──────
-        │           ╰──────── rule loop row 1
+        │           ╰──────── row 1
         │
         │ Note: rules of `broken`: "base", "override"
     ────╯
+    "#);
+}
+
+#[test]
+fn overlapping_rows_keep_distinct_source_locations() {
+    let c = compile_sources(&[("law", r#"
+LIMITS = [10, 20]
+def amount() -> Int:
+    for limit in LIMITS:
+        rule "table": return limit
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let p = &c.program;
+    let e = eval::call(p, p.find_func("amount").unwrap(), vec![]).unwrap_err();
+    let report = analysis::analyze(p, &analysis::Options::default());
+    let mut errors = vec![e.diagnostic().clone()];
+    errors.extend(report.diagnostics);
+    let rendered = c.sources.render(&errors);
+    let labels: Vec<_> = rendered.lines().filter_map(|line| line.split_once("row ").map(|(_, text)| text)).collect();
+    insta::assert_snapshot!(labels.join("\n"), @r#"
+    0: "table" gives 10
+    1: "table" gives 20
+    0: "table" gives 10
+    1: "table" gives 20
     "#);
 }

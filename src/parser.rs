@@ -98,7 +98,7 @@ impl Parser<'_> {
 
     /// From `start` to the end of the last consumed token.
     fn span_from(&self, start: Span) -> Span {
-        Span { file: self.file, start: start.start, end: self.last_end.max(start.end) }
+        Span { file: self.file, end: self.last_end.max(start.end), ..start }
     }
 
     fn describe(&self, t: Token) -> String {

@@ -11,16 +11,18 @@ pub struct Span {
     pub file: FileId,
     pub start: u32,
     pub end: u32,
+    /// Distinguish rules generated from the same loop in diagnostics.
+    pub row: Option<u32>,
 }
 
 impl Span {
     pub fn new(file: FileId, start: usize, end: usize) -> Span {
-        Span { file, start: start as u32, end: end as u32 }
+        Span { file, start: start as u32, end: end as u32, row: None }
     }
 
     /// Smallest span covering both.
     pub fn to(self, other: Span) -> Span {
-        Span { file: self.file, start: self.start.min(other.start), end: self.end.max(other.end) }
+        Span { start: self.start.min(other.start), end: self.end.max(other.end), ..self }
     }
 }
 
@@ -129,7 +131,9 @@ impl SourceMap {
                 let p = self.get(span.file).path.clone();
                 // Multi-line spans (a whole rule or `if`) are shown by their first line only.
                 let mut label = Label::new((p, self.first_line(*span)));
-                if !text.is_empty() {
+                if let Some(i) = span.row {
+                    label = label.with_message(if text.is_empty() { format!("row {i}") } else { format!("row {i}: {text}") });
+                } else if !text.is_empty() {
                     label = label.with_message(text);
                 }
                 report = report.with_label(label);

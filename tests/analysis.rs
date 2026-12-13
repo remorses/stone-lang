@@ -785,7 +785,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     conflict law.salt_cap rule group: proved
     gap law.salt_cap rule group: proved
     dead-rule law.salt_cap rule "(6)(B)": proved
-    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,565), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,152), year = 2029
+    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$350,001), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$264,263), year = 2025
 
     [gap] Error: no rule of `limitation_amount` applies
         ╭─[ law.stone:19:5 ]
@@ -812,7 +812,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
-        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,565), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,152), year = 2029
+        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$350,001), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$264,263), year = 2025
     ────╯
     "#);
 }

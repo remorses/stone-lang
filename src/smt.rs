@@ -246,17 +246,18 @@ impl Terms {
         self.junction(Op::Or, xs)
     }
 
-    /// Flattened, deduplicated and sorted `and`/`or`; `x` with `not x` folds.
+    /// Flatten small junctions. Keep long prefixes shared across successive guards.
     fn junction(&mut self, op: Op, xs: impl IntoIterator<Item = TermId>) -> TermId {
         let unit = op == Op::And;
+        const FLATTEN_LIMIT: usize = 8;
         let mut out: Vec<TermId> = Vec::new();
         let mut seen = HashSet::new();
         for x in xs {
             let flat = match self.node(x) {
-                Node::App(o, ys) if *o == op => ys.clone(),
-                _ => vec![x],
+                Node::App(o, ys) if *o == op && ys.len() <= FLATTEN_LIMIT => ys.as_slice(),
+                _ => std::slice::from_ref(&x),
             };
-            for y in flat {
+            for &y in flat {
                 match self.as_bool(y) {
                     Some(b) if b == unit => continue,
                     Some(_) => return self.bool(!unit),
@@ -557,7 +558,7 @@ impl Terms {
 
     /// Reachable terms, children before parents. Iterative: terms can be deep.
     fn post_order(&self, roots: impl Iterator<Item = TermId>) -> Vec<TermId> {
-        let mut seen = HashSet::new();
+        let mut seen = vec![false; self.nodes.len()];
         let mut out = Vec::new();
         let mut stack: Vec<(TermId, bool)> = roots.map(|t| (t, false)).collect();
         stack.reverse();
@@ -566,12 +567,12 @@ impl Terms {
                 out.push(t);
                 continue;
             }
-            if !seen.insert(t) {
+            if std::mem::replace(&mut seen[t.0 as usize], true) {
                 continue;
             }
             stack.push((t, true));
             for &c in self.children(t).iter().rev() {
-                if !seen.contains(&c) {
+                if !seen[c.0 as usize] {
                     stack.push((c, false));
                 }
             }

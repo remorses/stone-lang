@@ -1,0 +1,153 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from it.tuir.art77 import Company, ires, ires_rate
+from it.tuir.art84 import Loss, Sale, deduction
+
+
+test "art77.bank ires":
+    c = Company(
+        name="Banca Esempio S.p.A.",
+        period=2025,
+        net_income=€1_000_000,
+        credit_or_financial=True,
+    )
+    assert ires(c) == €275_000
+
+
+test "art77.bank ires_rate":
+    c = Company(
+        name="Banca Esempio S.p.A.",
+        period=2025,
+        net_income=€1_000_000,
+        credit_or_financial=True,
+    )
+    assert ires_rate(c) == 27.5%
+
+
+test "art77.ordinary ires":
+    c = Company(
+        name="Esempio S.r.l.",
+        period=2025,
+        net_income=€1_000_000,
+        credit_or_financial=False,
+    )
+    assert ires(c) == €240_000
+
+
+test "art84.ordinary deduction":
+    c = it.tuir.art84.Company(
+        founded=2015,
+        period=2025,
+        income=€100_000,
+        losses=[Loss(year=2022, remaining=€90_000, new_activity=False)],
+        sale=None,
+        activity_changes=[],
+        revenue={},
+        staff_costs={},
+        appraisal=None,
+        book_equity=€0,
+        contributions_24m=€0,
+    )
+    result = deduction(c)
+    assert result.startup == €0
+    assert result.ordinary == €80_000
+
+
+test "art84.startup deduction":
+    c = it.tuir.art84.Company(
+        founded=2023,
+        period=2026,
+        income=€100_000,
+        losses=[
+            Loss(year=2023, remaining=€30_000, new_activity=True),
+            Loss(year=2024, remaining=€90_000, new_activity=False),
+        ],
+        sale=None,
+        activity_changes=[],
+        revenue={},
+        staff_costs={},
+        appraisal=None,
+        book_equity=€0,
+        contributions_24m=€0,
+    )
+    result = deduction(c)
+    assert result.startup == €30_000
+    assert result.ordinary == €70_000
+
+
+test "art84.sale-alive deduction":
+    c = it.tuir.art84.Company(
+        founded=2015,
+        period=2025,
+        income=€100_000,
+        losses=[
+            Loss(year=2022, remaining=€90_000, new_activity=False),
+            Loss(year=2024, remaining=€10_000, new_activity=False),
+        ],
+        sale=Sale(year=2024, second_half=False),
+        activity_changes=[2025],
+        revenue={2021: €700_000, 2022: €600_000, 2023: €500_000},
+        staff_costs={2021: €190_000, 2022: €210_000, 2023: €200_000},
+        appraisal=€60_000,
+        book_equity=€50_000,
+        contributions_24m=€10_000,
+    )
+    result = deduction(c)
+    assert result.startup == €0
+    assert result.ordinary == €50_000
+
+
+test "art84.sale-dead deduction":
+    c = it.tuir.art84.Company(
+        founded=2015,
+        period=2025,
+        income=€100_000,
+        losses=[
+            Loss(year=2022, remaining=€90_000, new_activity=False),
+            Loss(year=2024, remaining=€10_000, new_activity=False),
+        ],
+        sale=Sale(year=2024, second_half=False),
+        activity_changes=[2025],
+        revenue={2021: €700_000, 2022: €600_000, 2023: €100_000},
+        staff_costs={2021: €190_000, 2022: €210_000, 2023: €200_000},
+        appraisal=€60_000,
+        book_equity=€50_000,
+        contributions_24m=€10_000,
+    )
+    result = deduction(c)
+    assert result.startup == €0
+    assert result.ordinary == €10_000
+
+
+test "art84.conflict deduction":
+    c = it.tuir.art84.Company(
+        founded=2021,
+        period=2025,
+        income=€100_000,
+        losses=[Loss(year=2022, remaining=€50_000, new_activity=True)],
+        sale=Sale(year=2024, second_half=False),
+        activity_changes=[2024],
+        revenue={2021: €400_000, 2022: €300_000, 2023: €50_000},
+        staff_costs={2021: €100_000, 2022: €100_000, 2023: €10_000},
+        appraisal=None,
+        book_equity=€80_000,
+        contributions_24m=€0,
+    )
+    assert fails(deduction(c), "conflict")
+
+
+test "art84.young deduction":
+    c = it.tuir.art84.Company(
+        founded=2022,
+        period=2024,
+        income=€100_000,
+        losses=[Loss(year=2022, remaining=€50_000, new_activity=False)],
+        sale=Sale(year=2023, second_half=False),
+        activity_changes=[2023],
+        revenue={2022: €200_000},
+        staff_costs={2022: €80_000},
+        appraisal=None,
+        book_equity=€120_000,
+        contributions_24m=€0,
+    )
+    assert fails(deduction(c), "missing-key")

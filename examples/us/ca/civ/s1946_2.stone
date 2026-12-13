@@ -168,6 +168,7 @@ def relocation(p: Property, t: Termination) -> Optional[Norm]:
         return None
 
 
+@expect("check-failed", "12 months of occupancy are not enough: exemptions of (e) remain, for example (e)(7) for a certificate of occupancy in the last 15 years.")
 @check
 def every_long_tenancy_needs_cause(p: Property, t: Termination):
     """Expected to fail: 12 months of occupancy are not enough; the exemptions of (e) remain."""

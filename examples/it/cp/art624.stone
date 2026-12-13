@@ -76,6 +76,7 @@ def more_circumstances_never_lower_prison(a: Theft, b: Theft):
     assert sentence(a).max_months <= sentence(b).max_months
 
 
+@expect("check-failed", "One art. 625 c. 1 circumstance has a minimum fine of 927 euro, two have 206 euro (c. 2): L. 103/2017 raised the fines of c. 1 only.")
 @check
 def more_circumstances_never_lower_fine(a: Theft, b: Theft):
     """Fails: one circumstance costs at least €927, two cost at least €206."""

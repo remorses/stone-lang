@@ -1,0 +1,189 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from contracts.escrow import Escrow, Event, final_state
+from contracts.lease import Lease, Payment, amount_owed, deposit_lawful, duties, withdrawal_date
+
+
+test "lease.march20 amount_owed":
+    l = Lease(
+        landlord="Maria Rossi",
+        tenant="Luca Bianchi",
+        start=date(2026, 1, 1),
+        term_months=48,
+        monthly_rent=€900,
+        first_due=date(2026, 1, 5),
+        grace_days=3,
+        late_fee_per_day=€10,
+        late_fee_cap=€150,
+        deposit=€2_700,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 1, 4)),
+            Payment(installment=1, paid_on=date(2026, 2, 12)),
+        ],
+    )
+    assert amount_owed(l, date(2026, 3, 20)) == €1_060
+
+
+test "lease.march30 amount_owed":
+    l = Lease(
+        landlord="Maria Rossi",
+        tenant="Luca Bianchi",
+        start=date(2026, 1, 1),
+        term_months=48,
+        monthly_rent=€900,
+        first_due=date(2026, 1, 5),
+        grace_days=3,
+        late_fee_per_day=€10,
+        late_fee_cap=€150,
+        deposit=€2_700,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 1, 4)),
+            Payment(installment=1, paid_on=date(2026, 2, 12)),
+        ],
+    )
+    assert amount_owed(l, date(2026, 3, 30)) == €1_090
+
+
+test "lease.march30 duties":
+    l = Lease(
+        landlord="Maria Rossi",
+        tenant="Luca Bianchi",
+        start=date(2026, 1, 1),
+        term_months=48,
+        monthly_rent=€900,
+        first_due=date(2026, 1, 5),
+        grace_days=3,
+        late_fee_per_day=€10,
+        late_fee_cap=€150,
+        deposit=€2_700,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 1, 4)),
+            Payment(installment=1, paid_on=date(2026, 2, 12)),
+        ],
+    )
+    result = duties(l, date(2026, 3, 30))
+    assert len(result) == 6
+    assert result[0].kind == "must"
+    assert result[0].action == "pay the next monthly rent"
+    assert result[0].by == date(2026, 4, 5)
+    assert is_pending(result[0])
+    assert result[1].kind == "must"
+    assert result[1].action == "pay the arrears and late fees"
+    assert result[1].by == date(2026, 3, 30)
+    assert is_pending(result[1])
+    assert result[2].kind == "must_not"
+    assert result[2].action == "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)"
+    assert result[2].by is None
+    assert is_pending(result[2])
+    assert result[3].kind == "may"
+    assert result[3].action == "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)"
+    assert result[3].by is None
+    assert is_pending(result[3])
+    assert result[4].kind == "may"
+    assert result[4].action == "ask the court to terminate the lease for non-payment"
+    assert result[4].by is None
+    assert is_pending(result[4])
+    assert result[5].kind == "must"
+    assert result[5].action == "return the deposit with legal interest (Contract §6)"
+    assert result[5].by == date(2030, 1, 31)
+    assert is_pending(result[5])
+
+
+test "lease.withdraw withdrawal_date":
+    l = Lease(
+        landlord="Maria Rossi",
+        tenant="Luca Bianchi",
+        start=date(2026, 1, 1),
+        term_months=48,
+        monthly_rent=€900,
+        first_due=date(2026, 1, 5),
+        grace_days=3,
+        late_fee_per_day=€10,
+        late_fee_cap=€150,
+        deposit=€2_700,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 1, 4)),
+            Payment(installment=1, paid_on=date(2026, 2, 12)),
+        ],
+    )
+    assert withdrawal_date(l, date(2026, 8, 31)) == date(2027, 2, 28)
+
+
+test "lease.deposit deposit_lawful":
+    l = Lease(
+        landlord="Maria Rossi",
+        tenant="Luca Bianchi",
+        start=date(2026, 1, 1),
+        term_months=48,
+        monthly_rent=€900,
+        first_due=date(2026, 1, 5),
+        grace_days=3,
+        late_fee_per_day=€10,
+        late_fee_cap=€150,
+        deposit=€2_700,
+        payments=[
+            Payment(installment=0, paid_on=date(2026, 1, 4)),
+            Payment(installment=1, paid_on=date(2026, 2, 12)),
+        ],
+    )
+    assert deposit_lawful(l)
+
+
+test "escrow.happy final_state":
+    e = Escrow(
+        buyer="Alice",
+        seller="Bob",
+        price=€1_200,
+        pay_by=date(2026, 5, 10),
+        deliver_by=date(2026, 5, 31),
+    )
+    events = [
+        Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_200),
+        Event(kind=CONFIRM_DELIVERY, on=date(2026, 5, 20), amount=€0),
+    ]
+    assert final_state(e, events) == COMPLETE
+
+
+test "escrow.refund final_state":
+    e = Escrow(
+        buyer="Alice",
+        seller="Bob",
+        price=€1_200,
+        pay_by=date(2026, 5, 10),
+        deliver_by=date(2026, 5, 31),
+    )
+    events = [
+        Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_200),
+        Event(kind=REFUND_REQUEST, on=date(2026, 6, 2), amount=€0),
+    ]
+    assert final_state(e, events) == REFUNDED
+
+
+test "escrow.early-refund final_state":
+    e = Escrow(
+        buyer="Alice",
+        seller="Bob",
+        price=€1_200,
+        pay_by=date(2026, 5, 10),
+        deliver_by=date(2026, 5, 31),
+    )
+    events = [
+        Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_200),
+        Event(kind=REFUND_REQUEST, on=date(2026, 5, 20), amount=€0),
+    ]
+    assert final_state(e, events) == AWAITING_DELIVERY
+
+
+test "escrow.wrong-amount final_state":
+    e = Escrow(
+        buyer="Alice",
+        seller="Bob",
+        price=€1_200,
+        pay_by=date(2026, 5, 10),
+        deliver_by=date(2026, 5, 31),
+    )
+    events = [
+        Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_000),
+        Event(kind=CONFIRM_DELIVERY, on=date(2026, 5, 20), amount=€0),
+    ]
+    assert final_state(e, events) == EXPIRED

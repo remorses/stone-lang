@@ -1,0 +1,91 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from it.cp.art624 import Theft, ex_officio, sentence
+
+
+test "art624.simple sentence":
+    t = Theft(
+        violence_or_fraud=False,
+        armed=False,
+        dexterity=False,
+        group_or_disguised=False,
+        luggage=False,
+        public_place=False,
+        public_trust=False,
+        infrastructure=False,
+        livestock=False,
+        public_transport=False,
+        cash_machine=False,
+        art61_circumstance=False,
+        victim_incapable=False,
+    )
+    result = sentence(t)
+    assert result.min_months == 6
+    assert result.max_months == 36
+    assert result.min_fine == €154
+    assert result.max_fine == €516
+
+
+test "art624.one sentence":
+    t = Theft(
+        violence_or_fraud=False,
+        armed=False,
+        dexterity=True,
+        group_or_disguised=False,
+        luggage=False,
+        public_place=False,
+        public_trust=False,
+        infrastructure=False,
+        livestock=False,
+        public_transport=False,
+        cash_machine=False,
+        art61_circumstance=False,
+        victim_incapable=False,
+    )
+    result = sentence(t)
+    assert result.min_months == 24
+    assert result.max_months == 72
+    assert result.min_fine == €927
+    assert result.max_fine == €1_500
+
+
+test "art624.two sentence":
+    t = Theft(
+        violence_or_fraud=False,
+        armed=False,
+        dexterity=True,
+        group_or_disguised=False,
+        luggage=False,
+        public_place=False,
+        public_trust=False,
+        infrastructure=False,
+        livestock=False,
+        public_transport=True,
+        cash_machine=False,
+        art61_circumstance=False,
+        victim_incapable=False,
+    )
+    result = sentence(t)
+    assert result.min_months == 36
+    assert result.max_months == 120
+    assert result.min_fine == €206
+    assert result.max_fine == €1_549
+
+
+test "art624.two ex_officio":
+    t = Theft(
+        violence_or_fraud=False,
+        armed=False,
+        dexterity=True,
+        group_or_disguised=False,
+        luggage=False,
+        public_place=False,
+        public_trust=False,
+        infrastructure=False,
+        livestock=False,
+        public_transport=True,
+        cash_machine=False,
+        art61_circumstance=False,
+        victim_incapable=False,
+    )
+    assert not ex_officio(t)

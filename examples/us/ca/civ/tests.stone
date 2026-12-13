@@ -1,0 +1,530 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from us.ca.civ.s1671 import Estimate, enforceable
+from us.ca.civ.s1946_2 import Termination, just_cause_required, relocation
+from us.ca.civ.s1947_12 import CpiTable, Property, Published, cost_of_living_change
+from us.ca.civ.s1950_5 import Landlord, Security, deposit_cap, lawful, photos_at_move_in
+
+
+test "s1950_5.furnished deposit_cap" at date(2024, 6, 30):
+    s = Security(
+        monthly_rent=$2_000,
+        total=$0,
+        advance_rent=$0,
+        term_months=12,
+        furnished=True,
+        waterbed=False,
+        service_member=False,
+        service_member_exception=False,
+    )
+    l = Landlord(
+        name="Pacific Crest Apartments, Inc.",
+        kind=CORPORATION,
+        rental_properties=6,
+        units_offered=240,
+    )
+    assert deposit_cap(s, l) == $6_000
+
+
+test "s1950_5.furnished deposit_cap at 2024-07-01" at date(2024, 7, 1):
+    s = Security(
+        monthly_rent=$2_000,
+        total=$0,
+        advance_rent=$0,
+        term_months=12,
+        furnished=True,
+        waterbed=False,
+        service_member=False,
+        service_member_exception=False,
+    )
+    l = Landlord(
+        name="Pacific Crest Apartments, Inc.",
+        kind=CORPORATION,
+        rental_properties=6,
+        units_offered=240,
+    )
+    assert deposit_cap(s, l) == $2_000
+
+
+test "s1950_5.small deposit_cap" at date(2025, 1, 1):
+    s = Security(
+        monthly_rent=$2_000,
+        total=$0,
+        advance_rent=$0,
+        term_months=12,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        service_member_exception=False,
+    )
+    l = Landlord(name="Daniel Ortiz", kind=NATURAL_PERSON, rental_properties=1, units_offered=1)
+    assert deposit_cap(s, l) == $4_000
+
+
+test "s1950_5.service-member deposit_cap" at date(2025, 1, 1):
+    s = Security(
+        monthly_rent=$2_000,
+        total=$0,
+        advance_rent=$0,
+        term_months=12,
+        furnished=False,
+        waterbed=False,
+        service_member=True,
+        service_member_exception=False,
+    )
+    l = Landlord(name="Daniel Ortiz", kind=NATURAL_PERSON, rental_properties=1, units_offered=1)
+    assert deposit_cap(s, l) == $2_000
+
+
+test "s1950_5.deposit lawful" at date(2024, 6, 1):
+    s = Security(
+        monthly_rent=$2_000,
+        total=$5_000,
+        advance_rent=$0,
+        term_months=12,
+        furnished=True,
+        waterbed=False,
+        service_member=False,
+        service_member_exception=False,
+    )
+    l = Landlord(
+        name="Pacific Crest Apartments, Inc.",
+        kind=CORPORATION,
+        rental_properties=6,
+        units_offered=240,
+    )
+    assert lawful(s, l)
+
+
+test "s1950_5.deposit lawful at 2024-08-01" at date(2024, 8, 1):
+    s = Security(
+        monthly_rent=$2_000,
+        total=$5_000,
+        advance_rent=$0,
+        term_months=12,
+        furnished=True,
+        waterbed=False,
+        service_member=False,
+        service_member_exception=False,
+    )
+    l = Landlord(
+        name="Pacific Crest Apartments, Inc.",
+        kind=CORPORATION,
+        rental_properties=6,
+        units_offered=240,
+    )
+    assert not lawful(s, l)
+
+
+test "s1950_5.photos photos_at_move_in":
+    assert not photos_at_move_in(date(2024, 9, 1))
+
+
+test "s1671.orozco enforceable":
+    e = Estimate(impracticable=False, reasonable_endeavor=False, unreasonable_when_made=False)
+    assert not enforceable(DWELLING_LEASE, e)
+
+
+test "s1947_12.la cost_of_living_change" at date(2025, 9, 1):
+    t = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert cost_of_living_change(t, LOS_ANGELES) == 0.03
+
+
+test "s1947_12.sf cost_of_living_change" at date(2025, 9, 1):
+    t = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert cost_of_living_change(t, SAN_FRANCISCO) == 0.013
+
+
+test "s1947_12.la cost_of_living_change at 2020-06-01" at date(2020, 6, 1):
+    t = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert cost_of_living_change(t, LOS_ANGELES) == 636 / 91315
+
+
+test "s1947_12.la cost_of_living_change at 2020-09-01" at date(2020, 9, 1):
+    t = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert cost_of_living_change(t, LOS_ANGELES) == 0.007
+
+
+test "s1947_12.la cost_of_living_change at 2019-01-01" at date(2019, 1, 1):
+    t = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert fails(cost_of_living_change(t, LOS_ANGELES), "repealed")
+
+
+test "s1946_2.remodel relocation" at date(2026, 1, 15):
+    p = Property(
+        region=LOS_ANGELES,
+        owner=Landlord(
+            name="Pacific Crest Apartments, Inc.",
+            kind=CORPORATION,
+            rental_properties=6,
+            units_offered=240,
+        ),
+        occupancy_certificate=date(1998, 5, 1),
+        separately_alienable=False,
+        exemption_notice=False,
+        affordable=False,
+        dormitory=False,
+        stricter_local_control=False,
+        owner_occupied_duplex=False,
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=SUBSTANTIAL_REMODEL,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    item = relocation(p, t)
+    assert item is not None
+    assert item.kind == "must"
+    assert item.action == "pay relocation assistance of one month's rent"
+    assert item.by == date(2026, 1, 30)
+    assert is_pending(item)
+
+
+test "s1946_2.remodel-waiver relocation" at date(2026, 1, 15):
+    p = Property(
+        region=LOS_ANGELES,
+        owner=Landlord(
+            name="Pacific Crest Apartments, Inc.",
+            kind=CORPORATION,
+            rental_properties=6,
+            units_offered=240,
+        ),
+        occupancy_certificate=date(1998, 5, 1),
+        separately_alienable=False,
+        exemption_notice=False,
+        affordable=False,
+        dormitory=False,
+        stricter_local_control=False,
+        owner_occupied_duplex=False,
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=SUBSTANTIAL_REMODEL,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=True,
+    )
+    item = relocation(p, t)
+    assert item is not None
+    assert item.kind == "must"
+    assert item.action == "waive in writing the rent of the final month, before it is due"
+    assert item.by == date(2026, 3, 1)
+    assert is_pending(item)
+
+
+test "s1946_2.new-building relocation" at date(2026, 1, 15):
+    p = Property(
+        region=LOS_ANGELES,
+        owner=Landlord(
+            name="Pacific Crest Apartments, Inc.",
+            kind=CORPORATION,
+            rental_properties=6,
+            units_offered=240,
+        ),
+        occupancy_certificate=date(2016, 5, 1),
+        separately_alienable=False,
+        exemption_notice=False,
+        affordable=False,
+        dormitory=False,
+        stricter_local_control=False,
+        owner_occupied_duplex=False,
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=SUBSTANTIAL_REMODEL,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    assert relocation(p, t) is None
+
+
+test "s1946_2.new-building just_cause_required" at date(2026, 1, 15):
+    p = Property(
+        region=LOS_ANGELES,
+        owner=Landlord(
+            name="Pacific Crest Apartments, Inc.",
+            kind=CORPORATION,
+            rental_properties=6,
+            units_offered=240,
+        ),
+        occupancy_certificate=date(2016, 5, 1),
+        separately_alienable=False,
+        exemption_notice=False,
+        affordable=False,
+        dormitory=False,
+        stricter_local_control=False,
+        owner_occupied_duplex=False,
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=SUBSTANTIAL_REMODEL,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    assert not just_cause_required(p, t)
+
+
+test "s1946_2.remodel just_cause_required" at date(2030, 2, 1):
+    p = Property(
+        region=LOS_ANGELES,
+        owner=Landlord(
+            name="Pacific Crest Apartments, Inc.",
+            kind=CORPORATION,
+            rental_properties=6,
+            units_offered=240,
+        ),
+        occupancy_certificate=date(1998, 5, 1),
+        separately_alienable=False,
+        exemption_notice=False,
+        affordable=False,
+        dormitory=False,
+        stricter_local_control=False,
+        owner_occupied_duplex=False,
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=SUBSTANTIAL_REMODEL,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    assert fails(just_cause_required(p, t), "repealed")

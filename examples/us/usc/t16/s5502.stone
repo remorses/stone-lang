@@ -13,6 +13,7 @@ class Vessel:
     registered_length: Number       # meters, as entered on the vessel's documentation
 
 
+@expect("gap", "(6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.")
 def length(v: Vessel) -> Number:
     """(6) The term "length" means..."""
     rule "(6)(A)" if v.built > date(1982, 7, 18):

@@ -1,0 +1,23 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from us.usc.t16.s5502 import Vessel, length
+
+
+test "s5502.modern length":
+    v = Vessel(
+        built=date(1990, 5, 1),
+        waterline_length=30,
+        stem_to_rudder=28.5,
+        registered_length=31,
+    )
+    assert length(v) == 28.8
+
+
+test "s5502.gap-day length":
+    v = Vessel(
+        built=date(1982, 7, 18),
+        waterline_length=30,
+        stem_to_rudder=28.5,
+        registered_length=31,
+    )
+    assert fails(length(v), "gap")

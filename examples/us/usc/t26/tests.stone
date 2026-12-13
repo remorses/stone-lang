@@ -1,0 +1,23 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from us.usc.t26.s164 import Taxpayer, salt_deduction
+
+
+test "s164.single-2026 salt_deduction":
+    t = Taxpayer(filing=SINGLE, magi=$550_000, salt_paid=$45_000)
+    assert salt_deduction(t, 2026) == $26_900
+
+
+test "s164.separate-2028 salt_deduction":
+    t = Taxpayer(filing=MARRIED_SEPARATE, magi=$300_000, salt_paid=$30_000)
+    assert salt_deduction(t, 2028) == $14_242.3075
+
+
+test "s164.separate-2025 salt_deduction":
+    t = Taxpayer(filing=MARRIED_SEPARATE, magi=$300_000, salt_paid=$15_000)
+    assert salt_deduction(t, 2025) == $12_500
+
+
+test "s164.joint-2025 salt_deduction":
+    t = Taxpayer(filing=JOINT, magi=$600_000, salt_paid=$30_000)
+    assert salt_deduction(t, 2025) == $10_000

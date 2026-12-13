@@ -14,7 +14,18 @@ def sum_range_square_mul_six_bounded(n: Int):
     assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)  # Lean conclusion
 
 
+@expect("unknown", "Induction is out of reach: the recursion is unrolled 8 times, so the checker cannot decide the lemma for every n.")
 @check
 def sum_range_square_mul_six_unbounded(n: Int):
     assume n >= 0  # Lean n : ℕ; no upper bound in the original lemma
     assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)
+
+
+# Runs converted from runs.json.
+
+test "sum-of-squares.seven sum_squares":
+    assert sum_squares(7) == 140
+
+
+test "sum-of-squares.eight sum_squares":
+    assert sum_squares(8) == 204

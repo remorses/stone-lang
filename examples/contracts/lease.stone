@@ -48,6 +48,7 @@ def lease_end(l: Lease) -> Date:
     return add_months(l.start, l.term_months)
 
 
+@expect("unknown", "The checker cannot prove that k in the range stays within 0..term_months for due_date: a witness may need lists longer than 3 items (ISSUES.md issue 1).")
 def installments_due(l: Lease, on: Date) -> Int:
     assume realistic(l)
     return count(k for k in range(0, l.term_months) if due_date(l, k) <= on)
@@ -57,6 +58,7 @@ def paid_by(l: Lease, k: Int, on: Date) -> Bool:
     return any(p.installment == k and p.paid_on <= on for p in l.payments)
 
 
+@expect("unknown", "The checker cannot prove that the min over the payments of one installment is never empty: a witness may need lists longer than 3 items.")
 def days_late(l: Lease, k: Int, on: Date) -> Int:
     """Days from the due date to the payment, or to `on` while unpaid. Never negative."""
     assume realistic(l)
@@ -82,6 +84,7 @@ def late_fee(l: Lease, k: Int, on: Date) -> Money:
     return fee_for(l, days_late(l, k, on))
 
 
+@expect("unknown", "The range over installments can be 360 items long, and the checker cannot prove its bounds and the late_fee precondition: lists longer than 3 items (issue 1).")
 def amount_owed(l: Lease, on: Date) -> Money:
     """Unpaid rent plus late fees on a date. Late fees are owed until paid; this contract
     version records only rent payments, so all fees count."""
@@ -92,6 +95,7 @@ def amount_owed(l: Lease, on: Date) -> Money:
     return unpaid_rent + fees
 
 
+@expect("unknown", "The range over installments can be 360 items long, and the checker cannot prove its bounds and the due_date precondition: lists longer than 3 items (issue 1).")
 def in_default(l: Lease, on: Date) -> Bool:
     """Art. 5 L. 392/1978: an installment still unpaid twenty days after it fell due."""
     assume realistic(l)
@@ -119,6 +123,7 @@ def withdrawal_date(l: Lease, notice_sent: Date) -> Date:
         return add_months(notice_sent, 6)
 
 
+@expect("unknown", "The checker cannot prove that the next installment index stays within the term for due_date: a witness may need lists longer than 3 items (issue 1).")
 def duties(l: Lease, on: Date) -> list[Norm]:
     """What each party must, may or must not do on a date."""
     assume realistic(l)

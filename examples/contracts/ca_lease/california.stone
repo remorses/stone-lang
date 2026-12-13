@@ -99,6 +99,7 @@ def late_fee_void_without_proof(l: Lease, days_late: Int):
     assert late_fee(l, days_late) == $0
 
 
+@expect("check-failed", "Lease §6 allows 10% a year but §1947.12(a)(1) allows 5% plus the CPI change, so §6 is lawful only when the CPI rose 5% or more.")
 @check
 def clause_6_within_rent_cap(lowest: Money, change: Number):
     """Expected to fail: Lease §6 allows 10% a year, §1947.12(a)(1) allows 5% plus the CPI change.

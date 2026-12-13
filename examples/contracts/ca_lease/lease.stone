@@ -70,12 +70,14 @@ def security_due(l: Lease) -> Money:
 
 
 def cleaning_fee_kept(l: Lease) -> Money:
+    @expect("dead-rule", "Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.")
     rule "Lease §4(b)":
         "Tenant shall pay a non-refundable cleaning fee and, for each pet, a non-refundable pet fee. Landlord keeps these fees at the end of the tenancy."
         return l.cleaning_fee
 
 
 def pet_fee_kept(l: Lease) -> Money:
+    @expect("dead-rule", "Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.")
     rule "Lease §4(b)":
         "Tenant shall pay a non-refundable cleaning fee and, for each pet, a non-refundable pet fee. Landlord keeps these fees at the end of the tenancy."
         return l.pet_fee
@@ -117,6 +119,7 @@ def notice_valid(l: Lease, t: Termination) -> Bool:
 
 def return_deadline(l: Lease, vacated: Date) -> Date:
     assume vacated <= today()
+    @expect("dead-rule", "Civ. Code §1950.5(h)(1) sets 21 days to return the deposit and beats the lease's 30 days in every case, so the clause is void.")
     rule "Lease §9(a)":
         "Within 30 days after Tenant vacates, Landlord shall return the security deposit, less the deductions allowed by this Lease, with a list of the deductions."
         return vacated + RETURN_DAYS

@@ -14,6 +14,7 @@ def imo2000_p2(a: Number, b: Number, c: Number):
     assert lhs(a, b, c) <= 1  # Lean conclusion
 
 
+@expect("check-failed", "Without abc = 1 the inequality is false, for example at (3, 2, 3) the left side is 70/9: a deliberate check that the assumption is needed.")
 @check
 def without_abc_eq_one(a: Number, b: Number, c: Number):
     assume a > 0 and b > 0 and c > 0
@@ -31,3 +32,17 @@ def distance_to_equality_on_c_one(b: Number):
     # On c = 1 and a = 1/b, the gap is this distance squared.
     assume b > 0
     return abs(b - 1)
+
+
+# Runs converted from runs.json.
+
+test "imo2000-p2.equality lhs":
+    assert lhs(1, 1, 1) == 1
+
+
+test "imo2000-p2.strict lhs":
+    assert lhs(2, 0.5, 1) == 0.75
+
+
+test "imo2000-p2.witness lhs":
+    assert lhs(3, 2, 3) == 70 / 9

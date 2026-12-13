@@ -159,12 +159,12 @@ contracts.ca_lease.lease.pet_fee_kept(l=Lease(tenant="Maya Chen", unit=Property(
 
 The same lease with other facts:
 
-| Input | At | `security_due` | Why |
+| Case | At | `security_due` | Why |
 | --- | --- | --- | --- |
-| `lease.small-landlord.json` (landlord Daniel Ortiz, one condo) | 2024-08-15 | `"5600"` | (c)(5)(A): two months for a small landlord |
-| `lease.service-member.json` (small landlord, tenant is a service member) | 2024-08-15 | `"2800"` | (c)(5)(B) beats (c)(5)(A) |
-| `lease.waterbed.json` (corporate landlord, waterbed) | 2024-08-15 | `"4200"` | §1940.5(g): + half a month, "notwithstanding Section 1950.5" |
-| `lease.prepaid.json` (small landlord, six months' rent paid in advance) | 2024-08-15 | error **conflict** | see "Checking" below |
+| `lease.small-landlord` (landlord Daniel Ortiz, one condo) | 2024-08-15 | `"5600"` | (c)(5)(A): two months for a small landlord |
+| `lease.service-member` (small landlord, tenant is a service member) | 2024-08-15 | `"2800"` | (c)(5)(B) beats (c)(5)(A) |
+| `lease.waterbed` (corporate landlord, waterbed) | 2024-08-15 | `"4200"` | §1940.5(g): + half a month, "notwithstanding Section 1950.5" |
+| `lease.prepaid` (small landlord, six months' rent paid in advance) | 2024-08-15 | error **conflict** | see "Checking" below |
 
 ```
 $ stone run contracts/ca_lease/lease.stone security_due --input contracts/ca_lease/lease.prepaid.json --at 2024-08-15
@@ -205,12 +205,12 @@ contracts.ca_lease.lease.late_fee(l=Lease(tenant="Maya Chen", unit=Property(regi
 "0"
 ```
 
-| Input | Facts | `late_fee` |
+| Case | Facts | `late_fee` |
 | --- | --- | --- |
-| `lease.late-void.json` | 8 days late, nothing proven | `"0"` |
-| `lease.late-proven.json` | 8 days late, both points proven | `"200"`: 100 + 20 x (8 - 3) |
-| `lease.late-capped.json` | 20 days late, proven | `"300"`: 100 + 20 x 17 = 440, cap 300 |
-| `lease.late-grace.json` | 3 days late, proven | `"0"`: grace period |
+| `lease.late-void` | 8 days late, nothing proven | `"0"` |
+| `lease.late-proven` | 8 days late, both points proven | `"200"`: 100 + 20 x (8 - 3) |
+| `lease.late-capped` | 20 days late, proven | `"300"`: 100 + 20 x 17 = 440, cap 300 |
+| `lease.late-grace` | 3 days late, proven | `"0"`: grace period |
 
 ## Step 3: the rent increase
 
@@ -348,15 +348,15 @@ $ stone run contracts/ca_lease/lease.stone max_new_rent --input contracts/ca_lea
 
 Other increases:
 
-| Input | At | `max_new_rent` | Why |
+| Case | At | `max_new_rent` | Why |
 | --- | --- | --- | --- |
-| `lease.increase-2025.json` | 2025-07-01 | `"2800"` | statute: 3.9% + 5%, cap 3,049.20; but Lease §6 allows no increase in the first 12 months (`months_between(start, today()) < 12`), and the lower limit wins |
-| `lease.increase-2026.json` | 2026-09-01 | `"3287.08"` | 3.7% + 5% = 8.7% of 3,024, floored to a cent; overcharge on 3,326.40: `"39.32"` |
-| `lease.increase-san-diego.json` | 2025-09-01 | `"3046.4"` | March 2025 / March 2024 = 3.8%, (g)(3)(B)(ii)(II) |
-| `lease.increase-new-building.json` | 2025-09-01 | `"3080"` | (d)(4): less than 15 years old, no cap, the lease's 10% applies |
-| `lease.increase-third.json` | 2025-09-01 | `"2800"` | (a)(2): at most two increments in 12 months; overcharge on 2,900: `"100"` |
-| `lease.increase-fresno.json` | 2025-09-01 | error **missing-key** `2025` | the facts lack the DIR California CPI of (g)(1)(B) |
-| `lease.increase-no-index.json` | 2025-09-01 | error **gap** | neither April nor March 2024 published; see "Checking" below |
+| `lease.increase-2025` | 2025-07-01 | `"2800"` | statute: 3.9% + 5%, cap 3,049.20; but Lease §6 allows no increase in the first 12 months (`months_between(start, today()) < 12`), and the lower limit wins |
+| `lease.increase-2026` | 2026-09-01 | `"3287.08"` | 3.7% + 5% = 8.7% of 3,024, floored to a cent; overcharge on 3,326.40: `"39.32"` |
+| `lease.increase-san-diego` | 2025-09-01 | `"3046.4"` | March 2025 / March 2024 = 3.8%, (g)(3)(B)(ii)(II) |
+| `lease.increase-new-building` | 2025-09-01 | `"3080"` | (d)(4): less than 15 years old, no cap, the lease's 10% applies |
+| `lease.increase-third` | 2025-09-01 | `"2800"` | (a)(2): at most two increments in 12 months; overcharge on 2,900: `"100"` |
+| `lease.increase-fresno` | 2025-09-01 | error **missing-key** `2025` | the facts lack the DIR California CPI of (g)(1)(B) |
+| `lease.increase-no-index` | 2025-09-01 | error **gap** | neither April nor March 2024 published; see "Checking" below |
 
 ## Step 4: the notice to leave
 
@@ -417,7 +417,7 @@ contracts.ca_lease.lease.notice_valid(l=Lease(tenant="Maya Chen", unit=Property(
 false
 ```
 
-The remodel notice is valid (`lease.notice-remodel.json` gives `true`), and the landlord now owes one month's rent within 15 days. `relocation` returns an `Optional[Norm]`:
+The remodel notice is valid (`lease.notice-remodel` gives `true`), and the landlord now owes one month's rent within 15 days. `relocation` returns an `Optional[Norm]`:
 
 ```
 $ stone run us/ca/civ/s1946_2.stone relocation --input us/ca/civ/s1946_2.remodel.json --at 2026-01-15
@@ -441,11 +441,11 @@ $ stone run us/ca/civ/s1946_2.stone relocation --input us/ca/civ/s1946_2.remodel
 
 The waiver must come "prior to the rent becoming due": the tenancy ends on 2026-03-16 and rent is due on the first, so the last rent falls due on `end_of_month(add_months(ends, -1)) + 1` = 2026-03-01.
 
-| Input | At | Result |
+| Case | At | Result |
 | --- | --- | --- |
-| `s1946_2.new-building.json` | 2026-01-15 | `relocation` `null`, `just_cause_required` `false`: (e)(7), less than 15 years old |
-| `s1946_2.remodel.json` | 2030-02-01 | `just_cause_required`: error **repealed** |
-| `lease.notice-first-year.json` | 2025-06-01 | `notice_valid` `true`: 9 months of occupancy |
+| `s1946_2.new-building` | 2026-01-15 | `relocation` `null`, `just_cause_required` `false`: (e)(7), less than 15 years old |
+| `s1946_2.remodel` | 2030-02-01 | `just_cause_required`: error **repealed** |
+| `lease.notice-first-year` | 2025-06-01 | `notice_valid` `true`: 9 months of occupancy |
 
 ## Step 5: moving out
 
@@ -537,11 +537,11 @@ $ stone run contracts/ca_lease/move_out.stone duties --input contracts/ca_lease/
 
 Photographs are required because the unit was returned after 1 April 2025 (§1950.5(g)(2)). Move-in photographs were not, because the tenancy began before 1 July 2025 (`photos_at_move_in` gives `false`).
 
-| Input | Facts | `settle` refund |
+| Case | Facts | `settle` refund |
 | --- | --- | --- |
-| `lease.move-out-bad-faith.json` | the court finds bad faith | `"6250"`: (h)(7) |
-| `lease.move-out-fee-proven.json` | the late fee was proven reasonable | `"5820"`: 200 kept for the fee |
-| `lease.move-out-small.json` | only the oven cleaning and the repaint | `"6170"`; `documents_required` is `false` (80 ≤ 125), and `duties` has 3 norms |
+| `lease.move-out-bad-faith` | the court finds bad faith | `"6250"`: (h)(7) |
+| `lease.move-out-fee-proven` | the late fee was proven reasonable | `"5820"`: 200 kept for the fee |
+| `lease.move-out-small` | only the oven cleaning and the repaint | `"6170"`; `documents_required` is `false` (80 ≤ 125), and `duties` has 3 norms |
 
 ## Checking (the drafter)
 
@@ -583,7 +583,7 @@ The 2019 text of AB 1482 measured the CPI from April to April. Riverside publish
 
 The current text uses April, else March, and says nothing else. If BLS publishes neither month for an area (bimonthly areas skip months, and BLS can miss a release), no rule says how to compute the cap. (g)(1)(B), the California CPI, covers only an area with no CPI-U at all.
 
-`missing-key` in `cost_of_living_change` (6 places, one per dict read): the table has no value for a year it needs, a gap in the facts. A witness: `today() = 2020-01-03` with no 2019 or 2020 values. `lease.increase-fresno.json` shows it in a run.
+`missing-key` in `cost_of_living_change` (6 places, one per dict read): the table has no value for a year it needs, a gap in the facts. A witness: `today() = 2020-01-03` with no 2019 or 2020 values. `lease.increase-fresno` shows it in a run.
 
 ### Void clauses: dead rules of the lease
 
@@ -731,4 +731,4 @@ Read on 2026-12-13. leginfo.legislature.ca.gov blocks plain HTTP clients (403); 
 
 ## Manifests
 
-The runs are in `examples/runs.json` (59 entries for these files, most with `"at"`), the expected findings in `examples/checks.json` (one entry per file, plus `s1950_5.stone` at 2025-01-01). Every expected value was computed by hand first, then confirmed with `stone run`.
+The runs are `test` blocks in `contracts/ca_lease/tests.stone` and `us/ca/civ/tests.stone` (59 runs, most with `at`), next to the hand-written scenarios. The expected findings are `@expect` decorators in the code; `one_month_for_large_landlords_after_ab12` proves the AB 12 cap for every day from 2024-07-01. Every expected value was computed by hand first, then confirmed with `stone run`.

@@ -6,6 +6,13 @@ from contracts.ca_lease.move_out import LatePayment, MoveOut, settle, settle_if_
 from us.ca.civ.s1950_5 import OwnerKind, Landlord, Deduction, DeductionKind
 from us.ca.civ.s1947_12 import Region, Published, CpiTable, Property, RentPeriod, Increase
 from us.ca.civ.s1671 import Estimate
+from contracts.ca_lease.california import rent_overcharge, security_overpaid
+from contracts.ca_lease.lease import Lease, late_fee, max_new_rent, nonrefundable, notice_valid, return_deadline, security_due
+from contracts.ca_lease.move_out import LatePayment, MoveOut, duties, settle, settle_if_bad_faith
+from us.ca.civ.s1671 import Estimate
+from us.ca.civ.s1946_2 import Termination
+from us.ca.civ.s1947_12 import CpiTable, Increase, Property, Published, RentPeriod
+from us.ca.civ.s1950_5 import Deduction, Landlord
 
 CORPORATE_LANDLORD = Landlord(
     name="Pacific Crest Apartments, Inc.",
@@ -176,3 +183,2980 @@ test "Move-out settlement applies 21-day deadline, reasonable deductions and bad
 test "Move-out before the vacated date breaks the precondition" at date(2026, 3, 15):
     move_out = MoveOut(vacated=date(2026, 3, 31), security_paid=$6_250, deductions=[], late_payments=[], bad_faith=False)
     assert fails(settle(MAYA_LEASE, move_out), "assume")
+
+
+# Runs converted from runs.json.
+
+test "lease.signing security_due" at date(2024, 8, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert security_due(l) == $2_800
+
+
+test "lease.signing security_due at 2024-06-20" at date(2024, 6, 20):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert security_due(l) == $5_600
+
+
+test "lease.small-landlord security_due" at date(2024, 8, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Daniel Ortiz",
+                kind=NATURAL_PERSON,
+                rental_properties=1,
+                units_offered=1,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=True,
+            exemption_notice=True,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert security_due(l) == $5_600
+
+
+test "lease.service-member security_due" at date(2024, 8, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Daniel Ortiz",
+                kind=NATURAL_PERSON,
+                rental_properties=1,
+                units_offered=1,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=True,
+            exemption_notice=True,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=True,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert security_due(l) == $2_800
+
+
+test "lease.waterbed security_due" at date(2024, 8, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=True,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert security_due(l) == $4_200
+
+
+test "lease.prepaid security_due" at date(2024, 8, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Daniel Ortiz",
+                kind=NATURAL_PERSON,
+                rental_properties=1,
+                units_offered=1,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=True,
+            exemption_notice=True,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$0,
+        pet_fee=$0,
+        advance_rent=$16_800,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert fails(security_due(l), "conflict")
+
+
+test "lease.signing nonrefundable":
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert nonrefundable(l) == $0
+
+
+test "lease.signing security_overpaid" at date(2024, 8, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert security_overpaid(l) == $3_450
+
+
+test "lease.signing security_overpaid at 2024-06-20" at date(2024, 6, 20):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert security_overpaid(l) == $650
+
+
+test "lease.late-void late_fee":
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert late_fee(l, 8) == $0
+
+
+test "lease.late-proven late_fee":
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(impracticable=True, reasonable_endeavor=True, unreasonable_when_made=False),
+    )
+    assert late_fee(l, 8) == $200
+
+
+test "lease.late-capped late_fee":
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(impracticable=True, reasonable_endeavor=True, unreasonable_when_made=False),
+    )
+    assert late_fee(l, 20) == $300
+
+
+test "lease.late-grace late_fee":
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(impracticable=True, reasonable_endeavor=True, unreasonable_when_made=False),
+    )
+    assert late_fee(l, 3) == $0
+
+
+test "lease.increase-2025 max_new_rent" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert max_new_rent(l, inc, cpi) == $3_024
+
+
+test "lease.increase-2025 rent_overcharge" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert rent_overcharge(l, inc, cpi) == $56
+
+
+test "lease.increase-2025 max_new_rent at 2025-07-01" at date(2025, 7, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert max_new_rent(l, inc, cpi) == $2_800
+
+
+test "lease.increase-2026 max_new_rent" at date(2026, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$3_024,
+        new_rent=$3_326.40,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+            RentPeriod(
+                start=date(2025, 9, 1),
+                end=date(2026, 9, 1),
+                gross=$3_024,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[date(2025, 9, 1)],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert max_new_rent(l, inc, cpi) == $3_287.08
+
+
+test "lease.increase-2026 rent_overcharge" at date(2026, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$3_024,
+        new_rent=$3_326.40,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+            RentPeriod(
+                start=date(2025, 9, 1),
+                end=date(2026, 9, 1),
+                gross=$3_024,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[date(2025, 9, 1)],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert rent_overcharge(l, inc, cpi) == $39.32
+
+
+test "lease.increase-san-diego max_new_rent" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=SAN_DIEGO,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert max_new_rent(l, inc, cpi) == $3_046.4
+
+
+test "lease.increase-fresno max_new_rent" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=ELSEWHERE,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert fails(max_new_rent(l, inc, cpi), "missing-key")
+
+
+test "lease.increase-new-building max_new_rent" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(2016, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert max_new_rent(l, inc, cpi) == $3_080
+
+
+test "lease.increase-2030 max_new_rent" at date(2030, 3, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$3_300,
+        new_rent=$3_630,
+        history=[
+            RentPeriod(
+                start=date(2029, 3, 1),
+                end=date(2030, 3, 1),
+                gross=$3_300,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[date(2029, 3, 1)],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert max_new_rent(l, inc, cpi) == $3_630
+
+
+test "lease.increase-2030 rent_overcharge" at date(2030, 3, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$3_300,
+        new_rent=$3_630,
+        history=[
+            RentPeriod(
+                start=date(2029, 3, 1),
+                end=date(2030, 3, 1),
+                gross=$3_300,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[date(2029, 3, 1)],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert fails(rent_overcharge(l, inc, cpi), "repealed")
+
+
+test "lease.increase-no-index max_new_rent" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=None, march=None),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert fails(max_new_rent(l, inc, cpi), "gap")
+
+
+test "lease.increase-bad-index max_new_rent" at date(2025, 9, 1):
+    assert fails(max_new_rent(Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    ), Increase(
+        current_rent=$2_800,
+        new_rent=$3_080,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[],
+        initial_rate=False,
+    ), CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=0, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )), "invariant")
+
+
+test "lease.increase-third max_new_rent" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$2_900,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[date(2025, 1, 1), date(2025, 5, 1)],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert max_new_rent(l, inc, cpi) == $2_800
+
+
+test "lease.increase-third rent_overcharge" at date(2025, 9, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    inc = Increase(
+        current_rent=$2_800,
+        new_rent=$2_900,
+        history=[
+            RentPeriod(
+                start=date(2024, 9, 1),
+                end=date(2024, 10, 1),
+                gross=$2_800,
+                concession=$500,
+            ),
+            RentPeriod(
+                start=date(2024, 10, 1),
+                end=date(2025, 9, 1),
+                gross=$2_800,
+                concession=$0,
+            ),
+        ],
+        prior_increases=[date(2025, 1, 1), date(2025, 5, 1)],
+        initial_rate=False,
+    )
+    cpi = CpiTable(
+        los_angeles={
+            2018: Published(april=265.095, march=264.158),
+            2019: Published(april=273.945, march=271.311),
+            2020: Published(april=275.853, march=276.589),
+            2021: Published(april=285.808, march=282.648),
+            2022: Published(april=308.302, march=306.679),
+            2023: Published(april=320.089, march=317.873),
+            2024: Published(april=332.572, march=330.671),
+            2025: Published(april=342.565, march=340.648),
+            2026: Published(april=355.166, march=352.221),
+        },
+        riverside={
+            2018: Published(april=None, march=101.897),
+            2019: Published(april=None, march=104.749),
+            2020: Published(april=None, march=107.162),
+            2021: Published(april=None, march=110.981),
+            2022: Published(april=None, march=122.127),
+            2023: Published(april=None, march=127.707),
+            2024: Published(april=None, march=133.144),
+            2025: Published(april=None, march=136.511),
+            2026: Published(april=None, march=140.728),
+        },
+        san_diego={
+            2018: Published(april=None, march=290.810),
+            2019: Published(april=None, march=297.226),
+            2020: Published(april=None, march=302.589),
+            2021: Published(april=None, march=315.035),
+            2022: Published(april=None, march=339.852),
+            2023: Published(april=None, march=358.026),
+            2024: Published(april=None, march=370.858),
+            2025: Published(april=None, march=384.880),
+            2026: Published(april=None, march=397.284),
+        },
+        san_francisco={
+            2018: Published(april=283.422, march=None),
+            2019: Published(april=294.801, march=None),
+            2020: Published(april=298.074, march=None),
+            2021: Published(april=309.419, march=None),
+            2022: Published(april=324.878, march=None),
+            2023: Published(april=338.496, march=None),
+            2024: Published(april=351.247, march=None),
+            2025: Published(april=355.707, march=None),
+            2026: Published(april=369.215, march=None),
+        },
+        california={},
+    )
+    assert rent_overcharge(l, inc, cpi) == $100
+
+
+test "lease.notice-no-cause notice_valid" at date(2026, 1, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=NO_CAUSE,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    assert not notice_valid(l, t)
+
+
+test "lease.notice-no-cause notice_valid at 2030-02-01" at date(2030, 2, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=NO_CAUSE,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    assert notice_valid(l, t)
+
+
+test "lease.notice-first-year notice_valid" at date(2025, 6, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=NO_CAUSE,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2025, 7, 31),
+        rent_at_notice=$2_800,
+        waive_final_month=False,
+    )
+    assert notice_valid(l, t)
+
+
+test "lease.notice-remodel notice_valid" at date(2026, 1, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=SUBSTANTIAL_REMODEL,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    assert notice_valid(l, t)
+
+
+test "lease.notice-owner-move-in notice_valid" at date(2026, 1, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    t = Termination(
+        landlord="Pacific Crest Apartments, Inc.",
+        cause=OWNER_MOVE_IN,
+        tenant_since=date(2024, 9, 1),
+        tenancy_ends=date(2026, 3, 16),
+        rent_at_notice=$3_024,
+        waive_final_month=False,
+    )
+    assert not notice_valid(l, t)
+
+
+test "lease.vacated return_deadline" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    assert return_deadline(l, date(2026, 3, 31)) == date(2026, 4, 21)
+
+
+test "lease.move-out settle" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=PROFESSIONAL_CLEANING,
+                what="professional carpet cleaning",
+                amount=$250,
+                reasonable=$250,
+                necessary=False,
+            ),
+            Deduction(
+                kind=DAMAGE,
+                what="patch and paint a hole in the bedroom wall",
+                amount=$180,
+                reasonable=$150,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+        ],
+        late_payments=[LatePayment(due=date(2024, 10, 1), paid=date(2024, 10, 9))],
+        bad_faith=False,
+    )
+    result = settle(l, m)
+    assert result.deadline == date(2026, 4, 21)
+    assert result.kept_for_items == $230
+    assert result.kept_for_late_fees == $0
+    assert result.refund == $6_020
+    assert result.tenant_still_owes == $0
+    assert result.documents_required
+    assert result.charges_wear_and_tear
+    assert not result.all_claims_reasonable
+    assert result.max_statutory_damages == $12_500
+
+
+test "lease.move-out settle at 2026-03-15" at date(2026, 3, 15):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=PROFESSIONAL_CLEANING,
+                what="professional carpet cleaning",
+                amount=$250,
+                reasonable=$250,
+                necessary=False,
+            ),
+            Deduction(
+                kind=DAMAGE,
+                what="patch and paint a hole in the bedroom wall",
+                amount=$180,
+                reasonable=$150,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+        ],
+        late_payments=[LatePayment(due=date(2024, 10, 1), paid=date(2024, 10, 9))],
+        bad_faith=False,
+    )
+    assert fails(settle(l, m), "assume")
+
+
+test "lease.move-out-bad-faith settle" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=PROFESSIONAL_CLEANING,
+                what="professional carpet cleaning",
+                amount=$250,
+                reasonable=$250,
+                necessary=False,
+            ),
+            Deduction(
+                kind=DAMAGE,
+                what="patch and paint a hole in the bedroom wall",
+                amount=$180,
+                reasonable=$150,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+        ],
+        late_payments=[LatePayment(due=date(2024, 10, 1), paid=date(2024, 10, 9))],
+        bad_faith=True,
+    )
+    result = settle(l, m)
+    assert result.deadline == date(2026, 4, 21)
+    assert result.kept_for_items == $230
+    assert result.kept_for_late_fees == $0
+    assert result.refund == $6_250
+    assert result.tenant_still_owes == $0
+    assert result.documents_required
+    assert result.charges_wear_and_tear
+    assert not result.all_claims_reasonable
+    assert result.max_statutory_damages == $12_500
+
+
+test "lease.move-out settle_if_bad_faith" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=PROFESSIONAL_CLEANING,
+                what="professional carpet cleaning",
+                amount=$250,
+                reasonable=$250,
+                necessary=False,
+            ),
+            Deduction(
+                kind=DAMAGE,
+                what="patch and paint a hole in the bedroom wall",
+                amount=$180,
+                reasonable=$150,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+        ],
+        late_payments=[LatePayment(due=date(2024, 10, 1), paid=date(2024, 10, 9))],
+        bad_faith=False,
+    )
+    result = settle_if_bad_faith(l, m)
+    assert result.deadline == date(2026, 4, 21)
+    assert result.kept_for_items == $230
+    assert result.kept_for_late_fees == $0
+    assert result.refund == $6_250
+    assert result.tenant_still_owes == $0
+    assert result.documents_required
+    assert result.charges_wear_and_tear
+    assert not result.all_claims_reasonable
+    assert result.max_statutory_damages == $12_500
+
+
+test "lease.move-out-fee-proven settle" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(impracticable=True, reasonable_endeavor=True, unreasonable_when_made=False),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=PROFESSIONAL_CLEANING,
+                what="professional carpet cleaning",
+                amount=$250,
+                reasonable=$250,
+                necessary=False,
+            ),
+            Deduction(
+                kind=DAMAGE,
+                what="patch and paint a hole in the bedroom wall",
+                amount=$180,
+                reasonable=$150,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+        ],
+        late_payments=[LatePayment(due=date(2024, 10, 1), paid=date(2024, 10, 9))],
+        bad_faith=False,
+    )
+    result = settle(l, m)
+    assert result.deadline == date(2026, 4, 21)
+    assert result.kept_for_items == $230
+    assert result.kept_for_late_fees == $200
+    assert result.refund == $5_820
+    assert result.tenant_still_owes == $0
+    assert result.documents_required
+    assert result.charges_wear_and_tear
+    assert not result.all_claims_reasonable
+    assert result.max_statutory_damages == $12_500
+
+
+test "lease.move-out-small settle" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+        ],
+        late_payments=[],
+        bad_faith=False,
+    )
+    result = settle(l, m)
+    assert result.deadline == date(2026, 4, 21)
+    assert result.kept_for_items == $80
+    assert result.kept_for_late_fees == $0
+    assert result.refund == $6_170
+    assert result.tenant_still_owes == $0
+    assert not result.documents_required
+    assert result.charges_wear_and_tear
+    assert not result.all_claims_reasonable
+    assert result.max_statutory_damages == $12_500
+
+
+test "lease.move-out duties" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=PROFESSIONAL_CLEANING,
+                what="professional carpet cleaning",
+                amount=$250,
+                reasonable=$250,
+                necessary=False,
+            ),
+            Deduction(
+                kind=DAMAGE,
+                what="patch and paint a hole in the bedroom wall",
+                amount=$180,
+                reasonable=$150,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+        ],
+        late_payments=[LatePayment(due=date(2024, 10, 1), paid=date(2024, 10, 9))],
+        bad_faith=False,
+    )
+    result = duties(l, m)
+    assert len(result) == 4
+    assert result[0].kind == "must"
+    assert result[0].action == "furnish an itemized statement and return the remaining security (§1950.5(h)(1))"
+    assert result[0].by == date(2026, 4, 21)
+    assert is_pending(result[0])
+    assert result[1].kind == "must"
+    assert result[1].action == "attach receipts, invoices and photographs of each repair and cleaning (§1950.5(g)(2), (h)(2))"
+    assert result[1].by == date(2026, 4, 21)
+    assert is_pending(result[1])
+    assert result[2].kind == "must_not"
+    assert result[2].action == "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))"
+    assert result[2].by is None
+    assert is_pending(result[2])
+    assert result[3].kind == "may"
+    assert result[3].action == "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))"
+    assert result[3].by is None
+    assert is_pending(result[3])
+
+
+test "lease.move-out-small duties" at date(2026, 4, 1):
+    l = Lease(
+        tenant="Maya Chen",
+        unit=Property(
+            region=LOS_ANGELES,
+            owner=Landlord(
+                name="Pacific Crest Apartments, Inc.",
+                kind=CORPORATION,
+                rental_properties=6,
+                units_offered=240,
+            ),
+            occupancy_certificate=date(1998, 5, 1),
+            separately_alienable=False,
+            exemption_notice=False,
+            affordable=False,
+            dormitory=False,
+            stricter_local_control=False,
+            owner_occupied_duplex=False,
+        ),
+        start=date(2024, 9, 1),
+        term_months=12,
+        monthly_rent=$2_800,
+        deposit=$5_600,
+        cleaning_fee=$350,
+        pet_fee=$300,
+        advance_rent=$0,
+        furnished=False,
+        waterbed=False,
+        service_member=False,
+        late_first=$100,
+        late_per_day=$20,
+        late_cap=$300,
+        late_fee_estimate=Estimate(
+            impracticable=False,
+            reasonable_endeavor=False,
+            unreasonable_when_made=False,
+        ),
+    )
+    m = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(
+                kind=CLEANING,
+                what="clean the oven and the refrigerator",
+                amount=$80,
+                reasonable=$80,
+                necessary=True,
+            ),
+            Deduction(
+                kind=WEAR_AND_TEAR,
+                what="repaint the whole unit after 19 months",
+                amount=$900,
+                reasonable=$0,
+                necessary=False,
+            ),
+        ],
+        late_payments=[],
+        bad_faith=False,
+    )
+    result = duties(l, m)
+    assert len(result) == 3
+    assert result[0].kind == "must"
+    assert result[0].action == "furnish an itemized statement and return the remaining security (§1950.5(h)(1))"
+    assert result[0].by == date(2026, 4, 21)
+    assert is_pending(result[0])
+    assert result[1].kind == "must_not"
+    assert result[1].action == "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))"
+    assert result[1].by is None
+    assert is_pending(result[1])
+    assert result[2].kind == "may"
+    assert result[2].action == "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))"
+    assert result[2].by is None
+    assert is_pending(result[2])

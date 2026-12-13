@@ -12,6 +12,7 @@ The fix is one word, and the drafter must choose it: `rule "(g)(2)" if ..., beat
 from us.usc.t10.s1370 import Determination, reopening_ground
 
 
+@expect("conflict", "(g)(1) says never reopen and (g)(2) says reopen under 1370(f); (g)(1) has no exception for (g)(2), so the text does not rank them.")
 def may_reopen(d: Determination) -> Bool:
     rule "(e)" if d.conditional:
         return True

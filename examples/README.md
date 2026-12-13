@@ -10,9 +10,9 @@ stone run it/tuir/art84.stone deduction --input it/tuir/art84.sale-alive.json   
 stone check it/tuir/art84.stone                                                 # the drafter
 ```
 
-Run every command from this folder: it is the module root, so `it/tuir/art77.stone` is the module `it.tuir.art77`. Both commands load every `.stone` file under the root, so amendments are always visible. Input files are named `<module>.<case>.json` and sit next to the `.stone` file (spec section 8).
+Run every command from this folder: it is the module root, so `it/tuir/art77.stone` is the module `it.tuir.art77`. Both commands load every `.stone` file under the root, so amendments are always visible. The input files the docs use are named `<module>.<case>.json` and sit next to the `.stone` file (spec section 8).
 
-Machine-readable versions of the tables below: `runs.json` (every run with its expected JSON output, or `"error"` with the error kind) and `checks.json` (expected `stone check` findings and proved checks per file). `tests/examples_parse.rs` parses every `.stone` file here.
+The tables below are tested. Each run is a `test` block in the `tests.stone` of its folder, named `<case> <function>` (`stone test`), and each `stone check` finding has an `@expect(kind, reason)` in the code (`stone check .` exits 0). `tests/examples_parse.rs` parses every `.stone` file here.
 
 | File | Law | Shows |
 | --- | --- | --- |
@@ -37,17 +37,17 @@ Machine-readable versions of the tables below: `runs.json` (every run with its e
 
 ### Italian corporate tax
 
-| File | Function | Input | Expected output |
+| File | Function | Case | Expected output |
 | --- | --- | --- | --- |
-| `it/tuir/art77.stone` | `ires` | `it/tuir/art77.bank.json` | `275000`: (24% + 3.5%) × 1,000,000; trace shows "L. 208/2015, art. 1, c. 65" (from `art1.stone`, always loaded) beat "77.1" |
-| `it/tuir/art77.stone` | `ires_rate` | `it/tuir/art77.bank.json` | `27.5%` |
-| `it/tuir/art77.stone` | `ires` | `it/tuir/art77.ordinary.json` | `240000`: 24% × 1,000,000 |
-| `it/tuir/art84.stone` | `deduction` | `it/tuir/art84.ordinary.json` | `{"startup": 0, "ordinary": 80000}`: min(90,000 left, 80% × 100,000) |
-| `it/tuir/art84.stone` | `deduction` | `it/tuir/art84.startup.json` | `{"startup": 30000, "ordinary": 70000}`: start-up loss 2023 uses 30,000 at 100%; ordinary = min(90,000, 80,000, 100,000 − 30,000) |
-| `it/tuir/art84.stone` | `deduction` | `it/tuir/art84.sale-alive.json` | `{"startup": 0, "ordinary": 50000}`, see below |
-| `it/tuir/art84.stone` | `deduction` | `it/tuir/art84.sale-dead.json` | `{"startup": 0, "ordinary": 10000}`: the 2022 loss is lost (84.3); only the 2024 loss remains |
-| `it/tuir/art84.stone` | `deduction` | `it/tuir/art84.conflict.json` | error **conflict** in `carried`: "84.2" gives `True`, "84.3" gives `False` |
-| `it/tuir/art84.stone` | `deduction` | `it/tuir/art84.young.json` | error **missing key** `2021` in `c.revenue` (founded 2022, sale in 2023, reference year 2022) |
+| `it/tuir/art77.stone` | `ires` | `art77.bank` | `275000`: (24% + 3.5%) × 1,000,000; trace shows "L. 208/2015, art. 1, c. 65" (from `art1.stone`, always loaded) beat "77.1" |
+| `it/tuir/art77.stone` | `ires_rate` | `art77.bank` | `27.5%` |
+| `it/tuir/art77.stone` | `ires` | `art77.ordinary` | `240000`: 24% × 1,000,000 |
+| `it/tuir/art84.stone` | `deduction` | `art84.ordinary` | `{"startup": 0, "ordinary": 80000}`: min(90,000 left, 80% × 100,000) |
+| `it/tuir/art84.stone` | `deduction` | `art84.startup` | `{"startup": 30000, "ordinary": 70000}`: start-up loss 2023 uses 30,000 at 100%; ordinary = min(90,000, 80,000, 100,000 − 30,000) |
+| `it/tuir/art84.stone` | `deduction` | `art84.sale-alive` | `{"startup": 0, "ordinary": 50000}`, see below |
+| `it/tuir/art84.stone` | `deduction` | `art84.sale-dead` | `{"startup": 0, "ordinary": 10000}`: the 2022 loss is lost (84.3); only the 2024 loss remains |
+| `it/tuir/art84.stone` | `deduction` | `art84.conflict` | error **conflict** in `carried`: "84.2" gives `True`, "84.3" gives `False` |
+| `it/tuir/art84.stone` | `deduction` | `art84.young` | error **missing key** `2021` in `c.revenue` (founded 2022, sale in 2023, reference year 2022) |
 
 `art84.sale-alive.json`, step by step:
 
@@ -63,22 +63,22 @@ ordinary used   min(50,000, 80% x 100,000, 100,000) = 50,000
 
 ### US Code
 
-| File | Function | Input | Expected output |
+| File | Function | Case | Expected output |
 | --- | --- | --- | --- |
-| `us/usc/t26/s164.stone` | `salt_deduction` | `us/usc/t26/s164.single-2026.json` | `26900`: threshold 505,000; excess 45,000; 40,400 − 30% × 45,000 = 26,900 < 45,000 paid |
-| `us/usc/t26/s164.stone` | `salt_deduction` | `us/usc/t26/s164.separate-2028.json` | `14242.3075`, see below |
-| `us/usc/t26/s164.stone` | `salt_deduction` | `us/usc/t26/s164.separate-2025.json` | `12500`: excess 300,000 − 250,000 = 50,000; 40,000 − 15,000 = 25,000; halved |
-| `us/usc/t26/s164.stone` | `salt_deduction` | `us/usc/t26/s164.joint-2025.json` | `10000`: excess 100,000; 40,000 − 30,000 = 10,000 (the floor) |
-| `us/usc/t16/s5502.stone` | `length` | `us/usc/t16/s5502.modern.json` | `28.8`: max(96% × 30, 28.5) |
-| `us/usc/t16/s5502.stone` | `length` | `us/usc/t16/s5502.gap-day.json` | error **gap**: built 1982-07-18, neither (6)(A) nor (6)(B) applies |
-| `us/usc/t20/s6335.stone` | `weighted_count` | `us/usc/t20/s6335.county.json` | `236021.5`, see below |
-| `us/usc/t20/s6335.stone` | `weighted_count` | `us/usc/t20/s6335.child-93810.json` | `217454.5` |
-| `us/usc/t20/s6335.stone` | `weighted_count` | `us/usc/t20/s6335.child-93811.json` | `217454.5`: the same; the 93,811th child weighs nothing |
-| `us/usc/t10/s1370.stone` | `may_reopen` | `us/usc/t10/s1370.fraud.json` | `true`: "(f)(2)" beats "(f)(1)" |
-| `us/usc/t10/s1370a.stone` | `may_reopen` | `us/usc/t10/s1370a.fraud.json` | error **conflict**: "(g)(1)" gives `False`, "(g)(2)" gives `True` |
-| `us/usc/t10/s1370a.stone` | `may_reopen` | `us/usc/t10/s1370a.final.json` | `false`: only "(g)(1)" applies |
+| `us/usc/t26/s164.stone` | `salt_deduction` | `s164.single-2026` | `26900`: threshold 505,000; excess 45,000; 40,400 − 30% × 45,000 = 26,900 < 45,000 paid |
+| `us/usc/t26/s164.stone` | `salt_deduction` | `s164.separate-2028` | `14242.3075`, see below |
+| `us/usc/t26/s164.stone` | `salt_deduction` | `s164.separate-2025` | `12500`: excess 300,000 − 250,000 = 50,000; 40,000 − 15,000 = 25,000; halved |
+| `us/usc/t26/s164.stone` | `salt_deduction` | `s164.joint-2025` | `10000`: excess 100,000; 40,000 − 30,000 = 10,000 (the floor) |
+| `us/usc/t16/s5502.stone` | `length` | `s5502.modern` | `28.8`: max(96% × 30, 28.5) |
+| `us/usc/t16/s5502.stone` | `length` | `s5502.gap-day` | error **gap**: built 1982-07-18, neither (6)(A) nor (6)(B) applies |
+| `us/usc/t20/s6335.stone` | `weighted_count` | `s6335.county` | `236021.5`, see below |
+| `us/usc/t20/s6335.stone` | `weighted_count` | `s6335.child-93810` | `217454.5` |
+| `us/usc/t20/s6335.stone` | `weighted_count` | `s6335.child-93811` | `217454.5`: the same; the 93,811th child weighs nothing |
+| `us/usc/t10/s1370.stone` | `may_reopen` | `s1370.fraud` | `true`: "(f)(2)" beats "(f)(1)" |
+| `us/usc/t10/s1370a.stone` | `may_reopen` | `s1370a.fraud` | error **conflict**: "(g)(1)" gives `False`, "(g)(2)" gives `True` |
+| `us/usc/t10/s1370a.stone` | `may_reopen` | `s1370a.final` | `false`: only "(g)(1)" applies |
 
-`s164.separate-2028.json` (married filing separately, MAGI 300,000, paid 30,000):
+`s164.separate-2028` (married filing separately, MAGI 300,000, paid 30,000):
 
 ```
 threshold   2026: 505,000   2027: 101% = 510,050   2028: 101% = 515,150.50   halved: 257,575.25
@@ -88,7 +88,7 @@ phased      41,212.04 - 12,727.425 = 28,484.615   (above the 10,000 floor)
 cap         half: 14,242.3075                      deduction: min(30,000, 14,242.3075)
 ```
 
-`s6335.county.json` (100,000 children):
+`s6335.county` (100,000 children):
 
 ```
 (i)    2,311 children                 x 1.0 =   2,311
@@ -101,39 +101,39 @@ cap         half: 14,242.3075                      deduction: min(30,000, 14,242
 
 ### Contracts, crimes, data protection
 
-| File | Function | Input | Expected output |
+| File | Function | Case | Expected output |
 | --- | --- | --- | --- |
-| `contracts/lease.stone` | `amount_owed` | `contracts/lease.march20.json` | `1060`: March rent 900 unpaid + February fee (7 − 3 grace) × 10 = 40 + March fee (15 − 3) × 10 = 120 |
-| `contracts/lease.stone` | `amount_owed` | `contracts/lease.march30.json` | `1090`: 900 + 40 + min((25 − 3) × 10, 150) = 150 |
-| `contracts/lease.stone` | `duties` | `contracts/lease.march30.json` | 6 norms, see below |
-| `contracts/lease.stone` | `withdrawal_date` | `contracts/lease.withdraw.json` | `"2027-02-28"`: 31 August + 6 months; February has no 31st (art. 2963 c.c.) |
-| `contracts/lease.stone` | `deposit_lawful` | `contracts/lease.deposit.json` | `true`: 2,700 ≤ 3 × 900 |
-| `contracts/escrow.stone` | `final_state` | `contracts/escrow.happy.json` | `"COMPLETE"`: §1 then §2 |
-| `contracts/escrow.stone` | `final_state` | `contracts/escrow.refund.json` | `"REFUNDED"`: refund asked on 06-02, after the 05-31 deadline |
-| `contracts/escrow.stone` | `final_state` | `contracts/escrow.early-refund.json` | `"AWAITING_DELIVERY"`: refund asked before the deadline has no effect (§4) |
-| `contracts/escrow.stone` | `final_state` | `contracts/escrow.wrong-amount.json` | `"AWAITING_PAYMENT"`: 1,000 paid, price 1,200 (§4) |
-| `it/cp/art624.stone` | `sentence` | `it/cp/art624.simple.json` | `{"min_months": 6, "max_months": 36, "min_fine": 154, "max_fine": 516}` (624 c. 1) |
-| `it/cp/art624.stone` | `sentence` | `it/cp/art624.one.json` | `{"min_months": 24, "max_months": 72, "min_fine": 927, "max_fine": 1500}` (625 c. 1, destrezza) |
-| `it/cp/art624.stone` | `sentence` | `it/cp/art624.two.json` | `{"min_months": 36, "max_months": 120, "min_fine": 206, "max_fine": 1549}` (625 c. 2, destrezza + public transport) |
-| `it/cp/art624.stone` | `ex_officio` | `it/cp/art624.two.json` | `false`: needs the victim's complaint |
-| `eu/gdpr/art33.stone` | `notify_authority` | `eu/gdpr/art33.late.json` | `must("Esempio S.p.A.", "notify ...", by 2026-03-05, else 40000000)`: max(10M, 2% × 2,000M) |
-| `eu/gdpr/art33.stone` | `infringes_33_1` | `eu/gdpr/art33.late.json` | `true`: notified 03-06, after the 03-05 deadline, delay not justified |
-| `eu/gdpr/art33.stone` | `notify_controller` | `eu/gdpr/art33.late.json` | `must("Cloud S.r.l.", "notify the controller ...", no date, else 10000000)`: 2% × 50M = 1M < 10M |
-| `eu/gdpr/art33.stone` | `notify_authority` | `eu/gdpr/art33.unlikely.json` | `null`: "33(1), unless" beats "33(1)" |
-| `eu/gdpr/art33.stone` | `infringes_33_1` | `eu/gdpr/art33.unlikely.json` | `false` |
+| `contracts/lease.stone` | `amount_owed` | `lease.march20` | `1060`: March rent 900 unpaid + February fee (7 − 3 grace) × 10 = 40 + March fee (15 − 3) × 10 = 120 |
+| `contracts/lease.stone` | `amount_owed` | `lease.march30` | `1090`: 900 + 40 + min((25 − 3) × 10, 150) = 150 |
+| `contracts/lease.stone` | `duties` | `lease.march30` | 6 norms, see below |
+| `contracts/lease.stone` | `withdrawal_date` | `lease.withdraw` | `"2027-02-28"`: 31 August + 6 months; February has no 31st (art. 2963 c.c.) |
+| `contracts/lease.stone` | `deposit_lawful` | `lease.deposit` | `true`: 2,700 ≤ 3 × 900 |
+| `contracts/escrow.stone` | `final_state` | `escrow.happy` | `"COMPLETE"`: §1 then §2 |
+| `contracts/escrow.stone` | `final_state` | `escrow.refund` | `"REFUNDED"`: refund asked on 06-02, after the 05-31 deadline |
+| `contracts/escrow.stone` | `final_state` | `escrow.early-refund` | `"AWAITING_DELIVERY"`: refund asked before the deadline has no effect (§4) |
+| `contracts/escrow.stone` | `final_state` | `escrow.wrong-amount` | `"AWAITING_PAYMENT"`: 1,000 paid, price 1,200 (§4) |
+| `it/cp/art624.stone` | `sentence` | `art624.simple` | `{"min_months": 6, "max_months": 36, "min_fine": 154, "max_fine": 516}` (624 c. 1) |
+| `it/cp/art624.stone` | `sentence` | `art624.one` | `{"min_months": 24, "max_months": 72, "min_fine": 927, "max_fine": 1500}` (625 c. 1, destrezza) |
+| `it/cp/art624.stone` | `sentence` | `art624.two` | `{"min_months": 36, "max_months": 120, "min_fine": 206, "max_fine": 1549}` (625 c. 2, destrezza + public transport) |
+| `it/cp/art624.stone` | `ex_officio` | `art624.two` | `false`: needs the victim's complaint |
+| `eu/gdpr/art33.stone` | `notify_authority` | `art33.late` | `must("Esempio S.p.A.", "notify ...", by 2026-03-05, else 40000000)`: max(10M, 2% × 2,000M) |
+| `eu/gdpr/art33.stone` | `infringes_33_1` | `art33.late` | `true`: notified 03-06, after the 03-05 deadline, delay not justified |
+| `eu/gdpr/art33.stone` | `notify_controller` | `art33.late` | `must("Cloud S.r.l.", "notify the controller ...", no date, else 10000000)`: 2% × 50M = 1M < 10M |
+| `eu/gdpr/art33.stone` | `notify_authority` | `art33.unlikely` | `null`: "33(1), unless" beats "33(1)" |
+| `eu/gdpr/art33.stone` | `infringes_33_1` | `art33.unlikely` | `false` |
 
 ### Law in time
 
-`--at YYYY-MM-DD` sets the date of application (`"at"` in `runs.json`). A run picks the version of `deposit_cap` in force on that date; `--trace` shows its window.
+`--at YYYY-MM-DD` sets the date of application (`at` on a `test` block). A run picks the version of `deposit_cap` in force on that date; `--trace` shows its window.
 
-| File | Function | Input | At | Expected output |
+| File | Function | Case | At | Expected output |
 | --- | --- | --- | --- | --- |
-| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.furnished.json` | 2024-06-30 | `6000`: three months' rent for a furnished unit, before AB 12 |
-| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.furnished.json` | 2024-07-01 | `2000`: one month's rent, "1950.5(c)(1)" |
-| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.small.json` | 2025-01-01 | `4000`: small landlord, "§1950.5(c)(5)(A)" beats "(c)(1)" |
-| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `us/ca/civ/s1950_5.service-member.json` | 2025-01-01 | `2000`: "(c)(5)(B)": (A) does not apply to a service member |
-| `us/ca/civ/s1950_5.stone` | `lawful` | `us/ca/civ/s1950_5.deposit.json` | 2024-06-01 | `true`: 5,000 ≤ 6,000 |
-| `us/ca/civ/s1950_5.stone` | `lawful` | `us/ca/civ/s1950_5.deposit.json` | 2024-08-01 | `false`: 5,000 > 2,000 |
+| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `s1950_5.furnished` | 2024-06-30 | `6000`: three months' rent for a furnished unit, before AB 12 |
+| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `s1950_5.furnished` | 2024-07-01 | `2000`: one month's rent, "1950.5(c)(1)" |
+| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `s1950_5.small` | 2025-01-01 | `4000`: small landlord, "§1950.5(c)(5)(A)" beats "(c)(1)" |
+| `us/ca/civ/s1950_5.stone` | `deposit_cap` | `s1950_5.service-member` | 2025-01-01 | `2000`: "(c)(5)(B)": (A) does not apply to a service member |
+| `us/ca/civ/s1950_5.stone` | `lawful` | `s1950_5.deposit` | 2024-06-01 | `true`: 5,000 ≤ 6,000 |
+| `us/ca/civ/s1950_5.stone` | `lawful` | `s1950_5.deposit` | 2024-08-01 | `false`: 5,000 > 2,000 |
 
 The California lease adds 53 more runs with `"at"`; they are explained step by step in `contracts/ca_lease/README.md`.
 
@@ -177,7 +177,7 @@ Lease `duties` on 2026-03-30 (rent due on the 5th, March unpaid for 25 days):
 | | with `--at 2025-01-01`: all three proved, the conflict stays |
 | `us/ca/civ/s1947_12.stone`, `s1946_2.stone`, `s1671.stone`, `contracts/ca_lease/*.stone` | see `contracts/ca_lease/README.md` |
 
-`checks.json` holds these results and `tests/checks.rs` compares them with a real `stone check` run. Unknown results are not listed: `lease.stone` has a few (lists longer than 3 items, `Norm` values), and so has `art33.stone`.
+Each failed finding has an `@expect` with its reason, and `tests/checks.rs` runs `stone check` on the folder. Unknown results need `@expect("unknown", reason)` too: `lease.stone` and `s1947_12.stone` have a few (lists longer than 3 items).
 
 ### Preconditions
 

@@ -98,6 +98,8 @@ def series(t: CpiTable, r: Region) -> dict[Int, Published]:
         case ELSEWHERE: return t.california
 
 
+@expect("gap", "AB 1482 (g)(2) measures April to April and gives no fallback: Riverside and San Diego publish no April index, so the original text leaves them open.")
+@expect("missing-key", "The CPI table has no value for the years the 2019 text needs, so the lookup is undefined: a gap in the facts, not in the text.")
 @in_force(since=AB1482_FROM, until=AB3088)
 def cost_of_living_change(t: CpiTable, r: Region) -> Number:
     """AB 1482 (g)(2): April of last year to April of this year, not rounded. A fraction: 0.03 is 3%."""
@@ -109,6 +111,7 @@ def cost_of_living_change(t: CpiTable, r: Region) -> Number:
         return now.april / before.april - 1
 
 
+@expect("gap", "(g)(3)(B) gives no rule when neither April nor March is published for the area: the text leaves that case open.")
 def april_or_march(p: Published) -> Number:
     """(g)(3)(B)(i)-(ii): April, else March. The text says nothing when neither is published."""
     rule "§1947.12(g)(3)(B)(i)(I), (ii)(I)" if p.april is not None:
@@ -119,6 +122,7 @@ def april_or_march(p: Published) -> Number:
         return p.march
 
 
+@expect("missing-key", "The CPI table has no value for the years the AB 3088 text needs, so the lookup is undefined: a gap in the facts, not in the text.")
 @in_force(since=AB3088, until=SUNSET)
 def cost_of_living_change(t: CpiTable, r: Region) -> Number:
     """(g)(3) since AB 3088: a fraction, 0.03 is 3%, rounded to one tenth of 1 percent."""
@@ -138,6 +142,7 @@ def in_window(p: RentPeriod) -> Bool:
     return p.start < today() and p.end > add_months(today(), -12)
 
 
+@expect("unknown", "The checker cannot decide if the list is ever empty: the lowest rent is a min over a list built from a symbolic history, and a witness may need lists longer than 3 items.")
 def lowest_rent(inc: Increase) -> Money:
     rule "§1947.12(a)(1)":
         "of the lowest gross rental rate charged for that dwelling or unit at any time during the 12 months prior to the effective date of the increase. In determining the lowest gross rental amount pursuant to this section, any rent discounts, incentives, concessions, or credits offered by the owner [...] shall be excluded."

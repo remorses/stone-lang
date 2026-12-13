@@ -1,0 +1,46 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from systems.notifications.buggy import Event, deliveries_after
+from systems.notifications.fixed import init
+
+
+test "buggy: happy deliveries_after":
+    events = [
+        Event(worker=W1, action=CLAIM),
+        Event(worker=W1, action=SEND),
+        Event(worker=W1, action=MARK_SENT),
+    ]
+    assert deliveries_after(events) == 1
+
+
+test "buggy: crash_retry deliveries_after":
+    events = [
+        Event(worker=W1, action=CLAIM),
+        Event(worker=W1, action=SEND),
+        Event(worker=W1, action=CRASH),
+        Event(worker=W2, action=CLAIM),
+        Event(worker=W2, action=SEND),
+        Event(worker=W2, action=MARK_SENT),
+    ]
+    assert deliveries_after(events) == 2
+
+
+test "fixed: happy deliveries_after":
+    events = [
+        systems.notifications.fixed.Event(worker=W1, action=CLAIM),
+        systems.notifications.fixed.Event(worker=W1, action=SEND),
+        systems.notifications.fixed.Event(worker=W1, action=MARK_SENT),
+    ]
+    assert systems.notifications.fixed.deliveries_after(events) == 1
+
+
+test "fixed: crash_retry deliveries_after":
+    events = [
+        systems.notifications.fixed.Event(worker=W1, action=CLAIM),
+        systems.notifications.fixed.Event(worker=W1, action=SEND),
+        systems.notifications.fixed.Event(worker=W1, action=CRASH),
+        systems.notifications.fixed.Event(worker=W2, action=CLAIM),
+        systems.notifications.fixed.Event(worker=W2, action=SEND),
+        systems.notifications.fixed.Event(worker=W2, action=MARK_SENT),
+    ]
+    assert systems.notifications.fixed.deliveries_after(events) == 1

@@ -41,12 +41,14 @@ def touches(before: Bracket, after: Bracket) -> Bool:
     return before.high is not None and after.low == before.high + 1
 
 
+@expect("check-failed", "Clause (iv) ends at 93,810 and clause (v) starts at 93,812, so the text leaves child 93,811 in no clause.")
 @check
 def brackets_touch():
     """Each clause starts right after the previous one ends. No inputs: the table is fixed."""
     assert all(touches(BY_NUMBER[i], BY_NUMBER[i + 1]) for i in range(0, len(BY_NUMBER) - 1))
 
 
+@expect("check-failed", "The 93,811th child is in no clause, so a county with 93,811 or more children has one child uncounted.")
 @check
 def every_child_counted(children: Int):
     """Every child is counted by exactly one clause."""

@@ -80,6 +80,7 @@ def hit_by_sale(c: Company, l: Loss) -> Bool:
             return changed and l.year <= reference_year(s)
 
 
+@expect("missing-key", "§3-bis reads revenue and staff costs of the two periods before the sale, and the facts may have no entry for them: a gap in the facts.")
 def alive(c: Company, s: Sale) -> Bool:
     """§3-bis: revenue and staff costs above 40% of the average of the two periods before."""
     assume plausible(c)
@@ -99,6 +100,7 @@ def survives_sale(c: Company) -> Bool:
             return alive(c, s)
 
 
+@expect("conflict", "Comma 3 disapplies comma 1 only and 84.3 beats only 84.1, so a start-up loss hit by a sale is both carried (84.2) and blocked (84.3).")
 def carried(c: Company, l: Loss) -> Bool:
     """May this loss reduce the income of later periods at all?"""
     assume plausible(c)

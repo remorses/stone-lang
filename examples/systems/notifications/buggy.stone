@@ -100,6 +100,7 @@ def deliveries_after(events: list[Event]) -> Int:
     return replay(events).deliveries
 
 
+@expect("invariant-failed", "A worker crashes after SEND and before MARK_SENT, the job returns to the queue, and the retry delivers a second time: the bug this example shows.")
 @invariant(init=init, step=step, depth=5)
 def no_duplicate_notifications(s: State):
     """A notification must be delivered to the user at most once."""

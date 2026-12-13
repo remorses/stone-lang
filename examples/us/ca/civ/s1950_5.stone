@@ -90,6 +90,7 @@ def advance_payment(s: Security) -> Bool:
     return s.term_months >= 6 and s.advance_rent >= 6 * s.monthly_rent
 
 
+@expect("conflict", "The old (c)(2) service member cap and the (c)(3) advance payment both beat (c)(1) but neither beats the other: the text does not rank them.")
 @in_force(until=AB12_OPERATIVE)
 def deposit_cap(s: Security, l: Landlord) -> Money:
     """(c) as in force until 30 June 2024 (AB 12, sec. 1). `l` is unused: the old cap did not
@@ -109,6 +110,7 @@ def deposit_cap(s: Security, l: Landlord) -> Money:
         return s.advance_rent + (3 if s.furnished else 2) * s.monthly_rent
 
 
+@expect("conflict", "(c)(5)(A) small landlord cap and (c)(2) advance payment both beat (c)(1) but neither beats the other: the text does not rank them.")
 @in_force(since=AB12_OPERATIVE)
 def deposit_cap(s: Security, l: Landlord) -> Money:
     """(c) as operative from 1 July 2024 (AB 12, sec. 2; now AB 414)."""
@@ -236,9 +238,18 @@ def ab12_never_above_two_months(s: Security, l: Landlord):
     assert deposit_cap(s, l) <= s.monthly_rent * 2
 
 
+@expect("check-failed", "Before AB 12 the cap was two or three months' rent, so one month fails when the witness date is before 1 July 2024.")
 @check
 def one_month_for_large_landlords(s: Security, l: Landlord):
     """Fails without a date: before AB 12 the cap was higher. The witness shows `today()`."""
+    assume not small_landlord(l) and not advance_payment(s)
+    assert deposit_cap(s, l) <= s.monthly_rent
+
+
+@check
+def one_month_for_large_landlords_after_ab12(s: Security, l: Landlord):
+    """The same property once AB 12 is operative: it holds."""
+    assume today() >= AB12_OPERATIVE
     assume not small_landlord(l) and not advance_payment(s)
     assert deposit_cap(s, l) <= s.monthly_rent
 

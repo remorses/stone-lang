@@ -1,0 +1,15 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from us.usc.t20.s6335 import weighted_count
+
+
+test "s6335.county weighted_count":
+    assert weighted_count(100000) == 236_021.5
+
+
+test "s6335.child-93810 weighted_count":
+    assert weighted_count(93810) == 217_454.5
+
+
+test "s6335.child-93811 weighted_count":
+    assert weighted_count(93811) == 217_454.5

@@ -1,0 +1,37 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from us.usc.t10.s1370 import Determination
+from us.usc.t10.s1370a import may_reopen
+
+
+test "s1370.fraud may_reopen":
+    d = Determination(
+        conditional=False,
+        fraud=True,
+        new_evidence=False,
+        mistake=False,
+        good_cause=False,
+    )
+    assert us.usc.t10.s1370.may_reopen(d)
+
+
+test "s1370a.fraud may_reopen":
+    d = Determination(
+        conditional=False,
+        fraud=True,
+        new_evidence=False,
+        mistake=False,
+        good_cause=False,
+    )
+    assert fails(may_reopen(d), "conflict")
+
+
+test "s1370a.final may_reopen":
+    d = Determination(
+        conditional=False,
+        fraud=False,
+        new_evidence=False,
+        mistake=False,
+        good_cause=False,
+    )
+    assert not may_reopen(d)

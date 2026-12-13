@@ -1,0 +1,73 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from eu.gdpr.art33 import Breach, Organisation, infringes_33_1, notify_authority, notify_controller
+
+
+test "art33.late notify_authority":
+    b = Breach(
+        controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
+        processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
+        aware_on=date(2026, 3, 2),
+        unlikely_risk=False,
+        notified_on=date(2026, 3, 6),
+        delay_justified=False,
+    )
+    item = notify_authority(b)
+    assert item is not None
+    assert item.kind == "must"
+    assert item.action == "notify the personal data breach to the competent supervisory authority"
+    assert item.by == date(2026, 3, 5)
+    assert is_pending(item)
+
+
+test "art33.late infringes_33_1":
+    b = Breach(
+        controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
+        processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
+        aware_on=date(2026, 3, 2),
+        unlikely_risk=False,
+        notified_on=date(2026, 3, 6),
+        delay_justified=False,
+    )
+    assert infringes_33_1(b)
+
+
+test "art33.late notify_controller":
+    b = Breach(
+        controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
+        processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
+        aware_on=date(2026, 3, 2),
+        unlikely_risk=False,
+        notified_on=date(2026, 3, 6),
+        delay_justified=False,
+    )
+    item = notify_controller(b)
+    assert item is not None
+    assert item.kind == "must"
+    assert item.action == "notify the controller of the personal data breach without undue delay"
+    assert item.by is None
+    assert is_pending(item)
+
+
+test "art33.unlikely notify_authority":
+    b = Breach(
+        controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
+        processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
+        aware_on=date(2026, 3, 2),
+        unlikely_risk=True,
+        notified_on=None,
+        delay_justified=False,
+    )
+    assert notify_authority(b) is None
+
+
+test "art33.unlikely infringes_33_1":
+    b = Breach(
+        controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
+        processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
+        aware_on=date(2026, 3, 2),
+        unlikely_risk=True,
+        notified_on=None,
+        delay_justified=False,
+    )
+    assert not infringes_33_1(b)

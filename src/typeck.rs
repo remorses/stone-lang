@@ -3821,7 +3821,7 @@ pub fn dump(p: &ir::Program) -> String {
     }
     for t in &p.tests {
         let at = t.at.map_or(String::new(), |d| format!(" at {}", value::format_date(d)));
-        writeln!(out, "test {}.{}{at}", t.module, format!("{:?}", t.name)).ok();
+        writeln!(out, "test {}.{}{at}", t.module, format_args!("{:?}", t.name)).ok();
         Dump { p, f: None, locals: &t.locals }.block(&mut out, &t.body, 1);
     }
     out

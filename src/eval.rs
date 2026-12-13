@@ -914,11 +914,9 @@ impl<'p> Evaluator<'p> {
                     seqs.push(self.eval_seq(it, span, frame)?);
                 }
                 let n = seqs.iter().map(Vec::len).min().unwrap_or(0);
-                let mut rows = Vec::with_capacity(n);
-                for i in 0..n {
-                    let row = vars.iter().enumerate().map(|(k, &v)| (v, seqs[k][i].clone())).collect();
-                    rows.push(row);
-                }
+                let rows = (0..n)
+                    .map(|i| vars.iter().zip(&seqs).map(|(&v, s)| (v, s[i].clone())).collect())
+                    .collect();
                 Ok(rows)
             }
             Iter::Enumerate { index, var, iter, start } => {
@@ -1051,6 +1049,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
     fn eval_reduce(&mut self, acc: LocalId, var: LocalId, iter: &Expr, init: &Expr, body: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
         let items = self.eval_seq(iter, span, frame)?;
         let mut val = self.eval(init, frame)?;

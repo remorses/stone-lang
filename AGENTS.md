@@ -27,7 +27,7 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
      │                        │
      └──────────┬─────────────┘
                 ▼
-            main.rs (CLI: `stone run`, `stone check`)
+            main.rs (CLI: `stone run`, `stone check`, `stone test`)
 ```
 
 - `diag.rs`: `Span`, `Diagnostic`, `SourceMap::render` (ariadne, no colors). Every phase reports `Diagnostic`s; none panics on bad input.
@@ -41,5 +41,5 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
 - Exact arithmetic only (`num-rational`). No `f64` anywhere in semantics.
 - No `unwrap()` on user input; report a `Diagnostic` with a span.
 - Tests: `cargo test`. Prefer one test per feature that runs a whole `.stone` snippet through `compile_sources` and snapshots the output with `insta::assert_snapshot!` (inline snapshots). Review snapshot diffs before accepting.
-- Examples live in `examples/`; each `.stone` has a `.json` input next to it, and `tests/examples.rs` runs them all.
+- Examples live in `examples/`; each `.stone` has a `.json` input next to it, `tests/examples.rs` runs them all, and `tests/stone_test.rs` runs every Stone `test` block in `examples/` and `laws/*`.
 - Keep files few and cohesive: one file per phase.

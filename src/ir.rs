@@ -480,7 +480,7 @@ pub fn prior_rule_indices(group: &RuleGroup, origin: &str) -> Vec<usize> {
             if o == origin {
                 return false;
             }
-            if relative_origins.contains(o) && !(can_reach(origin, o) && !can_reach(o, origin)) {
+            if relative_origins.contains(o) && (!can_reach(origin, o) || can_reach(o, origin)) {
                 return false;
             }
             true

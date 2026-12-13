@@ -1,9 +1,9 @@
 ---
-title: Stone language reference (v0.2)
+title: Stone language reference (v0.3)
 description: Syntax, types and semantics of Stone, a Python-syntax language for laws, contracts and norms. The contract between the frontend, type checker, interpreter and SMT checker.
 ---
 
-# Stone v0.2
+# Stone v0.3
 
 Stone looks like Python. A law is a set of **pure functions** over **facts** (the inputs a judge or a party supplies). Running a function is what a judge does: facts in, outcome out (a tax, a penalty, a duty), with a trace of which rules applied. Checking a program is what a careful drafter does: the checker looks for conflicting rules, gaps, cycles and failed properties, and shows a concrete case for each.
 
@@ -35,7 +35,7 @@ Files use the extension `.stone`. A file is a module; its dotted path is its pat
 
 - **Indentation** delimits blocks exactly like Python (spaces only, tabs are an error). Newlines inside `()`, `[]`, `{}` are ignored. Comments start with `#`.
 - **Identifiers**: `[A-Za-z_][A-Za-z0-9_]*`.
-- **Keywords**: `class def return if elif else assert assume from import and or not True False None pass for in is`. **Soft keywords** `match case rule beats` are keywords only where a statement or clause can start with them, so `case` can still name a parameter (`def limit(case: Case)`).
+- **Keywords**: `class def return if elif else assert assume from import and or not True False None pass for in is lambda`. **Soft keywords** `match case rule beats test` are keywords only where a statement, item or clause can start with them, so `case` or `test` can still name a parameter or field (`def limit(case: Case)`).
 - One simple statement may follow `:` on the same line (`case _: return $0`). Adjacent strings join. Trailing commas are allowed.
 - **Literals**:
 
@@ -78,6 +78,9 @@ LIMIT = $10_000                                 # constant, evaluated at build t
 def name(param: Type, ...) -> Type:
     """optional docstring"""
     ...
+
+test "concrete scenario" at date(2024, 8, 15):  # executable test block (section 11)
+    assert f(x) == $100, "optional message"
 ```
 
 A module may start with a docstring. Item order does not matter. Names are unique per module, except the versions of a function in time (section 10). Parameters and locals may shadow builtins (`year` as a parameter hides `year(d)` in that function).
@@ -159,13 +162,13 @@ class Lease:
     deposit: Money
     start: Date
     end: Optional[Date]
-    assume rent > $0
+    assume rent > $0, "rent must be positive"
     assume $0 <= deposit <= rent * 3
     assume end is None or start < end
 ```
 
-- `stone run`: a fact (at any depth: a field, a list item, a dict value, an optional) that breaks an invariant is an error `invariant` naming the input path, the class and the condition. A record built in code (`Lease(...)`, `replace(...)`) that breaks one is a run-time error `invariant`.
-- `stone check`: every symbolic value of the record (parameters, nested fields, list items, dict values) satisfies the invariants, so functions need no `assume realistic(x)`. A record built in code that can break an invariant is a finding `invariant` with a witness, like a broken precondition.
+- `stone run`: a fact (at any depth: a field, a list item, a dict value, an optional) that breaks an invariant is an error `invariant` naming the input path, the class, the optional message and the condition. A record built in code (`Lease(...)`, `replace(...)`) that breaks one is a run-time error `invariant`.
+- `stone check`: every symbolic value of the record (parameters, nested fields, list items, dict values) satisfies the invariants, so functions need no `assume realistic(x)`. A record built in code that can break an invariant is a finding `invariant` with a witness (and the invariant's message if given), like a broken precondition.
 
 An invariant may call functions; one that builds its own record again fails with `recursion`.
 
@@ -181,8 +184,8 @@ An invariant may call functions; one that builds its own record again fails with
 | `rule "cite" if c, beats "c1", "c2":` | a case that wins over the rules cited `c1`, `c2` |
 | `rule "cite":` | a case that always applies |
 | `rule "cite" else:` | applies only when no other rule of the group applies |
-| `assert c` | must hold; in `@check` functions it is the property to prove |
-| `assume c` | in a `@check` function: restricts the inputs considered. At the start of any other function: a **precondition**. The checker assumes it when analyzing the function and reports a call that can break it; running a call that breaks it is an error. In a class body: an **invariant** (section 3) |
+| `assert c[, msg]` | must hold; in `@check` functions it is the property to prove. Optional `msg` (`Text`) appears in run-time errors, `stone check` findings next to the witness, and `stone test` failures |
+| `assume c[, msg]` | in a `@check` function: restricts the inputs considered. At the start of any other function: a **precondition**. The checker assumes it when analyzing the function and reports a call that can break it (with `msg`, if given, next to the witness); running a call that breaks it is an error. In a class body: an **invariant** (section 3). Optional `msg` is any `Text` expression, evaluated only when `c` fails |
 | `pass` | nothing |
 
 Every path of a function with a return type must end in `return` (or in a rule group). A string literal as the first statement of a function is its docstring; as the first statement of a `rule` block it is the **quote** of the law's words.
@@ -237,6 +240,27 @@ def cares_limit(case: Case) -> Money:
 
 `@amends(pay, bonus)` adds the same rules to both targets. The amendment must contain only a rule group. Its parameter types and return type must match every target. Stone binds parameters by position and resolves `beats` in each target separately. For example, `beats "contract"` requires a `"contract"` rule in both groups. The amendment itself cannot be called.
 
+#### `prior` in amendments
+
+Inside an `@amends` function's rule conditions and bodies, the name `prior` evaluates to the value the target's rule group would return **without this amendment's rules** (the target plus all other non-relative amendments):
+
+```python
+@amends(night_fine)
+def night_surcharge(f: Fine) -> Money:
+    rule "195 c. 2-bis" if f.at_night, beats "195 c. 1":
+        return prior * 4 / 3
+```
+
+Precisely: when a rule written by amending function `A` reads `prior`, Stone evaluates the target's merged rule group excluding all rules of `A` and excluding all rules of any other amending function `B` that also uses `prior`, **unless** `A` strictly outranks `B` through `beats` (there is a `beats` path from `A` to `B` and none from `B` back to `A`). Consequently:
+
+- Two independent relative amendments do not see each other's rules; if both apply and return different values, the merged group reports a `conflict` as usual.
+- One relative amendment that explicitly `beats` another stacks on top of it cleanly without cycles.
+- Non-relative amendments (which do not read `prior`) are included in `prior`.
+- In multi-target `@amends(f, g)`, `prior` refers to the target currently being evaluated.
+- In dated amendments (`@in_force` on `@amends`), `prior` evaluates the rest of the group at the same `today()`.
+- If the remaining rules have a gap or conflict, `prior` propagates that `gap` or `conflict` (in both `stone run` and `stone check`).
+- Reading `prior` outside an `@amends` function is a `name` error (`unknown name 'prior'`).
+
 ## 6. Expressions
 
 Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons (`== != < <= > >= in not in is is not`) < `+ -` < `* /` < unary `-` < `**` (right associative: `-x ** 2` is `-(x ** 2)`) < call, `.field`, `[index]`.
@@ -248,13 +272,19 @@ Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons (`== != 
 - `xs[i]` (list, `Int` index from 0), `d[k]` (dict).
 - `[a, b, c]`: list. `{k: v, ...}`: dict; keys must support `==`, a literal key may appear once, and a later equal computed key replaces the earlier value. An empty `{}` needs a known type (`D: dict[Int, Money] = {}`).
 - `[e for x in xs if c]`: a list in input order. For each item, evaluate `c` first. Evaluate `e` only if `c` holds. The filter is optional. For example, `["pay " + p.name for p in people if p.eligible]` produces a `list[Text]`.
-- Aggregates over a generator: `sum(e for x in xs if c)`, `any(...)`, `all(...)`, `min(...)`, `max(...)`, `count(x for x in xs if c)`. Each generator or comprehension has one `for` clause. Iterating a dict gives its keys.
+- Aggregates over a generator: `sum(e for x in xs if c)`, `any(...)`, `all(...)`, `min(...)`, `max(...)`, `count(x for x in xs if c)`, and `next((e for x in xs if c)[, default])`. Each generator or comprehension has one `for` clause. Iterating a dict gives its keys.
+- Multi-list and indexed iteration inside a generator or comprehension `for` clause: `for x, y in zip(xs, ys)` (accepts two or more lists/dicts, truncating to the shortest, as in Python) and `for i, x in enumerate(xs[, start])` (default `start=0`, `i` is `Int`). `zip` and `enumerate` are only valid as the iterable of a `for` clause, not as standalone values.
+- Restricted `lambda`: `lambda x: expr` (or `lambda acc, x: expr`) is allowed **only** as an argument to `sorted`, `min`, `max` (`key=lambda x: ...`), and `reduce` (first argument). Lambdas are not first-class values.
 
 ### Builtins
 
 | Builtin | Meaning |
 | --- | --- |
-| `min(a, b, ...)`, `max(a, b, ...)` | same numeric type, or dates (also `min(d for ...)`) |
+| `min(a, b, ...)`, `max(a, b, ...)` | same numeric type, or dates (also `min(d for ...)` and `min(xs)` on a list/dict) |
+| `min(xs, key=lambda x: e)`, `max(xs, key=lambda x: e)` | arg-min / arg-max: returns the element of `xs` whose key (numeric or `Date`) is smallest/largest; first element wins ties; error `empty` if `xs` is empty |
+| `sorted(xs[, key=lambda x: e][, reverse=False])` | returns a stably sorted `list` of `xs` (keys of a dict); key or elements must be numeric or `Date`. Preserves input order on equal keys even with `reverse=True`. In `stone check`, constant lists of any length sort concretely, symbolic lists up to 4 items use an exact stable sorting network, and longer symbolic lists report `unknown` |
+| `next((e for ... if c)[, default])` | returns the first matching item (short-circuiting), or `default` when none matches (`next(e for ...)` without a default fails with `empty`). When `default` is `None`, the result has type `Optional[T]` |
+| `reduce(lambda acc, x: e, xs, initial)` | left fold over `xs` starting from `initial` (accumulator type matches `initial` and body) |
 | `abs(x)` | absolute value in the input's type |
 | `floor(x, digits)`, `ceil(x, digits)` | round down or up with `digits` decimal places. Without `digits`, `Int` and `Number` inputs give `Int`. With `digits`, they give `Number`. `Money` and `Percent` retain their types |
 | `round(x, digits)` | round half away from zero |
@@ -390,3 +420,23 @@ The checker analyzes each function, and each version, only on the days it is in 
 | **version-gap** | warning | no version of a function is in force on a day between its first `since` and its last `until` |
 | **version-overlap** | error (type check) | two versions of a function are in force on the same day |
 | **spent-amendment** | warning (type check) | a dated amendment is in force on a day its target is not (literal windows only) |
+
+## 11. Testing (`test` blocks and `stone test`)
+
+A `test` block is a top-level concrete test case. `test` is a soft keyword (usable as an identifier elsewhere):
+
+```python
+test "Maya pays a deposit of one month after AB 12" at date(2024, 8, 15):
+    lease = Lease(rent=$2_800, deposit=$5_600, furnished=False)
+    assert deposit_cap(lease) == $2_800, "AB 12 caps the deposit at one month"
+
+test "two rules apply with no priority":
+    assert fails(deduction(c), "conflict")
+```
+
+- **Name**: a string literal, unique within its module. A test cannot be called or imported.
+- **Date (`at <constant Date expr>`)**: optional; sets `today()` for the entire test. When omitted, the test runs without a clock: timeless code runs deterministically, and reaching `today()` or a dated `@in_force`/`@repeals` law fails with a `no-date` error telling you to add `at date(...)`.
+- **Body**: bindings (`x = ...`), `assert`, `if`, `match`, `pass`, and calls. No parameters, no `return`, no `assume`, no rules.
+- **`fails(expr)` and `fails(expr, "kind")`**: builtin available only inside `test` blocks. Evaluates `expr` and returns `True` when it fails with a run-time error (or specifically with error code `"kind"` when given). Valid error codes match `stone run`: `conflict`, `gap`, `missing-key`, `assert`, `assume`, `invariant`, `repealed`, `division`, `recursion`, `empty`, `date`, `range`, `cycle`. An unknown kind is a type error. Missing `at` (`no-date`) is never swallowed by `fails`.
+- **`stone test [files...] [--root dir] [--filter text]`**: compiles the requested files (default: every `.stone` file under `--root`), runs matching tests, prints one `PASS` / `FAIL` line per test with diagnostics on failure (including the assert span, message, and `left: ..., right: ...` for comparison asserts), prints `N passed, M failed`, and exits with code 1 if any test fails.
+- `stone run` and `stone check` type-check `test` blocks so tests never rot, but `stone check` does not analyze them symbolically.

@@ -1,0 +1,23 @@
+---
+title: Stone v0.3 plan
+description: Ergonomics, testing, relative amendments, and list operations inspired by Catala and real contract packs, plus the roadmap beyond v0.3.
+---
+
+# Stone v0.3 plan
+
+Guided by comparing Stone v0.2 with Catala (`clerk test`, error messages on assertions, variable states, list combinators) and the open items from `laws/*/ISSUES.md`.
+
+## Done in v0.3
+
+1. **Done: `test` blocks and `stone test`.** Top-level `test "name" [at date_expr]:` blocks (soft keyword `test`), test-only `fails(expr[, "kind"])` builtin with compile-time validation of error codes, deterministic date handling (requiring `at` only when `today()` or a dated law is reached), and `stone test [files...] [--root dir] [--filter text]` with comparison failure details (`left: ..., right: ...`). California lease scenarios added in `examples/contracts/ca_lease/tests.stone` and run automatically by `cargo test`.
+2. **Done: Messages on `assert`, `assume`, and class invariants.** Python syntax `assert cond, msg` and `assume cond, msg` (constant or computed `Text`), surfaced in run-time errors, `stone check` findings (`check-failed`, `precondition`, `invariant`, `assert`) next to the witness, and `stone test` failures.
+3. **Done: `prior` in `@amends` functions.** Relative amendments read `prior` in rule conditions and bodies to evaluate the target's rule group without the amending function's rules (and without other independent relative amendments unless strictly ordered by `beats`), identically in `eval` and `smt`. Simplifies `rent_cap` in `examples/contracts/ca_lease/california.stone` so `max_rent` runs once.
+4. **Done: Pythonic list builtins and restricted `lambda`.** `sorted(xs[, key=lambda x: e][, reverse=bool])`, `min`/`max` on lists and with `key=lambda x: e` (arg-min/arg-max), `next((gen)[, default])`, `zip` and `enumerate` in generator/comprehension `for` clauses, and `reduce(lambda acc, x: e, xs, initial)` in both `eval` and `smt`. Lambdas are restricted to builtin arguments (not first-class values).
+
+## Next (v0.3+ / v0.4)
+
+5. **Duration and Period types with ambiguous-date findings.** First-class `Duration` / `Period` units (calendar days, months, work days) and calendar-ambiguity findings when month-end clamping (`add_months(jan_31, 1)`) affects a legal deadline.
+6. **Literate `.stone.md` files.** Interleave statutory text and Stone code blocks in Markdown so the law and its executable formalization live in one document.
+7. **WASM playground.** Run `stone run` and `stone test` directly in the browser on `kimaki.dev` / Stone docs without a local install.
+8. **LSP server.** Diagnostics, hover types, go-to-definition, and inline `stone check` / `stone test` status in editors.
+9. **Per-call overrides (Catala context variables).** Override a rule group or parameter for a single hypothetical call (`with rate = 20%: ...`) without duplicating functions or passing extra flags through every helper.

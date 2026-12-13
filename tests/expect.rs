@@ -88,9 +88,13 @@ fn expected_unexpected_and_unused() {
         │ Note 2: remove this `@expect` if the finding is gone for good
     ────╯
     expected gap in `rate` (law.stone:4): the law says nothing about a zero income
+      witness: income = $0
     expected dead-rule in `fee` (law.stone:16): paragraph b already covers every case of paragraph c
+      why: rule "b" beats it whenever it applies
     expected unknown in `ratio` (law.stone:21): the count needs lists longer than 3 items
+      unknown: a witness may need lists longer than 3 items
     expected check-failed in `capped` (law.stone:27): a fee of $10 is above the cap of the draft
+      witness: days = 21
     proved: bounded
     14 queries: 8 proved, 4 failed, 2 unknown; 4 expected, 2 unexpected, 1 unused @expect
     exit: 1
@@ -115,6 +119,7 @@ def rate(income: Money) -> Money:
 "#;
     insta::assert_snapshot!(check_cli("every-day", src, &[]), @"
     expected gap in `rate` (law.stone:5): the 2019 text says nothing about a zero income
+      witness: income = $0, today() = 1970-01-01
     7 queries: 6 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
     exit: 0
     ");

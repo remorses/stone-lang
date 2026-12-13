@@ -134,6 +134,8 @@ pub struct Expected {
     /// Index into `Analysis::findings`.
     pub finding: usize,
     pub reason: String,
+    /// Why a dead rule never wins (`rule "(n)" beats it whenever it applies`): its witness.
+    pub why: Option<String>,
 }
 
 #[derive(Default)]
@@ -1197,7 +1199,8 @@ fn apply_expects(program: &Program, mine: &[&(Def, Owner)], options: &Options, s
         let code = finding.code();
         if let Some(e) = expects_of(program, finding).into_iter().find(|e| e.kind == code) {
             used.insert(e.span);
-            out.expected.push(Expected { finding: i, reason: e.reason.clone() });
+            let why = finding.diagnostic.filter(|_| finding.kind == "dead-rule").and_then(|d| out.diagnostics[d].labels.first()).map(|l| l.1.clone());
+            out.expected.push(Expected { finding: i, reason: e.reason.clone(), why });
             if let Some(d) = finding.diagnostic.take() {
                 keep[d] = false;
             }

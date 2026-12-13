@@ -520,28 +520,42 @@ fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], optio
     if diags.iter().any(|d| d.is_error()) { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
 
-/// One line per accepted finding: `expected gap in `f` (file.stone:12): reason`. Findings of one
-/// item with the same kind and reason share a line.
+/// One line per accepted finding, `expected gap in `f` (file.stone:12): reason`, then its witness
+/// (or the solver's reason for an unknown) indented below. Findings of one item with the same
+/// kind and reason share a line and show the first witness.
 fn render_expected(sources: &stone::diag::SourceMap, findings: &[analysis::Finding], expected: &[analysis::Expected]) -> String {
-    let mut lines: Vec<(String, usize)> = Vec::new();
-    let mut keys: Vec<(&str, &str, &str)> = Vec::new();
+    // (item, kind, reason) -> first accepted finding and count.
+    let mut groups: Vec<((&str, &str, &str), &analysis::Expected, usize)> = Vec::new();
     for e in expected {
         let f = &findings[e.finding];
         let key = (f.func.as_str(), f.code(), e.reason.as_str());
-        if let Some(i) = keys.iter().position(|k| *k == key) {
-            lines[i].1 += 1;
-            continue;
+        match groups.iter_mut().find(|(k, _, _)| *k == key) {
+            Some(group) => group.2 += 1,
+            None => groups.push((key, e, 1)),
         }
-        let short = f.func.rsplit('.').next().unwrap_or(&f.func);
-        let (line, _) = sources.line_col(f.span.file, f.span.start);
-        let path = &sources.get(f.span.file).path;
-        keys.push(key);
-        lines.push((format!("expected {} in `{short}` ({path}:{line}", f.code()), 1));
     }
     let mut out = String::new();
-    for ((head, count), (_, _, reason)) in lines.iter().zip(&keys) {
-        let more = if *count > 1 { format!(", {count} findings") } else { String::new() };
-        out.push_str(&format!("{head}{more}): {reason}\n"));
+    for ((func, code, reason), first, count) in groups {
+        let f = &findings[first.finding];
+        let short = func.rsplit('.').next().unwrap_or(func);
+        let (line, _) = sources.line_col(f.span.file, f.span.start);
+        let path = &sources.get(f.span.file).path;
+        let more = if count > 1 { format!(", {count} findings") } else { String::new() };
+        out.push_str(&format!("expected {code} in `{short}` ({path}:{line}{more}): {reason}\n"));
+        match &f.status {
+            analysis::Status::Failed { witness } if witness.contains('\n') => {
+                out.push_str("  trace:\n");
+                for l in witness.lines() {
+                    out.push_str(&format!("  {l}\n"));
+                }
+            }
+            analysis::Status::Failed { witness } if !witness.is_empty() => out.push_str(&format!("  witness: {witness}\n")),
+            analysis::Status::Unknown { reason } => out.push_str(&format!("  unknown: {reason}\n")),
+            _ => {}
+        }
+        if let Some(why) = &first.why {
+            out.push_str(&format!("  why: {why}\n"));
+        }
     }
     out
 }

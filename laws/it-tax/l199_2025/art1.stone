@@ -1,0 +1,33 @@
+"""L. 30 dicembre 2025, n. 199 (legge di bilancio 2026), art. 1, comma 3.
+
+Text read on 2026-12-13 on Normattiva (vigente al 2026-06-01). The comma replaces words in
+art. 11, c. 1, lett. b) TUIR: "le parole: «35 per cento» sono sostituite dalle seguenti:
+«33 per cento»". It names no start date; the law is in force from 1 January 2026 and IRPEF
+is due per calendar year, so the new rate governs tax year 2026 (the reading of the
+Agenzia delle Entrate). Comma 4 (minus €440 on some detractions above €200,000 of income,
+art. 16-ter c. 5-bis) is not encoded.
+"""
+
+from tuir.art11 import rate_b, rate_a, rate_c, gross_tax, in_scope
+
+
+@amends(rate_b)
+def comma_3(year: Int) -> Percent:
+    rule "L. 199/2025, art. 1, c. 3" if year >= 2026, beats "11.1.b":
+        "All'articolo 11, comma 1, lettera b), [...] le parole: «35 per cento» sono sostituite dalle seguenti: «33 per cento»"
+        return 33%
+
+
+@check
+def brackets_rise(year: Int):
+    """Each bracket's rate is above the one before, in every year."""
+    assume in_scope(year)
+    assert rate_a(year) < rate_b(year) < rate_c(year)
+
+
+@check
+def cut_never_raises_tax(x: Money):
+    """The 2026 amendment never makes anyone pay more than in 2025, and saves at most €440."""
+    assume x >= €0
+    assert gross_tax(2026, x) <= gross_tax(2025, x)
+    assert gross_tax(2025, x) - gross_tax(2026, x) <= €440

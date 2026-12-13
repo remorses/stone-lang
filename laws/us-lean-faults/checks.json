@@ -1,0 +1,56 @@
+[
+  {
+    "file": "usc/t42/s12747.stone",
+    "expect": [
+      { "kind": "check-failed", "func": "larger_amount_never_loses_allocation" },
+      { "kind": "check-failed", "func": "participating_always_receives_before_amendment" }
+    ],
+    "proved": ["participating_always_receives_after_amendment"]
+  },
+  { "file": "usc/t12/s635i_3.stone", "expect": [{ "kind": "check-failed", "func": "every_offer_is_reported" }], "proved": [] },
+  {
+    "file": "usc/t5/s5343.stone",
+    "expect": [
+      { "kind": "conflict", "func": "night_differential" },
+      { "kind": "check-failed", "func": "eight_hour_shifts_have_one_rate" }
+    ],
+    "proved": []
+  },
+  {
+    "file": "usc/t25/s3803.stone",
+    "expect": [
+      { "kind": "conflict", "func": "risk_hazard" },
+      { "kind": "conflict", "func": "risk_hazard_exclusive" },
+      { "kind": "gap", "func": "risk_hazard_exclusive" }
+    ],
+    "proved": []
+  },
+  { "file": "usc/t10/s4864.stone", "expect": [{ "kind": "conflict", "func": "icebreaker_is_auxiliary_ship" }], "proved": [] },
+  {
+    "file": "usc/t46/s2101.stone",
+    "expect": [{ "kind": "check-failed", "func": "large_charter_with_12_passengers_qualifies" }],
+    "proved": ["one_tonnage_never_qualifies", "qualifying_vessel_carries_at_most_6"]
+  },
+  {
+    "file": "usc/t11/s362.stone",
+    "expect": [
+      { "kind": "check-failed", "func": "c3_and_c4_agree" },
+      { "kind": "check-failed", "func": "promising_case_is_not_presumed_bad_faith_c4" },
+      { "kind": "check-failed", "func": "doomed_case_is_presumed_bad_faith_c4" }
+    ],
+    "proved": ["promising_case_is_not_presumed_bad_faith_c3"]
+  },
+  {
+    "file": "usc/t42/s19502.stone",
+    "expect": [
+      { "kind": "cycle", "func": "eligible_landlord" },
+      { "kind": "check-failed", "func": "some_reading_is_consistent" }
+    ],
+    "proved": ["at_most_one_reading_is_consistent"]
+  },
+  {
+    "file": "usc/t42/s7541.stone",
+    "expect": [{ "kind": "conflict", "func": "useful_life_naive" }],
+    "proved": ["six_thousand_pound_truck_gets_10_years"]
+  }
+]

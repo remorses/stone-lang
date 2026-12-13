@@ -1,0 +1,71 @@
+"""42 U.S.C. 12747(b)(3): minimum local allocation of HOME funds (lean-us-law fault 6cd7ab600a6c, kind `gap`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/42/12747),
+as amended by Pub. L. 119-101, sec. 501(u)(2), July 11, 2026. Before that Act the paragraph had
+one threshold: "$500,000 or more" for every jurisdiction and "less than $500,000" for
+participating jurisdictions, so every participating jurisdiction received an allocation. The
+Act raised the first threshold to $750,000 for everyone, but kept $500,000 for participating
+jurisdictions allocated "before July 11, 2026". So, for an allocation dated before that day, a
+participating jurisdiction allocated $600,000 gets nothing, and one allocated $400,000 gets an
+allocation. `stone check` finds this as a failed monotonicity check.
+
+The paragraph lists who "shall receive an allocation"; everyone else does not (the formula then
+redistributes their share). That is the `else` rule: a closed list, not a gap of the rule group.
+The amended text binds from July 11, 2026, so its "before July 11, 2026" branch can only
+matter for fiscal year 2026 allocations (for example a recalculation after the Act); the
+precondition starts the domain on October 1, 2025. Not encoded: the formula itself ((b)(1)) and the successive recalculation of the last sentence.
+"""
+
+AMENDMENT_DAY = date(2026, 7, 11)
+FY2026 = date(2025, 10, 1)            # first day of the only fiscal year with allocations before the amendment
+
+
+class Jurisdiction:
+    formula_amount: Money           # amount the formula allocates "when all such funds are initially allocated"
+    participating: Bool             # a participating jurisdiction
+    lapsed_consortium: Bool         # a consortium that fails to renew the membership of all its members
+    allocated_on: Date              # day of the initial formula allocation
+
+
+def receives_allocation(j: Jurisdiction) -> Bool:
+    """(b)(3): which jurisdictions "shall receive an allocation"."""
+    assume FY2026 <= j.allocated_on <= date(2200, 12, 31)
+    assume j.formula_amount >= $0
+    rule "(b)(3), $750,000 or more" if j.formula_amount >= $750_000:
+        "jurisdictions that are allocated an amount of $750,000 or more"
+        return True
+    rule "(b)(3), participating, before July 11, 2026" if j.participating and not j.lapsed_consortium and j.allocated_on < AMENDMENT_DAY and j.formula_amount < $500_000:
+        "participating jurisdictions (other than consortia that fail to renew the membership of all of their member jurisdictions) that are allocated an amount less than $500,000 before July 11, 2026"
+        return True
+    rule "(b)(3), participating, on or after July 11, 2026" if j.participating and not j.lapsed_consortium and j.allocated_on >= AMENDMENT_DAY and j.formula_amount < $750_000:
+        "or less than $750,000 on or after July 11, 2026, shall receive an allocation"
+        return True
+    rule "(b)(3), not listed" else:
+        return False
+
+
+@check
+def larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
+    """Two jurisdictions alike except for the amount: the one with more need keeps its allocation."""
+    assume FY2026 <= a.allocated_on <= date(2200, 12, 31)
+    assume $0 <= a.formula_amount <= b.formula_amount
+    assume b.participating == a.participating and b.lapsed_consortium == a.lapsed_consortium and b.allocated_on == a.allocated_on
+    assert not receives_allocation(a) or receives_allocation(b)
+
+
+@check
+def participating_always_receives_after_amendment(j: Jurisdiction):
+    """From July 11, 2026 every participating jurisdiction (not a lapsed consortium) is covered."""
+    assume AMENDMENT_DAY <= j.allocated_on <= date(2200, 12, 31)
+    assume j.formula_amount >= $0
+    assume j.participating and not j.lapsed_consortium
+    assert receives_allocation(j)
+
+
+@check
+def participating_always_receives_before_amendment(j: Jurisdiction):
+    """The same property before July 11, 2026: it fails between $500,000 and $750,000."""
+    assume FY2026 <= j.allocated_on < AMENDMENT_DAY
+    assume j.formula_amount >= $0
+    assume j.participating and not j.lapsed_consortium
+    assert receives_allocation(j)

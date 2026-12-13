@@ -1,0 +1,121 @@
+"""Codice civile, art. 2120: trattamento di fine rapporto (TFR, severance pay).
+
+Text read on 2026-12-13 from Brocardi ("Aggiornato al 31/10/2026"), as replaced by L. 29
+maggio 1982, n. 297, art. 1. Also encoded:
+- L. 297/1982, art. 3 (last two commi of the article; numbering read from a consolidated copy
+  on tuttocamere.it, uncertain): an extra pension contribution of 0.30% + 0.20% = 0.50% of the
+  "retribuzione imponibile", which the employer deducts from the TFR quota of the period;
+- D.Lgs. 47/2000, art. 11 c. 3 (imported): the substitute tax on the revaluation reduces the fund.
+
+Choices the text does not make (marked as such):
+- `pay` is the pay due for the months worked, so the "proporzionalmente ridotta" of c. 1 is
+  already in it; `months` counts months with 15 days or more as whole (c. 1 and c. 5);
+- for a fraction of a year the fixed 1.5% is taken pro rata (months / 12), as INPS and payroll
+  practice do; c. 5 speaks only of the ISTAT part;
+- the ISTAT increase is computed exactly from the FOI index (ISTAT publishes the coefficient
+  rounded to 6 decimals, e.g. 2.311148% for December 2025).
+Not encoded: art. 2120 c. 3 (suspensions), c. 7 (10%/4% quotas of requests), art. 2122, the
+separate taxation of the TFR paid (TUIR art. 17 and 19), supplementary pension funds.
+
+Legal problem found by `stone check` (`revaluation_never_negative`): c. 4 says the fund "è
+incrementato", but with consumer prices falling more than 2% in a year the rate 1.5% + 75% of
+the increase is negative and the fund decreases. The text does not say whether a negative
+rate applies or is floored at zero. Encoded literally (the fund decreases); no tax is due on
+a negative revaluation.
+"""
+
+from dlgs47_2000.art11 import substitute_tax
+
+
+class ServiceYear:
+    year: Int
+    pay: Money                      # c. 2: retribuzione annua for the months worked
+    contribution_base: Money        # L. 297/1982 art. 3: "retribuzione imponibile"
+    months: Int                     # months in service in this year (1-12)
+    index_start: Number             # FOI index (ISTAT) of December of the previous year
+    index_end: Number               # FOI index of December, or of the month of cessation (c. 5)
+
+
+def plausible(y: ServiceYear) -> Bool:
+    return (2001 <= y.year <= 2200 and 1 <= y.months <= 12 and y.pay >= €0
+            and €0 <= y.contribution_base <= y.pay and y.index_start > 0 and y.index_end > 0)
+
+
+def quota(y: ServiceYear) -> Money:
+    """The part of the year's pay set aside, after the 0.50% contribution."""
+    assume plausible(y)
+    rule "2120 c. 1":
+        "una quota pari e comunque non superiore all'importo della retribuzione dovuta per l'anno stesso divisa per 13,5"
+        return y.pay / 13.5 - contribution(y)
+
+
+def contribution(y: ServiceYear) -> Money:
+    rule "L. 297/1982, art. 3":
+        "I datori di lavoro detraggono per ciascun lavoratore l'importo della contribuzione aggiuntiva di cui al comma precedente dall'ammontare della quota di trattamento di fine rapporto"
+        return (0.30% + 0.20%) * y.contribution_base
+
+
+def revaluation_rate(y: ServiceYear) -> Number:
+    """C. 4 and c. 5. A Number, not a Percent: see ISSUES.md (a ratio cannot become a Percent)."""
+    assume plausible(y)
+    istat = 75% * (y.index_end / y.index_start - 1)
+    rule "2120 c. 4" if y.months == 12:
+        "un tasso costituito dall'1,5 per cento in misura fissa e dal 75 per cento dell'aumento dell'indice dei prezzi al consumo per le famiglie di operai ed impiegati, accertato dall'ISTAT, rispetto al mese di dicembre dell'anno precedente"
+        return 1.5% * 1 + istat
+    rule "2120 c. 5" if y.months < 12:
+        "l'incremento dell'indice ISTAT è quello risultante nel mese di cessazione del rapporto di lavoro rispetto a quello di dicembre dell'anno precedente"
+        return 1.5% * y.months / 12 + istat
+
+
+def step(fund: Money, y: ServiceYear) -> Money:
+    """The fund at the end of `y` (or at cessation), from the fund at the end of the year before."""
+    assume plausible(y)
+    revaluation = fund * revaluation_rate(y)    # "con esclusione della quota maturata nell'anno"
+    return fund + revaluation - substitute_tax(y.year, revaluation) + quota(y)
+
+
+def fund_after(years: list[ServiceYear], n: Int) -> Money:
+    """The fund after the first `n` years of service. A fold written as recursion on `n - 1`."""
+    assume 0 <= n <= len(years)
+    assume all(plausible(y) for y in years)
+    if n == 0:
+        return €0
+    else:
+        return step(fund_after(years, n - 1), years[n - 1])
+
+
+def tfr(years: list[ServiceYear], advance: Money) -> Money:
+    """What the employee gets at cessation, before income tax. C. 8: the advance "viene detratta"."""
+    assume all(plausible(y) for y in years)
+    return fund_after(years, len(years)) - advance
+
+
+def max_advance(fund: Money, service_months: Int) -> Money:
+    """C. 6: the most an employee may ask as an advance while still employed."""
+    rule "2120 c. 6" if service_months >= 8 * 12:
+        "con almeno otto anni di servizio presso lo stesso datore di lavoro, può chiedere [...] una anticipazione non superiore al 70 per cento"
+        return 70% * fund
+    rule "2120 c. 1" else:
+        return €0
+
+
+@check
+def quota_is_positive(y: ServiceYear):
+    """The 0.50% contribution never eats the whole quota (1/13.5 is about 7.4%)."""
+    assume plausible(y) and y.pay > €0
+    assert quota(y) > €0
+    assert quota(y) <= y.pay / 13.5
+
+
+@check
+def revaluation_never_negative(y: ServiceYear):
+    """Fails: a fall of prices over 2% makes the rate negative though c. 4 says "incrementato"."""
+    assume plausible(y)
+    assume y.index_end >= 0.97 * y.index_start       # at most a 3% fall: deflation seen in Europe
+    assert revaluation_rate(y) >= 0
+
+
+@check
+def fund_grows_when_prices_do_not_fall(fund: Money, y: ServiceYear):
+    assume plausible(y) and fund >= €0 and y.index_end >= y.index_start
+    assert step(fund, y) >= fund

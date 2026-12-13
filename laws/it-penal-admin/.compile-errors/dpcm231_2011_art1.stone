@@ -1,0 +1,21 @@
+"""D.P.C.M. 28 novembre 2011, n. 231, preamble (premesse to art. 1).
+
+DVNS Law error D004 (data impossibile, grado "certo"):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.del.consiglio.dei.ministri:2011-11-28;231~art1!vig=2026-12-08
+Text read on 2026-12-13 (in force since 23-2-2012): "Visto il decreto-legge 31 giugno 2005,
+n. 90, convertito, con modificazioni, dalla legge 26 luglio 2005, n. 152". June has 30
+days. The act is D.L. 31 maggio 2005, n. 90 (urn:nir:stato:decreto.legge:2005-05-31;90,
+deliberated by the Council of Ministers on 20 and 27 May 2005).
+
+Hidden folder: an invalid date constant stops the whole root (ISSUES.md). Run:
+    stone check .compile-errors/dpcm231_2011_art1.stone
+"""
+
+DL_90_2005 = date(2005, 6, 31)
+CONVERSION_LAW = date(2005, 7, 26)
+
+
+def premise_in_order() -> Bool:
+    """Cost. art. 77: conversion "entro sessanta giorni dalla loro pubblicazione" (the date of
+    the act stands in for the day of publication here)."""
+    return CONVERSION_LAW - DL_90_2005 <= 60

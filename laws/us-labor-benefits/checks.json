@@ -1,0 +1,23 @@
+[
+  { "file": "usc/t29/s206.stone", "expect": [], "proved": ["youth_wage_never_above_standard", "rate_never_falls", "adult_gets_standard_rate"] },
+  {
+    "file": "usc/t29/s207.stone",
+    "expect": [{ "kind": "check-failed", "func": "exempt_salary_covers_minimum_wage" }],
+    "proved": ["overtime_never_below_regular_pay", "overtime_rate_at_least_time_and_a_half", "overtime_at_least_one_and_a_half_minimum_wage"]
+  },
+  { "file": "cfr/t29/p541.stone", "expect": [], "proved": ["low_salary_never_exempt_by_salary", "no_duties_no_exemption"] },
+  {
+    "file": "cfr/t29/p825.stone",
+    "expect": [{ "kind": "check-failed", "func": "military_service_always_counts" }],
+    "proved": ["short_break_always_counts"]
+  },
+  { "file": "usc/t29/s2611.stone", "expect": [], "proved": ["worksite_count_is_redundant", "public_agency_is_always_covered"] },
+  { "file": "usc/t29/s2612.stone", "expect": [], "proved": ["never_more_than_26_weeks", "ordinary_leave_never_more_than_12", "fresh_caregiver_gets_26"] },
+  { "file": "usc/t42/s415.stone", "expect": [], "proved": ["bend_points_match_ssa", "pia_monotone_in_aime", "pia_never_above_aime"] },
+  { "file": "usc/t42/s416.stone", "expect": [], "proved": ["retirement_age_between_65_and_67", "later_cohort_never_retires_earlier"] },
+  {
+    "file": "usc/t42/s402.stone",
+    "expect": [],
+    "proved": ["benefit_at_70_at_least_at_62", "waiting_never_lowers_the_benefit", "waiting_past_retirement_age_never_lowers_the_benefit", "reduction_at_most_30_percent"]
+  }
+]

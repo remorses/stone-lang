@@ -1,0 +1,211 @@
+"""Codice della strada (D.Lgs. 30 aprile 1992, n. 285), art. 142 (Limiti di velocità), c. 6-ter
+to 12, with art. 195 c. 2-bis (night) and art. 345 c. 2 of the regolamento (D.P.R. 16
+dicembre 1992, n. 495: the 5% reduction of the measured speed).
+
+Text read on 2026-12-13 from Normattiva (vigente al 08/12/2026): art. 142 in the text in force
+since 14-12-2024 (L. 177/2024 added c. 6-ter and the second sentence of c. 8), art. 195 since
+31-12-2025, reg. art. 345 since 19-12-1996. The amounts are the ones Normattiva prints; the
+biennial ISTAT update of art. 195 c. 3 is suspended for 2023-2026 (L. 197/2022, art. 1
+c. 497, as amended by D.L. 200/2025). Older versions of art. 142 are not encoded: every
+function assumes a violation on or after 14-12-2024.
+
+Stone has no time of day: `minute` is minutes after midnight. "Dopo le ore 22" is read as
+strictly after 22:00. A month is not a number of days, so a suspension is a `Duration`.
+"""
+
+
+class Speeding:
+    on: Date                        # day of the violation
+    minute: Int                     # time of the violation, minutes after midnight
+    measured_kmh: Number            # value shown by the approved device
+    limit_kmh: Int                  # limit in force on that road (c. 1, 2, 3)
+    urban: Bool                     # inside a centro abitato
+    second_in_year: Bool            # c. 8: at least the second c. 8 violation in a centro abitato in one year
+    heavy_vehicle: Bool             # c. 11: vehicle of c. 3, lett. b), e), f), g), h), i), l)
+    repeat_two_years: Bool          # c. 12: a further violation of the same comma (9 or 9-bis) within two years
+
+
+class Band(Enum):
+    NONE
+    C7
+    C8
+    C9
+    C9_BIS
+
+
+class Fine:
+    min: Money
+    max: Money
+
+
+class Duration:
+    months: Int
+    days: Int
+
+
+class Accessory:
+    revocation: Bool
+    min: Duration
+    max: Duration
+
+
+TEXT_IN_FORCE = date(2024, 12, 14)
+
+
+def plausible(s: Speeding) -> Bool:
+    """Domain: today's text, a real limit (c. 1: at most 150 km/h), a real speed and time."""
+    return (TEXT_IN_FORCE <= s.on <= date(2200, 1, 1) and 0 <= s.minute < 1440
+            and 5 <= s.limit_kmh <= 150 and 0 <= s.measured_kmh <= 500)
+
+
+def excess(s: Speeding) -> Number:
+    assume plausible(s)
+    rule "reg. art. 345 c. 2":
+        "al valore rilevato sia applicata una riduzione pari al 5%, con un minimo di 5 km/h. Nella riduzione è compresa anche la tolleranza strumentale."
+        return s.measured_kmh - max(5% * s.measured_kmh, 5) - s.limit_kmh
+
+
+def band(s: Speeding) -> Band:
+    assume plausible(s)
+    x = excess(s)
+    rule "142 c. 1" if x <= 0:
+        return Band.NONE
+    rule "142 c. 7" if 0 < x <= 10:
+        "supera i limiti massimi di velocità di non oltre 10 km/h"
+        return Band.C7
+    rule "142 c. 8" if 10 < x <= 40:
+        "supera di oltre 10 km/h e di non oltre 40 km/h i limiti massimi di velocità"
+        return Band.C8
+    rule "142 c. 9" if 40 < x <= 60:
+        "supera di oltre 40 km/h ma di non oltre 60 km/h i limiti massimi di velocità"
+        return Band.C9
+    rule "142 c. 9-bis" if x > 60:
+        "supera di oltre 60 km/h i limiti massimi di velocità"
+        return Band.C9_BIS
+
+
+def violation(s: Speeding) -> Bool:
+    return plausible(s) and band(s) != Band.NONE
+
+
+def edictal(s: Speeding) -> Fine:
+    assume violation(s)
+    b = band(s)
+    rule "142 c. 7" if b == Band.C7:
+        "è soggetto alla sanzione amministrativa del pagamento di una somma da € 42 a € 173"
+        return Fine(min=€42, max=€173)
+    rule "142 c. 8" if b == Band.C8:
+        "è soggetto alla sanzione amministrativa del pagamento di una somma da € 173 a € 694"
+        return Fine(min=€173, max=€694)
+    rule "142 c. 8, second sentence" if b == Band.C8 and s.urban and s.second_in_year, beats "142 c. 8":
+        "Se la violazione è commessa all'interno del centro abitato e per almeno due volte nell'arco di un anno, si applicano la sanzione amministrativa del pagamento di una somma da euro 220 a euro 880"
+        return Fine(min=€220, max=€880)
+    rule "142 c. 9" if b == Band.C9:
+        "è soggetto alla sanzione amministrativa del pagamento di una somma da € 543 a € 2.170"
+        return Fine(min=€543, max=€2_170)
+    rule "142 c. 9-bis" if b == Band.C9_BIS:
+        "è soggetto alla sanzione amministrativa del pagamento di una somma da € 845 a € 3.382"
+        return Fine(min=€845, max=€3_382)
+
+
+def night(s: Speeding) -> Bool:
+    return s.minute > 22 * 60 or s.minute < 7 * 60
+
+
+def factor(s: Speeding) -> Number:
+    heavy = 2 if s.heavy_vehicle else 1
+    rule "142 c. 11":
+        "le sanzioni amministrative pecuniarie e quelle accessorie ivi previste sono raddoppiate"
+        return heavy
+    rule "195 c. 2-bis" if night(s), beats "142 c. 11":
+        "sono aumentate di un terzo quando la violazione è commessa dopo le ore 22 e prima delle ore 7"
+        return heavy * 4 / 3
+
+
+def fine(s: Speeding) -> Fine:
+    assume violation(s)
+    f = edictal(s)
+    return Fine(min=f.min * factor(s), max=f.max * factor(s))
+
+
+def months(n: Int) -> Duration:
+    return Duration(months=n, days=0)
+
+
+def days(n: Int) -> Duration:
+    return Duration(months=0, days=n)
+
+
+def suspension(low: Duration, high: Duration) -> Optional[Accessory]:
+    return Accessory(revocation=False, min=low, max=high)
+
+
+def edictal_accessory(s: Speeding) -> Optional[Accessory]:
+    assume violation(s)
+    b = band(s)
+    rule "142 c. 7, 8" if b == Band.C7 or b == Band.C8:
+        return None
+    rule "142 c. 8, second sentence" if b == Band.C8 and s.urban and s.second_in_year, beats "142 c. 7, 8":
+        "e la sanzione amministrativa accessoria della sospensione della patente di guida da quindici a trenta giorni"
+        return suspension(days(15), days(30))
+    rule "142 c. 9" if b == Band.C9:
+        "Dalla violazione consegue la sanzione amministrativa accessoria della sospensione della patente di guida da uno a tre mesi."
+        return suspension(months(1), months(3))
+    rule "142 c. 12" if b == Band.C9 and s.repeat_two_years, beats "142 c. 9":
+        "in una ulteriore violazione del comma 9, la sanzione amministrativa accessoria è della sospensione della patente da otto a diciotto mesi"
+        return suspension(months(8), months(18))
+    rule "142 c. 9-bis" if b == Band.C9_BIS:
+        "la sanzione amministrativa accessoria della sospensione della patente di guida da sei a dodici mesi"
+        return suspension(months(6), months(12))
+    rule "142 c. 12, second sentence" if b == Band.C9_BIS and s.repeat_two_years, beats "142 c. 9-bis":
+        "in una ulteriore violazione del comma 9-bis, la sanzione amministrativa accessoria è la revoca della patente"
+        return Accessory(revocation=True, min=days(0), max=days(0))
+
+
+def double(d: Duration) -> Duration:
+    return Duration(months=2 * d.months, days=2 * d.days)
+
+
+def heavy(a: Accessory, heavy_vehicle: Bool) -> Accessory:
+    rule "142 c. 7-12":
+        return a
+    rule "142 c. 11" if heavy_vehicle and not a.revocation, beats "142 c. 7-12":
+        "le sanzioni amministrative pecuniarie e quelle accessorie ivi previste sono raddoppiate"
+        return Accessory(revocation=False, min=double(a.min), max=double(a.max))
+
+
+def accessory(s: Speeding) -> Optional[Accessory]:
+    assume violation(s)
+    match edictal_accessory(s):
+        case None:
+            return None
+        case a:
+            return heavy(a, s.heavy_vehicle)
+
+
+def combined(vs: list[Speeding]) -> Fine:
+    """C. 6-ter: several violations by the same vehicle within one hour on roads of one entity."""
+    assume len(vs) >= 2 and all(violation(s) for s in vs)
+    total = Fine(min=sum(fine(s).min for s in vs), max=sum(fine(s).max for s in vs))
+    worst = Fine(min=max(fine(s).min for s in vs), max=max(fine(s).max for s in vs))
+    rule "142 c. 7-9-bis":
+        return total
+    rule "142 c. 6-ter" if worst.min * 4 / 3 < total.min, beats "142 c. 7-9-bis":
+        "si applicano, se più favorevoli, le sanzioni amministrative previste per la violazione più grave aumentate di un terzo"
+        return Fine(min=worst.min * 4 / 3, max=worst.max * 4 / 3)
+
+
+@check
+def faster_never_cheaper(a: Speeding, b: Speeding):
+    assume violation(a) and violation(b) and a.measured_kmh <= b.measured_kmh
+    assume a.on == b.on and a.minute == b.minute and a.limit_kmh == b.limit_kmh and a.urban == b.urban
+    assume a.second_in_year == b.second_in_year and a.heavy_vehicle == b.heavy_vehicle
+    assert fine(a).min <= fine(b).min
+    assert fine(a).max <= fine(b).max
+
+
+@check
+def half_the_maximum_is_at_least_the_minimum(s: Speeding):
+    """Art. 203 c. 3 (half the maximum after 60 days) never rewards paying late."""
+    assume violation(s)
+    assert fine(s).max / 2 >= fine(s).min

@@ -1,0 +1,44 @@
+"""D.Lgs. 18 maggio 2001, n. 228, art. 27 (Requisiti delle organizzazioni di produttori), c. 1-2.
+
+Text read on 2026-12-13 from Normattiva, version "in vigore dal 7-5-2004 al 29-6-2005" (c. 1
+as replaced by D.Lgs. 99/2004, art. 6 c. 13). From 30-6-2005: "ARTICOLO SOPPRESSO DAL
+D.LGS. 27 MAGGIO 2005, N. 102". The numbers of allegato 1 (minimum members per sector) were
+not read: they are a fact of the case (`annex_minimum`).
+
+Stone has no in-force dates or versions: the version encoded and the suppression are a
+precondition. Before 7-5-2004 the original text of c. 1 applied (not read, not encoded).
+"""
+
+VERSION_FROM = date(2004, 5, 7)
+
+SUPPRESSED_FROM = date(2005, 6, 30)
+
+
+class Organisation:
+    on: Date                        # day the region decides on the recognition
+    members: Int
+    annex_minimum: Int              # allegato 1, the sector of the organisation
+    marketed_volume: Number         # production actually marketed
+    regional_volume: Number         # production of the region of reference
+
+
+def in_force(o: Organisation) -> Bool:
+    return VERSION_FROM <= o.on < SUPPRESSED_FROM
+
+
+def minimum_members(o: Organisation) -> Number:
+    assume in_force(o)
+    rule "27 c. 1":
+        "rappresentare un numero minimo di produttori aderenti come determinati in relazione a ciascun settore produttivo nell'allegato 1"
+        return o.annex_minimum
+
+
+def recognisable(o: Organisation) -> Bool:
+    assume in_force(o)
+    volume = o.marketed_volume >= 3% * o.regional_volume
+    rule "27 c. 1":
+        "ed un volume minimo di produzione effettivamente commercializzata determinato nel tre per cento del volume di produzione della regione di riferimento"
+        return o.members >= minimum_members(o) and volume
+    rule "27 c. 2" if o.marketed_volume >= 50% * o.regional_volume, beats "27 c. 1":
+        "Le regioni possono, inoltre, derogare al numero minimo di produttori indicato nell'allegato 1 se l'organizzazione di produttori commercializza almeno il 50 per cento del volume di produzione della regione di riferimento."
+        return True

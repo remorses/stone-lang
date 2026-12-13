@@ -1,0 +1,154 @@
+"""26 U.S.C. 1(a)-(d) and (j): income tax on individuals, rate tables for taxable year 2025.
+
+Statute read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/26/1).
+1(j)(2) holds the 2018 tables. 1(j)(3)(B) and 1(f)(1) make the Secretary prescribe tables
+"which shall apply in lieu of" them each year. The 2025 tables are Rev. Proc. 2024-40,
+section 3.01, Tables 1-4, read on 2026-12-13 from https://www.irs.gov/pub/irs-drop/rp-24-40.pdf.
+Every row below quotes that table.
+
+Pub. L. 119-21 (4 July 2025) section 70101 made 1(j) permanent and changed the indexing in
+(j)(3)(B)(i), but section 70101(c) applies it to "taxable years beginning after December 31,
+2025". The 2025 tables are unchanged.
+
+Not modeled: estates and trusts (Table 5), capital gains rates (1(h)), kiddie tax (1(g)).
+"""
+
+
+class Filing(Enum):
+    SINGLE
+    JOINT
+    MARRIED_SEPARATE
+    HEAD_OF_HOUSEHOLD
+    SURVIVING_SPOUSE
+
+
+def joint_table(ti: Money) -> Money:
+    """1(j)(2)(A) as prescribed for 2025: Rev. Proc. 2024-40, Table 1."""
+    rule "Table 1, row 1" if ti <= $23_850:
+        "Not over $23,850: 10% of the taxable income"
+        return 10% * ti
+    rule "Table 1, row 2" if $23_850 < ti <= $96_950:
+        "Over $23,850 but not over $96,950: $2,385 plus 12% of the excess over $23,850"
+        return $2_385 + 12% * (ti - $23_850)
+    rule "Table 1, row 3" if $96_950 < ti <= $206_700:
+        "Over $96,950 but not over $206,700: $11,157 plus 22% of the excess over $96,950"
+        return $11_157 + 22% * (ti - $96_950)
+    rule "Table 1, row 4" if $206_700 < ti <= $394_600:
+        "Over $206,700 but not over $394,600: $35,302 plus 24% of the excess over $206,700"
+        return $35_302 + 24% * (ti - $206_700)
+    rule "Table 1, row 5" if $394_600 < ti <= $501_050:
+        "Over $394,600 but not over $501,050: $80,398 plus 32% of the excess over $394,600"
+        return $80_398 + 32% * (ti - $394_600)
+    rule "Table 1, row 6" if $501_050 < ti <= $751_600:
+        "Over $501,050 but not over $751,600: $114,462 plus 35% of the excess over $501,050"
+        return $114_462 + 35% * (ti - $501_050)
+    rule "Table 1, row 7" if ti > $751_600:
+        "Over $751,600: $202,154.50 plus 37% of the excess over $751,600"
+        return $202_154.50 + 37% * (ti - $751_600)
+
+
+def hoh_table(ti: Money) -> Money:
+    """1(j)(2)(B) as prescribed for 2025: Rev. Proc. 2024-40, Table 2."""
+    rule "Table 2, row 1" if ti <= $17_000:
+        "Not over $17,000: 10% of the taxable income"
+        return 10% * ti
+    rule "Table 2, row 2" if $17_000 < ti <= $64_850:
+        "Over $17,000 but not over $64,850: $1,700 plus 12% of the excess over $17,000"
+        return $1_700 + 12% * (ti - $17_000)
+    rule "Table 2, row 3" if $64_850 < ti <= $103_350:
+        "Over $64,850 but not over $103,350: $7,442 plus 22% of the excess over $64,850"
+        return $7_442 + 22% * (ti - $64_850)
+    rule "Table 2, row 4" if $103_350 < ti <= $197_300:
+        "Over $103,350 but not over $197,300: $15,912 plus 24% of the excess over $103,350"
+        return $15_912 + 24% * (ti - $103_350)
+    rule "Table 2, row 5" if $197_300 < ti <= $250_500:
+        "Over $197,300 but not over $250,500: $38,460 plus 32% of the excess over $197,300"
+        return $38_460 + 32% * (ti - $197_300)
+    rule "Table 2, row 6" if $250_500 < ti <= $626_350:
+        "Over $250,500 but not over $626,350: $55,484 plus 35% of the excess over $250,500"
+        return $55_484 + 35% * (ti - $250_500)
+    rule "Table 2, row 7" if ti > $626_350:
+        "Over $626,350: $187,031.50 plus 37% of the excess over $626,350"
+        return $187_031.50 + 37% * (ti - $626_350)
+
+
+def single_table(ti: Money) -> Money:
+    """1(j)(2)(C) as prescribed for 2025: Rev. Proc. 2024-40, Table 3."""
+    rule "Table 3, row 1" if ti <= $11_925:
+        "Not over $11,925: 10% of the taxable income"
+        return 10% * ti
+    rule "Table 3, row 2" if $11_925 < ti <= $48_475:
+        "Over $11,925 but not over $48,475: $1,192.50 plus 12% of the excess over $11,925"
+        return $1_192.50 + 12% * (ti - $11_925)
+    rule "Table 3, row 3" if $48_475 < ti <= $103_350:
+        "Over $48,475 but not over $103,350: $5,578.50 plus 22% of the excess over $48,475"
+        return $5_578.50 + 22% * (ti - $48_475)
+    rule "Table 3, row 4" if $103_350 < ti <= $197_300:
+        "Over $103,350 but not over $197,300: $17,651 plus 24% of the excess over $103,350"
+        return $17_651 + 24% * (ti - $103_350)
+    rule "Table 3, row 5" if $197_300 < ti <= $250_525:
+        "Over $197,300 but not over $250,525: $40,199 plus 32% of the excess over $197,300"
+        return $40_199 + 32% * (ti - $197_300)
+    rule "Table 3, row 6" if $250_525 < ti <= $626_350:
+        "Over $250,525 but not over $626,350: $57,231 plus 35% of the excess over $250,525"
+        return $57_231 + 35% * (ti - $250_525)
+    rule "Table 3, row 7" if ti > $626_350:
+        "Over $626,350: $188,769.75 plus 37% of the excess over $626,350"
+        return $188_769.75 + 37% * (ti - $626_350)
+
+
+def separate_table(ti: Money) -> Money:
+    """1(j)(2)(D) as prescribed for 2025: Rev. Proc. 2024-40, Table 4. Rows 1-5 equal Table 3."""
+    rule "Table 4, rows 1-5" if ti <= $250_525:
+        return single_table(ti)
+    rule "Table 4, row 6" if $250_525 < ti <= $375_800:
+        "Over $250,525 but not over $375,800: $57,231 plus 35% of the excess over $250,525"
+        return $57_231 + 35% * (ti - $250_525)
+    rule "Table 4, row 7" if ti > $375_800:
+        "Over $375,800: $101,077.25 plus 37% of the excess over $375,800"
+        return $101_077.25 + 37% * (ti - $375_800)
+
+
+def tax(filing: Filing, ti: Money) -> Money:
+    """1(a)-(d) as applied by 1(j)(1)(B): the tax imposed on taxable income `ti`."""
+    rule "1(a)" if filing == JOINT or filing == SURVIVING_SPOUSE:
+        "every married individual ... who makes a single return jointly with his spouse ..., and every surviving spouse"
+        return joint_table(ti)
+    rule "1(b)" if filing == HEAD_OF_HOUSEHOLD:
+        "every head of a household (as defined in section 2(b))"
+        return hoh_table(ti)
+    rule "1(c)" if filing == SINGLE:
+        "every individual (other than a surviving spouse ... or the head of a household ...) who is not a married individual"
+        return single_table(ti)
+    rule "1(d)" if filing == MARRIED_SEPARATE:
+        "every married individual ... who does not make a single return jointly with his spouse"
+        return separate_table(ti)
+
+
+@check
+def tax_never_negative(filing: Filing, ti: Money):
+    assume ti >= $0          # Form 1040 line 15: taxable income "If zero or less, enter -0-"
+    assert tax(filing, ti) >= $0
+
+
+@check
+def marginal_rate_between_10_and_37_percent(filing: Filing, a: Money, b: Money):
+    """Each extra dollar is taxed at 10% to 37%. This also proves every "$X plus" base amount
+    of the Rev. Proc. tables is consistent: a wrong one makes a jump at the bracket edge."""
+    assume $0 <= a <= b
+    assert 10% * (b - a) <= tax(filing, b) - tax(filing, a) <= 37% * (b - a)
+
+
+@check
+def joint_is_separate_doubled(ti: Money):
+    """Every 2025 joint threshold is twice the separate one (23,850 = 2 x 11,925, ...)."""
+    assume ti >= $0
+    assert joint_table(2 * ti) == 2 * separate_table(ti)
+
+
+@check
+def marriage_never_costs_more(a: Money, b: Money):
+    """Two unmarried people who marry never pay more tax on a joint return. Fails: the 37%
+    joint bracket starts at $751,600, less than 2 x $626,350 (marriage penalty at the top)."""
+    assume a >= $0 and b >= $0
+    assert joint_table(a + b) <= single_table(a) + single_table(b)

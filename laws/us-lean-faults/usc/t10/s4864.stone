@@ -1,0 +1,33 @@
+"""10 U.S.C. 4864(k)(2): is an icebreaker or a special mission ship an "auxiliary ship"? (lean-us-law fault c1bbef644889, kind `conflictingDefinition`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/10/4864).
+Before Pub. L. 118-159 (NDAA FY2025, Dec. 23, 2024), (k) ended with one sentence: "the term
+'auxiliary ship' does not include an icebreaker or a special mission ship". That Act moved it
+into (k)(2)(A) for contracts "entered into after December 20, 2019" with no end date, and added
+(k)(2)(B): from Dec. 23, 2024 the term "includes" them unless the Secretary of the Navy
+certifies the engine forecast. For a contract of 2025 without that certification, (A) says no
+and (B) says yes. `stone check` reports the conflict.
+
+The likely intent ((B) is later and more specific) is one word: `beats "(k)(2)(A)"` on (B).
+(k)(1) limits the subsection to contracts awarded after the NDAA FY2020 date (Dec. 20, 2019):
+that is the precondition.
+"""
+
+NDAA_FY2020 = date(2019, 12, 20)       # Pub. L. 116-92
+NDAA_FY2025 = date(2024, 12, 23)       # Pub. L. 118-159
+
+
+class Contract:
+    entered: Date                       # day the contract for new construction was entered into
+    navy_certified: Bool                # the (k)(2)(B) certification on large medium-speed diesel engines
+
+
+def icebreaker_is_auxiliary_ship(c: Contract) -> Bool:
+    """(k)(2): whether "auxiliary ship" includes an icebreaker or a special mission ship."""
+    assume NDAA_FY2020 < c.entered <= date(2200, 12, 31)
+    rule "(k)(2)(A)" if c.entered > NDAA_FY2020:
+        "with respect to a contract entered into after December 20, 2019, does not include an icebreaker or a special mission ship"
+        return False
+    rule "(k)(2)(B)" if c.entered >= NDAA_FY2025 and not c.navy_certified:
+        "with respect to a contract entered into on or after the date of the enactment of the National Defense Authorization Act for Fiscal Year 2025, includes an icebreaker or a special mission ship, unless the Secretary of the Navy certifies to Congress [...]"
+        return True

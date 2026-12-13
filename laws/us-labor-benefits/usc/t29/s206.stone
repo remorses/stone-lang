@@ -1,0 +1,108 @@
+"""29 U.S.C. 206(a)(1) and (g): federal minimum wage (FLSA section 6).
+
+Text read on 2026-12-13 from Cornell LII (current through the last amendment, Pub. L. 114-187,
+2016). The $7.25 rate of (a)(1)(C) has applied since 24 July 2009 and is still the federal rate
+in December 2026. The earlier rate ($5.15 from 1 September 1997) is no longer in the text: it
+is quoted from the 2007 amendment note on the same page. Inputs before 1 September 1997 are
+outside this model.
+
+Not modelled: home workers in Puerto Rico and the Virgin Islands ((a)(2)), seamen ((a)(3)),
+the tip credit of 203(m), territories (the CNMI and American Samoa transition notes), state
+minimum wages (29 U.S.C. 218(a) keeps a higher state wage in force).
+"""
+
+
+START_2007 = date(2007, 7, 24)          # "the 60th day after May 25, 2007"
+YOUTH_AGE_MONTHS = 240                  # (g)(5): "has not attained the age of 20 years"
+YOUTH_DAYS = 90                         # (g)(1): "the first 90 consecutive calendar days"
+
+
+class Employee:
+    name: Text
+    birth: Date
+    hired: Date                         # day the employee was initially employed by this employer
+
+
+def in_scope(on: Date) -> Bool:
+    """Model limit: the 1996 rate is the oldest one encoded; after 2200 is not a real case."""
+    return date(1997, 9, 1) <= on <= date(2200, 1, 1)
+
+
+def plausible(e: Employee) -> Bool:
+    """Real people: born and hired between 1900 and 2200."""
+    return date(1900, 1, 1) <= e.birth <= date(2200, 1, 1) and date(1900, 1, 1) <= e.hired <= date(2200, 1, 1)
+
+
+def standard_rate(on: Date) -> Money:
+    """(a)(1): the hourly rate for a workweek that includes `on`."""
+    assume in_scope(on)
+    rule "(a)(1), Pub. L. 104-188" if on < START_2007:
+        "not less than $5.15 an hour beginning September 1, 1997"
+        return $5.15
+    rule "(a)(1)(A)" if START_2007 <= on < add_months(START_2007, 12):
+        "$5.85 an hour, beginning on the 60th day after May 25, 2007"
+        return $5.85
+    rule "(a)(1)(B)" if add_months(START_2007, 12) <= on < add_months(START_2007, 24):
+        "$6.55 an hour, beginning 12 months after that 60th day"
+        return $6.55
+    rule "(a)(1)(C)" if on >= add_months(START_2007, 24):
+        "$7.25 an hour, beginning 24 months after that 60th day"
+        return $7.25
+
+
+def youth_wage_allowed(e: Employee, on: Date) -> Bool:
+    """(g)(1) and (g)(5). "During the first 90 consecutive calendar days after such employee is
+    initially employed": read as the day of hire plus the next 89 days. The statute does not say
+    whether the day of hire counts; uncertain."""
+    assume plausible(e)
+    return on < add_months(e.birth, YOUTH_AGE_MONTHS) and e.hired <= on < e.hired + YOUTH_DAYS
+
+
+def minimum_wage(e: Employee, on: Date) -> Money:
+    """The lowest hourly rate the employer may lawfully pay `e` for work on `on`."""
+    assume in_scope(on) and plausible(e)
+    rule "(a)(1)":
+        "Every employer shall pay to each of his employees [...] wages at the following rates"
+        return standard_rate(on)
+    rule "(g)(1)" if youth_wage_allowed(e, on), beats "(a)(1)":
+        "In lieu of the rate prescribed by subsection (a)(1), any employer may pay any employee of such employer, during the first 90 consecutive calendar days after such employee is initially employed by such employer, a wage which is not less than $4.25 an hour."
+        return $4.25
+
+
+def shortfall(e: Employee, on: Date, hours: Number, paid: Money) -> Money:
+    """Unpaid minimum wages for one workweek. The workweek is the unit (29 CFR 776.4(a)), so
+    pay above the minimum in some hours covers other hours of the same week."""
+    assume in_scope(on) and plausible(e)
+    return max(minimum_wage(e, on) * hours - paid, $0)
+
+
+def pay_duty(e: Employee, employer: Text, on: Date, hours: Number, paid: Money) -> Norm:
+    """The duty of (a) for one workweek, with the liability of 216(b) as the sanction."""
+    assume in_scope(on) and plausible(e)
+    rule "(a), 216(b)":
+        "shall be liable to the employee or employees affected in the amount of their unpaid minimum wages, or their unpaid overtime compensation, as the case may be, and in an additional equal amount as liquidated damages."
+        return must(employer, "pay at least the minimum wage for every hour worked in the workweek",
+                    else_=2 * shortfall(e, on, hours, paid))
+
+
+@check
+def youth_wage_never_above_standard(e: Employee, on: Date):
+    """(g) only ever lowers the floor."""
+    assume in_scope(on) and plausible(e)
+    assert minimum_wage(e, on) <= standard_rate(on)
+
+
+@check
+def rate_never_falls(a: Date, b: Date):
+    """The federal minimum wage only goes up over time."""
+    assume in_scope(a) and in_scope(b)
+    assume a <= b
+    assert standard_rate(a) <= standard_rate(b)
+
+
+@check
+def adult_gets_standard_rate(e: Employee, on: Date):
+    """Nobody aged 20 or more is paid the youth wage."""
+    assume in_scope(on) and plausible(e)
+    assume on >= add_months(e.birth, YOUTH_AGE_MONTHS)
+    assert minimum_wage(e, on) == standard_rate(on)

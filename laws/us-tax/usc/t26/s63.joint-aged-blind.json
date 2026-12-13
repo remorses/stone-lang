@@ -1,0 +1,15 @@
+{
+  "f": {
+    "filing": "JOINT",
+    "earned_income": 0,
+    "dependent_of_another": false,
+    "aged": true,
+    "blind": false,
+    "spouse_aged": true,
+    "spouse_blind": true,
+    "spouse_exemption": false,
+    "spouse_itemizes": false,
+    "nonresident_alien": false
+  },
+  "year": 2025
+}

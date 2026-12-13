@@ -1,0 +1,32 @@
+"""Codice dell'amministrazione digitale (D.Lgs. 7 marzo 2005, n. 82), art. 22 (Copie
+informatiche di documenti analogici), c. 2, 3 and 5.
+
+Text read on 2026-12-13 from Normattiva: the version in force since 22-4-2023, and the
+version "in vigore dal 25-1-2011 al 13-9-2016" written by art. 15 D.Lgs. 235/2010. Neither
+has a comma 3-ter; the 2010 text has commi 1 to 6. The decree on "particolari tipologie di
+documenti analogici originali unici" is the one of comma 5. Comma 6 was repealed by
+D.Lgs. 179/2016.
+"""
+
+
+class Copy:
+    attested: Bool                  # c. 2: conformity attested by a notary or authorised public officer
+    by_guidelines: Bool             # c. 3: made following the Linee guida
+    disowned: Bool                  # c. 3: conformity expressly disowned (disconosciuta)
+
+
+def same_value_as_original(c: Copy) -> Bool:
+    rule "22 c. 2" if c.attested:
+        "hanno la stessa efficacia probatoria degli originali da cui sono estratte, se la loro conformità è attestata da un notaio o da altro pubblico ufficiale a ciò autorizzato"
+        return True
+    rule "22 c. 3" if c.by_guidelines and not c.disowned:
+        "hanno la stessa efficacia probatoria degli originali da cui sono tratte se la loro conformità all'originale non è espressamente disconosciuta"
+        return True
+    rule "22 c. 2-3" else:
+        return False
+
+
+def decree_comma_5() -> Norm:
+    rule "22 c. 5":
+        "con decreto del Presidente del Consiglio dei ministri possono essere individuate particolari tipologie di documenti analogici originali unici per le quali [...] permane l'obbligo della conservazione dell'originale analogico"
+        return may("Presidente del Consiglio dei ministri", "identify by decree the unique analog originals that must be kept")

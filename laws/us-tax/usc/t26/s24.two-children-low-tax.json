@@ -1,0 +1,13 @@
+{
+  "f": {
+    "filing": "HEAD_OF_HOUSEHOLD",
+    "qualifying_children": 2,
+    "other_dependents": 0,
+    "magi": 30000,
+    "earned_income": 30000,
+    "social_security_taxes": 2295,
+    "eitc": 5592.09,
+    "tax_limit": 500,
+    "claims_911": false
+  }
+}

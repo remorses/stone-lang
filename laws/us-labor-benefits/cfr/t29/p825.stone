@@ -1,0 +1,95 @@
+"""29 CFR 825.110(b): how the "12 months" of FMLA eligibility (29 U.S.C. 2611(2)(A)(i)) are
+counted when the employee left the employer and came back.
+
+Text read on 2026-12-13 from the eCFR (version of 2026-12-01). One earlier period of service
+and one break are encoded. Not encoded: the second sentence of (b)(2)(i) (the USERRA absence
+itself counts as employment) and (c)(2) (USERRA hours of service).
+
+(b)(1) drops earlier service after a break "of seven years or more"; the exceptions of (b)(2)
+and (b)(4) speak of a break "of more than seven years". A break of exactly seven years is in
+(b)(1) and in no exception: `stone check` finds it (`military_service_always_counts`).
+"""
+
+
+SEVEN_YEARS = 84                    # months
+WEEKS_IN_12_MONTHS = 52             # (b)(3): "52 weeks is deemed to be equal to 12 months"
+
+
+class BreakCause(Enum):
+    USERRA                          # (b)(2)(i): service in the uniformed services covered by USERRA
+    REHIRE_AGREEMENT                # (b)(2)(ii): written agreement on the intention to rehire
+    OTHER
+
+
+class EarlierService:
+    weeks: Int                      # weeks on the payroll before the break ((b)(3))
+    left: Date
+    returned: Date
+    cause: BreakCause
+
+
+class Service:
+    current_weeks: Int              # weeks on the payroll since the return (or the hire)
+    earlier: Optional[EarlierService]
+    employer_counts_old_service: Bool   # (b)(4): the employer's uniform policy
+
+
+def realistic(e: EarlierService) -> Bool:
+    """Real breaks: dates between 1900 and 2200, the return after leaving."""
+    return date(1900, 1, 1) <= e.left <= e.returned <= date(2200, 1, 1)
+
+
+def earlier_counts(s: Service, e: EarlierService) -> Bool:
+    assume realistic(e)
+    rule "825.110(b)":
+        "The 12 months an employee must have been employed by the employer need not be consecutive months"
+        return True
+    rule "825.110(b)(1)" if e.returned >= add_months(e.left, SEVEN_YEARS), beats "825.110(b)":
+        "employment periods prior to a break in service of seven years or more need not be counted"
+        return False
+    rule "825.110(b)(2)" if e.returned > add_months(e.left, SEVEN_YEARS) and e.cause != OTHER, beats "825.110(b)(1)":
+        "Employment periods preceding a break in service of more than seven years must be counted [...] where"
+        return True
+    rule "825.110(b)(4)" if e.returned > add_months(e.left, SEVEN_YEARS) and s.employer_counts_old_service, beats "825.110(b)(1)":
+        "Nothing in this section prevents employers from considering employment prior to a continuous break in service of more than seven years"
+        return True
+
+
+def realistic_service(s: Service) -> Bool:
+    match s.earlier:
+        case None:
+            return True
+        case e:
+            return realistic(e)
+
+
+def counted_weeks(s: Service) -> Int:
+    assume realistic_service(s)
+    match s.earlier:
+        case None:
+            return s.current_weeks
+        case e:
+            return s.current_weeks + (e.weeks if earlier_counts(s, e) else 0)
+
+
+def employed_12_months(s: Service) -> Bool:
+    assume realistic_service(s)
+    rule "825.110(b)(3)":
+        "For purposes of determining whether intermittent/occasional/casual employment qualifies as at least 12 months, 52 weeks is deemed to be equal to 12 months."
+        return counted_weeks(s) >= WEEKS_IN_12_MONTHS
+
+
+@check
+def military_service_always_counts(s: Service, e: EarlierService):
+    """A reservist called up for years keeps the service before the call-up (the purpose of
+    (b)(2)(i))."""
+    assume realistic(e)
+    assume e.cause == USERRA
+    assert earlier_counts(s, e)
+
+
+@check
+def short_break_always_counts(s: Service, e: EarlierService):
+    assume realistic(e)
+    assume e.returned < add_months(e.left, SEVEN_YEARS)
+    assert earlier_counts(s, e)

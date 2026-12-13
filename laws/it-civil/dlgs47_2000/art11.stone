@@ -1,0 +1,23 @@
+"""D.Lgs. 18 febbraio 2000, n. 47, art. 11 c. 3-4: imposta sostitutiva on the yearly revaluation
+of the TFR fund (art. 2120 c. 4 c.c.).
+
+Text of c. 3 as quoted by Agenzia delle Entrate, risoluzione 68/2023 and circolare 7/E;
+read on 2026-12-13, not compared with Normattiva. The original rate was 11%; L. 190/2014,
+art. 1 c. 623 replaced "11 per cento" with "17 per cento" (see `l190_2014/art1.stone`).
+The tax applies to revaluations accrued from 2001 (risoluzione 68/2023: "A partire dall'anno
+2001"). Advance and balance payments (c. 4: 16 December, 16 February) are not encoded.
+"""
+
+
+def substitute_tax_rate(year: Int) -> Percent:
+    """Rate on the revaluation accrued in `year`."""
+    assume year >= 2001
+    rule "11 c. 3":
+        "Sui redditi derivanti dalle rivalutazioni dei fondi per il trattamento di fine rapporto è applicata l'imposta sostitutiva delle imposte sui redditi nella misura dell'11 per cento."
+        return 11%
+
+
+def substitute_tax(year: Int, revaluation: Money) -> Money:
+    """C. 4: "L'imposta è imputata a riduzione del fondo." A negative revaluation is not income."""
+    assume year >= 2001
+    return substitute_tax_rate(year) * max(revaluation, €0)

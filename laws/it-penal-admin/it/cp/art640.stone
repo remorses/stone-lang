@@ -1,0 +1,184 @@
+"""Codice penale, art. 640 (Truffa), with art. 61, 62, 62-bis, 63 c. 3-4 and 99 (recidiva).
+
+Text read on 2026-12-13 from Normattiva (vigente al 08/12/2026). Art. 640 is in the text in
+force since 12-4-2025: D.L. 11 aprile 2025, n. 48 repealed c. 2 n. 2-bis (art. 61 n. 5)
+and added a new c. 3 with its own penalty, so the querela clause moved from c. 3 to c. 4.
+Normattiva still prints the fines of c. 1-2 in lire; `lire_code_fine` converts them
+(c. 1: lire 500-10.000 is EUR 51-1.032; c. 2: lire 3.000-15.000 is EUR 309-1.549).
+
+Facts are what the judge found. Circumstances of art. 61 and 62 are counted, not named:
+each common one moves the penalty by up to one third (art. 64, 65). Art. 61 n. 5 is not a
+common circumstance here: in a fraud it is the special one of 640 c. 3 (art. 61: "quando non
+ne sono [...] circostanze aggravanti speciali").
+
+Art. 63 c. 4 says the judge "può aumentarla" without a measure; the increase is read as
+up to one third (art. 64). Uncertain. The Corte costituzionale (27 maggio 2025, Normattiva
+note 370 to art. 63) extended art. 63 c. 4 to simple recidiva (art. 99 c. 1) concurring
+with a special circumstance; that is how SIMPLE recidiva is counted below.
+"""
+from it.cp.pene import Penalty, Balance, Counted, lire_code_fine, scale, aggravate, capped, mitigate, counted, lawful_judgment
+
+
+class Recidivism(Enum):
+    NONE
+    SIMPLE                  # 99 c. 1: "un aumento di un terzo"
+    QUALIFIED               # 99 c. 2: "fino alla metà"
+    QUALIFIED_MULTIPLE      # 99 c. 3: "della metà"
+    REITERATED              # 99 c. 4, first case: "della metà"
+    REITERATED_QUALIFIED    # 99 c. 4, second case: "di due terzi"
+
+
+class Fraud:
+    state_victim: Bool              # c. 2 n. 1: a danno dello Stato, di un ente pubblico o dell'UE
+    imaginary_danger: Bool          # c. 2 n. 2: timore di un pericolo immaginario, ordine dell'Autorità
+    remote: Bool                    # c. 2 n. 2-ter: a distanza, strumenti informatici che ostacolano l'identificazione
+    minorata_difesa: Bool           # c. 3: art. 61 n. 5
+    common_aggravating: Int         # other art. 61 circumstances (n. 7 danno di rilevante gravità, ...)
+    mitigating: Int                 # art. 62 circumstances (n. 4 speciale tenuità, n. 6 risarcimento, ...)
+    generic: Bool                   # art. 62-bis: "in ogni caso [...] una sola circostanza"
+    recidivism: Recidivism          # applied by the judge (art. 99 is optional except c. 5)
+    judgment: Balance               # art. 69, when aggravating and mitigating concur
+    victim_incapable: Bool          # incapace per età o per infermità (art. 649-bis)
+
+
+def ordinary() -> Penalty:
+    rule "640 c. 1":
+        "è punito con la reclusione da sei mesi a tre anni e con la multa da lire cinquecento a diecimila"
+        return Penalty(min_months=6, max_months=36, min_fine=lire_code_fine(500), max_fine=lire_code_fine(10_000))
+
+
+def comma_2(f: Fraud) -> Int:
+    """Numbers of 640 c. 2 found; each is a special circumstance (6m-3y becomes 1-5y)."""
+    return count(x for x in [f.state_victim, f.imaginary_danger, f.remote] if x)
+
+
+def recidivism_range(r: Recidivism) -> Penalty:
+    """The increase as a pair of factors on the ordinary frame."""
+    rule "99 c. 1" if r == Recidivism.SIMPLE:
+        return scale(ordinary(), 4 / 3, 4 / 3)
+    rule "99 c. 2" if r == Recidivism.QUALIFIED:
+        return scale(ordinary(), 1, 3 / 2)
+    rule "99 c. 3" if r == Recidivism.QUALIFIED_MULTIPLE or r == Recidivism.REITERATED:
+        return scale(ordinary(), 3 / 2, 3 / 2)
+    rule "99 c. 4" if r == Recidivism.REITERATED_QUALIFIED:
+        return scale(ordinary(), 5 / 3, 5 / 3)
+    rule "no recidiva" if r == Recidivism.NONE:
+        return ordinary()
+
+
+def special_recidivism(f: Fraud) -> Bool:
+    """Increase above one third (art. 63 c. 3), or simple recidiva next to another special one."""
+    other = comma_2(f) > 0 or f.minorata_difesa
+    return f.recidivism != Recidivism.NONE and (f.recidivism != Recidivism.SIMPLE or other)
+
+
+def specials(f: Fraud) -> Int:
+    return comma_2(f) + (1 if f.minorata_difesa else 0) + (1 if special_recidivism(f) else 0)
+
+
+def most_serious(f: Fraud) -> Penalty:
+    """The special frame of art. 63 c. 3; with several, the most serious one (c. 4)."""
+    assume specials(f) >= 1
+    rule "640 c. 2" if comma_2(f) > 0:
+        "La pena è della reclusione da uno a cinque anni e della multa da lire tremila a quindicimila"
+        return Penalty(min_months=12, max_months=60, min_fine=lire_code_fine(3_000), max_fine=lire_code_fine(15_000))
+    rule "640 c. 3" if f.minorata_difesa, beats "640 c. 2":
+        "Quando ricorre la circostanza di cui all'articolo 61, numero 5), la pena è della reclusione da due a sei anni e della multa da euro 700 a euro 3.000."
+        return Penalty(min_months=24, max_months=72, min_fine=€700, max_fine=€3_000)
+    rule "99" if comma_2(f) == 0 and not f.minorata_difesa:
+        return recidivism_range(f.recidivism)
+
+
+def aggravated(f: Fraud) -> Penalty:
+    """Frame with every aggravating circumstance (art. 63, 64, 66)."""
+    assume 0 <= f.common_aggravating <= 19
+    k = specials(f)
+    rule "63 c. 1" if k == 0:
+        return capped(aggravate(recidivism_range(f.recidivism), f.common_aggravating), ordinary())
+    rule "63 c. 3" if k == 1:
+        "l'aumento o la diminuzione per le altre circostanze non opera sulla pena ordinaria del reato, ma sulla pena stabilita per la circostanza anzidetta"
+        return capped(aggravate(most_serious(f), f.common_aggravating), most_serious(f))
+    rule "63 c. 4" if k >= 2:
+        "si applica soltanto la pena stabilita per la circostanza più grave; ma il giudice può aumentarla"
+        return capped(aggravate(most_serious(f), f.common_aggravating + 1), most_serious(f))
+
+
+def has_aggravating(f: Fraud) -> Bool:
+    return specials(f) > 0 or f.common_aggravating > 0 or f.recidivism != Recidivism.NONE
+
+
+def has_mitigating(f: Fraud) -> Bool:
+    return f.mitigating > 0 or f.generic
+
+
+def reiterated(f: Fraud) -> Bool:
+    return f.recidivism == Recidivism.REITERATED or f.recidivism == Recidivism.REITERATED_QUALIFIED
+
+
+def plausible(f: Fraud) -> Bool:
+    """Domain: a lawful art. 69 judgment, and at most 6 common circumstances of each kind
+    (art. 61 has 11 numbers but a real fraud judgment finds a few; the checker unrolls
+    `power` only 8 levels deep, see ISSUES.md)."""
+    return (0 <= f.common_aggravating <= 6 and 0 <= f.mitigating <= 6
+            and lawful_judgment(has_aggravating(f), has_mitigating(f), f.judgment, reiterated(f)))
+
+
+def frame(f: Fraud) -> Penalty:
+    """Lowest and highest sentence the judge may give."""
+    assume plausible(f)
+    c = counted(has_aggravating(f), has_mitigating(f), f.judgment)
+    n = f.mitigating + (1 if f.generic else 0)
+    rule "640; 63" if c == Counted.ALL:
+        return mitigate(aggravated(f), n)
+    rule "69 c. 1" if c == Counted.AGGRAVATING_ONLY:
+        return aggravated(f)
+    rule "69 c. 2" if c == Counted.MITIGATING_ONLY:
+        return mitigate(ordinary(), n)
+    rule "69 c. 3" if c == Counted.NONE_OF_THEM:
+        return ordinary()
+
+
+def on_complaint(f: Fraud) -> Bool:
+    """The querela clause, now 640 c. 4."""
+    return not (f.state_victim or f.imaginary_danger or f.minorata_difesa)
+
+
+def ex_officio(f: Fraud) -> Bool:
+    rule "640 c. 4" if on_complaint(f):
+        "Il delitto è punibile a querela della persona offesa"
+        return False
+    rule "640 c. 4, salvo" if not on_complaint(f):
+        "salvo che ricorra taluna delle circostanze previste dal secondo comma, a eccezione di quella di cui al numero 2-ter), e dal terzo comma"
+        return True
+
+
+@check
+def frame_is_ordered(f: Fraud):
+    assume plausible(f)
+    assert frame(f).min_months <= frame(f).max_months
+    assert frame(f).min_fine <= frame(f).max_fine
+
+
+@check
+def reiterated_recidivist_never_below_the_ordinary_minimum(f: Fraud):
+    """Art. 69 c. 4: at best equivalence, so never under 6 months."""
+    assume plausible(f) and reiterated(f)
+    assert frame(f).min_months >= 6
+
+
+@check
+def prevalence_of_aggravating_never_lighter(a: Fraud, b: Fraud):
+    assume plausible(a) and plausible(b)
+    assume a.judgment == Balance.AGGRAVATING_PREVAIL and b.judgment == Balance.EQUIVALENT
+    assume a.state_victim == b.state_victim and a.imaginary_danger == b.imaginary_danger and a.remote == b.remote
+    assume a.minorata_difesa == b.minorata_difesa and a.common_aggravating == b.common_aggravating
+    assume a.mitigating == b.mitigating and a.generic == b.generic and a.recidivism == b.recidivism
+    assert frame(a).max_months >= frame(b).max_months
+    assert frame(a).min_months >= frame(b).min_months
+
+
+@check
+def never_below_a_quarter_of_six_months(f: Fraud):
+    """Art. 65 and 67 together: the lowest sentence for fraud is 6 months / 4."""
+    assume plausible(f)
+    assert frame(f).min_months >= 6 / 4

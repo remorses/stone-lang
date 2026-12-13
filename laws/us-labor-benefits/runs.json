@@ -1,0 +1,70 @@
+[
+  { "file": "usc/t29/s206.stone", "function": "minimum_wage", "input": "usc/t29/s206.youth-day-90.json", "expected": "4.25" },
+  { "file": "usc/t29/s206.stone", "function": "minimum_wage", "input": "usc/t29/s206.youth-day-91.json", "expected": "7.25" },
+  { "file": "usc/t29/s206.stone", "function": "minimum_wage", "input": "usc/t29/s206.turns-20.json", "expected": "7.25" },
+  { "file": "usc/t29/s206.stone", "function": "minimum_wage", "input": "usc/t29/s206.day-before-2008-raise.json", "expected": "5.85" },
+  { "file": "usc/t29/s206.stone", "function": "minimum_wage", "input": "usc/t29/s206.pre-1997.json", "error": "assume" },
+  {
+    "file": "usc/t29/s206.stone", "function": "pay_duty", "input": "usc/t29/s206.adult-2026.json",
+    "expected": { "kind": "must", "who": "Acme Diner LLC", "action": "pay at least the minimum wage for every hour worked in the workweek", "by": null, "else": "51" }
+  },
+
+  { "file": "usc/t29/s207.stone", "function": "wages_due", "input": "usc/t29/s207.cfr-778-110b.json", "expected": "637" },
+  { "file": "usc/t29/s207.stone", "function": "wages_due", "input": "usc/t29/s207.below-minimum.json", "expected": "344.375" },
+  { "file": "usc/t29/s207.stone", "function": "wages_due", "input": "usc/t29/s207.manager-683.json", "expected": "751.3" },
+  { "file": "usc/t29/s207.stone", "function": "wages_due", "input": "usc/t29/s207.manager-bonus.json", "expected": "684" },
+  { "file": "usc/t29/s207.stone", "function": "wages_due", "input": "usc/t29/s207.no-hours.json", "error": "assume" },
+
+  { "file": "cfr/t29/p541.stone", "function": "exempt", "input": "cfr/t29/p541.puerto-rico-455.json", "expected": true },
+  { "file": "cfr/t29/p541.stone", "function": "exempt", "input": "cfr/t29/p541.puerto-rico-federal.json", "expected": false },
+  { "file": "cfr/t29/p541.stone", "function": "exempt", "input": "cfr/t29/p541.hce.json", "expected": true },
+  { "file": "cfr/t29/p541.stone", "function": "exempt", "input": "cfr/t29/p541.computer-27-62.json", "expected": false },
+  { "file": "cfr/t29/p541.stone", "function": "exempt", "input": "cfr/t29/p541.computer-27-63.json", "expected": true },
+  { "file": "cfr/t29/p541.stone", "function": "exempt", "input": "cfr/t29/p541.bonus-over-10-percent.json", "expected": false },
+  { "file": "cfr/t29/p541.stone", "function": "exempt", "input": "cfr/t29/p541.doctor-no-salary.json", "expected": true },
+  { "file": "cfr/t29/p541.stone", "function": "salary_level", "input": "cfr/t29/p541.puerto-rico-455.json", "expected": "455" },
+  { "file": "cfr/t29/p541.stone", "function": "salary_level", "input": "cfr/t29/p541.puerto-rico-federal.json", "expected": "684" },
+
+  { "file": "cfr/t29/p825.stone", "function": "counted_weeks", "input": "cfr/t29/p825.seven-years-exactly.json", "expected": 20 },
+  { "file": "cfr/t29/p825.stone", "function": "counted_weeks", "input": "cfr/t29/p825.policy-counts.json", "expected": 60 },
+  { "file": "cfr/t29/p825.stone", "function": "counted_weeks", "input": "cfr/t29/p825.short-break.json", "expected": 55 },
+  { "file": "cfr/t29/p825.stone", "function": "employed_12_months", "input": "cfr/t29/p825.seven-years-exactly.json", "expected": false },
+  { "file": "cfr/t29/p825.stone", "function": "employed_12_months", "input": "cfr/t29/p825.policy-counts.json", "expected": true },
+  { "file": "cfr/t29/p825.stone", "function": "employed_12_months", "input": "cfr/t29/p825.short-break.json", "expected": true },
+
+  { "file": "usc/t29/s2611.stone", "function": "eligible", "input": "usc/t29/s2611.eligible.json", "expected": true },
+  { "file": "usc/t29/s2611.stone", "function": "eligible", "input": "usc/t29/s2611.small-worksite.json", "expected": false },
+  { "file": "usc/t29/s2611.stone", "function": "eligible", "input": "usc/t29/s2611.hours-1249-5.json", "expected": false },
+  { "file": "usc/t29/s2611.stone", "function": "eligible", "input": "usc/t29/s2611.userra-exactly-7-years.json", "expected": false },
+  { "file": "usc/t29/s2611.stone", "function": "eligible", "input": "usc/t29/s2611.userra-7-years-1-day.json", "expected": true },
+  { "file": "usc/t29/s2611.stone", "function": "eligible", "input": "usc/t29/s2611.small-employer.json", "expected": false },
+
+  { "file": "usc/t29/s2612.stone", "function": "weeks_available", "input": "usc/t29/s2612.birth.json", "expected": "8" },
+  { "file": "usc/t29/s2612.stone", "function": "weeks_available", "input": "usc/t29/s2612.birth-expired.json", "expected": "0" },
+  { "file": "usc/t29/s2612.stone", "function": "weeks_available", "input": "usc/t29/s2612.caregiver.json", "expected": "21" },
+  { "file": "usc/t29/s2612.stone", "function": "weeks_available", "input": "usc/t29/s2612.caregiver-period-over.json", "expected": "0" },
+  { "file": "usc/t29/s2612.stone", "function": "weeks_available", "input": "usc/t29/s2612.spouses-parent.json", "expected": "2" },
+  { "file": "usc/t29/s2612.stone", "function": "weeks_available", "input": "usc/t29/s2612.covid-2021.json", "expected": "0" },
+  { "file": "usc/t29/s2612.stone", "function": "weeks_available", "input": "usc/t29/s2612.own-health-in-caregiver-period.json", "expected": "2" },
+
+  { "file": "usc/t42/s415.stone", "function": "pia", "input": "usc/t42/s415.first-bend-2025.json", "expected": "1103.4" },
+  { "file": "usc/t42/s415.stone", "function": "pia", "input": "usc/t42/s415.above-second-2025.json", "expected": "3317.5" },
+  { "file": "usc/t42/s415.stone", "function": "pia", "input": "usc/t42/s415.cents-2026.json", "expected": "2665.8" },
+  { "file": "usc/t42/s415.stone", "function": "bend_points", "input": "usc/t42/s415.bends-2025.json", "expected": { "first": "1226", "second": "7391" } },
+  { "file": "usc/t42/s415.stone", "function": "bend_points", "input": "usc/t42/s415.bends-2022.json", "error": "assume" },
+
+  { "file": "usc/t42/s416.stone", "function": "retirement_age", "input": "usc/t42/s416.born-1960-01-01.json", "expected": 802 },
+  { "file": "usc/t42/s416.stone", "function": "retirement_age", "input": "usc/t42/s416.born-1960-01-02.json", "expected": 804 },
+  { "file": "usc/t42/s416.stone", "function": "retirement_age", "input": "usc/t42/s416.born-1943-01-01.json", "expected": 790 },
+
+  { "file": "usc/t42/s402.stone", "function": "monthly_benefit", "input": "usc/t42/s402.fra-2025.json", "expected": "2631" },
+  { "file": "usc/t42/s402.stone", "function": "monthly_benefit", "input": "usc/t42/s402.early-2025.json", "expected": "1852" },
+  { "file": "usc/t42/s402.stone", "function": "monthly_benefit", "input": "usc/t42/s402.at-70-2025.json", "expected": "3262" },
+  { "file": "usc/t42/s402.stone", "function": "monthly_benefit", "input": "usc/t42/s402.high-earner-69.json", "expected": "3848" },
+  { "file": "usc/t42/s402.stone", "function": "monthly_benefit", "input": "usc/t42/s402.born-jan-1.json", "expected": "2600" },
+  { "file": "usc/t42/s402.stone", "function": "monthly_benefit", "input": "usc/t42/s402.born-jan-2.json", "expected": "2631" },
+  { "file": "usc/t42/s402.stone", "function": "monthly_benefit", "input": "usc/t42/s402.no-bend-points.json", "error": "assume" },
+  { "file": "usc/t42/s402.stone", "function": "drc_rate", "input": "usc/t42/s402.drc-2004.json", "expected": "0.625%" },
+  { "file": "usc/t42/s402.stone", "function": "drc_rate", "input": "usc/t42/s402.drc-1988.json", "expected": "7/24%" },
+  { "file": "usc/t42/s402.stone", "function": "drc_rate", "input": "usc/t42/s402.drc-2025.json", "expected": "2/3%" }
+]

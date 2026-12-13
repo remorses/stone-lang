@@ -1,0 +1,10 @@
+{
+  "r": { "public_agency": false, "weeks_with_50_current": 30, "weeks_with_50_preceding": 52 },
+  "w": {
+    "federal_title_5": false,
+    "service": { "current_weeks": 156, "earlier": null, "employer_counts_old_service": false },
+    "hours_last_12_months": "1249.5",
+    "employees_at_worksite": 200,
+    "employees_within_75_miles": 200
+  }
+}

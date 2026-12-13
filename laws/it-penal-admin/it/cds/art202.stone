@@ -1,0 +1,60 @@
+"""Codice della strada, art. 202 c. 1 (Pagamento in misura ridotta) and art. 203 c. 3 (amount
+due when nobody paid and nobody appealed), for speeding (art. 142).
+
+Text read on 2026-12-13 from Normattiva (vigente al 08/12/2026; art. 202 in the text in
+force since 15-4-2016, art. 203 c. 3 unchanged). `days` counts the days from the
+contestazione or notificazione to the payment. Art. 17-quinquies D.L. 18/2016 (payment
+credited within two days of the deadline is on time) is not encoded.
+
+The 30% reduction is excluded for violations "per cui è prevista [...] la sospensione della
+patente di guida". C. 12 replaces the suspension of 142 c. 9-bis with the revocation (revoca)
+for a repeat offender: revocation is not suspension. `discount_excluded` reads the exclusion
+on the violation (9-bis provides a suspension), as a judge most likely would;
+`literal_discount_excluded` reads it on the sanction actually applied. The check
+`both_readings_agree` fails: under the literal reading a repeat 9-bis offender pays 30% less
+than a first offender.
+"""
+from it.cds.art142 import Speeding, Band, band, violation, fine, accessory, edictal_accessory
+
+
+def discount_excluded(s: Speeding) -> Bool:
+    """The violation is one for which the law provides a suspension of the licence."""
+    assume violation(s)
+    b = band(s)
+    return b == Band.C9 or b == Band.C9_BIS or (b == Band.C8 and s.urban and s.second_in_year)
+
+
+def literal_discount_excluded(s: Speeding) -> Bool:
+    """The sanction applied to this offender is a suspension."""
+    assume violation(s)
+    match accessory(s):
+        case None:
+            return False
+        case a:
+            return not a.revocation
+
+
+def amount_due(s: Speeding, days: Int) -> Money:
+    assume violation(s) and days >= 0
+    rule "202 c. 1" if days <= 60:
+        "il trasgressore è ammesso a pagare, entro sessanta giorni dalla contestazione o dalla notificazione, una somma pari al minimo fissato dalle singole norme"
+        return fine(s).min
+    rule "202 c. 1, second sentence" if days <= 5 and not discount_excluded(s), beats "202 c. 1":
+        "Tale somma è ridotta del 30 per cento se il pagamento è effettuato entro cinque giorni dalla contestazione o dalla notificazione."
+        return fine(s).min * 70%
+    rule "203 c. 3" if days > 60:
+        "costituisce titolo esecutivo per una somma pari alla metà del massimo della sanzione amministrativa edittale"
+        return fine(s).max / 2
+
+
+@check
+def paying_early_never_costs_more(s: Speeding, d: Int, e: Int):
+    assume violation(s) and 0 <= d <= e
+    assert amount_due(s, d) <= amount_due(s, e)
+
+
+@check
+def both_readings_agree(s: Speeding):
+    """Fails: revocation (142 c. 12) is not a suspension."""
+    assume violation(s)
+    assert discount_excluded(s) == literal_discount_excluded(s)

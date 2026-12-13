@@ -1,0 +1,27 @@
+"""Pub. L. 119-21 (4 July 2025), section 70102: permanent increase of the standard deduction.
+
+Read on 2026-12-13 from the amendment notes to 26 U.S.C. 63 on Cornell LII:
+  "Subsec. (c)(7)(A)(i). Pub. L. 119-21, section 70102(b)(1), substituted "$23,625" for "$18,000"."
+  "Subsec. (c)(7)(A)(ii). Pub. L. 119-21, section 70102(b)(2), substituted "$15,750" for "$12,000"."
+  70102(c): "The amendments made by this section shall apply to taxable years beginning after
+  December 31, 2024."
+The new amounts are not indexed for 2025: 63(c)(7)(B)(i) as amended turns off 63(c)(4) for
+(2)(B) and (2)(C), and (7)(B)(ii) indexes them only "In the case of a taxable year beginning after
+2025". So the 2025 amounts are the statutory $15,750 and $23,625; Rev. Proc. 2024-40 section 3.15
+($15,000 and $22,500) no longer applies to 2025.
+"""
+from usc.t26.s63 import amount_b, amount_c
+
+
+@amends(amount_c)
+def s70102_b_2(year: Int) -> Money:
+    rule "Pub. L. 119-21, 70102(b)(2)" if year > 2024, beats "(c)(7)(A)(ii)":
+        'by substituting "$15,750" for "$12,000"'
+        return $15_750
+
+
+@amends(amount_b)
+def s70102_b_1(year: Int) -> Money:
+    rule "Pub. L. 119-21, 70102(b)(1)" if year > 2024, beats "(c)(7)(A)(i)":
+        'by substituting "$23,625" for "$18,000"'
+        return $23_625

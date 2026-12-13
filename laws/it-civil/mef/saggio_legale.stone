@@ -1,0 +1,87 @@
+"""Decrees of the Minister of the Treasury (now MEF) that set the legal rate of art. 1284 c.c.
+
+Each decree changes `legal_rate` without touching art. 1284, so it is an amendment. A year
+with no decree keeps the rate of the year before ("rimane invariato").
+
+Sources, read on 2026-12-13: Brocardi notes to art. 1284 (decrees 1998-2021), INPS circolare
+n. 1/2025, tables of rivaluta.it and imposta.net (decrees 2010-2026). The Gazzetta Ufficiale
+summary of n. 294 of 16 December 2024 was read on gazzettaufficiale.it; the other publication
+dates are from secondary sources. The rate for 2027 was not found: from 2027 the model keeps
+1.6% until a decree is added here.
+
+Legal problem: art. 1284 c. 1 lets the decree change the rate only if published "non oltre il
+15 dicembre". The decree of 10 December 2024 (2% for 2025) was published on Monday 16
+December 2024. 15 December 2024 was a Sunday; we apply by analogy art. 2963 c. 3 c.c. ("Se il
+termine scade in giorno festivo, è prorogato di diritto al giorno seguente non festivo"),
+which is how everyone (INPS included) reads it. That analogy is our reading, not a rule of
+art. 1284. Without it the 2025 rule is dead and the 2025 rate stays 2.5%.
+"""
+
+from cc.art1284 import legal_rate
+
+
+def is_sunday(d: Date) -> Bool:
+    n = d - date(2023, 1, 1)                     # 1 January 2023 was a Sunday
+    return n - 7 * floor(n / 7) == 0
+
+
+def published_in_time(published: Date, year: Int) -> Bool:
+    """Art. 1284 c. 1: published in the Gazzetta Ufficiale by 15 December of the year before."""
+    assume 1997 <= year <= 2200
+    deadline = date(year - 1, 12, 15)
+    rule "1284 c. 1":
+        "con proprio decreto pubblicato nella Gazzetta Ufficiale della Repubblica italiana non oltre il 15 dicembre dell'anno precedente"
+        return published <= deadline
+    rule "2963 c. 3 (analogy)" if is_sunday(deadline) and published == deadline + 1, beats "1284 c. 1":
+        "Se il termine scade in giorno festivo, è prorogato di diritto al giorno seguente non festivo."
+        return True
+
+
+@amends(legal_rate)
+def decrees(year: Int) -> Percent:
+    rule "D.M. 10 dicembre 1998" if year == 1999, beats "1284 c. 1, third sentence":
+        return 2.5%
+    rule "D.M. 11 dicembre 2000" if year == 2001, beats "1284 c. 1, third sentence":
+        return 3.5%
+    rule "D.M. 11 dicembre 2001" if year == 2002, beats "1284 c. 1, third sentence":
+        return 3%
+    rule "D.M. 1 dicembre 2003" if year == 2004, beats "1284 c. 1, third sentence":
+        return 2.5%
+    rule "D.M. 12 dicembre 2007" if year == 2008, beats "1284 c. 1, third sentence":
+        return 3%
+    rule "D.M. 4 dicembre 2009" if year == 2010, beats "1284 c. 1, third sentence":
+        return 1%
+    rule "D.M. 7 dicembre 2010" if year == 2011, beats "1284 c. 1, third sentence":
+        return 1.5%
+    rule "D.M. 12 dicembre 2011" if year == 2012, beats "1284 c. 1, third sentence":
+        return 2.5%
+    rule "D.M. 12 dicembre 2013" if year == 2014, beats "1284 c. 1, third sentence":
+        return 1%
+    rule "D.M. 11 dicembre 2014" if year == 2015, beats "1284 c. 1, third sentence":
+        return 0.5%
+    rule "D.M. 11 dicembre 2015" if year == 2016, beats "1284 c. 1, third sentence":
+        return 0.2%
+    rule "D.M. 7 dicembre 2016" if year == 2017, beats "1284 c. 1, third sentence":
+        return 0.1%
+    rule "D.M. 13 dicembre 2017" if year == 2018, beats "1284 c. 1, third sentence":
+        "La misura del saggio degli interessi legali [...] è fissata allo 0,3 per cento in ragione d'anno, con decorrenza dal 1° gennaio 2018"
+        return 0.3%
+    rule "D.M. 12 dicembre 2018" if year == 2019, beats "1284 c. 1, third sentence":
+        return 0.8%
+    rule "D.M. 12 dicembre 2019" if year == 2020, beats "1284 c. 1, third sentence":
+        "è fissata allo 0,05 per cento in ragione d'anno, con decorrenza dal 1° gennaio 2020"
+        return 0.05%
+    rule "D.M. 11 dicembre 2020" if year == 2021, beats "1284 c. 1, third sentence":
+        "è fissata allo 0,01 per cento in ragione d'anno, con decorrenza dal 1° gennaio 2021"
+        return 0.01%
+    rule "D.M. 13 dicembre 2021" if year == 2022, beats "1284 c. 1, third sentence":
+        "è fissata all'1,25 per cento in ragione d'anno, con decorrenza dal 1° gennaio 2022"
+        return 1.25%
+    rule "D.M. 13 dicembre 2022" if year == 2023, beats "1284 c. 1, third sentence":
+        return 5%
+    rule "D.M. 29 novembre 2023 (G.U. n. 288, 11.12.2023)" if year == 2024 and published_in_time(date(2023, 12, 11), year), beats "1284 c. 1, third sentence":
+        return 2.5%
+    rule "D.M. 10 dicembre 2024 (G.U. n. 294, 16.12.2024)" if year == 2025 and published_in_time(date(2024, 12, 16), year), beats "1284 c. 1, third sentence":
+        return 2%
+    rule "D.M. 10 dicembre 2025 (G.U. n. 289, 13.12.2025)" if year == 2026 and published_in_time(date(2025, 12, 13), year), beats "1284 c. 1, third sentence":
+        return 1.6%

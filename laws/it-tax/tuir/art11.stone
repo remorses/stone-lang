@@ -1,0 +1,73 @@
+"""Art. 11 TUIR (D.P.R. 917/1986): Determinazione dell'imposta (IRPEF brackets).
+
+Text read on 2026-12-13 on Brocardi (updated to 26/09/2026). Comma 1 as replaced by
+L. 207/2024, art. 1, c. 2, lett. a): three brackets from tax year 2025. Brocardi already
+shows "33 per cento" in lett. b): that is L. 199/2025, art. 1, c. 3, encoded as an
+amendment in `l199_2025/art1.stone`. The quote below is the 2025 wording.
+
+Covered: tax years 2025 and 2026. 2024 had the same brackets through D.Lgs. 216/2023,
+art. 1, c. 1 (a one-year override); 2023 and before had four brackets. From 2027 the new
+Testo unico (D.Lgs. 19 giugno 2026, n. 117) applies (date not verified on the text).
+Comma 2 and 2-bis (no tax for small pensions and land income) are not encoded.
+"""
+
+BRACKET_A_TOP = €28_000
+BRACKET_B_TOP = €50_000
+
+
+def in_scope(year: Int) -> Bool:
+    """Tax years these texts govern: 2025 (L. 207/2024) and 2026 (L. 199/2025)."""
+    return 2025 <= year <= 2026
+
+
+def rate_a(year: Int) -> Percent:
+    assume in_scope(year)
+    rule "11.1.a":
+        "fino a 28.000 euro, 23 per cento"
+        return 23%
+
+
+def rate_b(year: Int) -> Percent:
+    assume in_scope(year)
+    rule "11.1.b":
+        "oltre 28.000 euro e fino a 50.000 euro, 35 per cento"
+        return 35%
+
+
+def rate_c(year: Int) -> Percent:
+    assume in_scope(year)
+    rule "11.1.c":
+        "oltre 50.000 euro, 43 per cento"
+        return 43%
+
+
+def gross_tax(year: Int, income: Money) -> Money:
+    """11.1: imposta lorda on the reddito complessivo net of the oneri deducibili of art. 10."""
+    assume in_scope(year)
+    base = max(income, €0)
+    a = min(base, BRACKET_A_TOP)
+    b = max(min(base, BRACKET_B_TOP) - BRACKET_A_TOP, €0)
+    c = max(base - BRACKET_B_TOP, €0)
+    return rate_a(year) * a + rate_b(year) * b + rate_c(year) * c
+
+
+def net_tax(gross: Money, detractions: Money) -> Money:
+    """11.3: detractions reduce the gross tax "fino alla concorrenza del suo ammontare"."""
+    return max(gross - max(detractions, €0), €0)
+
+
+@check
+def progressive(year: Int, x: Money, y: Money):
+    """More income never means less gross tax, and the extra tax is at most 43% of the extra income."""
+    assume in_scope(year)
+    assume €0 <= x <= y
+    assert gross_tax(year, x) <= gross_tax(year, y)
+    assert gross_tax(year, y) - gross_tax(year, x) <= 43% * (y - x)
+
+
+@check
+def average_rate_below_top(year: Int, x: Money):
+    assume in_scope(year)
+    assume x >= €0
+    assert gross_tax(year, x) <= 43% * x
+    assert gross_tax(year, x) >= 23% * min(x, BRACKET_A_TOP)

@@ -1,0 +1,140 @@
+"""26 U.S.C. 24: child tax credit, taxable year 2025, as amended by Pub. L. 119-21 section 70104.
+
+Statute read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/26/24).
+70104(f): the amendments "shall apply to taxable years beginning after December 31, 2024", so
+the $2,200 of (h)(2) applies to 2025 (it is indexed only "after 2025", (i)(2)). The refundable
+cap of (h)(5) is $1,400 indexed by (i)(1) "after 2024": $1,700 for 2025 (Rev. Proc. 2024-40
+section 3.05; that Rev. Proc. applied the old (h)(5)(B), same base year 2017, same result).
+
+Interpretation (marked): (d)(1)(A) is read as Form 8812 does: the credit left after the
+nonrefundable part, capped at $1,700 per qualifying child. (h)(5) says the cap applies "without
+regard to paragraph (4)"; the form applies it to the whole remaining credit including the $500
+of (h)(4). `tax_limit` is the 26(a) limitation (regular tax plus AMT, less other nonrefundable
+credits of subpart A), an input here.
+
+Not modeled: the identification rules (e), (h)(7) beyond counting only children with an SSN,
+(f) short years, (g) disallowance, (j) advance payments, (k) possessions.
+"""
+from usc.t26.s1 import Filing
+
+
+class Family:
+    filing: Filing
+    qualifying_children: Int        # (c): under 17, with an SSN as (h)(7) requires
+    other_dependents: Int           # (h)(4)
+    magi: Money                     # (b)(1): AGI plus amounts excluded under 911, 931, 933
+    earned_income: Money            # (d)(1)(B)(i): within the meaning of section 32
+    social_security_taxes: Money    # (d)(2)
+    eitc: Money                     # (d)(1)(B)(ii)(II): the credit allowed under section 32
+    tax_limit: Money                # section 26(a)
+    claims_911: Bool                # (d)(3)
+
+
+class ChildCredit:
+    nonrefundable: Money            # allowed against tax under subpart A
+    refundable: Money               # (d)(1): added to the subpart C credits
+
+
+def plausible(f: Family) -> Bool:
+    return (0 <= f.qualifying_children <= 20 and 0 <= f.other_dependents <= 20 and f.earned_income >= $0
+        and f.social_security_taxes >= $0 and f.eitc >= $0 and f.tax_limit >= $0)
+
+
+def credit_amount(f: Family) -> Money:
+    """(a) as applied by (h)(2) and increased by (h)(4)."""
+    rule "(a), (h)(2), (h)(4)(A)":
+        'an amount equal to $1,000 ... by substituting "$2,200" for "$1,000" ... increased by $500 for each dependent ... other than a qualifying child'
+        return f.qualifying_children * $2_200 + f.other_dependents * $500
+
+
+def threshold(f: Family) -> Money:
+    """(h)(3), in lieu of (b)(2)."""
+    rule "(h)(3)" if f.filing == JOINT:
+        "the threshold amount shall be $400,000 in the case of a joint return"
+        return $400_000
+    rule "(h)(3)" else:
+        "($200,000 in any other case)"
+        return $200_000
+
+
+def reduction(f: Family) -> Money:
+    """(b)(1): "reduced (but not below zero) by $50 for each $1,000 (or fraction thereof) by which
+    the taxpayer's modified adjusted gross income exceeds the threshold amount"."""
+    excess = max(f.magi - threshold(f), $0)
+    return ceil(excess / $1_000) * $50
+
+
+def allowed(f: Family) -> Money:
+    """The credit after the (b)(1) phase-out."""
+    return max(credit_amount(f) - reduction(f), $0)
+
+
+def refundable(f: Family, nonrefundable: Money) -> Money:
+    """(d)(1): the additional child tax credit."""
+    assume plausible(f)
+    # (h)(6): "$2,500" for "$3,000"
+    earned = 15% * max(f.earned_income - $2_500, $0)
+    rule "(d)(1)":
+        "the lesser of (A) the credit which would be allowed ... without regard to this subsection and the limitation under section 26(a) or (B) ... 15 percent of so much of the taxpayer's earned income ... as exceeds $3,000"
+        return min(allowed(f) - nonrefundable, f.qualifying_children * $1_700, earned)
+    rule "(d)(1)(B)(ii)" if f.qualifying_children >= 3, beats "(d)(1)":
+        "in the case of a taxpayer with 3 or more qualifying children, the excess (if any) of the taxpayer's social security taxes ... over the credit allowed under section 32"
+        return min(allowed(f) - nonrefundable, f.qualifying_children * $1_700,
+            max(earned, f.social_security_taxes - f.eitc))
+    rule "(d)(3)" if f.claims_911, beats "(d)(1)", "(d)(1)(B)(ii)":
+        "Paragraph (1) shall not apply to any taxpayer for any taxable year if such taxpayer elects to exclude any amount from gross income under section 911"
+        return $0
+
+
+def child_tax_credit(f: Family) -> ChildCredit:
+    """The 2025 child tax credit: the part allowed against tax and the refundable part."""
+    assume plausible(f)
+    nonrefundable = min(allowed(f), f.tax_limit)
+    return ChildCredit(nonrefundable=nonrefundable, refundable=refundable(f, nonrefundable))
+
+
+def total(f: Family) -> Money:
+    assume plausible(f)
+    c = child_tax_credit(f)
+    return c.nonrefundable + c.refundable
+
+
+@check
+def never_above_the_credit(f: Family):
+    assume plausible(f)
+    assert $0 <= total(f) <= credit_amount(f)
+
+
+@check
+def refund_capped_per_child(f: Family):
+    assume plausible(f)
+    assert child_tax_credit(f).refundable <= f.qualifying_children * $1_700
+
+
+@check
+def more_income_never_more_credit(f: Family, g: Family):
+    """Only MAGI differs: the phase-out never raises the credit."""
+    assume plausible(f) and plausible(g)
+    assume g.filing == f.filing and g.qualifying_children == f.qualifying_children and g.other_dependents == f.other_dependents
+    assume g.earned_income == f.earned_income and g.social_security_taxes == f.social_security_taxes
+    assume g.eitc == f.eitc and g.tax_limit == f.tax_limit and g.claims_911 == f.claims_911
+    assume g.magi >= f.magi
+    assert total(g) <= total(f)
+
+
+@check
+def one_more_dollar_costs_at_most_a_dollar(f: Family, g: Family):
+    """Fails: "(or fraction thereof)" makes a $50 notch. One cent over $200,000 costs $50."""
+    assume plausible(f) and plausible(g)
+    assume g.filing == f.filing and g.qualifying_children == f.qualifying_children and g.other_dependents == f.other_dependents
+    assume g.earned_income == f.earned_income and g.social_security_taxes == f.social_security_taxes
+    assume g.eitc == f.eitc and g.tax_limit == f.tax_limit and g.claims_911 == f.claims_911
+    assume f.magi <= g.magi <= f.magi + $1
+    assert total(f) - total(g) <= g.magi - f.magi
+
+
+@check
+def low_earners_get_no_refund(f: Family):
+    """Below $2,500 of earned income only the 3-or-more-children rule can refund anything."""
+    assume plausible(f) and f.earned_income <= $2_500 and f.qualifying_children < 3
+    assert child_tax_credit(f).refundable == $0

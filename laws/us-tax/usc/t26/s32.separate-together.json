@@ -1,0 +1,17 @@
+{
+  "w": {
+    "filing": "MARRIED_SEPARATE",
+    "children": 1,
+    "earned_income": 15000,
+    "agi": 15000,
+    "disqualified_income": 0,
+    "age": 30,
+    "spouse_age": null,
+    "us_abode_half_year": true,
+    "dependent_of_another": false,
+    "qualifying_child_of_another": false,
+    "claims_911": false,
+    "nonresident_alien": false,
+    "lived_apart_from_spouse": false
+  }
+}

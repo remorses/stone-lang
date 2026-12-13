@@ -1,0 +1,119 @@
+"""42 U.S.C. 402(q) and (w), 415(g): the monthly old-age benefit when it starts before or after
+retirement age.
+
+Text read on 2026-12-13 from Cornell LII. Old-age benefits of the worker only (no spouse or
+widow benefits, no disability). The claim month is counted in months after the month in
+which the worker attains 62 (0 = that month). Simplifications, each noted in ISSUES.md or the
+README: no cost-of-living increases (415(i)); delayed retirement credits are applied in full,
+not from the January after they are earned ((w)(3)); the "adjusted reduction period" of
+(q)(7) (months with benefits withheld) is not encoded; whether the worker is entitled for the
+month of attaining 62 is not checked: (a)(B) starts benefits before retirement age with "the
+first month throughout which" the worker is 62, so month 0 is only possible for a worker who
+attains 62 on the first day of a month.
+"""
+
+from usc.t42.s415 import pia
+from usc.t42.s416 import EARLY_AGE, Person, realistic, retirement_age_for, year_attaining_62
+
+AGE_70 = 840                        # (w)(2)(A): "prior to the month in which such individual attained age 70"
+
+
+class Claimant:
+    person: Person
+    aime: Money
+    first_month: Int                # first month of entitlement, in months after the month of attaining 62
+
+
+def odd(y: Int) -> Bool:
+    """No modulo operator in Stone: `y` is odd when halving it loses something."""
+    return floor(y / 2) * 2 != y
+
+
+def drc_rate(y: Int) -> Percent:
+    """(w)(6): increase per month, by the year the worker first becomes eligible (attains 62)."""
+    assume y >= 1900
+    rule "(w)(6)(A)" if y < 1979:
+        "1/12 of 1 percent in the case of an individual who first becomes eligible for an old-age insurance benefit in any calendar year before 1979"
+        return 1% / 12
+    rule "(w)(6)(B)" if 1979 <= y <= 1986:
+        "1/4 of 1 percent in the case of an individual who first becomes eligible for an old-age insurance benefit in any calendar year after 1978 and before 1987"
+        return 1% / 4
+    rule "(w)(6)(C)" if 1987 <= y <= 2004:
+        "the applicable percentage in effect under this paragraph for persons who first became eligible for an old-age insurance benefit in the preceding calendar year (as increased pursuant to this subparagraph), plus 1/24 of 1 percent if the calendar year in which that particular individual first becomes eligible for such benefit is not evenly divisible by 2"
+        return drc_rate(y - 1) + (1% / 24 if odd(y) else 0%)
+    rule "(w)(6)(D)" if y > 2004:
+        "2/3 of 1 percent in the case of an individual who first becomes eligible for an old-age insurance benefit in a calendar year after 2004"
+        return 2% / 3
+
+
+def reduction_months(y: Int, first_month: Int) -> Int:
+    """(q)(6): from the first month of entitlement to the month before retirement age."""
+    return max(retirement_age_for(y) - EARLY_AGE - first_month, 0)
+
+
+def increment_months(y: Int, first_month: Int) -> Int:
+    """(w)(2)(A): months from the month of retirement age to the month before age 70 without
+    benefits."""
+    return max(min(first_month, AGE_70 - EARLY_AGE) - (retirement_age_for(y) - EARLY_AGE), 0)
+
+
+def reduction(p: Money, months: Int) -> Money:
+    """(q)(1)(A) and (q)(9)(A), rounded up to a dime by (q)(8)."""
+    assume months >= 0
+    factor = 5% / 9 * min(months, 36) + 5% / 12 * max(months - 36, 0)
+    return ceil(factor * p * 10) / 10
+
+
+def benefit_for(p: Money, y: Int, first_month: Int) -> Money:
+    """The monthly benefit from PIA `p`, for a worker who attains 62 in year `y`."""
+    assume p >= $0 and y >= 1900 and first_month >= 0
+    rule "402(a)":
+        "Except as provided in subsection (q) and subsection (w), such individual's old-age insurance benefit for any month shall be equal to his primary insurance amount"
+        return floor(p)
+    rule "(q)(1)" if reduction_months(y, first_month) > 0, beats "402(a)":
+        "if the first month for which an individual is entitled to an old-age [...] benefit is a month before the month in which such individual attains retirement age, the amount of such benefit [...] shall [...] be reduced by [...] 5/9 of 1 percent of such amount [...] multiplied by [...] the number of months in the reduction period"
+        # 415(g): "rounded to the next lower multiple of $1"
+        return floor(p - reduction(p, reduction_months(y, first_month)))
+    rule "(w)(1)" if increment_months(y, first_month) > 0, beats "402(a)":
+        "shall be increased by [...] the applicable percentage [...] of such amount, multiplied by [...] the number (if any) of the increment months"
+        return floor(p + drc_rate(y) * increment_months(y, first_month) * p)
+
+
+def monthly_benefit(c: Claimant) -> Money:
+    assume realistic(c.person)
+    assume 2023 <= year_attaining_62(c.person) <= 2026      # the years with bend points in s415
+    assume c.aime >= $0 and c.first_month >= 0
+    y = year_attaining_62(c.person)
+    return benefit_for(pia(c.aime, y), y, c.first_month)
+
+
+@check
+def benefit_at_70_at_least_at_62(p: Money, y: Int):
+    """The task check, for any PIA. Cohorts from 2005: for 1987-2004 the solver would have to
+    unroll (w)(6)(C) up to 18 times and stops at 8 (ISSUES.md)."""
+    assume p >= $0 and y >= 2005
+    assert benefit_for(p, y, AGE_70 - EARLY_AGE) >= benefit_for(p, y, 0)
+
+
+@check
+def waiting_never_lowers_the_benefit(p: Money, y: Int, a: Int, b: Int):
+    """Claiming later never pays less. Split at retirement age (60 months after 62 for workers
+    born in 1960 or later): as one query the solver needs 4-5 seconds, too close to the timeout."""
+    assume p >= $0 and y >= 2022
+    assume 0 <= a <= b <= 60
+    assert benefit_for(p, y, a) <= benefit_for(p, y, b)
+
+
+@check
+def waiting_past_retirement_age_never_lowers_the_benefit(p: Money, y: Int, a: Int, b: Int):
+    assume p >= $0 and y >= 2022
+    assume 60 <= a <= b
+    assert benefit_for(p, y, a) <= benefit_for(p, y, b)
+
+
+@check
+def reduction_at_most_30_percent(p: Money, y: Int):
+    """Retirement age is at most 67, so 60 months of reduction at most: 36 x 5/9 + 24 x 5/12 =
+    30 percent. Rounding costs at most $1.10."""
+    assume p >= $0 and y >= 1900
+    assert benefit_for(p, y, 0) + $1.10 >= 70% * p

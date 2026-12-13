@@ -1,0 +1,7 @@
+{
+  "r": {
+    "reason": "OWN_HEALTH", "starts": "2026-09-01", "child_arrived": null,
+    "used_a1": "6", "used_a3": "18", "caregiver_period_start": "2026-03-01",
+    "spouse_same_employer": false, "employer_limits_spouses": false, "spouse_used_f1": "0"
+  }
+}

@@ -1,0 +1,45 @@
+"""D.L. 5 febbraio 2020, n. 3, art. 1: trattamento integrativo (€1,200 for employees).
+
+Text read on 2026-12-13 on Normattiva, vigente al 2026-06-01, with the words "diminuita
+dell'importo di 75 euro rapportato al periodo di lavoro nell'anno" added by D.Lgs. 216/2023
+(they keep the €75 raise of art. 13 c. 1 lett. a) from closing the "capienza" test).
+
+Readings, not verified on the circolari of the Agenzia delle Entrate:
+- "imposta lorda determinata sui redditi di cui agli articoli 49 [...] e 50": the brackets of
+  art. 11 applied to that income alone;
+- the €1,200 cap of the second period is reduced for a part-year job (c. 2);
+- "detrazioni di cui agli articoli 12 e 13, comma 1": comma 1.1 (+€65) is a different comma,
+  so it is left out. `other_detractions` holds art. 12 and the listed mortgage, medical and
+  building detractions.
+"""
+
+from tuir.art11 import gross_tax
+from tuir.art13 import Worker, YEAR_DAYS, realistic, threshold_income, irpef_income, comma_1
+
+
+def employment_gross_tax(w: Worker) -> Money:
+    assume realistic(w)
+    return gross_tax(w.year, w.employee_income + w.assimilated_income)
+
+
+def integrative(w: Worker) -> Money:
+    assume realistic(w)
+    rc = threshold_income(w)
+    full = €1_200 * w.days / YEAR_DAYS
+    listed = comma_1(w) + w.other_detractions
+    total_gross = gross_tax(w.year, irpef_income(w))
+    worked = w.employee_income + w.assimilated_income > €0
+    rule "D.L. 3/2020, art. 1, c. 1" if worked and rc <= €15_000 and employment_gross_tax(w) > comma_1(w) - €75 * w.days / YEAR_DAYS:
+        "qualora l'imposta lorda [...] sia di importo superiore a quello della detrazione spettante ai sensi dell'articolo 13, comma 1, [...] diminuita dell'importo di 75 euro [...] di importo pari [...] a 1.200 euro a decorrere dall'anno 2021, se il reddito complessivo non è superiore a 15.000 euro"
+        return full
+    rule "D.L. 3/2020, art. 1, c. 1, second period" if worked and €15_000 < rc <= €28_000 and listed > total_gross:
+        "riconosciuto per un ammontare, comunque non superiore a 1.200 euro, determinato in misura pari alla differenza tra la somma delle detrazioni ivi elencate e l'imposta lorda"
+        return min(full, listed - total_gross)
+    rule "D.L. 3/2020, art. 1, c. 1" else:
+        return €0
+
+
+@check
+def at_most_1200(w: Worker):
+    assume realistic(w)
+    assert €0 <= integrative(w) <= €1_200

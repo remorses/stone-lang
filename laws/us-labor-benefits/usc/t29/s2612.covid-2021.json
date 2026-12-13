@@ -1,0 +1,7 @@
+{
+  "r": {
+    "reason": "PUBLIC_HEALTH_EMERGENCY", "starts": "2021-01-04", "child_arrived": null,
+    "used_a1": "0", "used_a3": "0", "caregiver_period_start": null,
+    "spouse_same_employer": false, "employer_limits_spouses": false, "spouse_used_f1": "0"
+  }
+}

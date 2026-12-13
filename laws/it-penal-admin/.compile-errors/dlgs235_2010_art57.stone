@@ -1,0 +1,21 @@
+"""D.Lgs. 30 dicembre 2010, n. 235, art. 57, comma 7.
+
+DVNS Law error E00564 (rinvio a disposizione inesistente, grado "certo"):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2010-12-30;235~art57!vig=2026-12-08
+Text read on 2026-12-13 (in force since 25-1-2011). Art. 15 of the same decree replaced
+art. 22 CAD with commi 1 to 6: no comma 3-ter ever existed. The decree meant is most likely
+the one of comma 5 (it/dlgs82_2005/art22.stone).
+
+This file is in a hidden folder on purpose: a module with a name error stops every
+`stone run` and `stone check` under the root (ISSUES.md). Run from laws/it-penal-admin:
+    stone check .compile-errors/dlgs235_2010_art57.stone
+"""
+from it.dlgs82_2005.art22 import decree_comma_3_ter
+
+IN_FORCE = date(2011, 1, 25)
+
+
+def adopt_decree() -> Norm:
+    rule "235/2010, 57 c. 7":
+        "Il decreto di cui all'articolo 22, comma 3-ter del decreto legislativo 7 marzo 2005, n. 82, come modificato dall'articolo 15 è adottato entro dodici mesi dalla data di entrata in vigore del presente decreto legislativo."
+        return must("Presidente del Consiglio dei ministri", "adopt the decree of art. 22 c. 3-ter CAD", by=add_months(IN_FORCE, 12))

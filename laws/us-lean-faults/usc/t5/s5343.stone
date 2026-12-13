@@ -1,0 +1,64 @@
+"""5 U.S.C. 5343(f): night differential of prevailing rate (wage grade) employees (lean-us-law fault 31947bedd95e, kind `contradiction`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/5/5343).
+(f)(1) pays 7.5 percent for work "a majority of the hours of which occur between 3 p.m. and
+midnight", (f)(2) pays 10 percent for work with a majority "between 11 p.m. and 8 a.m.". The
+windows share 11 p.m. to midnight, so a shift can have a majority of its hours in both. The
+subsection has no priority rule, and the OPM regulation (5 CFR 532.505, read on eCFR the same
+day) only repeats "in accordance with section 5343" and handles temporary tours of duty.
+
+Times are minutes counted from noon of the day the shift starts, so a night shift needs no
+wrap around midnight (Stone has no modulo). A shift starts between noon and the next noon and
+lasts at most 12 hours, so it ends before midnight of the second day. The windows of the second
+day are included.
+"""
+
+
+class Shift:
+    start: Int          # minutes after noon of the first day: 0 is 12:00, 450 is 19:30
+    minutes: Int        # length of the regularly scheduled nonovertime work
+
+
+def overlap(s: Shift, low: Int, high: Int) -> Int:
+    """Minutes of the shift inside [low, high)."""
+    return max(0, min(s.start + s.minutes, high) - max(s.start, low))
+
+
+def evening_minutes(s: Shift) -> Int:
+    """3 p.m. to midnight, on the first and the second day."""
+    return overlap(s, 180, 720) + overlap(s, 1620, 2160)
+
+
+def night_minutes(s: Shift) -> Int:
+    """11 p.m. to 8 a.m., on the first and the second day."""
+    return overlap(s, 660, 1200) + overlap(s, 2100, 2640)
+
+
+def night_differential(s: Shift) -> Percent:
+    """(f): the differential, as a share of the scheduled rate."""
+    assume 0 <= s.start < 1440
+    assume 0 < s.minutes <= 720
+    rule "(f)(1)" if 2 * evening_minutes(s) > s.minutes:
+        "amounting to 7½ percent of that scheduled rate for regularly scheduled nonovertime work a majority of the hours of which occur between 3 p.m. and midnight"
+        return 7.5%
+    rule "(f)(2)" if 2 * night_minutes(s) > s.minutes:
+        "amounting to 10 percent of that scheduled rate for regularly scheduled nonovertime work a majority of the hours of which occur between 11 p.m. and 8 a.m."
+        return 10%
+    rule "(f), day work" else:
+        return 0%
+
+
+def hourly_pay(rate: Money, s: Shift) -> Money:
+    """(f): "pay at his scheduled rate plus a night differential"."""
+    assume rate >= $0
+    assume 0 <= s.start < 1440
+    assume 0 < s.minutes <= 720
+    return rate + night_differential(s) * rate
+
+
+@check
+def eight_hour_shifts_have_one_rate(s: Shift):
+    """A standard 8-hour shift never has a majority in both windows."""
+    assume 0 <= s.start < 1440
+    assume s.minutes == 480
+    assert not (2 * evening_minutes(s) > s.minutes and 2 * night_minutes(s) > s.minutes)

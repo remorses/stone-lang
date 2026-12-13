@@ -1,0 +1,137 @@
+"""Codice penale, Libro I: circumstances and the penalty frame (art. 63-67, 69), plus the
+conversion of old lire fines to euro.
+
+Text read on 2026-12-13 from Normattiva (urn:nir:stato:regio.decreto:1930-10-19;1398:1,
+vigente al 08/12/2026): art. 63 (text from 29-5-2025, with Corte cost. 27 maggio 2025),
+art. 64, 65, 66 (text from 15-12-1981), 67, 69 (text from 14-5-2026). L. 603/1961 art. 3,
+L. 689/1981 art. 113 and D.Lgs. 213/1998 art. 51 from Normattiva, same day.
+
+A judge picks one sentence inside a frame (art. 133). Here a `Penalty` is the frame: the
+lowest and highest sentence the law allows after every circumstance. "Up to one third"
+moves only one end of the frame: the judge may increase (or decrease) by any amount up to
+one third, so the other end stays where it was (supremum, not reached: a found attenuating
+circumstance must lower the sentence by something).
+
+Interpretation, marked as such: art. 67 "non può essere applicata in misura inferiore ad
+un quarto" is read as one quarter of the frame before the decreases; art. 66 "il triplo
+del massimo stabilito dalla legge per il reato" is read on the frame the increases start
+from (the special frame, when art. 63 c. 3 applies).
+"""
+
+
+class Penalty:
+    min_months: Number              # reclusione, in months (fractions allowed: 4/3 of a month)
+    max_months: Number
+    min_fine: Money                 # multa
+    max_fine: Money
+
+
+class Balance(Enum):
+    """Art. 69: the judge's comparison, used only when both kinds of circumstance concur."""
+    AGGRAVATING_PREVAIL
+    EQUIVALENT
+    MITIGATING_PREVAIL
+
+
+class Counted(Enum):
+    """Which circumstances still change the penalty after art. 69."""
+    ALL
+    AGGRAVATING_ONLY
+    MITIGATING_ONLY
+    NONE_OF_THEM
+
+
+MAX_RECLUSION_MONTHS = 360          # art. 66 n. 1 and art. 64 c. 2: "gli anni trenta"
+
+
+def lire_code_fine(lire: Int) -> Money:
+    """A fine written in lire in the 1930 code, in euro today."""
+    rule "L. 603/1961, art. 3; L. 689/1981, art. 113; D.Lgs. 213/1998, art. 51":
+        "sono moltiplicate per quaranta [...] sono moltiplicate per cinque [...] la cifra è arrotondata eliminando i decimali"
+        return floor(€1 * lire * 40 * 5 / 1936.27)
+
+
+def lire_euro(lire: Int) -> Money:
+    """A fine in lire written after 1981 (no multiplier), in euro."""
+    rule "D.Lgs. 213/1998, art. 51 c. 2-3":
+        "è tradotta in Euro secondo il tasso di conversione [...] la cifra è arrotondata eliminando i decimali"
+        return floor(€1 * lire / 1936.27)
+
+
+def power(f: Number, n: Int) -> Number:
+    """f to the n-th: art. 63 c. 2 applies each increase on the result of the one before."""
+    assume 0 <= n <= 20
+    if n == 0:
+        return 1
+    return power(f, n - 1) * f
+
+
+def scale(p: Penalty, low: Number, high: Number) -> Penalty:
+    return Penalty(min_months=p.min_months * low, max_months=p.max_months * high,
+                   min_fine=p.min_fine * low, max_fine=p.max_fine * high)
+
+
+def aggravate(p: Penalty, n: Int) -> Penalty:
+    """n aggravating circumstances of indeterminate increase, each up to one third."""
+    assume 0 <= n <= 20
+    rule "64 c. 1; 63 c. 2":
+        "è aumentata fino a un terzo la pena che dovrebbe essere inflitta per il reato commesso"
+        return scale(p, 1, power(4 / 3, n))
+
+
+def capped(p: Penalty, start: Penalty) -> Penalty:
+    """Art. 66: limits of the increases for several aggravating circumstances."""
+    rule "66":
+        "la pena da applicare per effetto degli aumenti non può superare il triplo del massimo stabilito dalla legge per il reato [...] né comunque eccedere: 1) gli anni trenta, se si tratta della reclusione; [...] 3) [...] lire venti milioni [...] se si tratta della multa"
+        return Penalty(min_months=min(p.min_months, MAX_RECLUSION_MONTHS),
+                       max_months=min(p.max_months, 3 * start.max_months, MAX_RECLUSION_MONTHS),
+                       min_fine=p.min_fine,
+                       max_fine=min(p.max_fine, 3 * start.max_fine, lire_euro(20_000_000)))
+
+
+def mitigate(p: Penalty, n: Int) -> Penalty:
+    """n attenuating circumstances of indeterminate decrease, each up to one third."""
+    assume 0 <= n <= 20
+    rule "65 n. 3; 63 c. 2":
+        "le altre pene sono diminuite in misura non eccedente un terzo"
+        return scale(p, power(2 / 3, n), 1)
+    rule "67 c. 2" if n >= 2, beats "65 n. 3; 63 c. 2":
+        "la pena non può essere applicata in misura inferiore ad un quarto"
+        return Penalty(min_months=max(p.min_months * power(2 / 3, n), p.min_months / 4),
+                       max_months=p.max_months,
+                       min_fine=max(p.min_fine * power(2 / 3, n), p.min_fine / 4),
+                       max_fine=p.max_fine)
+
+
+def counted(aggravating: Bool, mitigating: Bool, judgment: Balance) -> Counted:
+    both = aggravating and mitigating
+    rule "63" if not both:
+        return Counted.ALL
+    rule "69 c. 1" if both and judgment == Balance.AGGRAVATING_PREVAIL:
+        "non si tien conto delle diminuzioni di pena stabilite per le circostanze attenuanti, e si fa luogo soltanto agli aumenti"
+        return Counted.AGGRAVATING_ONLY
+    rule "69 c. 2" if both and judgment == Balance.MITIGATING_PREVAIL:
+        "non si tien conto degli aumenti di pena stabiliti per queste ultime, e si fa luogo soltanto alle diminuzioni"
+        return Counted.MITIGATING_ONLY
+    rule "69 c. 3" if both and judgment == Balance.EQUIVALENT:
+        "si applica la pena che sarebbe inflitta se non concorresse alcuna di dette circostanze"
+        return Counted.NONE_OF_THEM
+
+
+def lawful_judgment(aggravating: Bool, mitigating: Bool, judgment: Balance, reiterated: Bool) -> Bool:
+    """Art. 69 c. 4: no prevalence of attenuating circumstances for recidiva reiterata."""
+    return not (aggravating and mitigating and reiterated and judgment == Balance.MITIGATING_PREVAIL)
+
+
+@check
+def four_aggravating_reach_the_triple():
+    """Art. 66 binds from the 4th circumstance: (4/3)^3 < 3 < (4/3)^4."""
+    assert power(4 / 3, 3) < 3
+    assert power(4 / 3, 4) > 3
+
+
+@check
+def four_mitigating_reach_the_quarter():
+    """Art. 67 binds from the 4th circumstance: (2/3)^3 > 1/4 > (2/3)^4."""
+    assert power(2 / 3, 3) > 1 / 4
+    assert power(2 / 3, 4) < 1 / 4

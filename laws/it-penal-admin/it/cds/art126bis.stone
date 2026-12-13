@@ -1,0 +1,85 @@
+"""Codice della strada, art. 126-bis (Patente a punti) and its Tabella, for speeding.
+
+Text read on 2026-12-13 from Normattiva (vigente al 08/12/2026): art. 126-bis in the text in
+force since 10-11-2021, the "Tabella dei punteggi previsti all'art. 126-bis" (allegato of
+the code) since 12-4-2025. The table gives no points for 142 c. 7.
+"""
+from it.cds.art142 import Speeding, Band, band, violation, accessory
+
+
+class Licence:
+    issued: Date
+    first_licence: Bool             # the holder had no other licence of category B or higher
+
+
+class Deduction:
+    points: Int
+    suspension_or_revocation: Bool  # c. 1-bis does not apply to these violations
+
+
+def table(b: Band) -> Int:
+    rule "Tabella, art. 142" if b == Band.NONE or b == Band.C7:
+        return 0
+    rule "Tabella, art. 142 comma 8" if b == Band.C8:
+        return 3
+    rule "Tabella, art. 142 comma 9" if b == Band.C9:
+        return 6
+    rule "Tabella, art. 142 comma 9-bis" if b == Band.C9_BIS:
+        return 10
+
+
+def new_driver(l: Licence, on: Date) -> Bool:
+    """The three years end on the anniversary, included (dies a quo non computatur, art. 2963
+    c.c. read by analogy; uncertain)."""
+    assume l.issued <= date(2200, 1, 1)     # add_months needs a year below 9999
+    return l.issued > date(2003, 10, 1) and l.first_licence and on <= add_months(l.issued, 36)
+
+
+def points(s: Speeding, l: Licence) -> Int:
+    assume violation(s) and l.issued <= s.on
+    p = table(band(s))
+    rule "126-bis c. 1":
+        "subisce decurtazioni, nella misura indicata nella tabella allegata"
+        return p
+    rule "Tabella, last paragraph" if new_driver(l, s.on), beats "126-bis c. 1":
+        "Per le patenti rilasciate successivamente al 1 ottobre 2003 a soggetti che non siano già titolari di altra patente di categoria B o superiore, i punti riportati nella presente tabella, per ogni singola violazione, sono raddoppiati qualora le violazioni siano commesse entro i primi tre anni dal rilascio."
+        return 2 * p
+
+
+def has_accessory(s: Speeding) -> Bool:
+    # TODO: `accessory(s) != None` once optionals of records compare with None (ISSUES.md).
+    assume violation(s)
+    match accessory(s):
+        case None:
+            return False
+        case _:
+            return True
+
+
+def deduction(s: Speeding, l: Licence) -> Deduction:
+    assume violation(s) and l.issued <= s.on
+    return Deduction(points=points(s, l), suspension_or_revocation=has_accessory(s))
+
+
+def together(ds: list[Deduction]) -> Int:
+    """Several violations found at the same time (contestualmente)."""
+    assume all(d.points >= 0 for d in ds)
+    total = sum(d.points for d in ds)
+    rule "126-bis c. 1":
+        return total
+    rule "126-bis c. 1-bis" if len(ds) >= 2 and total > 15 and not any(d.suspension_or_revocation for d in ds), beats "126-bis c. 1":
+        "Qualora vengano accertate contemporaneamente più violazioni delle norme di cui al comma 1 possono essere decurtati un massimo di quindici punti. Le disposizioni del presente comma non si applicano nei casi in cui è prevista la sospensione o la revoca della patente."
+        return 15
+
+
+@check
+def one_violation_never_takes_more_than_twenty(s: Speeding, l: Licence):
+    """20 points are given at issue (c. 1); 9-bis for a new driver takes all of them."""
+    assume violation(s) and l.issued <= s.on
+    assert points(s, l) <= 20
+
+
+@check
+def no_points_without_excess_over_ten(s: Speeding, l: Licence):
+    assume violation(s) and l.issued <= s.on and band(s) == Band.C7
+    assert points(s, l) == 0

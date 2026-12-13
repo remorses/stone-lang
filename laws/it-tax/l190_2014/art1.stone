@@ -1,0 +1,122 @@
+"""L. 23 dicembre 2014, n. 190, art. 1, commi 54-75: regime forfetario (income tax part).
+
+Text read on 2026-12-13 on Normattiva, vigente al 2026-06-01 (€85,000 since L. 197/2022;
+the €100,000 exit of c. 71 since L. 197/2022). D.Lgs. 19 giugno 2026, n. 117 abrogates
+commi 54-89 and moves the regime into the new Testo unico; Normattiva shows the old text in
+force during 2026, so this file governs tax years 2025 and 2026.
+
+Not encoded: VAT (c. 58-63), social security (c. 76-84), losses (c. 68), the passage between
+regimes (c. 72). Facts that need a judgment (the causes of c. 57 a)-d-bis), the start-up
+conditions of c. 65) are Bools. Per the Agenzia delle Entrate (circ. 32/E 2023, not
+re-read), above €100,000 the whole year is taxed under the ordinary rules.
+"""
+
+from l190_2014.all4 import coefficient, is_ateco_2007
+
+YEAR_DAYS = 365
+
+
+class Activity:
+    ateco: Int                      # ATECO 2007 class, 4 digits (see all4.stone)
+    revenue: Money                  # ricavi or compensi percepiti in the year
+
+
+class Business:
+    year: Int                       # tax year assessed
+    started: Int                    # year the activity began
+    prior_revenue: Money            # ricavi/compensi of the year before, all activities (c. 55 b)
+    prior_days: Int                 # days of activity in the year before
+    prior_staff_costs: Money        # c. 54 b): lavoro accessorio, employees, collaborators
+    prior_employment_income: Money  # c. 57 d-ter): art. 49 and 50 TUIR income of the year before
+    employment_ended: Bool          # d-ter: "irrilevante se il rapporto di lavoro è cessato"
+    other_exclusion: Bool           # a cause of c. 57 a), b), c), d) or d-bis)
+    opted_out: Bool                 # c. 70: option for the ordinary rules
+    startup_conditions: Bool        # c. 65 a), b) and c) all met
+    activities: list[Activity]
+    contributions: Money            # contributi previdenziali obbligatori versati (c. 64)
+
+
+def realistic(b: Business) -> Bool:
+    return (2025 <= b.year <= 2026 and 1900 <= b.started <= b.year and 0 < b.prior_days <= YEAR_DAYS
+            and b.prior_revenue >= €0 and b.prior_staff_costs >= €0 and b.prior_employment_income >= €0
+            and b.contributions >= €0 and len(b.activities) <= 3
+            and all(is_ateco_2007(a.ateco) and a.revenue >= €0 for a in b.activities))
+
+
+def revenue(b: Business) -> Money:
+    return sum(a.revenue for a in b.activities)
+
+
+def employment_limit(b: Business) -> Money:
+    rule "57.d-ter":
+        "eccedenti l'importo di 30.000 euro"
+        return €30_000
+
+
+def may_enter(b: Business) -> Bool:
+    """c. 54, 56 and 57: may the regime apply in `b.year`, judged on the year before?"""
+    assume realistic(b)
+    annual = b.prior_revenue * YEAR_DAYS / b.prior_days
+    rule "54" if b.started < b.year:
+        "se, al contempo, nell'anno precedente: a) hanno conseguito ricavi ovvero hanno percepito compensi, ragguagliati ad anno, non superiori a euro 85.000; b) hanno sostenuto spese per un ammontare complessivamente non superiore ad euro 20.000"
+        return annual <= €85_000 and b.prior_staff_costs <= €20_000
+    rule "56" if b.started == b.year:
+        "Le persone fisiche che intraprendono l'esercizio di imprese, arti o professioni possono avvalersi del regime forfetario"
+        return True
+    rule "57.d-ter" if b.prior_employment_income > employment_limit(b) and not b.employment_ended, beats "54", "56":
+        "i soggetti che nell'anno precedente hanno percepito redditi di lavoro dipendente [...] eccedenti l'importo di 30.000 euro; la verifica di tale soglia è irrilevante se il rapporto di lavoro è cessato"
+        return False
+    rule "57" if b.other_exclusion, beats "54", "56":
+        "Non possono avvalersi del regime forfetario"
+        return False
+
+
+def applies(b: Business) -> Bool:
+    assume realistic(b)
+    rule "54":
+        return may_enter(b)
+    rule "70" if b.opted_out, beats "54":
+        "possono optare per l'applicazione dell'imposta sul valore aggiunto e delle imposte sul reddito nei modi ordinari"
+        return False
+    rule "71" if revenue(b) > €100_000, beats "54":
+        "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a 100.000 euro."
+        return False
+
+
+def taxable(b: Business) -> Money:
+    """c. 64: revenue times the coefficient of each activity, less the contributions paid."""
+    assume realistic(b)
+    gross = sum(coefficient(a.ateco) * a.revenue for a in b.activities)
+    # "l'eventuale eccedenza è deducibile dal reddito complessivo": not below zero here.
+    return max(gross - b.contributions, €0)
+
+
+def rate(b: Business) -> Percent:
+    assume realistic(b)
+    rule "64":
+        "un'imposta sostitutiva dell'imposta sui redditi, delle addizionali regionali e comunali e dell'imposta regionale sulle attività produttive [...] pari al 15 per cento"
+        return 15%
+    rule "65" if b.startup_conditions and b.year <= b.started + 4, beats "64":
+        "per il periodo d'imposta in cui l'attività è iniziata e per i quattro successivi, l'aliquota di cui al comma 64 è stabilita nella misura del 5 per cento"
+        return 5%
+
+
+def substitute_tax(b: Business) -> Optional[Money]:
+    """The imposta sostitutiva, or None when the ordinary rules apply."""
+    assume realistic(b)
+    if applies(b):
+        return rate(b) * taxable(b)
+    return None
+
+
+@check
+def never_above_revenue(b: Business):
+    assume realistic(b)
+    assert taxable(b) <= 86% * revenue(b)
+
+
+@check
+def over_100k_is_out(b: Business):
+    assume realistic(b)
+    assume revenue(b) > €100_000
+    assert substitute_tax(b) == None

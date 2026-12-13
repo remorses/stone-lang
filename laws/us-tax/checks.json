@@ -1,0 +1,8 @@
+[
+  {"file": "usc/t26/s1.stone", "expect": [{"kind": "check-failed", "func": "marriage_never_costs_more"}], "proved": ["tax_never_negative", "marginal_rate_between_10_and_37_percent", "joint_is_separate_doubled"]},
+  {"file": "usc/t26/s63.stone", "expect": [{"kind": "dead-rule", "func": "amount_c"}, {"kind": "dead-rule", "func": "amount_b"}], "proved": ["never_below_dependent_floor", "joint_is_twice_single"]},
+  {"file": "pl119_21/s70102.stone", "expect": [], "proved": []},
+  {"file": "usc/t26/s32.stone", "expect": [{"kind": "check-failed", "func": "one_more_dollar_of_interest_costs_at_most_21_06_cents"}, {"kind": "check-failed", "func": "zero_at_completed_phaseout"}, {"kind": "check-failed", "func": "marriage_never_costs_credit"}], "proved": ["never_above_maximum", "one_more_dollar_earned_costs_at_most_21_06_cents"]},
+  {"file": "usc/t26/s24.stone", "expect": [{"kind": "check-failed", "func": "one_more_dollar_costs_at_most_a_dollar"}], "proved": ["never_above_the_credit", "refund_capped_per_child", "more_income_never_more_credit", "low_earners_get_no_refund"]},
+  {"file": "return2025.stone", "expect": [{"kind": "check-failed", "func": "interest_taxed_at_most_50_percent"}, {"kind": "check-failed", "func": "raise_never_lowers_take_home"}], "proved": ["raise_taxed_at_most_33_06_percent_below_200k"]}
+]

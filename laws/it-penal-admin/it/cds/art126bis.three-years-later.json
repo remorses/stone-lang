@@ -1,0 +1,16 @@
+{
+  "s": {
+    "on": "2028-01-16",
+    "minute": 600,
+    "measured_kmh": 170,
+    "limit_kmh": 90,
+    "urban": false,
+    "second_in_year": false,
+    "heavy_vehicle": false,
+    "repeat_two_years": false
+  },
+  "l": {
+    "issued": "2025-01-15",
+    "first_licence": true
+  }
+}

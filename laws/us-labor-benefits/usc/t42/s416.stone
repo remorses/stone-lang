@@ -1,0 +1,77 @@
+"""42 U.S.C. 416(l): retirement age ("full retirement age") for old-age benefits, in months.
+
+Text read on 2026-12-13 from Cornell LII. Ages are attained "on the day before your birthday"
+(20 CFR 404.102, read on the eCFR the same day), so a person born on 1 January reaches 62 in
+the year before the birth year turns 62: someone born 1 January 1960 has the retirement age of
+the 1959 cohort, 66 and 10 months.
+"""
+
+
+EARLY_AGE = 744                     # (2): "age 62", in months
+
+
+class Person:
+    birth: Date
+
+
+def realistic(p: Person) -> Bool:
+    return date(1900, 1, 1) <= p.birth <= date(2100, 1, 1)
+
+
+def attains(p: Person, months: Int) -> Date:
+    """20 CFR 404.102: 'You reach a particular age on the day before your birthday.'"""
+    assume realistic(p)
+    assume 0 <= months <= 1440
+    return add_months(p.birth, months) - 1
+
+
+def year_attaining_62(p: Person) -> Int:
+    assume realistic(p)
+    return year(attains(p, EARLY_AGE))
+
+
+def retirement_age_for(y: Int) -> Int:
+    """In months, for the calendar year `y` in which the individual attains age 62. The rules
+    take the year, not the person: the solver times out on rules over `year(date)` (ISSUES.md)."""
+    rule "(l)(1)(A)" if y < 2000:
+        "with respect to an individual who attains early retirement age (as defined in paragraph (2)) before January 1, 2000, 65 years of age"
+        return 780
+    rule "(l)(1)(B)" if 2000 <= y <= 2004:
+        "65 years of age plus the number of months in the age increase factor"
+        # (3)(A): "two-twelfths of the number of months in the period beginning with January 2000
+        # and ending with December of the year in which the individual attains early retirement age"
+        return 780 + 2 * (y - 1999)
+    rule "(l)(1)(C)" if 2005 <= y <= 2016:
+        "with respect to an individual who attains early retirement age after December 31, 2004, and before January 1, 2017, 66 years of age"
+        return 792
+    rule "(l)(1)(D)" if 2017 <= y <= 2021:
+        "66 years of age plus the number of months in the age increase factor"
+        # (3)(B): the same two-twelfths, counted from January 2017
+        return 792 + 2 * (y - 2016)
+    rule "(l)(1)(E)" if y >= 2022:
+        "with respect to an individual who attains early retirement age after December 31, 2021, 67 years of age"
+        return 804
+
+
+def retirement_age(p: Person) -> Int:
+    assume realistic(p)
+    return retirement_age_for(year_attaining_62(p))
+
+
+@check
+def retirement_age_between_65_and_67(y: Int):
+    assert 780 <= retirement_age_for(y) <= 804
+
+
+@check
+def later_cohort_never_retires_earlier(a: Int, b: Int):
+    assume a <= b
+    assert retirement_age_for(a) <= retirement_age_for(b)
+
+
+@check
+def younger_never_retire_earlier(a: Person, b: Person):
+    """Born later, full retirement age never lower."""
+    assume realistic(a) and realistic(b)
+    assume a.birth <= b.birth
+    assert retirement_age(a) <= retirement_age(b)

@@ -1,0 +1,17 @@
+"""L. 23 dicembre 2014, n. 190 (legge di stabilità 2015), art. 1 c. 623: raises the substitute
+tax on TFR revaluations from 11% to 17%.
+
+The law changes words of D.Lgs. 47/2000 art. 11 c. 3 ("11 per cento" becomes "17 per cento").
+Stone can only add a rule that beats the old one, so the old words stay in the quote of
+"11 c. 3". From 1 January 2015 per Agenzia delle Entrate (risoluzione 68/2023); the exact
+transitional comma (624) was not read.
+"""
+
+from dlgs47_2000.art11 import substitute_tax_rate
+
+
+@amends(substitute_tax_rate)
+def comma_623(year: Int) -> Percent:
+    rule "L. 190/2014, art. 1, c. 623" if year >= 2015, beats "11 c. 3":
+        "nella misura del 17 per cento"
+        return 17%

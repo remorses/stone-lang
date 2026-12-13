@@ -1,0 +1,12 @@
+{
+  "h": {
+    "filing": "SINGLE",
+    "wages": 120000,
+    "interest": 0,
+    "children_under_17": 0,
+    "older_children": 0,
+    "age": 40,
+    "spouse_age": null,
+    "social_security_taxes": 9180
+  }
+}

@@ -1,0 +1,81 @@
+"""46 U.S.C. 2101(55): "uninspected passenger vessel" (lean-us-law fault b7f0ae1dd778, kind `impossibleRule`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/46/2101).
+(A) covers vessels "of at least 100 gross tons" carrying up to 12 passengers, (B) vessels "of
+less than 100 gross tons" carrying up to 6, and the two are joined by "and". Read literally, a
+vessel must be both at least and less than 100 gross tons.
+
+lean-us-law calls this impossible. Encoded faithfully it is almost impossible: each tonnage
+clause also accepts "an alternate tonnage measured under section 14302", so a vessel with two
+tonnages on both sides of 100 (say 120 regulatory, 90 convention) meets both. `stone check`
+proves that every vessel meeting the definition has two tonnages and carries at most 6
+passengers, so (A) adds nothing, and gives a 12-passenger charter yacht that is left out.
+
+The alternate tonnage only counts "as prescribed by the Secretary under section 14104"; the
+model reads `convention_tons` as present only when that is so.
+"""
+
+
+class Vessel:
+    uninspected: Bool                   # "not subject to inspection under section 3301" and not recreational, (56)
+    regulatory_tons: Number             # gross tons as measured under section 14502
+    convention_tons: Optional[Number]   # alternate tonnage under section 14302, where the Secretary prescribes it
+    passengers: Int
+    passengers_for_hire: Int
+    chartered_with_crew: Bool           # chartered with the crew provided or specified by the owner
+
+
+def at_least_100_tons(v: Vessel) -> Bool:
+    match v.convention_tons:
+        case None:
+            return v.regulatory_tons >= 100
+        case t:
+            return v.regulatory_tons >= 100 or t >= 100
+
+
+def less_than_100_tons(v: Vessel) -> Bool:
+    match v.convention_tons:
+        case None:
+            return v.regulatory_tons < 100
+        case t:
+            return v.regulatory_tons < 100 or t < 100
+
+
+def carries_at_most(v: Vessel, limit: Int) -> Bool:
+    """(i) "carrying not more than [limit] passengers, including at least one passenger for hire"; or (ii) chartered with crew and the same limit."""
+    return v.passengers <= limit and (v.passengers_for_hire >= 1 or v.chartered_with_crew)
+
+
+def uninspected_passenger_vessel(v: Vessel) -> Bool:
+    """(55) "uninspected passenger vessel" means an uninspected vessel— (A) [...]; and (B) [...]."""
+    assume v.regulatory_tons > 0 and 0 <= v.passengers_for_hire <= v.passengers
+    rule "(55)" if v.uninspected and at_least_100_tons(v) and carries_at_most(v, 12) and less_than_100_tons(v) and carries_at_most(v, 6):
+        "(A) of at least 100 gross tons [...] carrying not more than 12 passengers [...]; and (B) of less than 100 gross tons [...] carrying not more than 6 passengers"
+        return True
+    rule "(55), not met" else:
+        return False
+
+
+@check
+def one_tonnage_never_qualifies(v: Vessel):
+    """A vessel measured only under section 14502 is never an uninspected passenger vessel."""
+    assume v.regulatory_tons > 0 and 0 <= v.passengers_for_hire <= v.passengers
+    assume v.convention_tons == None
+    assert not uninspected_passenger_vessel(v)
+
+
+@check
+def qualifying_vessel_carries_at_most_6(v: Vessel):
+    """Under the literal "and", the 12-passenger limit of (A) never matters."""
+    assume v.regulatory_tons > 0 and 0 <= v.passengers_for_hire <= v.passengers
+    assume uninspected_passenger_vessel(v)
+    assert v.passengers <= 6
+
+
+@check
+def large_charter_with_12_passengers_qualifies(v: Vessel):
+    """What (A) is written for: an uninspected vessel of 100 tons or more chartered with crew, 7 to 12 passengers."""
+    assume v.uninspected and v.chartered_with_crew
+    assume v.regulatory_tons >= 100 and v.convention_tons == None
+    assume 7 <= v.passengers <= 12 and 0 <= v.passengers_for_hire <= v.passengers
+    assert uninspected_passenger_vessel(v)

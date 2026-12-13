@@ -1,0 +1,41 @@
+"""L. 23 dicembre 2000, n. 388, art. 34, comma 1 (limit of compensable or refundable credits),
+with the changes of later laws as listed by Normattiva (notes 79, 100, 102, 104).
+
+Text read on 2026-12-13 from Normattiva (vigente al 08/12/2026). Lire 1 miliardo is
+EUR 516.456,90; D.L. 35/2013 art. 9 c. 2 calls it "il limite di 516.000 euro", a rounded
+figure that is not the law's amount (it only matters as a label: the new limit replaces it).
+Not encoded: the 2010 power of the Minister to raise the limit to EUR 700.000 by decree
+(whether it was used is not checked here) and the EUR 1.000.000 of D.L. 223/2006 art. 35
+c. 6-ter for subcontractors.
+
+From 1-1-2027 Normattiva shows this article too as "ABROGATO DAL D.LGS. 24 MARZO 2025, N. 33,
+COME MODIFICATO DAL D.L. 31 DICEMBRE 2025, N. 200" (where its content moved was not read).
+"""
+
+REPEALED_FROM = date(2027, 1, 1)
+
+
+def limit(year: Int, on: Date) -> Money:
+    assume year >= 2001
+    assume on < REPEALED_FROM
+    rule "34 c. 1":
+        "A decorrere dal 1° gennaio 2001 il limite massimo dei crediti di imposta e dei contributi compensabili [...] ovvero rimborsabili ai soggetti intestatari di conto fiscale, è fissato in lire 1 miliardo per ciascun anno solare."
+        return round(€1_000_000_000 / 1936.27, 2)
+    rule "D.L. 35/2013, 9 c. 2" if year >= 2014, beats "34 c. 1":
+        "A decorrere dall'anno 2014, il limite di 516.000 euro previsto dall'articolo 34, comma 1 [...] è aumentato a 700.000 euro."
+        return €700_000
+    rule "D.L. 34/2020, 147 c. 1" if year == 2020, beats "34 c. 1", "D.L. 35/2013, 9 c. 2":
+        "Per l'anno 2020, il limite [...] è elevato a 1 milione di euro"
+        return €1_000_000
+    rule "D.L. 73/2021, 22 c. 1" if year == 2021, beats "34 c. 1", "D.L. 35/2013, 9 c. 2":
+        "Per l'anno 2021, il limite [...] è elevato a 2 milioni di euro"
+        return €2_000_000
+    rule "L. 234/2021, 1 c. 72" if year >= 2022, beats "34 c. 1", "D.L. 35/2013, 9 c. 2":
+        "A decorrere dal 1° gennaio 2022, il limite [...] è elevato a 2 milioni di euro"
+        return €2_000_000
+
+
+@check
+def never_below_the_2001_limit(year: Int, on: Date):
+    assume year >= 2001 and on < REPEALED_FROM
+    assert limit(year, on) >= round(€1_000_000_000 / 1936.27, 2)

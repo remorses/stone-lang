@@ -1,0 +1,35 @@
+"""12 U.S.C. 635i-3(g): Export-Import Bank report to Congress on tied aid credits (lean-us-law fault 1f2c4b226233, kind `gap`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/12/635i-3).
+Until 2000, (g)(1) asked for a report "every 6 months". Pub. L. 106-569 changed it to "an
+annual report" but left (g)(2)(B) as it was: each report describes the offers "during the
+previous 6-month period". So offers made in the other half of each year are in no report.
+
+The statute fixes no report day. The model takes any report day and the report of the year
+before on the same day (`add_months(report, -12)`): the offers between two reports belong to
+the later one or to none. `stone check` shows that, whatever the day, an offer is missed.
+Only (g)(2)(B) is encoded; (A), (C) and (D) have no period.
+"""
+
+
+def described_in(offer: Date, report: Date) -> Bool:
+    """(g)(2)(B): does the report submitted on `report` describe an offer made on `offer`?"""
+    assume date(2001, 1, 1) <= report <= date(2200, 12, 31)
+    rule "(g)(2)(B)":
+        "all principal offers of tied aid credit financing by foreign countries during the previous 6-month period"
+        return add_months(report, -6) <= offer and offer < report
+
+
+def between_reports(offer: Date, report: Date) -> Bool:
+    """(g)(1) "an annual report": the offer falls after the previous annual report and before this one."""
+    assume date(2001, 1, 1) <= report <= date(2200, 12, 31)
+    return add_months(report, -12) <= offer and offer < report
+
+
+@check
+def every_offer_is_reported(offer: Date, report: Date):
+    """Every offer made since the previous annual report is described in the next one."""
+    assume date(2001, 1, 1) <= report <= date(2200, 12, 31)
+    assume between_reports(offer, report)
+    assert described_in(offer, report)
+

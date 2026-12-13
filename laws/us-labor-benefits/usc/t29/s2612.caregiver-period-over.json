@@ -1,0 +1,7 @@
+{
+  "r": {
+    "reason": "SERVICEMEMBER_CARE", "starts": "2026-09-01", "child_arrived": null,
+    "used_a1": "0", "used_a3": "10", "caregiver_period_start": "2025-08-01",
+    "spouse_same_employer": false, "employer_limits_spouses": false, "spouse_used_f1": "0"
+  }
+}

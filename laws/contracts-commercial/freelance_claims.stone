@@ -1,0 +1,71 @@
+"""Freelance agreement (`freelance.stone`): amounts owed and duties on a date.
+
+§5 payment, §6 late interest (D.Lgs. 231/2002, `late_payments.stone`), §3 and §7 duties.
+"""
+
+from late_payments import late_interest, recovery_cost
+from freelance import Agreement, Milestone, sane, realistic, dated, seen, due_date, client_late, client_excused, professional_excused
+
+
+class Statement:
+    fees_due: Money                 # fees past their deadline and unpaid
+    interest: Money                 # late interest accrued, paid or not
+    recovery_costs: Money           # 40 euro per late fee (art. 6 c. 2 D.Lgs. 231/2002)
+
+
+def interest_on(a: Agreement, m: Milestone, on: Date) -> Money:
+    """Late interest of one fee up to its payment, or up to `on` while unpaid."""
+    assume sane(a, on) and dated(m)
+    match due_date(a, m, on):
+        case None: return €0
+        case due:
+            match seen(m.paid_on, on):
+                case None: return late_interest(a.terms, m.fee, due, on, a.ecb)
+                case paid: return late_interest(a.terms, m.fee, due, paid, a.ecb)
+
+
+def statement(a: Agreement, on: Date) -> Statement:
+    assume realistic(a, on)
+    rule "§6":
+        "Late fees bear interest under D.Lgs. 231/2002 from the day after the deadline, plus the flat 40 euro of art. 6."
+        return Statement(
+            fees_due=sum(m.fee for m in a.milestones if client_late(a, m, on)),
+            interest=sum(interest_on(a, m, on) for m in a.milestones),
+            recovery_costs=sum(recovery_cost(interest_on(a, m, on) > €0) for m in a.milestones),
+        )
+
+
+def duties(a: Agreement, i: Int, on: Date) -> list[Optional[Norm]]:
+    """Duties about milestone `i` on a date. (No list comprehension to map over all of them.)"""
+    assume realistic(a, on) and 0 <= i < len(a.milestones)
+    return [deliver(a, a.milestones[i], on), pay(a, a.milestones[i], on)]
+
+
+def deliver(a: Agreement, m: Milestone, on: Date) -> Optional[Norm]:
+    assume realistic(a, on) and dated(m)
+    rule "§3" if seen(m.delivered_on, on) == None:
+        "The professional delivers each milestone by its delivery date."
+        return must(a.professional, "deliver the milestone", by=m.deliver_by, else_="the client may hold later fees (§7) and claim damages (art. 1218 c.c.)")
+    rule "§7" if seen(m.delivered_on, on) == None and professional_excused(a, m, on), beats "§3":
+        "A party may hold its performance while a performance of the other party, due on or before it, is late."
+        return may(a.professional, "hold the delivery until the late fees are paid (art. 1460 c.c.)")
+    rule "§3" else:
+        return None
+
+
+def pay(a: Agreement, m: Milestone, on: Date) -> Optional[Norm]:
+    assume realistic(a, on) and dated(m)
+    match due_date(a, m, on):
+        case None: return None
+        case due: return payment_duty(a, m, due, on)
+
+
+def payment_duty(a: Agreement, m: Milestone, due: Date, on: Date) -> Optional[Norm]:
+    assume realistic(a, on) and dated(m)
+    rule "§5" if seen(m.paid_on, on) == None:
+        "The client pays each accepted milestone within the payment term."
+        return must(a.client, "pay the milestone fee", by=due, else_=interest_on(a, m, on) + recovery_cost(due < on))
+    rule "§7" if seen(m.paid_on, on) == None and client_excused(a, m, on), beats "§5":
+        return may(a.client, "hold the fee until the late deliveries arrive (art. 1460 c.c.)")
+    rule "§5" else:
+        return None

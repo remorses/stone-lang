@@ -1,0 +1,34 @@
+[
+  { "file": "tuir/art11.stone", "expect": [], "proved": ["progressive", "average_rate_below_top"] },
+  { "file": "l199_2025/art1.stone", "expect": [], "proved": ["brackets_rise", "cut_never_raises_tax"] },
+  {
+    "file": "tuir/art13.stone",
+    "expect": [
+      { "kind": "check-failed", "func": "detraction_falls_with_income" },
+      { "kind": "check-failed", "func": "no_drop_at_15000" }
+    ],
+    "proved": ["full_year_bounded"]
+  },
+  {
+    "file": "l207_2024/art1.stone",
+    "expect": [{ "kind": "check-failed", "func": "exempt_sum_grows" }],
+    "proved": ["extra_detraction_capped", "one_measure_only"]
+  },
+  { "file": "dl3_2020/art1.stone", "expect": [], "proved": ["at_most_1200"] },
+  { "file": "l190_2014/all4.stone", "expect": [], "proved": ["coefficient_range"] },
+  { "file": "l190_2014/art1.stone", "expect": [], "proved": ["never_above_revenue", "over_100k_is_out"] },
+  {
+    "file": "combined/employee.stone",
+    "expect": [
+      { "kind": "check-failed", "func": "no_cliff_up_to_12000" },
+      { "kind": "check-failed", "func": "no_cliff_12000_to_25000" },
+      { "kind": "check-failed", "func": "no_cliff_25000_to_40000" }
+    ],
+    "proved": ["no_cliff_above_40000", "irpef_below_income"]
+  },
+  {
+    "file": "combined/exit100k.stone",
+    "expect": [{ "kind": "check-failed", "func": "no_jump_at_100k" }],
+    "proved": ["no_jump_below_100k"]
+  }
+]

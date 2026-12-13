@@ -1,0 +1,71 @@
+"""11 U.S.C. 362(c)(3)(C)(i)(III) and (c)(4)(D)(i)(III): presumption that a repeat bankruptcy case is filed not in good faith (lean-us-law fault 80a814bafe89, kind `invertedRule`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/11/362).
+Both clauses come from the same 2005 Act (BAPCPA) and do the same job: one prior dismissed case
+within a year ((c)(3)) or two or more ((c)(4)). In (c)(3) the presumption arises when "there has
+not been a substantial change [...] or any other reason to conclude that the later case will be
+concluded" with a discharge or a confirmed plan. (c)(4) says "will not be concluded", so the
+presumption hits a debtor with no reason to expect failure, and spares one whose case is
+expected to fail. `stone check` shows the two clauses disagree, and that a debtor with every
+reason to expect success is presumed in bad faith under (c)(4).
+
+Only clause (III) is encoded, and the debtor's prospects are one fact (`outlook`): the
+"concluded" outcomes of (aa) and (bb) (discharge under chapter 7, confirmed plan fully performed
+under chapter 11 or 13) are folded into it.
+"""
+
+
+class Outlook(Enum):
+    WILL_BE_CONCLUDED           # there is reason to conclude the later case will be concluded
+    WILL_NOT_BE_CONCLUDED       # there is reason to conclude it will not be
+    NO_REASON_EITHER_WAY
+
+
+class Debtor:
+    substantial_change: Bool    # in financial or personal affairs since the dismissal of the previous case
+    outlook: Outlook
+
+
+def presumed_bad_faith_c3(d: Debtor) -> Bool:
+    """(c)(3)(C)(i)(III), one previous case dismissed within the year."""
+    rule "(c)(3)(C)(i)(III)" if not d.substantial_change and d.outlook != Outlook.WILL_BE_CONCLUDED:
+        "there has not been a substantial change in the financial or personal affairs of the debtor since the dismissal of the next most previous case under chapter 7, 11, or 13 or any other reason to conclude that the later case will be concluded"
+        return True
+    rule "(c)(3)(C)(i)(III), not met" else:
+        return False
+
+
+def presumed_bad_faith_c4(d: Debtor) -> Bool:
+    """(c)(4)(D)(i)(III), two or more previous cases within the year."""
+    rule "(c)(4)(D)(i)(III)" if not d.substantial_change and d.outlook != Outlook.WILL_NOT_BE_CONCLUDED:
+        "there has not been a substantial change in the financial or personal affairs of the debtor since the dismissal of the next most previous case under this title, or any other reason to conclude that the later case will not be concluded"
+        return True
+    rule "(c)(4)(D)(i)(III), not met" else:
+        return False
+
+
+@check
+def c3_and_c4_agree(d: Debtor):
+    """The same facts raise the same presumption whether one or two cases were dismissed."""
+    assert presumed_bad_faith_c3(d) == presumed_bad_faith_c4(d)
+
+
+@check
+def promising_case_is_not_presumed_bad_faith_c3(d: Debtor):
+    """A reason to expect a discharge or a performed plan rebuts clause (III)."""
+    assume d.outlook == Outlook.WILL_BE_CONCLUDED
+    assert not presumed_bad_faith_c3(d)
+
+
+@check
+def promising_case_is_not_presumed_bad_faith_c4(d: Debtor):
+    """The same property for (c)(4)."""
+    assume d.outlook == Outlook.WILL_BE_CONCLUDED
+    assert not presumed_bad_faith_c4(d)
+
+
+@check
+def doomed_case_is_presumed_bad_faith_c4(d: Debtor):
+    """Without a change, a case expected to fail should raise the presumption."""
+    assume not d.substantial_change and d.outlook == Outlook.WILL_NOT_BE_CONCLUDED
+    assert presumed_bad_faith_c4(d)

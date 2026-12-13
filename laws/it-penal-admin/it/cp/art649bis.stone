@@ -1,0 +1,38 @@
+"""Codice penale, art. 649-bis (Casi di procedibilità d'ufficio), for art. 640 only.
+
+Text read on 2026-12-13 from Normattiva (vigente al 08/12/2026; text in force since
+30-12-2022, not changed since). It refers to "fatti perseguibili a querela preveduti
+dagli articoli 640, terzo comma": in 2022 the third paragraph of art. 640 was the querela
+clause, so the reference meant "a fraud prosecuted on complaint".
+
+D.L. 11 aprile 2025, n. 48 inserted a new third paragraph in art. 640 (art. 61 n. 5, with
+its own penalty) and the querela clause became the fourth. Art. 649-bis was not updated.
+Read as written today, it covers facts of 640 c. 3 that are prosecuted on complaint; but
+640 c. 4 makes every c. 3 fact prosecuted ex officio. The rule below encodes the text as
+written: `stone check` reports it as a dead rule, and `incapable_victim_ex_officio` fails
+with a fraud against an incapable person that stays on complaint.
+
+Before 2025 the same rule made a remote fraud (640 c. 2 n. 2-ter, a special circumstance:
+1-5 years instead of 6 months-3 years) ex officio, against the exception "a eccezione di
+quella di cui al numero 2-ter" added in 2024. Stone has no versions, so only today's text
+is encoded (ISSUES.md, versions).
+"""
+from it.cp.art640 import Fraud, ex_officio, on_complaint, comma_2
+
+
+def special_other_than_recidivism(f: Fraud) -> Bool:
+    return comma_2(f) > 0 or f.minorata_difesa
+
+
+@amends(ex_officio)
+def art_649_bis(f: Fraud) -> Bool:
+    rule "649-bis" if f.minorata_difesa and on_complaint(f) and (special_other_than_recidivism(f) or f.victim_incapable), beats "640 c. 4":
+        "Per i fatti perseguibili a querela preveduti dagli articoli 640, terzo comma, [...] si procede d'ufficio qualora ricorrano circostanze aggravanti ad effetto speciale, diverse dalla recidiva, ovvero se la persona offesa è incapace per età o per infermità"
+        return True
+
+
+@check
+def incapable_victim_ex_officio(f: Fraud):
+    """What art. 649-bis meant in 2022: fails since 12-4-2025."""
+    assume f.victim_incapable
+    assert ex_officio(f)

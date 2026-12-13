@@ -1,0 +1,5 @@
+{
+  "e": { "name": "Lou Grant", "birth": "1985-02-14", "hired": "2020-03-02" },
+  "job": { "location": "STATES", "federal_employer": false, "duties": "NONE", "salary_basis": false, "weekly_salary": "0", "weekly_bonus": "0", "hourly_rate": "0", "annual_compensation": "0" },
+  "w": { "starts": "2026-11-29", "hours": 0, "hourly_rate": "20", "bonus": "100" }
+}

@@ -1,0 +1,31 @@
+"""L. 27 dicembre 1997, n. 449, art. 51, comma 4 (limit of university staff costs).
+
+Text read on 2026-12-13 from Normattiva, version "in vigore dal 1-1-2004 al 31-12-2006".
+From 18-5-2012 Normattiva prints "COMMA ABROGATO DAL D.LGS. 29 MARZO 2012, N. 49" (the
+new indicator, art. 5 D.Lgs. 49/2012, has a limit of 80 per cento; not encoded). DVNS Law
+dates the break 2012-03-29, the date of the repealing act; the repeal took effect when
+D.Lgs. 49/2012 entered into force. Stone has no in-force dates: the repeal is a
+precondition on the day the limit is checked.
+"""
+
+REPEALED_FROM = date(2012, 5, 18)
+
+
+class University:
+    year: Int                       # financial year checked
+    staff_costs: Money              # spese fisse e obbligatorie per il personale di ruolo
+    ffo: Money                      # trasferimenti statali sul fondo per il finanziamento ordinario
+
+
+def checked_on(u: University) -> Date:
+    """The limit of a year is checked on the last day of that year."""
+    assume 1998 <= u.year <= 2200
+    return date(u.year, 12, 31)
+
+
+def within_limit(u: University) -> Bool:
+    assume 1998 <= u.year <= 2200
+    assume checked_on(u) < REPEALED_FROM
+    rule "51 c. 4":
+        "Le spese fisse e obbligatorie per il personale di ruolo delle università statali non possono eccedere il 90 per cento dei trasferimenti statali sul fondo per il finanziamento ordinario."
+        return u.staff_costs <= 90% * u.ffo

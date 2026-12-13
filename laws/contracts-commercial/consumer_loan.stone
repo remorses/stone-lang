@@ -1,0 +1,184 @@
+"""Consumer loan with a French amortization schedule, under Italian law.
+
+An example contract after the usual "prestito personale" of Italian banks (TUB art. 121-126,
+SECCI form): fixed nominal yearly rate (TAN), monthly installments, the TAEG stated in the
+contract (art. 125-bis TUB), and a default rate. Clauses are cited "Contract §N".
+
+Laws that override clauses: the usury threshold (`usury.stone`); art. 1815 c. 2 c.c. (read on
+Brocardi on 2026-12-13): "Se sono convenuti interessi usurari la clausola è nulla e non sono
+dovuti interessi"; art. 1224 c. 1 c.c. for default interest when the default clause is void
+(Cass. SU 19597/2020); art. 120 c. 2 lett. b TUB on interest on interest.
+
+Uncertain points: the usury test uses the TEG of the Bank of Italy instructions, close to but
+not always equal to the TAEG; here the stated TAEG stands for it. Default interest is charged
+on the whole late installment: art. 120 c. 2 lett. b TUB bars interest on interest "salvo
+quelli di mora", read here as allowing it.
+"""
+
+from usury import threshold, default_threshold
+
+DAYS_PER_YEAR = 365
+
+
+class Payment:
+    installment: Int                # 0 = first installment
+    paid_on: Date
+
+
+class Loan:
+    lender: Text
+    borrower: Text
+    signed: Date
+    principal: Money
+    tan: Percent                    # Contract §2: yearly nominal rate
+    taeg: Percent                   # Contract §2: stated TAEG, all costs included
+    months: Int
+    first_due: Date
+    default_spread: Percent         # Contract §6: default rate = TAN + spread
+    tegm: Percent                   # MEF decree of the quarter of signing, category of the loan
+    mora_surcharge: Percent         # same decree: average surcharge of default rates
+    legal_rate: Percent             # art. 1284 c.c., MEF decree of the year
+    payments: list[Payment]
+
+
+def realistic(l: Loan) -> Bool:
+    return (1 <= l.months <= 360 and l.principal > €0 and l.tegm >= 0% and l.mora_surcharge >= 0%
+            and 0% <= l.tan <= l.taeg and 0% <= l.legal_rate
+            and date(1900, 1, 1) <= l.first_due <= date(2150, 1, 1))
+
+
+def usurious(l: Loan) -> Bool:
+    assume realistic(l)
+    return l.taeg > threshold(l.tegm, l.signed)
+
+
+def rate(l: Loan) -> Percent:
+    """Yearly rate the borrower owes."""
+    assume realistic(l)
+    rule "Contract §2":
+        "Il finanziamento produce interessi al tasso annuo nominale (TAN) indicato nel frontespizio."
+        return l.tan
+    rule "art. 1815 c. 2 c.c." if usurious(l), beats "Contract §2":
+        "Se sono convenuti interessi usurari la clausola è nulla e non sono dovuti interessi."
+        return 0%
+
+
+def monthly(l: Loan) -> Percent:
+    assume realistic(l)
+    return rate(l) / 12
+
+
+def growth(l: Loan, n: Int) -> Number:
+    """(1 + monthly rate) to the power n. Stone has no power operator: recursion on n."""
+    assume realistic(l) and 0 <= n <= l.months
+    if n == 0:
+        return 1
+    else:
+        return growth(l, n - 1) * (1 + monthly(l) * 1)
+
+
+def installment(l: Loan) -> Money:
+    assume realistic(l)
+    f = growth(l, l.months)
+    rule "Contract §3" if rate(l) > 0%:
+        "Il rimborso avviene in rate mensili costanti posticipate, calcolate secondo il piano di ammortamento alla francese e arrotondate al centesimo."
+        return round(l.principal * monthly(l) * f / (f - 1), 2)
+    rule "Contract §3" if rate(l) == 0%:
+        return round(l.principal / l.months, 2)
+
+
+def balance(l: Loan, k: Int) -> Money:
+    """Principal still owed after the first k installments."""
+    assume realistic(l) and 0 <= k <= l.months
+    if k == 0:
+        return l.principal
+    elif k == l.months:
+        return €0
+    else:
+        b = balance(l, k - 1)
+        return b - (installment(l) - round(b * monthly(l), 2))
+
+
+class Row:
+    due: Date
+    amount: Money
+    interest: Money
+    principal: Money
+    balance: Money
+
+
+def row(l: Loan, k: Int) -> Row:
+    """Installment k of the schedule. The last one pays off the rounding remainder."""
+    assume realistic(l) and 0 <= k < l.months
+    before = balance(l, k)
+    interest = round(before * monthly(l), 2)
+    paid = installment(l) - interest if k < l.months - 1 else before
+    return Row(due=add_months(l.first_due, k), amount=paid + interest, interest=interest,
+               principal=paid, balance=before - paid)
+
+
+def default_rate(l: Loan) -> Percent:
+    assume realistic(l)
+    rule "Contract §6":
+        "Sulle rate scadute e non pagate decorrono interessi di mora al TAN maggiorato dello spread indicato nel frontespizio."
+        return l.tan + l.default_spread
+    rule "Cass. SU 19597/2020" if l.tan + l.default_spread > default_threshold(l.tegm, l.mora_surcharge, l.signed), beats "Contract §6":
+        "Se l'interesse moratorio è usurario, la clausola è nulla; resta ferma la previsione dell'art. 1224, comma 1, c.c."
+        return fallback_default_rate(l)
+
+
+def fallback_default_rate(l: Loan) -> Percent:
+    assume realistic(l)
+    rule "art. 1224 c. 1, second sentence" if not usurious(l):
+        "Se prima della mora erano dovuti interessi in misura superiore a quella legale, gli interessi moratori sono dovuti nella stessa misura."
+        return max(l.tan, l.legal_rate)
+    rule "art. 1224 c. 1, first sentence" if usurious(l):
+        "Nelle obbligazioni che hanno per oggetto una somma di danaro, sono dovuti dal giorno della mora gli interessi legali"
+        return l.legal_rate
+
+
+def due_date(l: Loan, k: Int) -> Date:
+    assume realistic(l) and 0 <= k < l.months
+    return add_months(l.first_due, k)
+
+
+def paid_by(l: Loan, k: Int, on: Date) -> Bool:
+    return any(p.installment == k and p.paid_on <= on for p in l.payments)
+
+
+def days_late(l: Loan, k: Int, on: Date) -> Int:
+    """Days from the due date to the first payment, or to `on` while unpaid."""
+    assume realistic(l) and 0 <= k < l.months
+    if paid_by(l, k, on):
+        return max(min(p.paid_on - due_date(l, k) for p in l.payments if p.installment == k and p.paid_on <= on), 0)
+    else:
+        return max(on - due_date(l, k), 0)
+
+
+def default_interest(l: Loan, k: Int, on: Date) -> Money:
+    assume realistic(l) and 0 <= k < l.months
+    rule "Contract §6":
+        return round(row(l, k).amount * default_rate(l) * days_late(l, k, on) / DAYS_PER_YEAR, 2)
+
+
+def amount_owed(l: Loan, on: Date) -> Money:
+    """Late installments plus default interest on every late installment, paid or not."""
+    assume realistic(l)
+    n = count(k for k in range(0, l.months) if due_date(l, k) <= on)
+    return (sum(row(l, k).amount for k in range(0, n) if not paid_by(l, k, on))
+            + sum(default_interest(l, k, on) for k in range(0, n)))
+
+
+@check
+def rate_never_above_threshold(l: Loan):
+    """The interest the borrower owes is never usurious."""
+    assume realistic(l)
+    assert rate(l) <= threshold(l.tegm, l.signed)
+
+
+@check
+def default_rate_never_above_threshold(l: Loan):
+    """Needs the legal rate below the threshold. Without it, the witness is a usurious loan whose
+    fallback, the legal rate of art. 1224, is itself above the threshold (legal rate 100%)."""
+    assume realistic(l) and l.legal_rate <= threshold(l.tegm, l.signed)
+    assert default_rate(l) <= default_threshold(l.tegm, l.mora_surcharge, l.signed)

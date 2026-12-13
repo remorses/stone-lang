@@ -1,0 +1,93 @@
+"""29 CFR 541.600-541.602: salary tests of the white-collar ("EAP") exemption of
+29 U.S.C. 213(a)(1), with the duties tests as facts.
+
+Text read on 2026-12-13 from the eCFR (version of 2026-12-01). The 2024 rule (89 FR 32842,
+$844 a week from 1 July 2024, $1,128 from 1 January 2025, HCE $132,964 and $151,164) was
+vacated nationwide in Texas v. U.S. Department of Labor, No. 4:24-cv-499 (E.D. Tex. 15 Nov.
+2024). The eCFR text in force is the 2019 level, $684 a week and $107,432 for highly
+compensated employees, restored by 91 FR 27835 (15 May 2026). Those are the figures here.
+
+The duties tests (541.100, 541.200, 541.300, ...) are judgments about a job: they are facts.
+"""
+
+
+class Location(Enum):
+    STATES                          # the 50 States and D.C.
+    TERRITORY                       # CNMI, Guam, Puerto Rico, U.S. Virgin Islands
+    AMERICAN_SAMOA
+
+
+class Duties(Enum):
+    EXEMPT                          # meets the executive, administrative or professional duties test
+    HCE_ONLY                        # customarily and regularly performs at least one exempt duty (541.601)
+    LICENSED_PROFESSIONAL           # teacher, practising lawyer or doctor, medical intern or resident (541.600(e))
+    COMPUTER                        # computer employee under 541.400
+    NONE
+
+
+class WhiteCollar:
+    location: Location
+    federal_employer: Bool
+    duties: Duties
+    salary_basis: Bool              # 541.602(a): predetermined amount, not reduced for quality or quantity of work
+    weekly_salary: Money
+    weekly_bonus: Money             # nondiscretionary bonuses, incentives, commissions, as a weekly average
+    hourly_rate: Money              # for computer employees paid by the hour; $0 otherwise
+    annual_compensation: Money      # 541.601(b)(1): total annual compensation
+
+
+def salary_level(w: WhiteCollar) -> Money:
+    """541.600(a): the weekly amount."""
+    rule "541.600(a)":
+        "an employee must be compensated on a salary basis at a rate of not less than $684 per week"
+        return $684
+    rule "541.600(a), territories" if w.location == TERRITORY and not w.federal_employer, beats "541.600(a)":
+        "or $455 per week if employed in the Commonwealth of the Northern Mariana Islands, Guam, Puerto Rico, or the U.S. Virgin Islands by employers other than the Federal Government"
+        return $455
+    rule "541.600(a), American Samoa" if w.location == AMERICAN_SAMOA and not w.federal_employer, beats "541.600(a)":
+        "or $380 per week if employed in American Samoa by employers other than the Federal Government"
+        return $380
+
+
+def salary_test(w: WhiteCollar) -> Bool:
+    """541.600(a) with 541.602(a)(3): bonuses may cover up to ten percent of the level."""
+    return w.salary_basis and w.weekly_salary + min(w.weekly_bonus, 10% * salary_level(w)) >= salary_level(w)
+
+
+def exempt(w: WhiteCollar) -> Bool:
+    """Is the employee exempt from 206 and 207 under 213(a)(1)?"""
+    rule "213(a)(1)" else:
+        return False
+    rule "541.600(a)" if w.duties == EXEMPT and salary_test(w):
+        "To qualify as an exempt executive, administrative or professional employee under section 13(a)(1) of the Act, an employee must be compensated on a salary basis at a rate of not less than $684 per week"
+        return True
+    rule "541.601(a)(1)" if w.duties != NONE and w.annual_compensation >= $107_432 and w.salary_basis and w.weekly_salary >= $684:
+        "an employee with total annual compensation of at least $107,432 is deemed exempt [...] if the employee customarily and regularly performs any one or more of the exempt duties"
+        # (b)(1): "must include at least $684 per week paid on a salary or fee basis"; the
+        # territory amounts are not repeated there, so $684 applies everywhere.
+        return True
+    rule "541.600(e)" if w.duties == LICENSED_PROFESSIONAL:
+        "the compensation requirements in this section shall not apply to employees engaged as teachers [...]; employees who hold a valid license or certificate permitting the practice of law or medicine"
+        return True
+    rule "541.600(d)" if w.duties == COMPUTER and (w.hourly_rate >= $27.63 or salary_test(w)):
+        "In the case of computer employees, the compensation requirement also may be met by compensation on an hourly basis at a rate not less than $27.63 an hour"
+        return True
+
+
+@check
+def low_salary_never_exempt_by_salary(w: WhiteCollar):
+    """Below $455 a week (the lowest level outside American Samoa) and with no bonus, an employee
+    with ordinary exempt duties is never exempt."""
+    assume w.duties == EXEMPT
+    assume w.location != AMERICAN_SAMOA
+    assume w.weekly_bonus <= $0
+    assume w.weekly_salary < $455
+    assert not exempt(w)
+
+
+@check
+def no_duties_no_exemption(w: WhiteCollar):
+    """However high the pay, without exempt duties there is no exemption (541.2: "A job title
+    alone is insufficient")."""
+    assume w.duties == NONE
+    assert not exempt(w)

@@ -1,0 +1,63 @@
+"""42 U.S.C. 19502(a)(4)-(5): "eligible landlord" and "eligible rental property" (whole-home repairs program) (lean-us-law fault 8e9041903b0b, kind `circular`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/42/19502).
+(4)(A): an eligible landlord owns "fewer than 10 eligible rental properties". (5)(A): an eligible
+rental property is "leased [...] by an eligible landlord". Written as two functions, as the text
+reads, they call each other: `stone check` reports a `cycle`, and running them never ends.
+
+The circle is worse than style. Take an individual who owns `n` residential properties leased as
+primary residences with affordable units (the properties (5) would count) and meets the rest of
+(4). If the landlord is eligible, all `n` properties are eligible, so (4) needs `n < 10`. If the
+landlord is not eligible, none is, so the count is 0 and (4) holds. For `n >= 10` neither answer
+is consistent: the definition has no fixed point. `eligible_if` evaluates (4) under an assumed
+answer, and `stone check` finds a landlord with no consistent reading.
+
+Facts are counts, not lists: the checker is exact only for lists of up to 3 items. "affordable
+units" is defined in (a)(1) and not encoded.
+"""
+
+
+class Landlord:
+    individual: Bool
+    candidate_properties: Int       # each has at least one unit; residential, leased (or offered exclusively for lease) as a primary residence, with affordable units
+    majority_affordable_units: Bool # "with a majority of affordable units"
+    total_units: Int
+    majority_owned: Bool            # majority ownership by the individual, spouse, dependent children or a closely held entity
+    agrees_to_b3: Bool              # agrees to the provisions of subsection (b)(3)
+
+
+def eligible_landlord(l: Landlord) -> Bool:
+    """(4), as written: calls (5)."""
+    assume 0 <= l.candidate_properties <= l.total_units
+    rule "(a)(4)":
+        "who owns [...] fewer than 10 eligible rental properties, with a majority of affordable units and not more than 25 total units [...]; and (B) who agrees to the provisions described in subsection (b)(3)"
+        return l.individual and eligible_rental_properties(l) < 10 and l.majority_affordable_units and l.total_units <= 25 and l.majority_owned and l.agrees_to_b3
+
+
+def eligible_rental_properties(l: Landlord) -> Int:
+    """(5), as written: a candidate property counts only if its owner is an eligible landlord."""
+    assume 0 <= l.candidate_properties <= l.total_units
+    rule "(a)(5)":
+        "is leased, or offered exclusively for lease, as a primary residence by an eligible landlord; and (B) includes affordable units"
+        return l.candidate_properties if eligible_landlord(l) else 0
+
+
+def eligible_if(l: Landlord, assumed: Bool) -> Bool:
+    """(4) evaluated with the landlord's own eligibility in (5) taken as `assumed`."""
+    assume 0 <= l.candidate_properties <= l.total_units
+    counted = l.candidate_properties if assumed else 0
+    return l.individual and counted < 10 and l.majority_affordable_units and l.total_units <= 25 and l.majority_owned and l.agrees_to_b3
+
+
+@check
+def some_reading_is_consistent(l: Landlord):
+    """Eligible or not: at least one answer must agree with itself."""
+    assume 0 <= l.candidate_properties <= l.total_units
+    assert eligible_if(l, True) or not eligible_if(l, False)
+
+
+@check
+def at_most_one_reading_is_consistent(l: Landlord):
+    """The two answers are never both self-consistent."""
+    assume 0 <= l.candidate_properties <= l.total_units
+    assert not (eligible_if(l, True) and not eligible_if(l, False))

@@ -1,0 +1,114 @@
+"""26 U.S.C. 63(c) and (f): standard deduction, taxable year 2025, as in force on 1 January 2025.
+
+This is the text before Pub. L. 119-21: 63(c)(7) as added by Pub. L. 115-97 section 11021
+($12,000 and $18,000, indexed), with the 2025 amounts of Rev. Proc. 2024-40 section 3.15
+($15,000, $22,500, $30,000). Pub. L. 119-21 section 70102 replaced the basic amounts for
+2025 retroactively; that change is a separate law in `pl119_21/s70102.stone`, so the two
+2025 rules of (c)(7) below are always beaten (expected `dead-rule` findings).
+
+Statute read on 2026-12-13 from Cornell LII (current text, with the 2025 amendment notes);
+Rev. Proc. 2024-40 from irs.gov. Only taxable year 2025 is covered: other years need other
+revenue procedures, so every function assumes `year == 2025`.
+
+Not modeled: (c)(6)(C) short years, (c)(6)(D) estates and trusts, the senior deduction of
+151(d)(5)(C) added by Pub. L. 119-21 section 70103 (it is not part of the standard deduction).
+"""
+from usc.t26.s1 import Filing
+
+
+class Filer:
+    filing: Filing
+    earned_income: Money            # (c)(5)(B)
+    dependent_of_another: Bool      # (c)(5): a section 151 deduction is allowable to another taxpayer
+    aged: Bool                      # (f)(1)(A): attained age 65 before the close of the taxable year
+    blind: Bool                     # (f)(2)(A): blind at the close of the taxable year
+    spouse_aged: Bool               # (f)(1)(B)
+    spouse_blind: Bool              # (f)(2)(B)
+    spouse_exemption: Bool          # (f)(1)(B): 151(b) exemption allowable for the spouse (separate return)
+    spouse_itemizes: Bool           # (c)(6)(A)
+    nonresident_alien: Bool         # (c)(6)(B)
+
+
+def amount_c(year: Int) -> Money:
+    """(c)(2)(C): "$3,000 in any other case", as substituted by (c)(7)(A)(ii)."""
+    assume year == 2025
+    rule "(c)(7)(A)(ii)" if year == 2025:
+        'by substituting "$12,000" for "$3,000" in subparagraph (C)'
+        return $15_000          # Rev. Proc. 2024-40 section 3.15(1), indexed under (c)(7)(B)(ii)
+
+
+def amount_b(year: Int) -> Money:
+    """(c)(2)(B): "$4,400 in the case of a head of household", as substituted by (c)(7)(A)(i)."""
+    assume year == 2025
+    rule "(c)(7)(A)(i)" if year == 2025:
+        'by substituting "$18,000" for "$4,400" in subparagraph (B)'
+        return $22_500          # Rev. Proc. 2024-40 section 3.15(1)
+
+
+def basic(f: Filer, year: Int) -> Money:
+    """(c)(2): the basic standard deduction."""
+    assume year == 2025
+    rule "(c)(2)(A)" if f.filing == JOINT or f.filing == SURVIVING_SPOUSE:
+        "200 percent of the dollar amount in effect under subparagraph (C) for the taxable year"
+        return 200% * amount_c(year)
+    rule "(c)(2)(B)" if f.filing == HEAD_OF_HOUSEHOLD:
+        return amount_b(year)
+    rule "(c)(2)(C)" else:
+        "in any other case"
+        return amount_c(year)
+
+
+def limited_basic(f: Filer, year: Int) -> Money:
+    """(c)(5): limitation on the basic standard deduction of certain dependents."""
+    assume year == 2025
+    rule "(c)(2)":
+        return basic(f, year)
+    rule "(c)(5)" if f.dependent_of_another, beats "(c)(2)":
+        "shall not exceed the greater of ... $500, or ... the sum of $250 and such individual's earned income"
+        # Rev. Proc. 2024-40 section 3.15(2): $1,350 and $450 for 2025
+        return min(basic(f, year), max($1_350, $450 + f.earned_income))
+
+
+def additional_amount(f: Filer) -> Money:
+    """(f)(3): $750 instead of $600 for the unmarried; $2,000 and $1,600 for 2025 (Rev. Proc. 2024-40 section 3.15(3))."""
+    rule "(f)(1), (f)(2)":
+        "an additional amount of $600"
+        return $1_600
+    rule "(f)(3)" if f.filing == SINGLE or f.filing == HEAD_OF_HOUSEHOLD, beats "(f)(1), (f)(2)":
+        'In the case of an individual who is not married and is not a surviving spouse, paragraphs (1) and (2) shall be applied by substituting "$750" for "$600"'
+        return $2_000
+
+
+def additional(f: Filer) -> Money:
+    """(c)(3): the sum of each additional amount under (f). On a joint return both spouses are taxpayers
+    (Treas. Reg. 1.151-1(b)); on a separate return the spouse counts only with a 151(b) exemption."""
+    spouse_counts = f.filing == JOINT or f.spouse_exemption
+    items = [f.aged, f.blind, spouse_counts and f.spouse_aged, spouse_counts and f.spouse_blind]
+    return count(x for x in items if x) * additional_amount(f)
+
+
+def standard_deduction(f: Filer, year: Int) -> Money:
+    """(c)(1): the basic standard deduction plus the additional standard deduction."""
+    assume year == 2025
+    rule "(c)(1)":
+        "the sum of (A) the basic standard deduction, and (B) the additional standard deduction"
+        return limited_basic(f, year) + additional(f)
+    rule "(c)(6)" if (f.filing == MARRIED_SEPARATE and f.spouse_itemizes) or f.nonresident_alien, beats "(c)(1)":
+        "a married individual filing a separate return where either spouse itemizes deductions, a nonresident alien individual, ... the standard deduction shall be zero"
+        return $0
+
+
+@check
+def never_below_dependent_floor(f: Filer):
+    """Anyone who may take it gets at least $1,350 (the 2025 (c)(5)(A) floor)."""
+    assume f.earned_income >= $0
+    assume not f.nonresident_alien and not (f.filing == MARRIED_SEPARATE and f.spouse_itemizes)
+    assert standard_deduction(f, 2025) >= $1_350
+
+
+@check
+def joint_is_twice_single(f: Filer, g: Filer):
+    """(c)(2)(A): a couple filing jointly gets twice the single basic amount."""
+    assume f.filing == JOINT and g.filing == SINGLE
+    assume not f.dependent_of_another and not g.dependent_of_another
+    assert basic(f, 2025) == 2 * basic(g, 2025)

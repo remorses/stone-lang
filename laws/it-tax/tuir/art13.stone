@@ -1,0 +1,139 @@
+"""Art. 13 TUIR (D.P.R. 917/1986): Altre detrazioni, comma 1, 1.1, 6 and 6-bis (employees).
+
+Text read on 2026-12-13 on Brocardi (updated to 26/09/2026). Comma 1, lett. a) says 1.955
+euro since L. 207/2024, art. 1, c. 2, lett. b) (for 2024 only, D.Lgs. 216/2023, art. 1, c. 2
+had raised 1.880 to 1.955). Pensions (c. 3), self-employment (c. 5) are not encoded.
+
+Readings of the Agenzia delle Entrate, not in the text (not verified on the circolari):
+- the minimum of €690 / €1,380 in lett. a) is not reduced for a part-year job;
+- the €65 of c. 1.1 is not reduced for a part-year job;
+- the year has 365 days, also in a leap year;
+- c. 6 "si assume nelle prime quattro cifre decimali" means truncation;
+- income under the regime forfetario counts in the reddito complessivo here
+  (L. 190/2014, art. 1, c. 75), even though it pays no IRPEF.
+"""
+
+YEAR_DAYS = 365
+
+
+class Worker:
+    year: Int
+    employee_income: Money          # art. 49 TUIR, without pensions (49 c. 2 lett. a)
+    assimilated_income: Money       # art. 50 c. 1 lett. a), b), c), c-bis), d), h-bis), l)
+    other_income: Money             # every other part of the reddito complessivo (art. 8)
+    main_home_income: Money         # rendita of the abitazione principale (art. 10 c. 3-bis)
+    forfettario_income: Money       # reddito under L. 190/2014, c. 64 (outside IRPEF)
+    deductible: Money               # oneri deducibili of art. 10
+    days: Int                       # days of work in the year
+    fixed_term: Bool                # contratto a tempo determinato
+    other_detractions: Money        # art. 12 and the other detractions claimed
+
+
+def realistic(w: Worker) -> Bool:
+    """Domain limits: amounts are not negative, at most 365 days of work, a year we cover."""
+    return (2025 <= w.year <= 2026 and 0 < w.days <= YEAR_DAYS and w.employee_income >= €0
+            and w.assimilated_income >= €0 and w.other_income >= €0 and w.main_home_income >= €0
+            and w.forfettario_income >= €0 and w.deductible >= €0 and w.other_detractions >= €0)
+
+
+def irpef_income(w: Worker) -> Money:
+    """Art. 8 and 11.1: reddito complessivo net of the oneri deducibili (the IRPEF base). The
+    main home is in the reddito complessivo, but art. 10 c. 3-bis deducts the same amount."""
+    return max(w.employee_income + w.assimilated_income + w.other_income - w.deductible, €0)
+
+
+def threshold_income(w: Worker) -> Money:
+    """6-bis, plus L. 190/2014 c. 75: the income that decides how much is detracted."""
+    return w.employee_income + w.assimilated_income + w.other_income + w.forfettario_income
+
+
+def four_decimals(ratio: Number) -> Number:
+    """13.6: "Se il risultato dei rapporti [...] è maggiore di zero, lo stesso si assume nelle prime quattro cifre decimali"."""
+    return floor(ratio * 10_000) / 10_000
+
+
+def full_year_amount(rc: Money) -> Money:
+    """13.1 before the reduction for the period of work."""
+    assume rc >= €0
+    rule "13.1.a" if rc <= €15_000:
+        "1.955 euro, se il reddito complessivo non supera 15.000 euro"
+        return €1_955
+    rule "13.1.b" if €15_000 < rc <= €28_000:
+        "1.910 euro, aumentata del prodotto tra 1.190 euro e l'importo corrispondente al rapporto tra 28.000 euro, diminuito del reddito complessivo, e 13.000 euro"
+        return €1_910 + €1_190 * four_decimals((€28_000 - rc) / €13_000)
+    rule "13.1.c" if €28_000 < rc <= €50_000:
+        "1.910 euro [...]; la detrazione spetta per la parte corrispondente al rapporto tra l'importo di 50.000 euro, diminuito del reddito complessivo, e l'importo di 22.000 euro"
+        return €1_910 * four_decimals((€50_000 - rc) / €22_000)
+    # The text grants nothing above €50,000: no detraction is not a gap.
+    rule "13.1" else:
+        return €0
+
+
+def minimum(w: Worker) -> Money:
+    """13.1.a, second and third sentence: only when the reddito complessivo is at most €15,000."""
+    rule "13.1.a" if threshold_income(w) <= €15_000:
+        "L'ammontare della detrazione effettivamente spettante non può essere inferiore a 690 euro"
+        return €690
+    rule "13.1.a, tempo determinato" if threshold_income(w) <= €15_000 and w.fixed_term, beats "13.1.a":
+        "Per i rapporti di lavoro a tempo determinato, l'ammontare della detrazione effettivamente spettante non può essere inferiore a 1.380 euro"
+        return €1_380
+    rule "13.1.a" else:
+        return €0
+
+
+def bonus_65(rc: Money) -> Money:
+    rule "13.1.1" if €25_000 < rc <= €35_000:
+        "aumentata di un importo pari a 65 euro, se il reddito complessivo è superiore a 25.000 euro ma non a 35.000 euro"
+        return €65
+    rule "13.1.1" else:
+        return €0
+
+
+def comma_1(w: Worker) -> Money:
+    """13.1: the detraction for employment income, "rapportata al periodo di lavoro nell'anno"."""
+    assume realistic(w)
+    rule "13.1" if w.employee_income + w.assimilated_income > €0:
+        "spetta una detrazione dall'imposta lorda, rapportata al periodo di lavoro nell'anno"
+        return max(full_year_amount(threshold_income(w)) * w.days / YEAR_DAYS, minimum(w))
+    rule "13.1" else:
+        return €0
+
+
+def employee_detraction(w: Worker) -> Money:
+    """13.1 and 13.1.1 ("La detrazione spettante ai sensi del comma 1 è aumentata")."""
+    assume realistic(w)
+    if comma_1(w) > €0:
+        return comma_1(w) + bonus_65(threshold_income(w))
+    return €0
+
+
+@check
+def full_year_bounded(rc: Money):
+    """The full-year amount is never negative and never above €3,100 (lett. b at €15,000.01)."""
+    assume rc >= €0
+    assert €0 <= full_year_amount(rc) <= €3_100
+
+
+@check
+def detraction_falls_with_income(x: Money, y: Money):
+    """A drafter's expectation: a higher income never gets a larger detraction. Fails twice:
+    lett. a) gives €1,955 up to €15,000, lett. b) up to €3,100 just above; and the €65 of c. 1.1."""
+    assume €0 <= x <= y
+    assert full_year_amount(x) + bonus_65(x) >= full_year_amount(y) + bonus_65(y)
+
+
+@check
+def no_drop_at_15000(a: Worker, b: Worker):
+    """€1 more income never costs more than €1 of detraction. Fails for short jobs: the €690
+    minimum stops at €15,000, while lett. b) is reduced by the days worked."""
+    assume realistic(a) and realistic(b) and a.days == b.days and a.fixed_term == b.fixed_term
+    assume a.employee_income > €0 and b.employee_income > €0
+    assume threshold_income(a) <= €15_000 < threshold_income(b) <= threshold_income(a) + €1
+    assert comma_1(b) >= comma_1(a) - €1
+
+
+@check
+def falls_above_15000(x: Money, y: Money):
+    """Above €15,000 the amount of comma 1 only falls."""
+    assume €15_000 < x <= y
+    assert full_year_amount(x) >= full_year_amount(y)

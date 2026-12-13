@@ -1,0 +1,25 @@
+{
+  "b": {
+    "year": 2025,
+    "started": 2020,
+    "prior_revenue": 50000,
+    "prior_days": 365,
+    "prior_staff_costs": 0,
+    "prior_employment_income": 0,
+    "employment_ended": false,
+    "other_exclusion": false,
+    "opted_out": false,
+    "startup_conditions": false,
+    "activities": [
+      {
+        "ateco": 4782,
+        "revenue": 20000
+      },
+      {
+        "ateco": 5610,
+        "revenue": 10000
+      }
+    ],
+    "contributions": 0
+  }
+}

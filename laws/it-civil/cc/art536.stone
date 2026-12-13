@@ -1,0 +1,182 @@
+"""Codice civile, art. 536-552 and 556: successione necessaria (legittima and disponibile).
+
+Text read on 2026-12-13 from Brocardi ("Aggiornato al 31/10/2026"), current after D.Lgs.
+154/2013. Art. 539, 541, 543, 545-547 are repealed (L. 151/1975, D.Lgs. 154/2013) and not encoded.
+
+Facts reuse `Family` of art. 565: children count by stock, because the descendants of a child
+who come in by representation have the same rights (art. 536 c. 3).
+
+Not encoded: the rights of habitation and use of art. 540 c. 2 (they burden the disponibile
+first), the assegno vitalizio of art. 548 c. 2 (an amount set by the judge), art. 549-550,
+art. 552, the order of reduction (art. 553-559), the value rules of art. 747-750.
+
+Legal problem found by `stone check` (`reserve_never_exceeds_estate`): art. 556 nets the
+debts from the relictum and then adds the donations, but says nothing when the debts are
+larger than everything. The "asse" is then negative and every reserved amount is larger
+than the asse. Doctrine reads 556 so that the net relictum is never below zero, because the
+creditors of the estate cannot reach donated goods (majority view, not verified against
+case law here). The literal text is encoded; the check keeps the witness.
+"""
+
+from cc.art565 import Family, Spouse, realistic, ascendants, spouse_share, children_part, ascendants_part
+
+
+class Estate:
+    relictum: Money                 # "tutti i beni che appartenevano al defunto al tempo della morte"
+    debts: Money
+    donations: Money                # value of all donations, art. 747-750
+
+
+class Reserved:
+    """Amounts reserved by law (legittima) and the quota the deceased could freely dispose of."""
+    spouse: Money
+    each_child: Money
+    ascendants: Money               # all ascendants together; split as in art. 569 (538 c. 2, 544 c. 2)
+    available: Money                # quota disponibile
+
+
+def spouse_is_heir_by_force(f: Family) -> Bool:
+    rule "540" if f.spouse == MARRIED:
+        "A favore del coniuge è riservata la metà del patrimonio dell'altro coniuge"
+        return True
+    rule "548 c. 1" if f.spouse == SEPARATED_NOT_AT_FAULT:
+        "Il coniuge cui non è stata addebitata la separazione [...] ha gli stessi diritti successori del coniuge non separato."
+        return True
+    rule "548 c. 2" if f.spouse == SEPARATED_AT_FAULT:
+        "ha diritto soltanto ad un assegno vitalizio se al momento dell'apertura della successione godeva degli alimenti"
+        return False
+    rule "536" if f.spouse == NONE:
+        return False
+
+
+def children_reserve(f: Family) -> Number:
+    """All children together."""
+    assume realistic(f)
+    rule "537 c. 1" if f.children == 1:
+        "se il genitore lascia un figlio solo, a questi è riservata la metà del patrimonio"
+        return 1 / 2
+    rule "537 c. 2" if f.children >= 2:
+        "Se i figli sono più, è loro riservata la quota dei due terzi, da dividersi in parti uguali"
+        return 2 / 3
+    rule "542 c. 1" if f.children == 1 and spouse_is_heir_by_force(f), beats "537 c. 1":
+        "a quest'ultimo è riservato un terzo del patrimonio ed un altro terzo spetta al coniuge"
+        return 1 / 3
+    rule "542 c. 2" if f.children >= 2 and spouse_is_heir_by_force(f), beats "537 c. 2":
+        "Quando i figli sono più di uno, ad essi è complessivamente riservata la metà del patrimonio"
+        return 1 / 2
+    rule "536" else:
+        return 0
+
+
+def spouse_reserve(f: Family) -> Number:
+    assume realistic(f)
+    rule "540 c. 1" if spouse_is_heir_by_force(f):
+        "A favore del coniuge è riservata la metà del patrimonio dell'altro coniuge, salve le disposizioni dell'articolo 542"
+        return 1 / 2
+    rule "544 c. 1" if spouse_is_heir_by_force(f) and f.children == 0 and ascendants(f):
+        "a quest'ultimo è riservata la metà del patrimonio"
+        return 1 / 2
+    rule "542 c. 1" if spouse_is_heir_by_force(f) and f.children == 1, beats "540 c. 1":
+        "ed un altro terzo spetta al coniuge"
+        return 1 / 3
+    rule "542 c. 2" if spouse_is_heir_by_force(f) and f.children >= 2, beats "540 c. 1":
+        "e al coniuge spetta un quarto del patrimonio del defunto"
+        return 1 / 4
+    rule "536" else:
+        return 0
+
+
+def ascendants_reserve(f: Family) -> Number:
+    """All ascendants together, parents included."""
+    assume realistic(f)
+    rule "538 c. 1" if f.children == 0 and ascendants(f):
+        "Se chi muore non lascia figli, ma ascendenti, a favore di questi è riservato un terzo del patrimonio"
+        return 1 / 3
+    rule "544 c. 1" if f.children == 0 and ascendants(f) and spouse_is_heir_by_force(f), beats "538 c. 1":
+        "ed agli ascendenti un quarto"
+        return 1 / 4
+    rule "536" else:
+        return 0
+
+
+def available_quota(f: Family) -> Number:
+    assume realistic(f)
+    return 1 - spouse_reserve(f) - children_reserve(f) - ascendants_reserve(f)
+
+
+def mass(e: Estate) -> Money:
+    rule "556":
+        "si forma una massa di tutti i beni che appartenevano al defunto al tempo della morte, detraendone i debiti. Si riuniscono quindi fittiziamente i beni di cui sia stato disposto a titolo di donazione"
+        return e.relictum - e.debts + e.donations
+
+
+def reserved(f: Family, e: Estate) -> Reserved:
+    assume realistic(f)
+    m = mass(e)
+    each = children_reserve(f) / f.children if f.children > 0 else 0
+    return Reserved(spouse=m * spouse_reserve(f), each_child=m * each,
+                    ascendants=m * ascendants_reserve(f), available=m * available_quota(f))
+
+
+class Received:
+    """What one legittimario got from the deceased."""
+    as_heir: Money                  # value of the share received as heir under the will
+    legacies: Money
+    donations: Money
+    dispensed: Bool                 # "espressamente dispensato" from imputation
+
+
+def shortfall(reserve: Money, r: Received) -> Money:
+    """The amount a legittimario may claim with the azione di riduzione (art. 553-555, 564)."""
+    rule "564 c. 2":
+        "deve imputare alla sua porzione legittima le donazioni e i legati a lui fatti, salvo che ne sia stato espressamente dispensato"
+        imputed = r.as_heir + (€0 if r.dispensed else r.legacies + r.donations)
+        return max(reserve - imputed, €0)
+
+
+def substitute_legacy(reserve: Money, legacy: Money, renounces: Bool, supplement_allowed: Bool) -> Money:
+    """Art. 551: what a legittimario gets when the will leaves a legacy instead of the legittima."""
+    rule "551 c. 1" if renounces:
+        "egli può rinunziare al legato e chiedere la legittima"
+        return reserve
+    rule "551 c. 2" if not renounces:
+        "perde il diritto di chiedere un supplemento nel caso che il valore del legato sia inferiore a quello della legittima"
+        return legacy
+    rule "551 c. 2, second sentence" if not renounces and supplement_allowed, beats "551 c. 2":
+        "Questa disposizione non si applica quando il testatore ha espressamente attribuito al legittimario la facoltà di chiedere il supplemento."
+        return max(legacy, reserve)
+
+
+@check
+def reserve_within_estate(f: Family):
+    """The reserved quotas never exceed the whole, and at least a quarter stays available."""
+    assume realistic(f)
+    assert spouse_reserve(f) + children_reserve(f) + ascendants_reserve(f) <= 1
+    assert available_quota(f) >= 1 / 4
+
+
+@check
+def reserve_never_exceeds_estate(f: Family, e: Estate):
+    """Fails: debts larger than relictum and donations make the asse of art. 556 negative."""
+    assume realistic(f)
+    assume e.relictum >= €0 and e.debts >= €0 and e.donations >= €0
+    r = reserved(f, e)
+    assert r.spouse + f.children * r.each_child + r.ascendants <= mass(e)
+
+
+@check
+def reserve_never_exceeds_solvent_estate(f: Family, e: Estate):
+    assume realistic(f)
+    assume e.relictum >= e.debts and e.debts >= €0 and e.donations >= €0
+    r = reserved(f, e)
+    assert r.spouse + f.children * r.each_child + r.ascendants + r.available == mass(e)
+    assert r.available >= €0
+
+
+@check
+def intestate_share_covers_reserve(f: Family):
+    """Without a will and without donations no legittimario needs the azione di riduzione."""
+    assume realistic(f)
+    assert spouse_share(f) >= spouse_reserve(f)
+    assert children_part(f) >= children_reserve(f)
+    assert ascendants_part(f) >= ascendants_reserve(f)

@@ -1,0 +1,207 @@
+"""Codice civile, art. 565-586: successione legittima (intestate succession).
+
+Text read on 2026-12-13 from Brocardi ("Aggiornato al 31/10/2026"), current after D.Lgs.
+154/2013 (equal status of all children, from 7 Feb 2014). Not compared with Normattiva.
+
+Facts are counted by stock (stirpe): a predeceased or unworthy child, brother or sister whose
+descendants come in by representation (art. 467-469) counts as one, and the stock shares the
+part of the person it replaces. How a stock divides inside itself is not encoded.
+
+Not encoded: how ascendants other than the parents divide their part between the two lines
+(art. 569, see `line_split`), art. 580 (assegno for non-recognisable children), art. 586 c. 2,
+renunciation and accrual (art. 521-522), the rights of habitation of art. 540 c. 2.
+"""
+
+
+class Spouse(Enum):
+    NONE
+    MARRIED                         # also the putative spouse in good faith of art. 584 c. 1
+    SEPARATED_NOT_AT_FAULT          # art. 585 c. 1: same rights as a married spouse
+    SEPARATED_AT_FAULT              # art. 585 c. 2: only the assegno of art. 548 c. 2
+
+
+class Family:
+    """Who survives the deceased and can inherit (art. 565)."""
+    spouse: Spouse
+    children: Int                   # stocks of children, adopted children included (art. 567)
+    parents: Int                    # 0, 1 or 2
+    other_ascendants: Bool          # grandparents or further ascendants alive (art. 569)
+    full_siblings: Int              # stocks of fratelli e sorelle germani
+    half_siblings: Int              # stocks of fratelli e sorelle unilaterali
+    relatives: Int                  # nearest other relatives (art. 572), all of the same degree
+    relative_degree: Int            # their degree (art. 76); 0 when there are none
+
+
+class Shares:
+    """Fraction of the estate of each heir. Fractions are exact."""
+    spouse: Number
+    each_child: Number
+    each_parent: Number
+    other_ascendants: Number        # all ascendants beyond the parents together
+    each_full_sibling: Number
+    each_half_sibling: Number
+    each_relative: Number
+    state: Number
+
+
+def realistic(f: Family) -> Bool:
+    """Counts of people cannot be negative and a person has at most two parents."""
+    return (f.children >= 0 and 0 <= f.parents <= 2 and f.full_siblings >= 0
+            and f.half_siblings >= 0 and f.relatives >= 0 and f.relative_degree >= 0)
+
+
+def spouse_inherits(f: Family) -> Bool:
+    rule "565" if f.spouse == MARRIED:
+        "Nella successione legittima l'eredità si devolve al coniuge, ai discendenti, [...]"
+        return True
+    rule "585 c. 1" if f.spouse == SEPARATED_NOT_AT_FAULT:
+        "Il coniuge cui non è stata addebitata la separazione con sentenza passata in giudicato ha gli stessi diritti successori del coniuge non separato."
+        return True
+    rule "585 c. 2" if f.spouse == SEPARATED_AT_FAULT:
+        "si applicano le disposizioni del secondo comma dell'articolo 548"
+        return False
+    rule "565" if f.spouse == NONE:
+        return False
+
+
+def ascendants(f: Family) -> Bool:
+    return f.parents > 0 or f.other_ascendants
+
+
+def sibling_units(f: Family) -> Int:
+    """Art. 570 c. 2 and 571 c. 2: a half sibling takes half of what a full sibling takes."""
+    return 2 * f.full_siblings + f.half_siblings
+
+
+def spouse_share(f: Family) -> Number:
+    assume realistic(f)
+    rule "581" if spouse_inherits(f) and f.children == 1:
+        "il coniuge ha diritto alla metà dell'eredità, se alla successione concorre un solo figlio"
+        return 1 / 2
+    rule "581" if spouse_inherits(f) and f.children >= 2:
+        "e ad un terzo negli altri casi"
+        return 1 / 3
+    rule "582" if spouse_inherits(f) and f.children == 0 and (ascendants(f) or sibling_units(f) > 0):
+        "Al coniuge sono devoluti i due terzi dell'eredità se egli concorre con ascendenti o con fratelli e sorelle"
+        return 2 / 3
+    rule "583" if spouse_inherits(f) and f.children == 0 and not ascendants(f) and sibling_units(f) == 0:
+        "In mancanza di figli, di ascendenti, di fratelli o sorelle, al coniuge si devolve tutta l'eredità."
+        return 1
+    rule "565" else:
+        return 0
+
+
+def children_part(f: Family) -> Number:
+    """All children together."""
+    assume realistic(f)
+    rule "566" if f.children >= 1:
+        "Al padre ed alla madre succedono i figli, in parti uguali."
+        return 1 - spouse_share(f)
+    rule "565" else:
+        return 0
+
+
+def ascendants_part(f: Family) -> Number:
+    """Parents, or the further ascendants that take the place of one parent (571 c. 3)."""
+    assume realistic(f)
+    rest = 1 - spouse_share(f)
+    units = 2 * f.parents if f.parents > 0 else 2
+    by_head = rest * units / (units + sibling_units(f))
+    rule "568" if f.children == 0 and f.parents > 0 and sibling_units(f) == 0:
+        "succedono il padre e la madre in eguali porzioni, o il genitore che sopravvive"
+        return rest
+    rule "569" if f.children == 0 and f.parents == 0 and f.other_ascendants and sibling_units(f) == 0:
+        "succedono per una metà gli ascendenti della linea paterna e per l'altra metà gli ascendenti della linea materna"
+        return rest
+    rule "571" if f.children == 0 and ascendants(f) and sibling_units(f) > 0:
+        "purché in nessun caso la quota, in cui succedono i genitori o uno di essi, sia minore della metà"
+        return max(by_head, rest / 2)
+    rule "582" if f.children == 0 and ascendants(f) and sibling_units(f) > 0 and spouse_inherits(f), beats "571":
+        "salvo in ogni caso agli ascendenti il diritto a un quarto della eredità"
+        return max(by_head, 1 / 4)
+    rule "565" else:
+        return 0
+
+
+def siblings_part(f: Family) -> Number:
+    assume realistic(f)
+    rule "570" if f.children == 0 and sibling_units(f) > 0:
+        "succedono i fratelli e le sorelle in parti uguali"
+        return 1 - spouse_share(f) - ascendants_part(f)
+    rule "565" else:
+        return 0
+
+
+def relatives_part(f: Family) -> Number:
+    assume realistic(f)
+    alone = f.children == 0 and not spouse_inherits(f) and not ascendants(f) and sibling_units(f) == 0
+    rule "572" if alone and f.relatives > 0:
+        "la successione si apre a favore del parente o dei parenti prossimi, senza distinzione di linea"
+        return 1
+    rule "572 c. 2" if alone and f.relatives > 0 and f.relative_degree > 6, beats "572":
+        "La successione non ha luogo tra i parenti oltre il sesto grado."
+        return 0
+    rule "565" else:
+        return 0
+
+
+def state_part(f: Family) -> Number:
+    assume realistic(f)
+    rule "586" if spouse_share(f) + children_part(f) + ascendants_part(f) + siblings_part(f) + relatives_part(f) == 0:
+        "In mancanza di altri successibili, l'eredità è devoluta allo Stato."
+        return 1
+    rule "565" else:
+        return 0
+
+
+def per_head(part: Number, heads: Int) -> Number:
+    return part / heads if heads > 0 else 0
+
+
+def shares(f: Family) -> Shares:
+    assume realistic(f)
+    sib = siblings_part(f)
+    return Shares(spouse=spouse_share(f),
+                  each_child=per_head(children_part(f), f.children),
+                  each_parent=per_head(ascendants_part(f), f.parents),
+                  other_ascendants=ascendants_part(f) if f.parents == 0 else 0,
+                  each_full_sibling=per_head(2 * sib, sibling_units(f)) if f.full_siblings > 0 else 0,
+                  each_half_sibling=per_head(sib, sibling_units(f)) if f.half_siblings > 0 else 0,
+                  each_relative=per_head(relatives_part(f), f.relatives),
+                  state=state_part(f))
+
+
+class Line:
+    paternal: Number
+    maternal: Number
+
+
+def line_split(paternal_degree: Int, maternal_degree: Int) -> Line:
+    """Art. 569: the ascendants' part between the two lines. Degree 0 means none in that line."""
+    assume paternal_degree >= 0 and maternal_degree >= 0
+    assume paternal_degree > 0 or maternal_degree > 0
+    rule "569 c. 1" if paternal_degree == maternal_degree:
+        "per una metà gli ascendenti della linea paterna e per l'altra metà gli ascendenti della linea materna"
+        return Line(paternal=1 / 2, maternal=1 / 2)
+    rule "569 c. 2" if paternal_degree != maternal_degree:
+        "Se però gli ascendenti non sono di eguale grado, l'eredità è devoluta al più vicino senza distinzione di linea."
+        nearer_paternal = maternal_degree == 0 or (paternal_degree > 0 and paternal_degree < maternal_degree)
+        return Line(paternal=1 if nearer_paternal else 0, maternal=0 if nearer_paternal else 1)
+
+
+@check
+def shares_sum_to_estate(f: Family):
+    """Every intestate estate is divided exactly, the State included."""
+    assume realistic(f)
+    s = shares(f)
+    assert (s.spouse + f.children * s.each_child + f.parents * s.each_parent + s.other_ascendants
+            + f.full_siblings * s.each_full_sibling + f.half_siblings * s.each_half_sibling
+            + f.relatives * s.each_relative + s.state) == 1
+
+
+@check
+def no_negative_share(f: Family):
+    assume realistic(f)
+    s = shares(f)
+    assert s.spouse >= 0 and s.each_child >= 0 and s.each_parent >= 0 and s.other_ascendants >= 0
+    assert s.each_full_sibling >= 0 and s.each_half_sibling >= 0 and s.each_relative >= 0

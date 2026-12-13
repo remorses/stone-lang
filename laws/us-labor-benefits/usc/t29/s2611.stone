@@ -1,0 +1,74 @@
+"""29 U.S.C. 2611(2) and (4): who is an "eligible employee" and a covered "employer" under the
+Family and Medical Leave Act.
+
+Text read on 2026-12-13 from Cornell LII. Counting the 12 months follows 29 CFR 825.110(b)
+(`cfr.t29.p825`). Not encoded: airline flight crews ((2)(D)), GAO employees ((2)(E)),
+employees outside the U.S. (825.105(b)), joint employers (825.106).
+"""
+
+from cfr.t29.p825 import Service, employed_12_months, realistic_service
+
+
+class Employer:
+    public_agency: Bool                 # (4)(A)(iii): covered whatever its size
+    weeks_with_50_current: Int          # calendar workweeks of this year with 50+ employees on each working day
+    weeks_with_50_preceding: Int        # the same, for the preceding calendar year
+
+
+class Worker:
+    federal_title_5: Bool               # (2)(B)(i): covered by subchapter V of chapter 63 of title 5
+    service: Service
+    hours_last_12_months: Number        # hours of service, FLSA standards ((2)(C))
+    employees_at_worksite: Int
+    employees_within_75_miles: Int      # of the same employer, counting the worksite itself
+
+
+def covered_employer(r: Employer) -> Bool:
+    rule "(4)(A)(i)":
+        "employs 50 or more employees for each working day during each of 20 or more calendar workweeks in the current or preceding calendar year"
+        return r.weeks_with_50_current >= 20 or r.weeks_with_50_preceding >= 20
+    rule "(4)(A)(iii)" if r.public_agency, beats "(4)(A)(i)":
+        'includes any "public agency", as defined in section 203(x) of this title'
+        return True
+
+
+def small_worksite(w: Worker) -> Bool:
+    """(2)(B)(ii)."""
+    return w.employees_at_worksite < 50 and w.employees_within_75_miles < 50
+
+
+def eligible(r: Employer, w: Worker) -> Bool:
+    """Is `w` an eligible employee of `r`? Written without `else`, so `stone check` proves the
+    rules decide every case."""
+    assume realistic_service(w.service)
+    rule "(2)(A)" if employed_12_months(w.service) and w.hours_last_12_months >= 1250:
+        "an employee who has been employed (i) for at least 12 months by the employer [...]; and (ii) for at least 1,250 hours of service with such employer during the previous 12-month period"
+        return True
+    rule "(2)(A)(i)" if not employed_12_months(w.service):
+        return False
+    rule "(2)(A)(ii)" if w.hours_last_12_months < 1250:
+        return False
+    rule "(2)(B)(i)" if w.federal_title_5, beats "(2)(A)":
+        "any Federal officer or employee covered under subchapter V of chapter 63 of title 5"
+        return False
+    rule "(2)(B)(ii)" if small_worksite(w), beats "(2)(A)":
+        "any employee of an employer who is employed at a worksite at which such employer employs less than 50 employees if the total number of employees employed by that employer within 75 miles of that worksite is less than 50"
+        return False
+    rule "(4)(A)" if not covered_employer(r), beats "(2)(A)":
+        'The term "employer" [...] means any person [...] who employs 50 or more employees'
+        return False
+
+
+@check
+def worksite_count_is_redundant(w: Worker):
+    """29 CFR 825.110(a)(3) states the test with the 75-mile count alone. They agree because the
+    worksite is within 75 miles of itself; without that assumption a worksite of 60 with 40
+    employees within 75 miles is a witness."""
+    assume w.employees_within_75_miles >= w.employees_at_worksite
+    assert small_worksite(w) == (w.employees_within_75_miles < 50)
+
+
+@check
+def public_agency_is_always_covered(r: Employer):
+    assume r.public_agency
+    assert covered_employer(r)

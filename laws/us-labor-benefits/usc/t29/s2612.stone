@@ -1,0 +1,129 @@
+"""29 U.S.C. 2612(a) and (f): how many workweeks of FMLA leave an eligible employee may still
+take.
+
+Text read on 2026-12-13 from Cornell LII. Simplifications, each a fact here:
+- the employer's "12-month period" (825.200(b)) and the "single 12-month period" of (a)(3)
+  (825.127(e)) are given as weeks already used, not rebuilt from leave dates;
+- the (a)(3) period is per servicemember and injury (825.127(e)(1)); one is encoded;
+- (f)(2) (spouses, servicemember leave) and 2613 (certification) are not encoded.
+(a)(1)(F) ran from the day the Emergency Family and Medical Leave Expansion Act took effect,
+read here as 1 April 2020 (DOL's reading of Pub. L. 116-127, div. C, sec. 3106), to
+31 December 2020.
+"""
+
+
+class Reason(Enum):
+    BIRTH                           # (a)(1)(A)
+    PLACEMENT                       # (a)(1)(B): adoption or foster care
+    CARE_SPOUSE_CHILD               # (a)(1)(C)
+    CARE_PARENT                     # (a)(1)(C), parent: also in (f)(1)(B)
+    OWN_HEALTH                      # (a)(1)(D)
+    EXIGENCY                        # (a)(1)(E)
+    PUBLIC_HEALTH_EMERGENCY         # (a)(1)(F)
+    SERVICEMEMBER_CARE              # (a)(3)
+
+
+class Request:
+    reason: Reason
+    starts: Date
+    child_arrived: Optional[Date]   # day of the birth or placement
+    used_a1: Number                 # workweeks of (a)(1) leave already used in the employer's 12-month period
+    used_a3: Number                 # workweeks of (a)(3) leave already used in the single 12-month period
+    caregiver_period_start: Optional[Date]  # first day of the single 12-month period of (a)(3), if it began
+    spouse_same_employer: Bool
+    employer_limits_spouses: Bool   # (f) "may be limited": the employer's choice
+    spouse_used_f1: Number          # the spouse's workweeks for (f)(1) reasons in the same period
+
+
+def real_day(d: Optional[Date]) -> Bool:
+    match d:
+        case None:
+            return True
+        case x:
+            return date(1900, 1, 1) <= x <= date(2200, 1, 1)
+
+
+def plausible(r: Request) -> Bool:
+    """Weeks used are never negative; the request is between 1993 (the Act) and 2200."""
+    return (r.used_a1 >= 0 and r.used_a3 >= 0 and r.spouse_used_f1 >= 0
+            and date(1993, 2, 5) <= r.starts <= date(2200, 1, 1)
+            and real_day(r.child_arrived) and real_day(r.caregiver_period_start))
+
+
+def in_caregiver_period(r: Request) -> Bool:
+    assume plausible(r)
+    match r.caregiver_period_start:
+        case None:
+            return r.reason == SERVICEMEMBER_CARE         # this request starts the period
+        case p:
+            return p <= r.starts < add_months(p, 12)
+
+
+def child_entitlement_expired(r: Request) -> Bool:
+    """(a)(2). A birth or placement request without the date of the arrival cannot be judged."""
+    assume plausible(r)
+    match r.child_arrived:
+        case None:
+            return False
+        case d:
+            return r.starts >= add_months(d, 12)
+
+
+def combined_left(r: Request) -> Number:
+    assume plausible(r)
+    rule "(a)(4)" if in_caregiver_period(r):
+        "during the single 12-month period described in paragraph (3), an eligible employee shall be entitled to a combined total of 26 workweeks of leave under paragraphs (1) and (3)"
+        return 26 - r.used_a1 - r.used_a3
+    rule "(a)(4)" else:
+        "Nothing in this paragraph shall be construed to limit the availability of leave under paragraph (1) during any other 12-month period."
+        return 12 - r.used_a1
+
+
+def spouse_left(r: Request) -> Number:
+    rule "(f)(1)" if r.spouse_same_employer and r.employer_limits_spouses and (r.reason == BIRTH or r.reason == PLACEMENT or r.reason == CARE_PARENT):
+        "the aggregate number of workweeks of leave to which both may be entitled may be limited to 12 workweeks during any 12-month period"
+        return 12 - r.used_a1 - r.spouse_used_f1
+    rule "(f)(1)" else:
+        return 12 - r.used_a1
+
+
+def weeks_available(r: Request) -> Number:
+    assume plausible(r)
+    rule "(a)(1)" if r.reason != SERVICEMEMBER_CARE and r.reason != PUBLIC_HEALTH_EMERGENCY:
+        "an eligible employee shall be entitled to a total of 12 workweeks of leave during any 12-month period"
+        return max(min(12 - r.used_a1, combined_left(r), spouse_left(r)), 0)
+    rule "(a)(1)(F)" if r.reason == PUBLIC_HEALTH_EMERGENCY and date(2020, 4, 1) <= r.starts <= date(2020, 12, 31):
+        "During the period beginning on the date the Emergency Family and Medical Leave Expansion Act takes effect, and ending on December 31, 2020"
+        return max(min(12 - r.used_a1, combined_left(r)), 0)
+    rule "(a)(1)(F)" if r.reason == PUBLIC_HEALTH_EMERGENCY and not (date(2020, 4, 1) <= r.starts <= date(2020, 12, 31)):
+        return 0
+    rule "(a)(2)" if (r.reason == BIRTH or r.reason == PLACEMENT) and child_entitlement_expired(r), beats "(a)(1)":
+        "shall expire at the end of the 12-month period beginning on the date of such birth or placement"
+        return 0
+    rule "(a)(3)" if r.reason == SERVICEMEMBER_CARE and in_caregiver_period(r):
+        "a total of 26 workweeks of leave during a 12-month period to care for the servicemember"
+        return max(combined_left(r), 0)
+    rule "(a)(3)" if r.reason == SERVICEMEMBER_CARE and not in_caregiver_period(r):
+        "The leave described in this paragraph shall only be available during a single 12-month period."
+        return 0
+
+
+@check
+def never_more_than_26_weeks(r: Request):
+    assume plausible(r)
+    assert 0 <= weeks_available(r) <= 26
+
+
+@check
+def ordinary_leave_never_more_than_12(r: Request):
+    assume plausible(r)
+    assume r.reason != SERVICEMEMBER_CARE
+    assert weeks_available(r) <= 12
+
+
+@check
+def fresh_caregiver_gets_26(r: Request):
+    assume plausible(r)
+    assume r.reason == SERVICEMEMBER_CARE and r.caregiver_period_start == None
+    assume r.used_a1 == 0 and r.used_a3 == 0
+    assert weeks_available(r) == 26

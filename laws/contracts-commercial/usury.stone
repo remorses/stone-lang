@@ -1,0 +1,51 @@
+"""Usury thresholds: L. 7 marzo 1996, n. 108, art. 2 c. 4, and Cass. SU 18 Sept 2020 n. 19597.
+
+Art. 2 c. 4 as amended by D.L. 13 maggio 2011, n. 70, art. 8 c. 5 (conv. L. 106/2011), text
+read on Normattiva on 2026-12-13. Before the amendment the threshold was the average rate
+"aumentato della metà"; the switch date used here, 14 May 2011 (entry into force of the D.L.),
+is from secondary sources and is uncertain.
+
+The average rates (TEGM) are published each quarter by MEF decree. Q4 2026 (1 Oct - 31 Dec),
+from the decree table as reproduced by credit-one.it on 2026-12-13: credito personale 12.08%
+(threshold 19.1%), credito revolving 16.50% (threshold 24.5%, the 8-point cap applies). The
+average surcharge for default interest is 1.9 points in the decree note; another page of the
+same site says 2.1 (uncertain, so it is an input).
+"""
+
+AMENDMENT = date(2011, 5, 14)
+MAX_MARGIN = 8%
+
+
+def threshold(tegm: Percent, signed: Date) -> Percent:
+    """Rate above which interest is always usurious (art. 644 c. 3 c.p.)."""
+    assume tegm >= 0%
+    rule "art. 2 c. 4":
+        "Il limite previsto dal terzo comma dell'articolo 644 del codice penale, oltre il quale gli interessi sono sempre usurari, è stabilito nel tasso medio risultante dall'ultima rilevazione pubblicata nella Gazzetta Ufficiale [...] relativamente alla categoria di operazioni in cui il credito è compreso, aumentato di un quarto, cui si aggiunge un margine di ulteriori quattro punti percentuali."
+        return tegm + tegm / 4 + 4%
+    rule "art. 2 c. 4, cap" if tegm / 4 + 4% > MAX_MARGIN, beats "art. 2 c. 4":
+        "La differenza tra il limite e il tasso medio non può essere superiore a otto punti percentuali."
+        return tegm + MAX_MARGIN
+    rule "art. 2 c. 4 (text before D.L. 70/2011)" if signed < AMENDMENT, beats "art. 2 c. 4", "art. 2 c. 4, cap":
+        "[...] relativamente alla categoria di operazioni in cui il credito è compreso, aumentato della metà."
+        return tegm + tegm / 2
+
+
+def default_threshold(tegm: Percent, surcharge: Percent, signed: Date) -> Percent:
+    """Cass. SU 19597/2020: default interest is compared with the threshold computed on the
+    average rate plus the average default surcharge of the same survey."""
+    assume tegm >= 0% and surcharge >= 0%
+    rule "Cass. SU 19597/2020":
+        return threshold(tegm + surcharge, signed)
+
+
+@check
+def margin_at_most_eight_points(tegm: Percent, signed: Date):
+    assume tegm >= 0% and signed >= AMENDMENT
+    assert tegm <= threshold(tegm, signed) <= tegm + MAX_MARGIN
+
+
+@check
+def default_threshold_not_lower(tegm: Percent, surcharge: Percent, signed: Date):
+    """A default surcharge never lowers the threshold."""
+    assume tegm >= 0% and surcharge >= 0%
+    assert default_threshold(tegm, surcharge, signed) >= threshold(tegm, signed)

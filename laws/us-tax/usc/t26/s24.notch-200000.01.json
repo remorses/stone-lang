@@ -1,0 +1,13 @@
+{
+  "f": {
+    "filing": "SINGLE",
+    "qualifying_children": 1,
+    "other_dependents": 0,
+    "magi": "200000.01",
+    "earned_income": "200000.01",
+    "social_security_taxes": 15300,
+    "eitc": 0,
+    "tax_limit": 40000,
+    "claims_911": false
+  }
+}

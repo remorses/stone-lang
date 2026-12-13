@@ -1,0 +1,59 @@
+"""25 U.S.C. 3803(e)(3): risk hazard classification of dams on Indian lands (lean-us-law fault 48a12e3279a4, kind `contradiction`).
+
+Text read on 2026-12-13 from Cornell LII (https://www.law.cornell.edu/uscode/text/25/3803).
+(e)(1) asks for "the risk hazard classification of each dam" and (e)(3) says it "is one of
+the following": High ("Six or more lives"), Significant ("Between one and six lives"), Low ("No
+lives"). With "between one and six" inclusive, six lives are both High and Significant. With it
+exclusive, one life is in no class. Either way the list is not a partition. Each class also has
+an "or ... property damage" branch, so a dam with 2 lives at risk and extensive damage is High
+and Significant too (lean-us-law reports only the six-lives case).
+
+Property damage has the three degrees the text names: extensive (High), significant
+(Significant), limited (Low).
+"""
+
+
+class Damage(Enum):
+    EXTENSIVE
+    SIGNIFICANT
+    LIMITED
+
+
+class Hazard(Enum):
+    HIGH
+    SIGNIFICANT
+    LOW
+
+
+class Dam:
+    lives_at_risk: Int          # lives that would be at risk if the dam failed
+    damage: Damage              # property damage that could occur if the dam failed
+
+
+def risk_hazard(d: Dam) -> Hazard:
+    """(e)(3), reading "between one and six" as 1 to 6 inclusive."""
+    assume d.lives_at_risk >= 0
+    rule "(e)(3)(A)" if d.lives_at_risk >= 6 or d.damage == Damage.EXTENSIVE:
+        "Six or more lives would be at risk or extensive property damage could occur if the dam failed."
+        return Hazard.HIGH
+    rule "(e)(3)(B)" if 1 <= d.lives_at_risk <= 6 or d.damage == Damage.SIGNIFICANT:
+        "Between one and six lives would be at risk or significant property damage could occur if the dam failed."
+        return Hazard.SIGNIFICANT
+    rule "(e)(3)(C)" if d.lives_at_risk == 0 and d.damage == Damage.LIMITED:
+        "No lives would be at risk and limited property damage would occur if the dam failed."
+        return Hazard.LOW
+
+
+def risk_hazard_exclusive(d: Dam) -> Hazard:
+    """(e)(3), reading "between one and six" as strictly between, 2 to 5."""
+    assume d.lives_at_risk >= 0
+    rule "(e)(3)(A)" if d.lives_at_risk >= 6 or d.damage == Damage.EXTENSIVE:
+        "Six or more lives would be at risk or extensive property damage could occur if the dam failed."
+        return Hazard.HIGH
+    rule "(e)(3)(B)" if 1 < d.lives_at_risk < 6 or d.damage == Damage.SIGNIFICANT:
+        "Between one and six lives would be at risk or significant property damage could occur if the dam failed."
+        return Hazard.SIGNIFICANT
+    rule "(e)(3)(C)" if d.lives_at_risk == 0 and d.damage == Damage.LIMITED:
+        "No lives would be at risk and limited property damage would occur if the dam failed."
+        return Hazard.LOW
+

@@ -1,0 +1,14 @@
+{
+  "f": {
+    "state_victim": false,
+    "imaginary_danger": false,
+    "remote": true,
+    "minorata_difesa": false,
+    "common_aggravating": 1,
+    "mitigating": 0,
+    "generic": true,
+    "recidivism": "NONE",
+    "judgment": "AGGRAVATING_PREVAIL",
+    "victim_incapable": false
+  }
+}

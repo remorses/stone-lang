@@ -1,0 +1,113 @@
+"""A 2025 federal income tax return of a household that takes the standard deduction.
+
+Joins sections 63, 1, 24 and 32 the way Form 1040 does. The household has only wages and
+taxable interest; AGI is their sum (no adjustments, no capital gains). Everyone is a US
+resident with an SSN, nobody is blind or a dependent of another taxpayer. Children 17 or older
+who are still qualifying children under 152(c)(3) (under 19, or students under 24) count for the
+earned income credit and as "other dependents" for 24(h)(4).
+
+Form 1040 line 15 floors taxable income at zero ("If zero or less, enter -0-"); the Code does
+not say it, but section 1 imposes a tax and the 2025 tables would give negative tax.
+"""
+from usc.t26.s1 import Filing, tax
+from usc.t26.s63 import Filer, standard_deduction
+from usc.t26.s32 import Worker, eitc
+from usc.t26.s24 import Family, ChildCredit, child_tax_credit
+
+
+class Household:
+    filing: Filing
+    wages: Money                    # earned income (W-2 box 1)
+    interest: Money                 # taxable interest: in AGI and disqualified income under 32(i)(2)(A)
+    children_under_17: Int          # qualifying children for 24(c) and 32(c)(3)
+    older_children: Int             # qualifying children 17 or older: 32 only, and 24(h)(4) dependents
+    age: Int
+    spouse_age: Optional[Int]       # joint return only
+    social_security_taxes: Money    # W-2 boxes 4 and 6, for 24(d)(1)(B)(ii)
+
+
+class Outcome:
+    agi: Money
+    standard_deduction: Money
+    taxable_income: Money
+    income_tax: Money
+    child_credit: Money             # allowed against tax
+    additional_child_credit: Money  # refundable part, 24(d)
+    eitc: Money
+    balance: Money                  # tax due; negative is a refund
+
+
+def plausible(h: Household) -> Bool:
+    return (h.wages >= $0 and h.interest >= $0 and h.social_security_taxes >= $0 and 18 <= h.age <= 130
+        and 0 <= h.children_under_17 <= 10 and 0 <= h.older_children <= 10)
+
+
+def is_aged(age: Optional[Int]) -> Bool:
+    match age:
+        case None:
+            return False
+        case a:
+            return a >= 65
+
+
+def filer(h: Household) -> Filer:
+    return Filer(filing=h.filing, earned_income=h.wages, dependent_of_another=False, aged=h.age >= 65,
+        blind=False, spouse_aged=is_aged(h.spouse_age), spouse_blind=False, spouse_exemption=False,
+        spouse_itemizes=False, nonresident_alien=False)
+
+
+def worker(h: Household) -> Worker:
+    return Worker(filing=h.filing, children=h.children_under_17 + h.older_children, earned_income=h.wages,
+        agi=h.wages + h.interest, disqualified_income=h.interest, age=h.age, spouse_age=h.spouse_age,
+        us_abode_half_year=True, dependent_of_another=False, qualifying_child_of_another=False,
+        claims_911=False, nonresident_alien=False, lived_apart_from_spouse=False)
+
+
+def file(h: Household) -> Outcome:
+    assume plausible(h)
+    agi = h.wages + h.interest
+    deduction = standard_deduction(filer(h), 2025)
+    ti = max(agi - deduction, $0)                       # 63(b), Form 1040 line 15
+    income_tax = tax(h.filing, ti)
+    earned_credit = eitc(worker(h))
+    family = Family(filing=h.filing, qualifying_children=h.children_under_17, other_dependents=h.older_children,
+        magi=agi, earned_income=h.wages, social_security_taxes=h.social_security_taxes, eitc=earned_credit,
+        tax_limit=income_tax, claims_911=False)
+    ctc = child_tax_credit(family)
+    return Outcome(agi=agi, standard_deduction=deduction, taxable_income=ti, income_tax=income_tax,
+        child_credit=ctc.nonrefundable, additional_child_credit=ctc.refundable, eitc=earned_credit,
+        balance=income_tax - ctc.nonrefundable - ctc.refundable - earned_credit)
+
+
+def balance(h: Household) -> Money:
+    assume plausible(h)
+    return file(h).balance
+
+
+def with_more(h: Household, wages: Money, interest: Money) -> Household:
+    return Household(filing=h.filing, wages=h.wages + wages, interest=h.interest + interest,
+        children_under_17=h.children_under_17, older_children=h.older_children, age=h.age,
+        spouse_age=h.spouse_age, social_security_taxes=h.social_security_taxes)
+
+
+@check
+def raise_taxed_at_most_33_06_percent_below_200k(h: Household, d: Money):
+    """Below the 24(b) threshold a raise costs at most 21.06% (EITC phase-out) + 12% (the bracket
+    where the EITC ends) of the raise. Payroll taxes are held fixed."""
+    assume plausible(h) and d > $0
+    assume h.wages + h.interest + d <= $200_000
+    assert balance(with_more(h, d, $0)) - balance(h) <= 33.06% * d
+
+
+@check
+def interest_taxed_at_most_50_percent(h: Household, d: Money):
+    """Fails: the 32(i)(1) cliff. One more cent of interest over $11,950 removes the whole EITC."""
+    assume plausible(h) and d > $0
+    assert balance(with_more(h, $0, d)) - balance(h) <= 50% * d
+
+
+@check
+def raise_never_lowers_take_home(h: Household, d: Money):
+    """Fails at the 24(b)(1) notch: one dollar over $200,000 (or $400,000 joint) costs $50 of credit."""
+    assume plausible(h) and d > $0
+    assert balance(with_more(h, d, $0)) - balance(h) <= d

@@ -1,0 +1,41 @@
+"""L. 27 dicembre 1997, n. 449, art. 24, comma 24 (refunds to holders of a conto fiscale).
+
+DVNS Law error E00908 (category "rinvio_che_si_rompera_il_2027", grado "probabile"):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1997-12-27;449~art24!vig=2026-12-08
+cites art. 25 c. 2 D.Lgs. 241/1997, repealed from 1-1-2027. Text read on 2026-12-13.
+
+`stone check` finds more than DVNS: the cited limit holds only "fino all'anno 2000", so
+the reference has been empty for every year since 2001, long before the repeal. Since
+2001 the limit for refunds to conto fiscale holders is in art. 34 L. 388/2000
+(it/l388_2000/art34.stone), which never amended art. 24 c. 24. `refund_allowed_today`
+shows the reading a judge would use, with the successor; it breaks too on 1-1-2027, when
+art. 34 is repealed as well (the DVNS finding).
+"""
+from it.dlgs241_1997.art25 import compensation_limit
+from it.l388_2000.art34 import limit
+
+
+class Refund:
+    year: Int                       # year of the credits refunded
+    on: Date                        # day the refund is decided
+    amount: Money
+
+
+def plausible(r: Refund) -> Bool:
+    """Credits of 1998 or later (art. 25 c. 1), refunded after their year, before 2200."""
+    return r.year >= 1998 and year(r.on) > r.year and r.on <= date(2200, 1, 1)
+
+
+def refund_allowed(r: Refund) -> Bool:
+    assume plausible(r)
+    rule "449/1997, 24 c. 24":
+        "I rimborsi ai soggetti intestatari di conto fiscale sono effettuati con l'osservanza del limite di importo previsto dall'articolo 25, comma 2, del decreto legislativo 9 luglio 1997, n. 241."
+        return r.amount <= compensation_limit(r.year, r.on)
+
+
+def refund_allowed_today(r: Refund) -> Bool:
+    """The reference read as pointing to the successor rule."""
+    assume plausible(r) and r.year >= 2001
+    rule "388/2000, 34 c. 1":
+        "ovvero rimborsabili ai soggetti intestatari di conto fiscale"
+        return r.amount <= limit(r.year, r.on)

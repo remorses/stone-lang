@@ -736,7 +736,7 @@ fn missing_z3_is_one_diagnostic() {
     gap law.rate rule group: proved
     dead-rule law.rate rule "77.1": unknown: cannot run `/nonexistent/z3`: No such file or directory (os error 2)
 
-    error[z3]: the z3 solver is not available; rules and checks were not verified
+    error[z3]: the z3 solver is not available; results could not be verified
       = cannot run `/nonexistent/z3`: No such file or directory (os error 2)
       = install z3 (https://github.com/Z3Prover/z3) or pass its path
     "#);

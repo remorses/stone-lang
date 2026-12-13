@@ -131,7 +131,7 @@ impl Terms {
         self.intern(Node::Real(r), Sort::Real)
     }
 
-    fn num(&mut self, sort: Sort, r: BigRational) -> TermId {
+    pub(crate) fn num(&mut self, sort: Sort, r: BigRational) -> TermId {
         if sort == Sort::Int && r.is_integer() { self.int(r.to_integer()) } else { self.real(r) }
     }
 
@@ -515,9 +515,17 @@ impl Terms {
     /// A complete script: declarations, one `define-fun` per reachable compound term, the
     /// asserts, `check-sat` and `get-value` of `values`.
     pub fn script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32) -> String {
+        self.query_script(asserts, values, timeout_ms, None)
+    }
+
+    pub(crate) fn optimize_script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32, objective: TermId, maximize: bool) -> String {
+        self.query_script(asserts, values, timeout_ms, Some((objective, maximize)))
+    }
+
+    fn query_script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32, objective: Option<(TermId, bool)>) -> String {
         let mut out = String::new();
         let _ = writeln!(out, "(set-option :timeout {timeout_ms})");
-        let order = self.post_order(asserts.iter().chain(values).copied());
+        let order = self.post_order(asserts.iter().chain(values).copied().chain(objective.map(|(t, _)| t)));
         let mut declared = HashSet::new();
         for &t in &order {
             match self.node(t) {
@@ -548,12 +556,29 @@ impl Terms {
         for &a in asserts {
             let _ = writeln!(out, "(assert {})", self.atom(a));
         }
+        if let Some((t, maximize)) = objective {
+            let op = if maximize { "maximize" } else { "minimize" };
+            let _ = writeln!(out, "({op} {})", self.atom(t));
+        }
         out.push_str("(check-sat)\n(get-info :reason-unknown)\n");
+        if objective.is_some() {
+            out.push_str("(get-objectives)\n");
+        }
         if !values.is_empty() {
             let atoms: Vec<String> = values.iter().map(|&t| self.atom(t)).collect();
             let _ = writeln!(out, "(get-value ({}))", atoms.join(" "));
         }
         out
+    }
+
+    /// Optimize can report infinity even for bounded nonlinear objectives.
+    pub(crate) fn is_linear(&self, roots: impl Iterator<Item = TermId>) -> bool {
+        self.post_order(roots).into_iter().all(|t| match self.node(t) {
+            Node::App(Op::Mul, args) => args.iter().filter(|a| self.as_num(**a).is_none()).count() <= 1,
+            Node::App(Op::Div | Op::IntDiv | Op::Mod, args) => self.as_num(args[1]).is_some_and(|n| !n.is_zero()),
+            Node::Uf(..) => false,
+            _ => self.sort(t) != Sort::Str,
+        })
     }
 
     fn children(&self, t: TermId) -> &[TermId] {
@@ -692,6 +717,70 @@ pub enum Answer {
 
 /// Run one script in a fresh `z3` process, writing it to stdin.
 pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer {
+    run_script(z3, script, timeout_ms).map_or_else(|e| e, |out| parse_answer(&out, values))
+}
+
+pub(crate) enum OptBound {
+    Finite(BigRational),
+    Infinite { positive: bool },
+    Open,
+}
+
+pub(crate) fn run_optimize(z3: &str, script: &str, timeout_ms: u32, values: usize) -> (Answer, Option<OptBound>) {
+    let stdout = match run_script(z3, script, timeout_ms) {
+        Ok(stdout) => stdout,
+        Err(e) => return (e, None),
+    };
+    let output = parse_sexps(&stdout);
+    let bound = output.iter().find_map(|s| {
+        let Sexp::List(items) = s else { return None };
+        let [Sexp::Atom(head), Sexp::List(pair)] = items.as_slice() else { return None };
+        let [_, bound] = pair.as_slice() else { return None };
+        if head != "objectives" {
+            return None;
+        }
+        if let Some(MVal::Num(r)) = mval(bound) {
+            return Some(OptBound::Finite(r));
+        }
+        if has_atom(bound, "epsilon") {
+            return Some(OptBound::Open);
+        }
+        match bound {
+            Sexp::Atom(a) if a == "oo" => Some(OptBound::Infinite { positive: true }),
+            Sexp::List(items) if matches!(items.as_slice(),
+                [Sexp::Atom(op), num, Sexp::Atom(oo)] if op == "*" && oo == "oo"
+                    && matches!(mval(num), Some(MVal::Num(n)) if n == -BigRational::one())
+            ) => Some(OptBound::Infinite { positive: false }),
+            _ => None,
+        }
+    });
+    let answer = decode_answer(&output, values, &stdout);
+    if matches!(answer, Answer::Sat(_)) {
+        for item in &output {
+            if matches!(item, Sexp::Atom(s) if s == "timeout") {
+                return (Answer::Unknown("timeout".into()), None);
+            }
+            if let Sexp::List(items) = item
+                && let [Sexp::Atom(head), Sexp::Str(reason) | Sexp::Atom(reason)] = items.as_slice()
+                && head == ":reason-unknown"
+                && !matches!(reason.as_str(), "" | "unknown" | "no reason given")
+            {
+                return (Answer::Unknown(reason.clone()), None);
+            }
+        }
+    }
+    (answer, bound)
+}
+
+fn has_atom(s: &Sexp, name: &str) -> bool {
+    match s {
+        Sexp::Atom(a) => a == name,
+        Sexp::List(items) => items.iter().any(|s| has_atom(s, name)),
+        _ => false,
+    }
+}
+
+fn run_script(z3: &str, script: &str, timeout_ms: u32) -> Result<String, Answer> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let hard_secs = timeout_ms / 1000 + 5;
@@ -703,10 +792,10 @@ pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer 
         .spawn();
     let mut child = match child {
         Ok(c) => c,
-        Err(e) => return Answer::NoSolver(format!("cannot run `{z3}`: {e}")),
+        Err(e) => return Err(Answer::NoSolver(format!("cannot run `{z3}`: {e}"))),
     };
     let Some(mut stdin) = child.stdin.take() else {
-        return Answer::Unknown("z3 has no stdin".into());
+        return Err(Answer::Unknown("z3 has no stdin".into()));
     };
     // Write from another thread: z3 may fill its stdout pipe before reading all of stdin.
     let output = std::thread::scope(|s| {
@@ -716,17 +805,21 @@ pub fn run_z3(z3: &str, script: &str, timeout_ms: u32, values: usize) -> Answer 
         child.wait_with_output()
     });
     match output {
-        Ok(o) => parse_answer(&String::from_utf8_lossy(&o.stdout), values),
-        Err(e) => Answer::Unknown(format!("z3 failed: {e}")),
+        Ok(o) => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+        Err(e) => Err(Answer::Unknown(format!("z3 failed: {e}"))),
     }
 }
 
 fn parse_answer(stdout: &str, values: usize) -> Answer {
+    decode_answer(&parse_sexps(stdout), values, stdout)
+}
+
+fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
     let mut status: Option<&str> = None;
     let mut reason = String::new();
     let mut model: Option<Vec<Option<MVal>>> = None;
-    for s in parse_sexps(stdout) {
-        match &s {
+    for s in output {
+        match s {
             Sexp::Atom(a) if status.is_none() && matches!(a.as_str(), "sat" | "unsat" | "unknown" | "timeout") => {
                 status = Some(match a.as_str() {
                     "sat" => "sat",
@@ -752,6 +845,7 @@ fn parse_answer(stdout: &str, values: usize) -> Answer {
                         reason = r.clone();
                     }
                 }
+                Some(Sexp::Atom(head)) if head == "objectives" => {}
                 _ if status == Some("sat") => {
                     let pairs: Option<Vec<Option<MVal>>> = items
                         .iter()
@@ -1156,6 +1250,7 @@ pub struct SymFunc {
     /// Domain constraints of the inputs (enum ranges, date range, list lengths).
     pub axioms: Vec<TermId>,
     pub list_items: u32,
+    pub(crate) objective: Option<(TermId, TermId, Type)>,
 }
 
 /// Deepest inline nesting of any calls.
@@ -1199,8 +1294,12 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
     }
     cx.frames.push(Frame { func: Some(func), call: f.span, env });
     let tt = cx.t.bool(true);
-    cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
-    cx.finish(params)
+    let (result, returned) = cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+    let objective = program.explores.contains(&func).then(|| {
+        cx.path = returned;
+        (cx.prim_of(&result, &f.ret), returned, f.ret.clone())
+    });
+    cx.finish(params, objective)
 }
 
 /// Compile a constant's expression, to find its errors (spec section 2: evaluated at build time).
@@ -1213,11 +1312,11 @@ pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
         let v = cx.expr(&info.value);
         cx.ret(v);
     });
-    cx.finish(vec![])
+    cx.finish(vec![], None)
 }
 
 impl Ctx<'_> {
-    fn finish(self, params: Vec<(String, Type)>) -> SymFunc {
+    fn finish(self, params: Vec<(String, Type)>, objective: Option<(TermId, TermId, Type)>) -> SymFunc {
         let mut cx = self;
         cx.calendar_order();
         SymFunc {
@@ -1229,7 +1328,8 @@ impl Ctx<'_> {
         approx: cx.approx,
         lookups: cx.lookups,
         axioms: cx.axioms,
-        list_items: cx.cfg.list_items,
+            list_items: cx.cfg.list_items,
+            objective,
     }
     }
 }
@@ -1396,7 +1496,7 @@ impl<'p> Ctx<'p> {
     }
 
     /// Run `body` in a new return scope entered when `cond` holds; its value merges the returns.
-    fn scoped(&mut self, cond: TermId, ty: &Type, body: impl FnOnce(&mut Self)) -> Val {
+    fn scoped(&mut self, cond: TermId, ty: &Type, body: impl FnOnce(&mut Self)) -> (Val, TermId) {
         let saved = self.path;
         let live = self.live();
         self.path = self.t.and([live, cond]);
@@ -1406,11 +1506,11 @@ impl<'p> Ctx<'p> {
         let scope = self.scopes.pop().expect("pushed above");
         self.path = saved;
         let mut returns = scope.returns.into_iter().rev();
-        let Some((_, mut v)) = returns.next() else { return self.default(ty) };
+        let Some((_, mut v)) = returns.next() else { return (self.default(ty), scope.ret) };
         for (g, r) in returns {
             v = self.merge(g, r, v);
         }
-        v
+        (v, scope.ret)
     }
 
     fn ret(&mut self, v: Val) {
@@ -1583,7 +1683,7 @@ impl<'p> Ctx<'p> {
         let mut vals: Vec<Option<Val>> = vec![None; n];
         for (i, r) in rules.iter().enumerate() {
             if self.t.as_bool(rem[i]) != Some(false) {
-                vals[i] = Some(self.scoped(rem[i], &ret, |cx| cx.block(&r.body)));
+                vals[i] = Some(self.scoped(rem[i], &ret, |cx| cx.block(&r.body)).0);
             }
         }
         let has_else = rules.iter().any(|r| r.is_else);
@@ -1801,7 +1901,7 @@ impl<'p> Ctx<'p> {
         }
         self.frames.push(Frame { func: Some(id), call: span, env });
         let tt = self.tt();
-        let v = self.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+        let (v, _) = self.scoped(tt, &f.ret, |cx| cx.block(&f.body));
         self.frames.pop();
         v
     }

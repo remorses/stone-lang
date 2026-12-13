@@ -81,6 +81,14 @@ struct FuncSlot<'a> {
     module: usize,
     amends: Option<&'a ast::Expr>,
     target: Option<FuncId>,
+    state: FuncState,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FuncState {
+    Todo,
+    Busy,
+    Done,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -213,8 +221,8 @@ impl<'a> Checker<'a> {
                         self.define(mi, &c.name, Def::Const(self.consts.len() - 1));
                     }
                     ast::Item::Func(f) => {
-                        let (is_check, amends) = self.decorators(f);
                         let id = FuncId(self.p.funcs.len() as u32);
+                        let (is_check, amends) = self.decorators(f, id);
                         self.p.funcs.push(ir::Func {
                             id,
                             name: f.name.name.clone(),
@@ -229,7 +237,7 @@ impl<'a> Checker<'a> {
                             is_amendment: amends.is_some(),
                             span: f.span,
                         });
-                        self.funcs.push(FuncSlot { def: f, module: mi, amends, target: None });
+                        self.funcs.push(FuncSlot { def: f, module: mi, amends, target: None, state: FuncState::Todo });
                         self.beats.push(vec![]);
                         self.define(mi, &f.name, Def::Func(id));
                     }
@@ -248,8 +256,9 @@ impl<'a> Checker<'a> {
         self.own[mi].insert(name.name.clone(), (def, name.span));
     }
 
-    fn decorators(&mut self, f: &'a ast::FuncDef) -> (bool, Option<&'a ast::Expr>) {
+    fn decorators(&mut self, f: &'a ast::FuncDef, id: FuncId) -> (bool, Option<&'a ast::Expr>) {
         let mut is_check = false;
+        let mut explore = None;
         let mut amends = None;
         for d in &f.decorators {
             match d.name.name.as_str() {
@@ -259,11 +268,24 @@ impl<'a> Checker<'a> {
                     }
                     is_check = true;
                 }
+                "explore" => {
+                    if !d.args.is_empty() {
+                        self.err("syntax", "`@explore` takes no arguments", d.span);
+                    }
+                    explore = Some(d.span);
+                }
                 "amends" => match d.args.as_slice() {
                     [arg] if arg.name.is_none() => amends = Some(&arg.value),
                     _ => self.err("syntax", "`@amends` takes one function name: `@amends(target)`", d.span),
                 },
-                other => self.err("name", format!("unknown decorator `@{other}`; use `@check` or `@amends(target)`"), d.name.span),
+                other => self.err("name", format!("unknown decorator `@{other}`; use `@check`, `@explore` or `@amends(target)`"), d.name.span),
+            }
+        }
+        if let Some(span) = explore {
+            if is_check || amends.is_some() {
+                self.err("type", "`@explore` cannot be combined with `@check` or `@amends`", span);
+            } else {
+                self.p.explores.insert(id);
             }
         }
         if is_check && amends.is_some() {
@@ -449,6 +471,7 @@ impl<'a> Checker<'a> {
             } else {
                 match &def.ret {
                     Some(t) => self.resolve_type(mi, t),
+                    None if self.p.explores.contains(&self.p.funcs[fi].id) => Type::Error,
                     None => {
                         self.err("type", format!("`{}` needs a return type: `-> Type`", def.name.name), def.name.span);
                         Type::Error
@@ -565,12 +588,17 @@ impl<'a> Checker<'a> {
     // ------------------------------------------------------------ functions
 
     fn lower_func(&mut self, fi: usize) {
+        if self.funcs[fi].state != FuncState::Todo {
+            return;
+        }
+        self.funcs[fi].state = FuncState::Busy;
         let (def, mi) = (self.funcs[fi].def, self.funcs[fi].module);
         let f = &self.p.funcs[fi];
+        let explore = self.p.explores.contains(&f.id);
         let ctx = if f.is_check { Ctx::Check } else { Ctx::Func };
         let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
         let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], at_start: true };
-        let body = if f.is_amendment {
+        let mut body = if f.is_amendment {
             self.lower_amendment_body(&mut b, fi, def)
         } else {
             let (block, done) = self.lower_body(&mut b, fi, &def.body);
@@ -579,9 +607,48 @@ impl<'a> Checker<'a> {
             }
             block
         };
+        if explore {
+            if def.ret.is_none() {
+                if matches!(def.body.last(), Some(ast::Stmt::Return { .. }))
+                    && let Some(ir::Stmt::Return(value)) = body.last()
+                {
+                    b.ret = value.ty.clone();
+                    self.convert_returns(&mut body, &b.ret);
+                } else {
+                    self.err("return", "`@explore` needs a final `return` or an explicit return type", def.name.span);
+                }
+            }
+            if !has_error(&b.ret) && !is_numeric(&b.ret) && b.ret != Type::Date {
+                self.err("type", "`@explore` must return Int, Number, Money, Percent or Date", def.name.span);
+            }
+        }
         let f = &mut self.p.funcs[fi];
+        f.ret = b.ret;
         f.body = body;
         f.locals = b.locals;
+        self.funcs[fi].state = FuncState::Done;
+    }
+
+    fn convert_returns(&mut self, block: &mut ir::Block, ty: &Type) {
+        for stmt in block {
+            match stmt {
+                ir::Stmt::Return(value) if !can_convert(value, ty) => {
+                    let msg = format!("expected `{}`, found `{}`", self.ty_name(ty), self.ty_name(&value.ty));
+                    self.err("type", msg, value.span);
+                }
+                ir::Stmt::Return(value) if value.ty != *ty => *value = convert(value.clone(), ty),
+                ir::Stmt::If { then, else_, .. } => {
+                    self.convert_returns(then, ty);
+                    self.convert_returns(else_, ty);
+                }
+                ir::Stmt::Match { arms, .. } => {
+                    for arm in arms {
+                        self.convert_returns(&mut arm.body, ty);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// A function body: statements, or bindings followed by a rule group.
@@ -1623,6 +1690,15 @@ impl<'a> Checker<'a> {
             self.err("type", format!("a constant cannot call `{name}`, which has parameters"), span);
             return error_expr(span);
         }
+        let fi = f.0 as usize;
+        if self.p.explores.contains(&f) && self.funcs[fi].def.ret.is_none() {
+            if self.funcs[fi].state == FuncState::Busy {
+                self.err("type", format!("recursive calls to `{name}` need an explicit return type"), span);
+                return error_expr(span);
+            }
+            self.lower_func(fi);
+        }
+        let func = self.p.func(f);
         let params: Vec<(String, Type)> = func.params.iter().map(|l| func.local(*l)).map(|l| (l.name.clone(), l.ty.clone())).collect();
         let ret = func.ret.clone();
         let names: Vec<&str> = params.iter().map(|(n, _)| n.as_str()).collect();
@@ -2156,6 +2232,8 @@ pub fn dump(p: &ir::Program) -> String {
             " @check"
         } else if f.is_amendment {
             " @amends (rules merged into the target)"
+        } else if p.explores.contains(&f.id) {
+            " @explore"
         } else {
             ""
         };

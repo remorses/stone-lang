@@ -22,7 +22,7 @@
 
 use crate::diag::{Diagnostic, Severity, Span};
 use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, Stmt, Type};
-use crate::smt::{self, Answer, ErrorKind, Model, SymFunc, TermId};
+use crate::smt::{self, Answer, ErrorKind, MVal, Model, OptBound, SymFunc, TermId};
 use num_traits::Signed;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -53,6 +53,14 @@ pub enum Status {
     /// dead rules (their failure is that no input exists).
     Failed { witness: String },
     Unknown { reason: String },
+    Explored(Extremum),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Extremum {
+    Finite { value: String, witness: String },
+    Unbounded,
+    NoReturn,
 }
 
 /// One verification question and its outcome (a `@check`, a rule group conflict/gap check, ...).
@@ -102,18 +110,29 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
         let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check };
         units.push(unit(owner, sym, units.len(), &mut queries));
     }
-    let (outcomes, missing) = solve(&mut units, &queries, options);
+    let (outcomes, mut missing) = solve(&mut units, &queries, options);
+    let extrema: Vec<_> = units.iter_mut().enumerate().map(|(i, unit)| {
+        unit.sym.objective.is_some().then(|| [false, true].map(|maximize| {
+            match explore(program, unit, i, maximize, options) {
+                Ok(status) => status,
+                Err(reason) => {
+                    missing = Some(reason.clone());
+                    Status::Unknown { reason }
+                }
+            }
+        }))
+    }).collect();
     if let Some(message) = &missing {
         out.diagnostics.push(Diagnostic {
             severity: Severity::Error,
             code: "z3",
-            message: "the z3 solver is not available; rules and checks were not verified".into(),
+            message: "the z3 solver is not available; results could not be verified".into(),
             labels: vec![],
             notes: vec![message.clone(), "install z3 (https://github.com/Z3Prover/z3) or pass its path".into()],
         });
     }
-    for unit in &units {
-        report(program, unit, &outcomes, missing.is_none(), &mut out);
+    for (unit, extremes) in units.iter().zip(extrema) {
+        report(program, unit, &outcomes, extremes, missing.is_none(), &mut out);
     }
     out
 }
@@ -127,6 +146,12 @@ pub fn render_findings(findings: &[Finding]) -> String {
             Status::Failed { witness } if witness.is_empty() => "failed".to_string(),
             Status::Failed { witness } => format!("failed: {witness}"),
             Status::Unknown { reason } => format!("unknown: {reason}"),
+            Status::Explored(Extremum::Finite { value, witness }) if witness.is_empty() => {
+                format!("explored: {value} (no inputs)")
+            }
+            Status::Explored(Extremum::Finite { value, witness }) => format!("explored: {value} (witness: {witness})"),
+            Status::Explored(Extremum::Unbounded) => "explored: unbounded".into(),
+            Status::Explored(Extremum::NoReturn) => "explored: no inputs return a value".into(),
         };
         out.push_str(&format!("{} {} {}: {status}\n", f.kind, f.func, f.subject));
     }
@@ -346,7 +371,7 @@ enum Classified {
 }
 
 /// Self-check the model on the query (Cedar's decoder does the same) and look for approximations.
-fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<Option<smt::MVal>>) -> Result<Model, Classified> {
+fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<Option<MVal>>) -> Result<Model, Classified> {
     let terms = &unit.sym.terms;
     if values.iter().any(|v| v.is_none()) {
         return Err(Classified::Bad("the solver's model has values that are not rational numbers".into()));
@@ -379,12 +404,10 @@ fn job(unit: &Unit, asserts: &[TermId], options: &Options) -> Option<Job> {
 
 /// One z3 process per job, on all cores.
 fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec<Option<Answer>> {
-    if let Some(dir) = &options.dump_smt {
-        let _ = std::fs::create_dir_all(dir);
+    if options.dump_smt.is_some() {
         for (job, q) in jobs.iter().zip(queries) {
             if let Some(job) = job {
-                let n = std::fs::read_dir(dir).map_or(0, |d| d.count());
-                let _ = std::fs::write(dir.join(format!("{n:04}-u{}-{}.smt2", q.unit, q.label)), &job.script);
+                dump_script(options, q.unit, &q.label, &job.script);
             }
         }
     }
@@ -408,11 +431,88 @@ fn run_batch(jobs: &[Option<Job>], queries: &[&Query], options: &Options) -> Vec
     results.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
+fn dump_script(options: &Options, unit: usize, label: &str, script: &str) {
+    if let Some(dir) = &options.dump_smt {
+        let _ = std::fs::create_dir_all(dir);
+        let n = std::fs::read_dir(dir).map_or(0, |d| d.count());
+        let _ = std::fs::write(dir.join(format!("{n:04}-u{unit}-{label}.smt2")), script);
+    }
+}
+
+fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, options: &Options) -> Result<Status, String> {
+    let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an @explore function");
+    let mut asserts = unit.sym.axioms.clone();
+    asserts.push(returned);
+    let unknown = |reason: &str| Ok(Status::Unknown { reason: reason.into() });
+    let name = if maximize { "maximum" } else { "minimum" };
+    if unit.sym.terms.as_bool(returned) == Some(false) {
+        return Ok(Status::Explored(Extremum::NoReturn));
+    }
+    let script = unit.sym.terms.optimize_script(&asserts, &unit.leaves, options.timeout_ms, objective, maximize);
+    dump_script(options, index, name, &script);
+    let (answer, bound) = smt::run_optimize(&options.z3, &script, options.timeout_ms, unit.leaves.len());
+    let values = match answer {
+        Answer::Sat(values) => values,
+        Answer::Unsat => return Ok(Status::Explored(Extremum::NoReturn)),
+        Answer::Unknown(reason) => return unknown(&reason),
+        Answer::NoSolver(reason) => return Err(reason),
+    };
+    let mut model = match classify(unit, unit.sym.approx.len(), &asserts, values) {
+        Ok(model) => model,
+        Err(Classified::Bad(reason)) => return unknown(&reason),
+        Err(Classified::Approximate(reasons)) => return unknown(&format!("the solver's model needs {}", reasons.join(" and "))),
+    };
+    let verify = |unit: &Unit, asserts: &[TermId]| {
+        let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
+        dump_script(options, index, &format!("{name}-verify"), &script);
+        smt::run_z3(&options.z3, &script, options.timeout_ms, 0)
+    };
+    match bound {
+        Some(OptBound::Finite(bound)) => {
+            // Optimize sometimes returns a feasible model rather than an optimum.
+            if model.eval(&unit.sym.terms, objective) != Some(MVal::Num(bound.clone())) {
+                return unknown("the solver's model does not attain the reported bound");
+            }
+            let terms = &mut unit.sym.terms;
+            let limit = terms.num(terms.sort(objective), bound);
+            asserts.push(if maximize { terms.lt(limit, objective) } else { terms.lt(objective, limit) });
+            match verify(unit, &asserts) {
+                Answer::Unsat => {
+                    let value = unit.sym.render_val(program, &mut model, &smt::Val::Prim(objective), &ty);
+                    let witness = unit.sym.witness(program, &mut model);
+                    Ok(Status::Explored(Extremum::Finite { value, witness }))
+                }
+                Answer::Sat(_) => unknown("another input improves on the solver's reported bound"),
+                Answer::Unknown(reason) => unknown(&reason),
+                Answer::NoSolver(reason) => Err(reason),
+            }
+        }
+        Some(OptBound::Infinite { positive }) if positive == maximize => {
+            let terms = &mut unit.sym.terms;
+            if !terms.is_linear(asserts.iter().copied().chain([objective])) {
+                return unknown("the solver's unbounded result is not reliable outside linear arithmetic");
+            }
+            if !unit.sym.approx.is_empty() {
+                asserts.push(terms.or(unit.sym.approx.iter().map(|p| p.reached)));
+                match verify(unit, &asserts) {
+                    Answer::Unsat => {}
+                    Answer::Sat(_) => return unknown("the result may be unbounded only because of an approximation"),
+                    Answer::Unknown(reason) => return unknown(&reason),
+                    Answer::NoSolver(reason) => return Err(reason),
+                }
+            }
+            Ok(Status::Explored(Extremum::Unbounded))
+        }
+        Some(OptBound::Open) => unknown("the solver reported an open bound, not an attained optimum"),
+        _ => unknown("could not read the solver's objective bound"),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Findings and diagnostics
 // ---------------------------------------------------------------------------------------------
 
-fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bool, out: &mut Analysis) {
+fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<[Status; 2]>, warn_unknown: bool, out: &mut Analysis) {
     let f = &unit.owner;
     let name = &f.name;
     let push = |out: &mut Analysis, kind: &'static str, subject: String, span: Span, status: Status, diag: Option<Diagnostic>| {
@@ -549,6 +649,11 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], warn_unknown: bo
                 };
                 push(out, "check", "check".into(), span, status, diag);
             }
+        }
+    }
+    if let Some(extrema) = extrema {
+        for (subject, status) in ["minimum", "maximum"].into_iter().zip(extrema) {
+            push(out, "explore", subject.into(), f.span, status, None);
         }
     }
 }

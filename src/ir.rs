@@ -49,6 +49,7 @@ pub struct Program {
     pub records: Vec<RecordInfo>,
     pub consts: Vec<ConstInfo>,
     pub funcs: Vec<Func>,
+    pub explores: std::collections::HashSet<FuncId>,
 }
 
 impl Program {

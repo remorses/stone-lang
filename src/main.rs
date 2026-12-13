@@ -196,10 +196,14 @@ fn check(args: &Args) -> ExitCode {
     for check in findings.iter().filter(|f| f.kind == "check" && f.status == analysis::Status::Proved) {
         println!("proved: {}", check.func.rsplit('.').next().unwrap_or(&check.func));
     }
+    let explores: Vec<_> = findings.iter().filter(|f| f.kind == "explore").cloned().collect();
+    print!("{}", analysis::render_findings(&explores));
     let count = |f: fn(&analysis::Status) -> bool| findings.iter().filter(|x| f(&x.status)).count();
     let proved = count(|s| matches!(s, analysis::Status::Proved));
     let failed = count(|s| matches!(s, analysis::Status::Failed { .. }));
     let unknown = count(|s| matches!(s, analysis::Status::Unknown { .. }));
-    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown", findings.len());
+    let explored = count(|s| matches!(s, analysis::Status::Explored(_)));
+    let summary = if explored > 0 { format!(", {explored} explored") } else { String::new() };
+    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown{summary}", findings.len());
     if diags.iter().any(|d| d.is_error()) { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }

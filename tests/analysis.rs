@@ -1127,3 +1127,17 @@ def next_month(y: Int):
     check law.next_month check: proved
     ");
 }
+
+#[test]
+fn timeout_is_reported_as_timeout() {
+    // The integer strategy reports a timeout as `canceled`; the note says `timeout` either way.
+    let c = stone::compile_sources(&[("law", r#"
+@check
+def fermat(x: Int, y: Int, z: Int):
+    assume x > 0 and y > 0 and z > 0
+    assert x ** 3 + y ** 3 != z ** 3
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let a = analyze(&c.program, &Options { timeout_ms: 200, ..Options::default() });
+    insta::assert_snapshot!(render_findings(&a.findings), @"check law.fermat check: unknown: timeout");
+}

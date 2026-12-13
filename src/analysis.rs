@@ -320,7 +320,7 @@ fn solve(units: &mut [Unit], queries: &[Query], options: &Options) -> (Vec<Outco
                     if options.dump_smt.is_some() {
                         dump_script(options, &format!("{:04}-{name}-{}", dumped.fetch_add(1, Ordering::Relaxed), queries[q].label), &script);
                     }
-                    let answer = smt::run_z3(&options.z3, &script, options.timeout_ms, leaves.len());
+                    let answer = ask(options, &script, leaves.len());
                     if done_tx.send((id, answer)).is_err() {
                         break;
                     }
@@ -519,6 +519,14 @@ fn classify(unit: &Unit, approximations: usize, asserts: &[TermId], values: Vec<
     if reasons.is_empty() { Ok(model) } else { Err(Classified::Approximate(reasons)) }
 }
 
+/// Run one script. A strategy that runs out of time reports `canceled`: say `timeout`.
+fn ask(options: &Options, script: &str, values: usize) -> Answer {
+    match smt::run_z3(&options.z3, script, options.timeout_ms, values) {
+        Answer::Unknown(reason) if reason == "canceled" => Answer::Unknown("timeout".into()),
+        answer => answer,
+    }
+}
+
 fn dump_script(options: &Options, name: &str, script: &str) {
     if let Some(dir) = &options.dump_smt {
         let _ = std::fs::create_dir_all(dir);
@@ -552,7 +560,7 @@ fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, opt
     let verify = |unit: &Unit, asserts: &[TermId]| {
         let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
         dump_script(options, &format!("explore-u{index}-{name}-verify"), &script);
-        smt::run_z3(&options.z3, &script, options.timeout_ms, 0)
+        ask(options, &script, 0)
     };
     match bound {
         Some(OptBound::Finite(bound)) => {
@@ -1133,4 +1141,3 @@ fn tarjan(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     s.out.sort_by_key(|scc| scc[0]);
     s.out
 }
-

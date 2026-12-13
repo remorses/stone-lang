@@ -1329,8 +1329,8 @@ pub struct Input {
     pub name: String,
     pub args: Vec<TermId>,
     pub ty: Type,
-    /// The input exists: false for the value of an absent optional, a list item past the length
-    /// or a missing dict key. Its record invariants that read `today()` hold only where it exists.
+    /// The input exists: false for the value of an absent optional, the items of an empty list
+    /// or a missing dict key. Its record invariants hold only where it exists.
     pub present: TermId,
 }
 
@@ -2309,25 +2309,12 @@ impl<'p> Ctx<'p> {
         self.scopes.pop();
         self.invariant_depth -= 1;
         (self.path, self.err, self.tentative) = saved;
+        // Only where the input exists: no record may satisfy the invariant (`d > today()` on the
+        // last day of the range), yet an absent optional or an empty list is still a valid fact.
         let holds = self.t.and(holds);
-        // An invariant over the fields alone does not depend on what else is true, so a value that
-        // does not exist may satisfy it like any other. One that reads `today()` can be false on
-        // some days: it holds only where the input exists. (Guarding every invariant is sound too,
-        // but it made an `@explore` of a list of records `unknown`.)
-        let axiom = if self.reads_today(holds) {
-            let absent = self.t.not(input.present);
-            self.t.or([absent, holds])
-        } else {
-            holds
-        };
+        let absent = self.t.not(input.present);
+        let axiom = self.t.or([absent, holds]);
         self.axioms.push(axiom);
-    }
-
-    fn reads_today(&self, t: TermId) -> bool {
-        let Some(today) = self.t.find_var(TODAY) else { return false };
-        let mut seen = vec![false; self.t.nodes.len()];
-        self.t.mark(&[t], &mut seen);
-        seen[today.0 as usize]
     }
 
     fn constant_error(&mut self, id: ConstId, e: TermId) {
@@ -3543,14 +3530,12 @@ impl<'p> Ctx<'p> {
                 let zero = self.t.int(0);
                 let axiom = self.t.le(zero, len);
                 self.axioms.push(axiom);
-                let items = (0..self.cfg.list_items)
-                    .map(|i| {
-                        let it = self.t.int(i);
-                        let within = self.t.lt(it, len);
-                        let present = self.t.and([*present, within]);
-                        child(format!("{name}[{i}]"), elem, present)
-                    })
-                    .collect();
+                // Items past the length are never read, so any value fits them: when the list is
+                // nonempty, item 0 shows that some value satisfies the invariants. Guarding each item
+                // by `i < len` instead made an `@explore` over a list of records `unknown`.
+                let nonempty = self.t.lt(zero, len);
+                let present = self.t.and([*present, nonempty]);
+                let items = (0..self.cfg.list_items).map(|i| child(format!("{name}[{i}]"), elem, present)).collect();
                 Val::List { len, items: Arc::new(items), exact: false }
             }
             Type::Dict(k, v) => {

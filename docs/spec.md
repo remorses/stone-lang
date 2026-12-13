@@ -168,7 +168,7 @@ class Lease:
 ```
 
 - `stone run`: a fact (at any depth: a field, a list item, a dict value, an optional) that breaks an invariant is an error `invariant` naming the input path, the class, the optional message and the condition. A record built in code (`Lease(...)`, `replace(...)`) that breaks one is a run-time error `invariant`.
-- `stone check`: every symbolic value of the record (parameters, nested fields, list items, dict values) satisfies the invariants, so functions need no `assume realistic(x)`. An invariant that reads `today()` holds only for values that exist, so an absent optional or an empty list stays possible on every day. A record built in code that can break an invariant is a finding `invariant` with a witness (and the invariant's message if given), like a broken precondition.
+- `stone check`: every symbolic value of the record (parameters, nested fields, list items, dict values) satisfies the invariants, so functions need no `assume realistic(x)`. Invariants hold only for values that exist, so an absent optional, an empty list or a missing dict key stays possible even when no record can satisfy them (`d > today()` on 2199-12-31). A record built in code that can break an invariant is a finding `invariant` with a witness (and the invariant's message if given), like a broken precondition.
 
 An invariant may call functions; one that builds its own record again fails with `recursion`.
 

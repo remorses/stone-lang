@@ -87,14 +87,24 @@ def computed_dates_leave_the_fact_range(d: Date):
     "#);
 }
 
-/// Facts in range: an absent record need not satisfy an invariant tied to `today()`, and an input
-/// dict has no key outside the range (both once gave a wrong proof or a witness `stone run` rejects).
+/// An absent record (optional, empty list, missing dict key) need not satisfy its invariants,
+/// which no record may satisfy: on the last day of the range, with `--at`, through `year()`, or
+/// at all. An input dict has no key outside the range. Each case once gave a wrong proof or a
+/// witness `stone run` rejects.
 #[test]
 fn fact_range_edges() {
     let source = r#"
 class Future:
     d: Date
     assume d > today()
+
+class NextYear:
+    d: Date
+    assume year(d) > year(today())
+
+class AfterRange:
+    d: Date
+    assume d > date(2199, 12, 31)
 
 @check
 def absent_record(h: Optional[Future]):
@@ -104,19 +114,53 @@ def absent_record(h: Optional[Future]):
 
 @check
 def empty_list(hs: list[Future]):
-    assume len(hs) == 0
+    if len(hs) > 0:
+        assert hs[0].d > today()
     assert today() < date(2199, 12, 31)
+
+@check
+def missing_key(xs: dict[Int, Future]):
+    if 1 in xs:
+        assert xs[1].d > today()
+    assert today() < date(2199, 12, 31)
+
+@check
+def through_year(h: Optional[NextYear]):
+    if h is not None:
+        assert year(h.d) > year(today())
+    assert year(today()) < 2199
+
+@check
+def impossible_record(h: Optional[AfterRange]):
+    if h is not None:
+        assert h.d > date(2199, 12, 31)
+    assert False
 
 @check
 def no_key_after_range(xs: dict[Date, Int]):
     assert date(2200, 1, 1) not in xs
 "#;
     let compiled = stone::compile_sources(&[("law", source)]);
-    let result = analyze(&compiled.program, &Options::default());
-    let lines: Vec<String> = result.findings.iter().filter(|f| f.kind == "check").map(|f| format!("{} {:?}", f.func, f.status)).collect();
-    insta::assert_snapshot!(lines.join("\n"), @r#"
+    let checks = |options: &Options| {
+        let result = analyze(&compiled.program, options);
+        let lines: Vec<String> = result.findings.iter().filter(|f| f.kind == "check").map(|f| format!("{} {:?}", f.func, f.status)).collect();
+        lines.join("\n")
+    };
+    insta::assert_snapshot!(checks(&Options::default()), @r#"
     law.absent_record Failed { witness: "h = None, today() = 2199-12-31" }
     law.empty_list Failed { witness: "hs = [], today() = 2199-12-31" }
+    law.missing_key Failed { witness: "xs = {1: missing}, today() = 2199-12-31" }
+    law.through_year Failed { witness: "h = None, today() = 2199-03-31" }
+    law.impossible_record Failed { witness: "h = None" }
+    law.no_key_after_range Proved
+    "#);
+    let last_day = stone::value::parse_date("2199-12-31");
+    insta::assert_snapshot!(checks(&Options { today: last_day, ..Options::default() }), @r#"
+    law.absent_record Failed { witness: "h = None" }
+    law.empty_list Failed { witness: "hs = []" }
+    law.missing_key Failed { witness: "xs = {1: missing}" }
+    law.through_year Failed { witness: "h = None" }
+    law.impossible_record Failed { witness: "h = None" }
     law.no_key_after_range Proved
     "#);
 }

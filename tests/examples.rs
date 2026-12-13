@@ -3,13 +3,34 @@
 use stone::{eval, value};
 use std::path::Path;
 
+/// `examples/` plus every pack under `laws/`: each is its own module root with its own manifests.
+fn roots() -> Vec<std::path::PathBuf> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut roots = vec![base.join("examples")];
+    if let Ok(entries) = std::fs::read_dir(base.join("laws")) {
+        let mut packs: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        packs.sort();
+        roots.extend(packs);
+    }
+    roots
+}
+
 #[test]
 fn example_runs() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    let manifest = std::fs::read_to_string(root.join("runs.json")).expect("examples/runs.json");
+    let mut failures = Vec::new();
+    for root in roots() {
+        failures.extend(run_root(&root));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn run_root(root: &Path) -> Vec<String> {
+    let Ok(manifest) = std::fs::read_to_string(root.join("runs.json")) else { return vec![] };
     let runs: Vec<serde_json::Value> = serde_json::from_str(&manifest).expect("runs.json is JSON");
-    let compiled = stone::compile_files(&root, &stone::law_files(&root));
-    assert!(!compiled.has_errors(), "{}", compiled.sources.render(&compiled.diagnostics));
+    let compiled = stone::compile_files(root, &stone::law_files(root));
+    if compiled.has_errors() {
+        return vec![format!("{}:\n{}", root.display(), compiled.sources.render(&compiled.diagnostics))];
+    }
     let program = &compiled.program;
     let mut failures = Vec::new();
     for run in &runs {
@@ -55,5 +76,5 @@ fn example_runs() {
             }
         }
     }
-    assert!(failures.is_empty(), "{} of {} runs failed:\n{}", failures.len(), runs.len(), failures.join("\n"));
+    failures.into_iter().map(|f| format!("{}: {f}", root.display())).collect()
 }

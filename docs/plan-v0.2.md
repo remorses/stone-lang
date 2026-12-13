@@ -21,7 +21,7 @@ Rule: keep the language small and Pythonic. Prefer a decorator, a builtin or an 
 
 ## Language (ranked)
 
-6. **Versions in time and repeals** (it-tax, it-civil, it-penal-admin, us-tax, contracts): `@in_force(since=..., until=...)` on functions and classes; `today()` = date of application (`stone run --at`); calling a function not in force on that date is `repealed-reference`; version gaps and overlaps are findings. Replaces `year` parameters threaded through every function. Grounded in dvns-law cases (laws/it-penal-admin/ISSUES.md has the full design).
+6. **Done** (docs/spec.md section 10: `@in_force` on functions, versions, `today()`, `--at`, `@repeals`, dated `@amends`, repealed-reference, version-gap, spent-amendment; not done: `@in_force` on classes, `at(d, expr)`, cite-level repeals). **Versions in time and repeals** (it-tax, it-civil, it-penal-admin, us-tax, contracts): `@in_force(since=..., until=...)` on functions and classes; `today()` = date of application (`stone run --at`); calling a function not in force on that date is `repealed-reference`; version gaps and overlaps are findings. Replaces `year` parameters threaded through every function. Grounded in dvns-law cases (laws/it-penal-admin/ISSUES.md has the full design).
 7. **Record invariants**: `assume` lines inside a `class` body hold for every input of that type (removes 20-27 repeated `assume realistic(x)` per pack). Optionally a project-wide default date range.
 8. **`replace(record, field=value)`** like `dataclasses.replace` (us-tax: 13-field records rebuilt by hand).
 9. **Money in cents**: Money inputs and witnesses are whole cents; `round(x, 2)`/`floor(x, 2)` with digits; outputs never print fractions like `"100/3"` (it-civil, contracts, us-tax).
@@ -32,7 +32,7 @@ Rule: keep the language small and Pythonic. Prefer a decorator, a builtin or an 
 14. **Source ranking across functions** (contracts-work): a statute overrides contract clauses everywhere (art. 2077 c.c.) without copying the rule into each function. Possible design: `@amends` already merges rules; allow `@amends` on several targets or a module-level `overrides` list.
 15. **Lists**: list comprehensions `[e for x in xs if c]`, `+` on lists and text, `fold`/running balances over dated events (contracts-work, contracts-commercial).
 16. Norm lifecycle (fulfilled / breached / excused), conditional duties, daily penalties (contracts). Bigger design; after the above.
-17. Smaller: `**` power, `min`/`max` on dates, `by=` on `may`, modulo, durations (`days`, `months_between`, `end_of_month`), dict literals, trace shows call arguments and dedups.
+17. Smaller: `**` power, `min`/`max` on dates (**done**), `by=` on `may`, modulo, durations (`months_between`, `end_of_month` **done**; days are `b - a`), dict literals, trace shows call arguments and dedups.
 
 ## Checker output
 

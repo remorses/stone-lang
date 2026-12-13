@@ -1782,7 +1782,7 @@ impl<'a> Checker<'a> {
                 let [y, m, d] = lits.as_slice() else {
                     return builtin(Builtin::Date, xs, Type::Date);
                 };
-                let valid = (1..=9999).contains(y)
+                let valid = (-value::MAX_YEAR..=value::MAX_YEAR).contains(y)
                     && (1..=12).contains(m)
                     && (1..=31).contains(d)
                     && value::civil_from_days(value::days_from_civil(*y, *m as u32, *d as u32)) == (*y, *m as u32, *d as u32);

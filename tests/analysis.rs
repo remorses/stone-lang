@@ -592,7 +592,7 @@ def end_of_february(d: Date):
     );
 
     insta::assert_snapshot!(b.run(), @"
-    date law.renew date: failed: d = 9999-12-31
+    date law.renew date: failed: d = 9999-12-01
     date law.end_of_february date: proved
     check law.end_of_february check: proved
 
@@ -603,7 +603,7 @@ def end_of_february(d: Date):
        │            ────────┬───────  
        │                    ╰───────── here
        │ 
-       │ Note: witness: d = 9999-12-31
+       │ Note: witness: d = 9999-12-01
     ───╯
     ");
 }

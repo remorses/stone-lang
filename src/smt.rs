@@ -1149,11 +1149,11 @@ const MAX_ROUND_DIGITS: i64 = 1000;
 const MAX_Z3_CHAR: u32 = 0x2FFFF;
 
 fn min_date() -> i64 {
-    value::days_from_civil(-9999, 1, 1)
+    value::days_from_civil(-value::MAX_YEAR, 1, 1)
 }
 
 fn max_date() -> i64 {
-    value::days_from_civil(9999, 12, 31)
+    value::days_from_civil(value::MAX_YEAR, 12, 31)
 }
 
 pub fn sort_of(ty: &Type) -> Sort {
@@ -1197,7 +1197,8 @@ pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
 
 impl Ctx<'_> {
     fn finish(self, params: Vec<(String, Type)>) -> SymFunc {
-        let cx = self;
+        let mut cx = self;
+        cx.calendar_order();
         SymFunc {
         terms: cx.t,
         params,
@@ -1240,6 +1241,7 @@ struct Ctx<'p> {
     approx: Vec<Approx>,
     lookups: Vec<Lookup>,
     axioms: Vec<TermId>,
+    calendar: HashMap<TermId, (TermId, TermId, TermId)>,
     consts: HashMap<ConstId, (Val, TermId)>,
     consts_running: HashSet<ConstId>,
     in_const: u32,
@@ -1266,6 +1268,7 @@ impl<'p> Ctx<'p> {
             approx: vec![],
             lookups: vec![],
             axioms: vec![],
+            calendar: HashMap::new(),
             consts: HashMap::new(),
             consts_running: HashSet::new(),
             in_const: 0,
@@ -2039,19 +2042,43 @@ impl<'p> Ctx<'p> {
                 let valid = self.valid_date(y, m, d);
                 let bad = self.t.not(valid);
                 self.fail(ErrorKind::Date, span, bad);
-                self.days_from_civil(y, m, d)
+                // Cache only true calendar triples, including on branches where the
+                // constructor failed. Its value there is unobservable, so use the epoch.
+                let days = self.days_from_civil(y, m, d);
+                let zero = self.t.int(0);
+                let epoch = self.t.int(1970);
+                let one = self.t.int(1);
+                let date = self.t.ite(valid, days, zero);
+                let parts = (self.t.ite(valid, y, epoch), self.t.ite(valid, m, one), self.t.ite(valid, d, one));
+                self.calendar.insert(date, parts);
+                date
             }
             Builtin::AddMonths => {
                 let date = self.arg(args, 0, &Type::Date);
                 let n = self.arg(args, 1, &Type::Int);
-                let r = self.add_months(date, n);
-                let ok = self.date_in_range(r);
-                let bad = self.t.not(ok);
-                self.fail(ErrorKind::Date, span, bad);
-                r
+                let min = self.t.int(-value::MAX_MONTH_SHIFT);
+                let max = self.t.int(value::MAX_MONTH_SHIFT);
+                let low = self.t.lt(n, min);
+                let high = self.t.lt(max, n);
+                let bad = self.t.or([low, high]);
+                self.fail(ErrorKind::Range, span, bad);
+                self.add_months(date, n, span)
             }
             Builtin::Year | Builtin::Month | Builtin::Day => {
                 let d = self.arg(args, 0, &Type::Date);
+                // Month-end tests use day(d + 1). Reuse d's fields instead of asking
+                // the solver to relate two independent Gregorian decompositions.
+                if op == Builtin::Day
+                    && let Node::App(Op::Add, args) = self.t.node(d)
+                    && matches!(self.t.node(args[1]), Node::Int(n) if n.is_one())
+                {
+                    let (y, m, day) = self.civil_from_days(args[0]);
+                    let last = self.days_in_month(y, m);
+                    let rollover = self.t.eq(day, last);
+                    let first = self.t.int(1);
+                    let next = self.t.add_int(day, 1);
+                    return Val::Prim(self.t.ite(rollover, first, next));
+                }
                 let (y, m, dd) = self.civil_from_days(d);
                 match op {
                     Builtin::Year => y,
@@ -2173,53 +2200,73 @@ impl<'p> Ctx<'p> {
         t.add_int(days, -719_468)
     }
 
-    /// Howard Hinnant's `civil_from_days` (value.rs): (year, month, day).
+    /// Invert the forward map once per day term. A valid Gregorian triple is unique.
+    /// Never constrain the day itself: even dead branches can contain out-of-range days.
     fn civil_from_days(&mut self, days: TermId) -> (TermId, TermId, TermId) {
-        let t = &mut self.t;
-        let z = t.add_int(days, 719_468);
-        let era = t.idiv(z, 146_097);
-        let era_days = t.mul_int(era, 146_097);
-        let doe = t.sub(z, era_days);
-        let a = t.idiv(doe, 1460);
-        let b = t.idiv(doe, 36_524);
-        let c = t.idiv(doe, 146_096);
-        let yoe = t.sub(doe, a);
-        let yoe = t.add(yoe, b);
-        let yoe = t.sub(yoe, c);
-        let yoe = t.idiv(yoe, 365);
-        let era400 = t.mul_int(era, 400);
-        let y = t.add(yoe, era400);
-        let y365 = t.mul_int(yoe, 365);
-        let y4 = t.idiv(yoe, 4);
-        let y100 = t.idiv(yoe, 100);
-        let used = t.add(y365, y4);
-        let used = t.sub(used, y100);
-        let doy = t.sub(doe, used);
-        let mp = t.mul_int(doy, 5);
-        let mp = t.add_int(mp, 2);
-        let mp = t.idiv(mp, 153);
-        let start = t.mul_int(mp, 153);
-        let start = t.add_int(start, 2);
-        let start = t.idiv(start, 5);
-        let d = t.sub(doy, start);
-        let d = t.add_int(d, 1);
-        let ten = t.int(10);
-        let low = t.lt(mp, ten);
-        let m_low = t.add_int(mp, 3);
-        let m_high = t.add_int(mp, -9);
-        let m = t.ite(low, m_low, m_high);
-        let two = t.int(2);
-        let jan_feb = t.le(m, two);
-        let y1 = t.add_int(y, 1);
-        let year = t.ite(jan_feb, y1, y);
-        (year, m, d)
+        if let Some(&parts) = self.calendar.get(&days) {
+            return parts;
+        }
+        if let Node::Int(n) = self.t.node(days)
+            && let Some(n) = n.to_i64().filter(|n| (min_date()..=max_date()).contains(n))
+        {
+            let (y, m, d) = value::civil_from_days(n);
+            return (self.t.int(y), self.t.int(m), self.t.int(d));
+        }
+        let y = self.fresh_prim(&Type::Int);
+        let m = self.fresh_prim(&Type::Int);
+        let d = self.fresh_prim(&Type::Int);
+        let valid = self.valid_month_day(y, m, d);
+        let encoded = self.days_from_civil(y, m, d);
+        let equal = self.t.eq(days, encoded);
+        self.axioms.extend([valid, equal]);
+        self.calendar.insert(days, (y, m, d));
+        (y, m, d)
+    }
+
+    /// Ordering day numbers is equivalent to ordering (month index, day). Give Z3 the
+    /// linear comparison for pairs already compared, even if the comparison came first.
+    fn calendar_order(&mut self) {
+        if self.calendar.len() < 2 {
+            return;
+        }
+        for i in 0..self.t.nodes.len() {
+            let Node::App(op @ (Op::Lt | Op::Le), args) = &self.t.nodes[i] else { continue };
+            let (Some(&a), Some(&b)) = (self.calendar.get(&args[0]), self.calendar.get(&args[1])) else { continue };
+            let strict = *op == Op::Lt;
+            // A stride of 32 keeps even the 31st before day 1 of the next month.
+            let mut key = |(y, m, d)| {
+                let year = self.t.mul_int(y, 12);
+                let month = self.t.add(year, m);
+                let base = self.t.mul_int(month, 32);
+                (month, self.t.add(base, d))
+            };
+            let ((ma, ka), (mb, kb)) = (key(a), key(b));
+            let cmp = self.t.compare(ka, kb, strict);
+            self.axioms.push(self.t.eq(TermId(i as u32), cmp));
+            // Equal month indices imply the same last day, including leap February.
+            let same = self.t.eq(ma, mb);
+            let different = self.t.not(same);
+            let end_a = self.days_in_month(a.0, a.1);
+            let end_b = self.days_in_month(b.0, b.1);
+            let equal = self.t.eq(end_a, end_b);
+            self.axioms.push(self.t.or([different, equal]));
+        }
     }
 
     /// Year in -9999..=9999, month 1..=12, day within the month (Gregorian leap years).
     fn valid_date(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
+        let min = self.t.int(-value::MAX_YEAR);
+        let max = self.t.int(value::MAX_YEAR);
+        let lo = self.t.le(min, y);
+        let hi = self.t.le(y, max);
+        let valid = self.valid_month_day(y, m, d);
+        self.t.and([lo, hi, valid])
+    }
+
+    fn valid_month_day(&mut self, y: TermId, m: TermId, d: TermId) -> TermId {
         let t = &mut self.t;
         let mut conds = Vec::new();
-        for (lo, x, hi) in [(-9999, y, 9999), (1, m, 12), (1, d, 31)] {
+        for (lo, x, hi) in [(1, m, 12), (1, d, 31)] {
             let lo = t.int(lo);
             let hi = t.int(hi);
             conds.push(t.le(lo, x));
@@ -2260,20 +2307,27 @@ impl<'p> Ctx<'p> {
     }
 
     /// `add_months(d, n)`: same day `n` months later, clamped to the end of a shorter month.
-    fn add_months(&mut self, date: TermId, n: TermId) -> TermId {
+    fn add_months(&mut self, date: TermId, n: TermId, span: Span) -> TermId {
         let (y, m, d) = self.civil_from_days(date);
         let t = &mut self.t;
-        let y12 = t.mul_int(y, 12);
-        let total = t.add(y12, m);
-        let total = t.add_int(total, -1);
+        let total = t.add_int(m, -1);
         let total = t.add(total, n);
-        let y2 = t.idiv(total, 12);
+        let years = t.idiv(total, 12);
+        let y2 = t.add(y, years);
+        let min = t.int(-value::MAX_YEAR);
+        let max = t.int(value::MAX_YEAR);
+        let low = t.lt(y2, min);
+        let high = t.lt(max, y2);
+        let bad = t.or([low, high]);
         let m2 = t.imod(total, 12);
         let m2 = t.add_int(m2, 1);
+        self.fail(ErrorKind::Date, span, bad);
         let dim = self.days_in_month(y2, m2);
         let shorter = self.t.lt(dim, d);
         let d2 = self.t.ite(shorter, dim, d);
-        self.days_from_civil(y2, m2, d2)
+        let days = self.days_from_civil(y2, m2, d2);
+        self.calendar.insert(days, (y2, m2, d2));
+        days
     }
 
     // ---- values ----

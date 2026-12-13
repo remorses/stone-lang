@@ -529,7 +529,7 @@ impl<'p> Evaluator<'p> {
                 let y = self.eval_int(arg(0)?, frame)?;
                 let m = self.eval_int(arg(1)?, frame)?;
                 let d = self.eval_int(arg(2)?, frame)?;
-                let parts = (y.to_i64(), m.to_u32(), d.to_u32());
+                let parts = (y.to_i64().filter(|y| (-value::MAX_YEAR..=value::MAX_YEAR).contains(y)), m.to_u32(), d.to_u32());
                 let (Some(y), Some(m), Some(d)) = parts else {
                     return Err(fail("date", format!("date({y}, {m}, {d}) is not a valid date"), span));
                 };
@@ -544,13 +544,13 @@ impl<'p> Evaluator<'p> {
                     return Err(internal("add_months of a non-date", span));
                 };
                 let n = self.eval_int(arg(1)?, frame)?;
-                let Some(n) = n.to_i64().filter(|n| n.unsigned_abs() <= 120_000) else {
+                let Some(n) = n.to_i64().filter(|n| (-value::MAX_MONTH_SHIFT..=value::MAX_MONTH_SHIFT).contains(n)) else {
                     return Err(fail("range", format!("add_months by {n} months is out of range"), span));
                 };
                 let (y, m, dd) = value::civil_from_days(d);
                 let total = y * 12 + (m as i64 - 1) + n;
                 let (ny, nm) = (total.div_euclid(12), (total.rem_euclid(12) + 1) as u32);
-                Ok(Value::Date(value::days_from_civil(ny, nm, dd.min(value::days_in_month(ny, nm)))))
+                checked_date(Some(value::days_from_civil(ny, nm, dd.min(value::days_in_month(ny, nm)))), span)
             }
             Builtin::Year | Builtin::Month | Builtin::Day => {
                 let Value::Date(d) = self.eval(arg(0)?, frame)? else {
@@ -635,8 +635,8 @@ fn pick(a: Value, b: Value, want: Ordering, span: Span) -> R<Value> {
 
 /// Date range: years -9999 to 9999, so day arithmetic cannot overflow `civil_from_days`.
 fn checked_date(days: Option<i64>, span: Span) -> R<Value> {
-    let min = value::days_from_civil(-9999, 1, 1);
-    let max = value::days_from_civil(9999, 12, 31);
+    let min = value::days_from_civil(-value::MAX_YEAR, 1, 1);
+    let max = value::days_from_civil(value::MAX_YEAR, 12, 31);
     match days.filter(|d| (min..=max).contains(d)) {
         Some(d) => Ok(Value::Date(d)),
         None => Err(fail("date", "date out of range (years -9999 to 9999)", span)),

@@ -4,6 +4,9 @@ use crate::ir::{self, EnumId, RecordId};
 use num_bigint::BigInt;
 use num_rational::BigRational;
 
+pub(crate) const MAX_YEAR: i64 = 9999;
+pub(crate) const MAX_MONTH_SHIFT: i64 = 120_000;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Bool(bool),
@@ -156,13 +159,14 @@ const MAX_EXPONENT: u32 = 1000;
 
 /// `"YYYY-MM-DD"` to days since 1970; rejects impossible days like `2025-02-30`.
 pub fn parse_date(text: &str) -> Option<i64> {
-    let mut parts = text.splitn(3, '-');
-    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
-    if y.len() != 4 || m.len() != 2 || d.len() != 2 {
+    let mut parts = text.rsplitn(3, '-');
+    let (d, m, y) = (parts.next()?, parts.next()?, parts.next()?);
+    let year_digits = y.strip_prefix('-').unwrap_or(y);
+    if !(3..=4).contains(&year_digits.len()) || (y == year_digits && y.len() != 4) || m.len() != 2 || d.len() != 2 {
         return None;
     }
     let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
-    if !digits(y) || !digits(m) || !digits(d) {
+    if !digits(year_digits) || !digits(m) || !digits(d) {
         return None;
     }
     let (y, m, d): (i64, u32, u32) = (y.parse().ok()?, m.parse().ok()?, d.parse().ok()?);

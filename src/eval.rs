@@ -21,6 +21,23 @@ const STACK_SIZE: usize = 64 << 20;
 /// Longest list `range(a, b)` may build.
 pub const MAX_RANGE: usize = 1_000_000;
 
+/// Every run-time error code accepted by `fails(expr, "kind")` in `test` blocks.
+pub const ERROR_CODES: &[&str] = &[
+    "conflict",
+    "gap",
+    "missing-key",
+    "assert",
+    "assume",
+    "invariant",
+    "repealed",
+    "division",
+    "recursion",
+    "empty",
+    "date",
+    "range",
+    "cycle",
+];
+
 /// One evaluated rule group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GroupTrace {
@@ -87,6 +104,26 @@ pub fn constant(program: &Program, id: ConstId) -> Result<Value, EvalError> {
     Evaluator::new(program).constant(id)
 }
 
+/// Run one `test` block.
+pub fn run_test(program: &Program, test: &crate::ir::Test) -> Result<(), EvalError> {
+    let mut ev = Evaluator {
+        program,
+        consts: vec![ConstState::Todo; program.consts.len()],
+        trace: Trace::default(),
+        trace_slots: HashMap::new(),
+        depth: 0,
+        group_depth: 0,
+        comptime: false,
+        in_test: true,
+        today: test.at,
+    };
+    ev.on_big_stack(|ev| {
+        let mut frame = Frame { func: None, locals: vec![None; test.locals.len()] };
+        ev.exec_block(&test.body, &mut frame)?;
+        Ok(())
+    })
+}
+
 /// Rule tables and citations are needed before functions and amendments are lowered.
 pub(crate) fn comptime(program: &Program, expr: &Expr) -> R<Value> {
     let mut ev = Evaluator::new(program);
@@ -111,8 +148,11 @@ pub struct Evaluator<'p> {
     /// Rule groups being evaluated: the trace depth of the next group.
     group_depth: usize,
     comptime: bool,
+    /// True while running a `test` block: adds comparison values to failed `assert`s.
+    in_test: bool,
     /// The date of application: `today()`, and which versions are in force.
-    today: i64,
+    /// `None` in a `test` block without `at`: reaching `today()` or a dated law is an error.
+    today: Option<i64>,
 }
 
 struct Frame {
@@ -152,8 +192,15 @@ impl<'p> Evaluator<'p> {
             depth: 0,
             group_depth: 0,
             comptime: false,
-            today,
+            in_test: false,
+            today: Some(today),
         }
+    }
+
+    fn require_today(&self, span: Span) -> R<i64> {
+        self.today.ok_or_else(|| {
+            fail("no-date", "this test reaches `today()` or a dated law; add `at date(YYYY, M, D)` to the test", span)
+        })
     }
 
     /// Run `func` with `args` and return its value and the trace of this call.
@@ -333,21 +380,22 @@ impl<'p> Evaluator<'p> {
         if f.versions.is_empty() && f.in_force.always() {
             return Ok(id);
         }
+        let today_days = self.require_today(span)?;
         let mut repealed = None;
         for &r in &f.in_force.repealed_by {
             match self.invoke(r, vec![], span)? {
-                Value::Date(d) if d <= self.today => repealed = repealed.or(Some((r, d))),
+                Value::Date(d) if d <= today_days => repealed = repealed.or(Some((r, d))),
                 Value::Date(_) => {}
                 other => return Err(internal(format!("repeal date {other:?}"), span)),
             }
         }
         let versions = if f.versions.is_empty() { std::slice::from_ref(&f.id) } else { f.versions.as_slice() };
         if repealed.is_none()
-            && let Some(v) = versions.iter().find(|v| self.program.func(**v).in_force.contains(self.today))
+            && let Some(v) = versions.iter().find(|v| self.program.func(**v).in_force.contains(today_days))
         {
             return Ok(*v);
         }
-        let today = value::format_date(self.today);
+        let today = value::format_date(today_days);
         let mut d = Diagnostic::error("repealed", format!("`{}` is not in force on {today}", f.name), span);
         match repealed {
             Some((r, day)) => d = d.with_note(format!("repealed from {} by `{}`", value::format_date(day), self.program.func(r).qualified)),
@@ -404,6 +452,46 @@ impl<'p> Evaluator<'p> {
             }
             Stmt::Rules(group) => Ok(Flow::Return(self.eval_group(group, frame)?)),
             Stmt::Assert { cond, message, span } => {
+                if self.in_test {
+                    match &cond.kind {
+                        ExprKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge), lhs, rhs } => {
+                            let l = self.eval(lhs, frame)?;
+                            let r = self.eval(rhs, frame)?;
+                            let holds = match binary(*op, l.clone(), r.clone(), cond.span)? {
+                                Value::Bool(b) => b,
+                                other => return Err(internal(format!("expected a Bool, found {other:?}"), cond.span)),
+                            };
+                            if holds {
+                                return Ok(Flow::Next);
+                            }
+                            let msg = match self.eval_message(message.as_ref(), frame)? {
+                                Some(m) => format!("assertion failed: {m}"),
+                                None => "assertion failed".into(),
+                            };
+                            let cur = Some(self.program.currency(span.file));
+                            let ls = value::format_value_with_currency(self.program, &lhs.ty, &l, cur);
+                            let rs = value::format_value_with_currency(self.program, &rhs.ty, &r, cur);
+                            let d = Diagnostic::error("assert", msg, *span).with_note(format!("left: {ls}, right: {rs}"));
+                            return Err(EvalError::Failed(d));
+                        }
+                        ExprKind::Fails { expr, kind } => {
+                            let (ok, detail) = self.eval_fails(expr, kind.as_deref(), *span, frame)?;
+                            if ok {
+                                return Ok(Flow::Next);
+                            }
+                            let msg = match self.eval_message(message.as_ref(), frame)? {
+                                Some(m) => format!("assertion failed: {m}"),
+                                None => "assertion failed".into(),
+                            };
+                            let mut d = Diagnostic::error("assert", msg, *span);
+                            if let Some(note) = detail {
+                                d = d.with_note(note);
+                            }
+                            return Err(EvalError::Failed(d));
+                        }
+                        _ => {}
+                    }
+                }
                 if self.eval_bool(cond, frame)? {
                     Ok(Flow::Next)
                 } else {
@@ -635,6 +723,10 @@ impl<'p> Evaluator<'p> {
                     other => Err(internal(format!("indexing {other:?}"), span)),
                 }
             }
+            ExprKind::Fails { expr, kind } => {
+                let (ok, _) = self.eval_fails(expr, kind.as_deref(), span, frame)?;
+                Ok(Value::Bool(ok))
+            }
             ExprKind::Aggregate { agg, var, iter, cond, elem } => {
                 let items = match self.eval(iter, frame)? {
                     Value::List(items) => items,
@@ -765,7 +857,7 @@ impl<'p> Evaluator<'p> {
                 };
                 Ok(Value::Date(value::end_of_month(d)))
             }
-            Builtin::Today => Ok(Value::Date(self.today)),
+            Builtin::Today => Ok(Value::Date(self.require_today(span)?)),
             Builtin::Year | Builtin::Month | Builtin::Day => {
                 let Value::Date(d) = self.eval(arg(0)?, frame)? else {
                     return Err(internal(format!("{op:?} of a non-date"), span));
@@ -816,6 +908,37 @@ impl<'p> Evaluator<'p> {
 
     // The helpers below are apart from `eval` and `builtin` so their locals do not grow the
     // stack frame of every recursive call (debug builds do not share frame slots between arms).
+
+    #[inline(never)]
+    fn eval_fails(&mut self, expr: &Expr, kind: Option<&str>, span: Span, frame: &mut Frame) -> R<(bool, Option<String>)> {
+        let saved_depth = self.depth;
+        let saved_group_depth = self.group_depth;
+        let res = self.eval(expr, frame);
+        self.depth = saved_depth;
+        self.group_depth = saved_group_depth;
+        match res {
+            Ok(v) => {
+                let cur = Some(self.program.currency(span.file));
+                let shown = value::format_value_with_currency(self.program, &expr.ty, &v, cur);
+                let expected = match kind {
+                    Some(k) => format!("error {k:?}"),
+                    None => "an error".into(),
+                };
+                Ok((false, Some(format!("expected {expected}, but expression returned {shown}"))))
+            }
+            Err(e) => {
+                let code = e.diagnostic().code;
+                if matches!(code, "internal" | "no-date") {
+                    return Err(e);
+                }
+                match kind {
+                    None => Ok((true, None)),
+                    Some(want) if code == want => Ok((true, None)),
+                    Some(want) => Ok((false, Some(format!("expected error {want:?}, got {code:?} ({})", e.diagnostic().message)))),
+                }
+            }
+        }
+    }
 
     #[inline(never)]
     fn replace(&mut self, base: &Expr, fields: &[(u32, Expr)], span: Span, frame: &mut Frame) -> R<Value> {

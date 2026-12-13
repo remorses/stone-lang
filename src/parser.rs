@@ -256,8 +256,11 @@ impl Parser<'_> {
             T::From => self.import().map(Item::Import),
             T::Class => self.class(),
             T::At | T::Def => self.func().map(Item::Func),
+            _ if self.at_name() && self.text(self.tok().span) == "test" && !matches!(self.nth(1), T::Assign | T::Colon) => {
+                self.test_def().map(Item::Test)
+            }
             _ if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) => self.constant().map(Item::Const),
-            _ => Err(self.expected("`from`, `class`, `def`, a decorator or `NAME = value`")),
+            _ => Err(self.expected("`from`, `class`, `def`, `test`, a decorator or `NAME = value`")),
         }
     }
 
@@ -399,6 +402,21 @@ impl Parser<'_> {
         let (doc, body) = self.suite(true)?;
         let span = self.span_from(start);
         Ok(FuncDef { decorators, name, params, ret, doc: doc.map(|d| d.value), body, span })
+    }
+
+    fn test_def(&mut self) -> PResult<TestDef> {
+        let start = self.bump().span;
+        let name = self.strlit("a test name string, like `test \"case\":`")?;
+        let at = if self.at_name() && self.text(self.tok().span) == "at" {
+            self.bump();
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        self.expect(T::Colon, "`:`")?;
+        let (doc, body) = self.suite(true)?;
+        let span = self.span_from(start);
+        Ok(TestDef { name, at, doc: doc.map(|d| d.value), body, span })
     }
 
     fn type_expr(&mut self) -> PResult<TypeExpr> {
@@ -964,6 +982,14 @@ fn dump_item(out: &mut String, item: &Item) {
                 line(out, 1, format!("doc {doc:?}"));
             }
             dump_stmts(out, 1, &f.body);
+        }
+        Item::Test(t) => {
+            let at = t.at.as_ref().map_or(String::new(), |e| format!(" at {}", expr(e)));
+            line(out, 0, format!("test {:?}{at}", t.name.value));
+            if let Some(doc) = &t.doc {
+                line(out, 1, format!("doc {doc:?}"));
+            }
+            dump_stmts(out, 1, &t.body);
         }
     }
 }

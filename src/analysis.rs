@@ -889,7 +889,7 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
             }
             walk_expr(elem, true, out);
         }
-        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) => {
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) | ExprKind::Fails { expr: x, .. } => {
             walk_expr(x, guarded, out)
         }
         ExprKind::Replace { base, fields } => {

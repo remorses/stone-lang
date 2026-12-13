@@ -49,6 +49,7 @@ pub struct Program {
     pub records: Vec<RecordInfo>,
     pub consts: Vec<ConstInfo>,
     pub funcs: Vec<Func>,
+    pub tests: Vec<Test>,
     pub explores: std::collections::HashSet<FuncId>,
 }
 
@@ -129,6 +130,18 @@ pub struct ConstInfo {
     pub ty: Type,
     /// Constants may refer to earlier constants but not to functions with parameters.
     pub value: Expr,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub struct Test {
+    pub name: String,
+    pub module: String,
+    pub file: crate::diag::FileId,
+    /// Optional fixed date of application (`at <Date>`), in days since 1970.
+    pub at: Option<i64>,
+    pub locals: Vec<Local>,
+    pub body: Block,
     pub span: Span,
 }
 
@@ -336,6 +349,8 @@ pub enum ExprKind {
     Index { base: Box<Expr>, index: Box<Expr> },
     /// `agg(elem for var in iter if cond)`
     Aggregate { agg: Agg, var: LocalId, iter: Box<Expr>, cond: Option<Box<Expr>>, elem: Box<Expr> },
+    /// `fails(expr)` or `fails(expr, "kind")`: only inside `test` blocks.
+    Fails { expr: Box<Expr>, kind: Option<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

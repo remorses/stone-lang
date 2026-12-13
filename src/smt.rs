@@ -1947,6 +1947,7 @@ impl<'p> Ctx<'p> {
             }
             ExprKind::Index { base, index } => self.index(base, index, &e.ty, e.span),
             ExprKind::Aggregate { agg, var, iter, cond, elem } => self.aggregate(*agg, *var, iter, cond.as_deref(), elem, &e.ty, e.span),
+            ExprKind::Fails { .. } => self.unknown(&e.ty, "internal: `fails` outside a test"),
         }
     }
 

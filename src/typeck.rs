@@ -34,6 +34,7 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
     }
     c.apply_amendments();
     c.resolve_beats();
+    c.lower_tests();
     c.check_timeless_consts();
     c.p.currencies = c.currency.into_iter().map(|(file, (currency, _))| {
         (file, match currency { ast::Currency::Usd => '$', ast::Currency::Eur => '€' })
@@ -44,6 +45,7 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
 const BUILTINS: &[&str] = &[
     "min", "max", "abs", "floor", "ceil", "round", "len", "range", "date", "year", "month", "day", "must", "may",
     "must_not", "add_months", "sum", "any", "all", "count", "today", "months_between", "end_of_month", "replace",
+    "fails",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -110,6 +112,7 @@ enum Ctx {
     Const,
     Func,
     Check,
+    Test,
 }
 
 /// Lowering state of one function body or constant.
@@ -179,6 +182,7 @@ struct Checker<'a> {
     consts: Vec<ConstSlot<'a>>,
     funcs: Vec<FuncSlot<'a>>,
     record_defs: Vec<(&'a ast::RecordDef, usize)>,
+    test_defs: Vec<(&'a ast::TestDef, usize)>,
     /// `beats` cites of each function's rule group, parallel to its rules; resolved after amendments.
     beats: Vec<Vec<Citations>>,
     /// Functions defined under one name in one module (candidate versions), in declaration order.
@@ -199,6 +203,7 @@ impl<'a> Checker<'a> {
             consts: vec![],
             funcs: vec![],
             record_defs: vec![],
+            test_defs: vec![],
             beats: vec![],
             version_groups: vec![],
             currency: Default::default(),
@@ -285,6 +290,15 @@ impl<'a> Checker<'a> {
                                 }
                             }
                             _ => self.define(mi, &f.name, Def::Func(id)),
+                        }
+                    }
+                    ast::Item::Test(t) => {
+                        if let Some((prev, _)) = self.test_defs.iter().find(|(prev, pmi)| *pmi == mi && prev.name.value == t.name.value) {
+                            let d = Diagnostic::error("name", format!("test {:?} is defined twice in this module", t.name.value), t.name.span)
+                                .with_label(prev.name.span, "first defined here");
+                            self.diags.push(d);
+                        } else {
+                            self.test_defs.push((t, mi));
                         }
                     }
                 }
@@ -939,6 +953,8 @@ impl<'a> Checker<'a> {
                 let (mut block, _) = self.lower_stmts(b, &stmts[..k]);
                 if b.ctx == Ctx::Check {
                     self.err("rule", "`@check` functions cannot contain rules", head(&stmts[k]));
+                } else if b.ctx == Ctx::Test {
+                    self.err("rule", "`test` blocks cannot contain rules", head(&stmts[k]));
                 } else {
                     let group = self.lower_rule_group(b, fi, &stmts[k..]);
                     block.push(ir::Stmt::Rules(group));
@@ -1129,6 +1145,11 @@ impl<'a> Checker<'a> {
                     self.infer(b, value);
                     return true;
                 }
+                if b.ctx == Ctx::Test {
+                    self.err("return", "`test` blocks do not return a value", *span);
+                    self.infer(b, value);
+                    return true;
+                }
                 let ret = b.ret.clone();
                 let value = self.check(b, value, &ret);
                 out.push(ir::Stmt::Return(value));
@@ -1200,7 +1221,9 @@ impl<'a> Checker<'a> {
                 false
             }
             ast::Stmt::Assume { cond, message, span } => {
-                if b.ctx != Ctx::Check && !b.at_start {
+                if b.ctx == Ctx::Test {
+                    self.err("syntax", "`test` blocks cannot contain `assume`", *span);
+                } else if b.ctx != Ctx::Check && !b.at_start {
                     self.err("syntax", "a precondition `assume` must come at the start of the function", *span);
                 }
                 let cond = self.check(b, cond, &Type::Bool);
@@ -1418,6 +1441,55 @@ impl<'a> Checker<'a> {
                 }
                 self.beats[ti].extend_from_slice(&pending);
             }
+        }
+    }
+
+    fn lower_tests(&mut self) {
+        for ti in 0..self.test_defs.len() {
+            let (def, mi) = self.test_defs[ti];
+            let at = def.at.as_ref().and_then(|e| {
+                let mut ab = Body {
+                    module: mi,
+                    ctx: Ctx::Const,
+                    ret: Type::Unit,
+                    locals: vec![],
+                    scopes: vec![HashMap::new()],
+                    row: None,
+                    at_start: false,
+                    narrow: vec![],
+                };
+                let x = self.check(&mut ab, e, &Type::Date);
+                if has_error(&x.ty) {
+                    return None;
+                }
+                match &x.kind {
+                    K::Lit(Lit::Date(d)) => Some(*d),
+                    _ => match self.comptime(&x) {
+                        Some(value::Value::Date(d)) => Some(d),
+                        _ => None,
+                    },
+                }
+            });
+            let mut b = Body {
+                module: mi,
+                ctx: Ctx::Test,
+                ret: Type::Unit,
+                locals: vec![],
+                scopes: vec![HashMap::new()],
+                row: None,
+                at_start: false,
+                narrow: vec![],
+            };
+            let (body, _) = self.lower_body(&mut b, 0, &def.body);
+            self.p.tests.push(ir::Test {
+                name: def.name.value.clone(),
+                module: self.modules[mi].path.clone(),
+                file: self.modules[mi].file,
+                at,
+                locals: b.locals,
+                body,
+                span: def.span,
+            });
         }
     }
 
@@ -2629,11 +2701,49 @@ impl<'a> Checker<'a> {
                 builtin(op, xs, Type::Norm)
             }
             "replace" => self.replace(b, args, span),
+            "fails" => self.fails(b, args, span),
             _ => {
                 self.err("name", format!("unknown function `{name}`"), span);
                 error_expr(span)
             }
         }
+    }
+
+    /// `fails(expr)` or `fails(expr, "kind")`: only valid inside a `test` block.
+    fn fails(&mut self, b: &mut Body, args: &'a [ast::Arg], span: Span) -> ir::Expr {
+        if b.ctx != Ctx::Test {
+            self.err("type", "`fails` can only be used inside a `test` block", span);
+            for a in args {
+                self.infer(b, &a.value);
+            }
+            return error_expr(span);
+        }
+        if args.is_empty() || args.len() > 2 || args.iter().any(|a| a.name.is_some()) {
+            self.err("type", "`fails` takes an expression and an optional error kind: `fails(expr)` or `fails(expr, \"conflict\")`", span);
+            for a in args {
+                self.infer(b, &a.value);
+            }
+            return error_expr(span);
+        }
+        let expr = self.infer(b, &args[0].value);
+        let kind = if let Some(k) = args.get(1) {
+            let ke = self.check(b, &k.value, &Type::Text);
+            if has_error(&ke.ty) {
+                None
+            } else if let Some(value::Value::Text(code)) = self.comptime(&ke) {
+                if !crate::eval::ERROR_CODES.contains(&code.as_str()) {
+                    let valid = crate::eval::ERROR_CODES.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>().join(", ");
+                    self.err("type", format!("unknown error kind {code:?}; expected one of: {valid}"), k.value.span);
+                    return error_expr(span);
+                }
+                Some(code)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        mk(K::Fails { expr: Box::new(expr), kind }, Type::Bool, span)
     }
 
     /// `replace(x, field=value, ...)`: a copy of the record `x` with some fields changed.
@@ -3072,7 +3182,7 @@ fn each_sub(e: &ir::Expr, f: &mut impl FnMut(&ir::Expr)) {
     f(e);
     match &e.kind {
         K::Local(_) | K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
-        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) => each_sub(x, f),
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } => each_sub(x, f),
         K::Call { args, .. } | K::Builtin { args, .. } | K::List(args) | K::Record { fields: args, .. } => args.iter().for_each(|a| each_sub(a, f)),
         K::Replace { base, fields } => {
             each_sub(base, f);
@@ -3145,7 +3255,7 @@ fn remap_expr(e: &mut ir::Expr, map: &[LocalId]) {
     match &mut e.kind {
         K::Local(l) => *l = map[l.0 as usize],
         K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
-        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) => remap_expr(x, map),
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } => remap_expr(x, map),
         K::Replace { base, fields } => {
             remap_expr(base, map);
             fields.iter_mut().for_each(|(_, v)| remap_expr(v, map));
@@ -3239,6 +3349,11 @@ pub fn dump(p: &ir::Program) -> String {
         }
         writeln!(out, "def {}({}) -> {}{flags}", f.qualified, params.join(", "), type_name(p, &f.ret)).ok();
         Dump { p, f: Some(f), locals: &f.locals }.block(&mut out, &f.body, 1);
+    }
+    for t in &p.tests {
+        let at = t.at.map_or(String::new(), |d| format!(" at {}", value::format_date(d)));
+        writeln!(out, "test {}.{}{at}", t.module, format!("{:?}", t.name)).ok();
+        Dump { p, f: None, locals: &t.locals }.block(&mut out, &t.body, 1);
     }
     out
 }
@@ -3420,6 +3535,8 @@ impl Dump<'_> {
                 format!("{{{}}}", pairs.join(", "))
             }
             K::Index { base, index } => format!("{}[{}]", self.expr(base), self.expr(index)),
+            K::Fails { expr, kind: Some(k) } => format!("fails({}, {k:?})", self.expr(expr)),
+            K::Fails { expr, kind: None } => format!("fails({})", self.expr(expr)),
             K::Aggregate { agg, var, iter, cond, elem } => {
                 let cond = cond.as_ref().map(|c| format!(" if {}", self.expr(c))).unwrap_or_default();
                 let agg = format!("{agg:?}").to_lowercase();

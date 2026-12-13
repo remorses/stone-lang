@@ -455,13 +455,18 @@ pub fn infer_type(value: &Value) -> ir::Type {
 
 /// Short readable text of a value in Stone syntax, for diagnostics and traces: `27.5%`, `Filing.JOINT`.
 pub fn format_value(program: &ir::Program, ty: &ir::Type, value: &Value) -> String {
+    format_value_with_currency(program, ty, value, None)
+}
+
+/// Like `format_value`, optionally prefixing `Money` values with `currency` (e.g. `'$'`).
+pub fn format_value_with_currency(program: &ir::Program, ty: &ir::Type, value: &Value, currency: Option<char>) -> String {
     use ir::Type as T;
     let list = |items: Vec<String>| items.join(", ");
     match (ty, value) {
         (_, Value::Bool(b)) => if *b { "True" } else { "False" }.into(),
         (_, Value::Int(i)) => i.to_string(),
         (T::Percent, Value::Num(r)) => format_percent(r),
-        (T::Money, Value::Num(r)) => format_money(r, None),
+        (T::Money, Value::Num(r)) => format_money(r, currency),
         (_, Value::Num(r)) => format_rational(r),
         (_, Value::Text(s)) => format!("{s:?}"),
         (_, Value::Date(d)) => format_date(*d),
@@ -471,30 +476,42 @@ pub fn format_value(program: &ir::Program, ty: &ir::Type, value: &Value) -> Stri
         }
         (_, Value::Record(id, fields)) => {
             let info = program.record(*id);
-            let fields = info.fields.iter().zip(fields).map(|((name, fty), v)| format!("{name}={}", format_value(program, fty, v)));
+            let fields = info
+                .fields
+                .iter()
+                .zip(fields)
+                .map(|((name, fty), v)| format!("{name}={}", format_value_with_currency(program, fty, v, currency)));
             format!("{}({})", info.name, list(fields.collect()))
         }
         (_, Value::Opt(None)) => "None".into(),
-        (T::Optional(inner), Value::Opt(Some(v))) => format_value(program, inner, v),
-        (_, Value::Opt(Some(v))) => format_value(program, &infer_type(v), v),
-        (T::List(elem), Value::List(items)) => format!("[{}]", list(items.iter().map(|v| format_value(program, elem, v)).collect())),
+        (T::Optional(inner), Value::Opt(Some(v))) => format_value_with_currency(program, inner, v, currency),
+        (_, Value::Opt(Some(v))) => format_value_with_currency(program, &infer_type(v), v, currency),
+        (T::List(elem), Value::List(items)) => {
+            format!("[{}]", list(items.iter().map(|v| format_value_with_currency(program, elem, v, currency)).collect()))
+        }
         (T::Dict(kty, vty), Value::Dict(pairs)) => {
-            let pairs = pairs.iter().map(|(k, v)| format!("{}: {}", format_value(program, kty, k), format_value(program, vty, v)));
+            let pairs = pairs.iter().map(|(k, v)| {
+                format!(
+                    "{}: {}",
+                    format_value_with_currency(program, kty, k, currency),
+                    format_value_with_currency(program, vty, v, currency)
+                )
+            });
             format!("{{{}}}", list(pairs.collect()))
         }
-        (_, Value::List(_) | Value::Dict(_)) => format_value(program, &infer_type(value), value),
+        (_, Value::List(_) | Value::Dict(_)) => format_value_with_currency(program, &infer_type(value), value, currency),
         (_, Value::Norm(n)) => {
             let kind = match n.kind {
                 NormKind::Must => "must",
                 NormKind::May => "may",
                 NormKind::MustNot => "must_not",
             };
-            let mut args = vec![format_value(program, &n.who.0, &n.who.1), format!("{:?}", n.action)];
+            let mut args = vec![format_value_with_currency(program, &n.who.0, &n.who.1, currency), format!("{:?}", n.action)];
             if let Some(by) = n.by {
                 args.push(format!("by={}", format_date(by)));
             }
             if let Some((ty, c)) = &n.consequence {
-                args.push(format!("else_={}", format_value(program, ty, c)));
+                args.push(format!("else_={}", format_value_with_currency(program, ty, c, currency)));
             }
             format!("{kind}({})", list(args))
         }

@@ -1,0 +1,178 @@
+"""Executable scenarios for the California residential lease (`lease.stone`, `california.stone`, `move_out.stone`)."""
+
+from contracts.ca_lease.lease import Lease, security_due, nonrefundable, late_fee, max_new_rent, return_deadline
+from contracts.ca_lease.california import security_overpaid, rent_overcharge
+from contracts.ca_lease.move_out import LatePayment, MoveOut, settle, settle_if_bad_faith
+from us.ca.civ.s1950_5 import OwnerKind, Landlord, Deduction, DeductionKind
+from us.ca.civ.s1947_12 import Region, Published, CpiTable, Property, RentPeriod, Increase
+from us.ca.civ.s1671 import Estimate
+
+CORPORATE_LANDLORD = Landlord(
+    name="Pacific Crest Apartments, Inc.",
+    kind=CORPORATION,
+    rental_properties=6,
+    units_offered=240,
+)
+
+SMALL_LANDLORD = Landlord(
+    name="Daniel Ortiz",
+    kind=NATURAL_PERSON,
+    rental_properties=1,
+    units_offered=1,
+)
+
+MAYA_UNIT = Property(
+    region=LOS_ANGELES,
+    owner=CORPORATE_LANDLORD,
+    occupancy_certificate=date(1998, 5, 1),
+    separately_alienable=False,
+    exemption_notice=False,
+    affordable=False,
+    dormitory=False,
+    stricter_local_control=False,
+    owner_occupied_duplex=False,
+)
+
+MAYA_LEASE = Lease(
+    tenant="Maya Chen",
+    unit=MAYA_UNIT,
+    start=date(2024, 9, 1),
+    term_months=12,
+    monthly_rent=$2_800,
+    deposit=$5_600,
+    cleaning_fee=$350,
+    pet_fee=$300,
+    advance_rent=$0,
+    furnished=False,
+    waterbed=False,
+    service_member=False,
+    late_first=$100,
+    late_per_day=$20,
+    late_cap=$300,
+    late_fee_estimate=Estimate(impracticable=False, reasonable_endeavor=False, unreasonable_when_made=False),
+)
+
+CPI = CpiTable(
+    los_angeles={
+        2023: Published(april=320.089, march=317.873),
+        2024: Published(april=332.572, march=330.671),
+        2025: Published(april=342.565, march=340.648),
+        2026: Published(april=355.166, march=352.221),
+    },
+    riverside={},
+    san_diego={
+        2024: Published(april=None, march=370.858),
+        2025: Published(april=None, march=384.880),
+    },
+    san_francisco={},
+    california={},
+)
+
+INCREASE_2025 = Increase(
+    current_rent=$2_800,
+    new_rent=$3_080,
+    history=[
+        RentPeriod(start=date(2024, 9, 1), end=date(2024, 10, 1), gross=$2_800, concession=$500),
+        RentPeriod(start=date(2024, 10, 1), end=date(2025, 9, 1), gross=$2_800, concession=$0),
+    ],
+    prior_increases=[],
+    initial_rate=False,
+)
+
+
+test "Maya pays a deposit of one month after AB 12" at date(2024, 8, 15):
+    assert security_due(MAYA_LEASE) == $2_800, "AB 12 caps security at one month's rent"
+    assert security_overpaid(MAYA_LEASE) == $3_450
+
+
+test "Before AB 12 the deposit cap is two months" at date(2024, 6, 20):
+    assert security_due(MAYA_LEASE) == $5_600
+    assert security_overpaid(MAYA_LEASE) == $650
+
+
+test "Small landlord exception and service member override under AB 12" at date(2024, 8, 15):
+    small_unit = replace(MAYA_UNIT, owner=SMALL_LANDLORD)
+    small = replace(MAYA_LEASE, unit=small_unit)
+    assert security_due(small) == $5_600, "small landlord may collect up to two months"
+    service = replace(small, service_member=True)
+    assert security_due(service) == $2_800, "service member stays capped at one month"
+    waterbed = replace(MAYA_LEASE, waterbed=True)
+    assert security_due(waterbed) == $4_200, "waterbed adds half a month"
+
+
+test "Advance rent of six months triggers the statutory conflict in §1950.5(c)" at date(2024, 8, 15):
+    prepaid = replace(MAYA_LEASE, unit=replace(MAYA_UNIT, owner=SMALL_LANDLORD), cleaning_fee=$0, pet_fee=$0, advance_rent=$16_800)
+    assert fails(security_due(prepaid), "conflict")
+
+
+test "Non-refundable fees are void under §1950.5(n)":
+    assert nonrefundable(MAYA_LEASE) == $0
+
+
+test "Late fees require §1671(d) proof and respect grace days and cap":
+    assert late_fee(MAYA_LEASE, 8) == $0, "no §1671(d) proof makes Lease §5 void"
+    proven = replace(MAYA_LEASE, late_fee_estimate=Estimate(impracticable=True, reasonable_endeavor=True, unreasonable_when_made=False))
+    assert late_fee(proven, 3) == $0, "within three-day grace period"
+    assert late_fee(proven, 8) == $200
+    assert late_fee(proven, 20) == $300, "capped at $300"
+
+
+test "AB 1482 caps the September 2025 rent increase at 8% in Los Angeles" at date(2025, 9, 1):
+    assert max_new_rent(MAYA_LEASE, INCREASE_2025, CPI) == $3_024
+    assert rent_overcharge(MAYA_LEASE, INCREASE_2025, CPI) == $56
+
+
+test "Lease §6 blocks any rent increase during the first twelve months" at date(2025, 7, 1):
+    assert max_new_rent(MAYA_LEASE, INCREASE_2025, CPI) == $2_800
+
+
+test "Missing regional CPI entry fails with missing-key" at date(2025, 9, 1):
+    fresno = replace(MAYA_LEASE, unit=replace(MAYA_UNIT, region=ELSEWHERE))
+    assert fails(max_new_rent(fresno, INCREASE_2025, CPI), "missing-key")
+
+
+test "New building is exempt from AB 1482 and pays Lease §6's 10%" at date(2025, 9, 1):
+    new_unit = replace(MAYA_UNIT, occupancy_certificate=date(2015, 6, 1))
+    assert max_new_rent(replace(MAYA_LEASE, unit=new_unit), INCREASE_2025, CPI) == $3_080
+
+
+test "AB 1482 sunsets on 1 January 2030" at date(2030, 3, 1):
+    inc = Increase(current_rent=$3_300, new_rent=$3_630, history=[], prior_increases=[], initial_rate=False)
+    assert max_new_rent(MAYA_LEASE, inc, CPI) == $3_630
+    assert fails(rent_overcharge(MAYA_LEASE, inc, CPI), "repealed")
+
+
+test "Invalid CPI index breaks record invariant" at date(2025, 9, 1):
+    assert fails(Published(april=-1, march=330.671), "invariant")
+
+
+test "Move-out settlement applies 21-day deadline, reasonable deductions and bad faith" at date(2026, 4, 1):
+    assert return_deadline(MAYA_LEASE, date(2026, 3, 31)) == date(2026, 4, 21)
+    move_out = MoveOut(
+        vacated=date(2026, 3, 31),
+        security_paid=$6_250,
+        deductions=[
+            Deduction(kind=PROFESSIONAL_CLEANING, what="carpet", amount=$250, reasonable=$250, necessary=False),
+            Deduction(kind=DAMAGE, what="wall hole", amount=$180, reasonable=$150, necessary=True),
+            Deduction(kind=WEAR_AND_TEAR, what="repaint", amount=$900, reasonable=$0, necessary=False),
+            Deduction(kind=CLEANING, what="oven", amount=$80, reasonable=$80, necessary=True),
+        ],
+        late_payments=[LatePayment(due=date(2024, 10, 1), paid=date(2024, 10, 9))],
+        bad_faith=False,
+    )
+    s = settle(MAYA_LEASE, move_out)
+    assert s.deadline == date(2026, 4, 21)
+    assert s.kept_for_items == $230
+    assert s.kept_for_late_fees == $0
+    assert s.refund == $6_020
+    assert s.documents_required
+    assert s.charges_wear_and_tear
+    assert not s.all_claims_reasonable
+    assert s.max_statutory_damages == $12_500
+    bad = settle_if_bad_faith(MAYA_LEASE, move_out)
+    assert bad.refund == $6_250, "bad faith forfeits all claims"
+
+
+test "Move-out before the vacated date breaks the precondition" at date(2026, 3, 15):
+    move_out = MoveOut(vacated=date(2026, 3, 31), security_paid=$6_250, deductions=[], late_payments=[], bad_faith=False)
+    assert fails(settle(MAYA_LEASE, move_out), "assume")

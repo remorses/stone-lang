@@ -19,6 +19,7 @@ pub enum Item {
     Record(RecordDef),
     Const(ConstDef),
     Func(FuncDef),
+    Test(TestDef),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +88,16 @@ pub struct FuncDef {
     pub params: Vec<Param>,
     /// `None` when there is no `-> Type` (only for `@check` functions).
     pub ret: Option<TypeExpr>,
+    pub doc: Option<String>,
+    pub body: Vec<Stmt>,
+    pub span: Span,
+}
+
+/// `test "name" [at date_expr]:`
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestDef {
+    pub name: StrLit,
+    pub at: Option<Expr>,
     pub doc: Option<String>,
     pub body: Vec<Stmt>,
     pub span: Span,

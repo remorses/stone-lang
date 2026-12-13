@@ -72,6 +72,8 @@ Item order inside a module does not matter. Names must be unique per module, **e
 | Exploration        | `@explore` above `def name(p: Type, ...):`   | Z3 Optimize min/max search with witnesses                                                               |
 | Amendment          | `@amends(t1, t2)` above `def`                | Merges a rule group into one or more targets                                                            |
 | Repeal             | `@repeals(target)` above `def f() -> Date:`  | Ends all versions of `target` from the returned date                                                    |
+| Expected finding   | `@expect("gap", "reason")` above `def`, a constant or a `rule` | Accepts one kind of `stone check` finding on that item, with the reason        |
+| Test               | `test "name" [at date(...)]:`                | Concrete case run by `stone test`                                                                       |
 
 ## Statements
 

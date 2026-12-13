@@ -1,0 +1,7 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from brackets import marginal_rate
+
+
+test "brackets.mid marginal_rate":
+    assert marginal_rate($40_000, SINGLE) == 35%

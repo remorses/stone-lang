@@ -84,17 +84,27 @@ stone check --merge <result.json>... [--json file]
 
 `stone check` prints to **stdout**:
 
-1. All Error and Warning diagnostics in the named files.
-2. One `proved: <name>` line for each proved `@check` function.
-3. One `explore <func> minimum/maximum: ...` line for each `@explore` query.
-4. The summary line:
+1. All Error and Warning diagnostics in the named files: findings without a matching `@expect`, and unused `@expect`s.
+2. One `expected <kind> in `<function>` (<file>:<line>): <reason>` line for each accepted finding.
+3. One `proved: <name>` line for each proved `@check` function.
+4. One `explore <func> minimum/maximum: ...` line for each `@explore` query.
+5. The summary line, with the expected and unexpected findings:
 
 ```text
-proved: ab12_caps_at_one_month
 explore increase.increase_range minimum: explored: $25 (witness: l = Lease(rent=$500, subsidized=True))
 explore increase.increase_range maximum: explored: $400 (witness: l = Lease(rent=$4,000, subsidized=False))
-8 queries: 4 proved, 0 failed, 0 unknown, 4 explored
+explore increase.unbounded_rent minimum: explored: $50 (witness: rent = $500)
+explore increase.unbounded_rent maximum: explored: unbounded
+8 queries: 4 proved, 0 failed, 0 unknown, 4 explored; 0 expected, 0 unexpected
 ```
+
+## `stone test`
+
+```bash
+stone test [file.stone...] [--root dir] [--filter text]
+```
+
+Runs the `test` blocks of the named files (default: every `.stone` file under `--root`) and prints one `PASS` or `FAIL` line per test, then `N passed, M failed`. It exits with `1` when a test fails. Expected outputs of a law live in `test` blocks; expected findings live in `@expect` decorators, checked by `stone check`.
 
 ## Answer cache
 
@@ -184,6 +194,6 @@ A shard job fails when its own units have errors, so the cache and upload steps 
 
 | Code | Meaning                                                                                                                                                                                           |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success (`stone run` returned a value; `stone check` had zero Error diagnostics — warnings like `[dead-rule]`, `[version-gap]`, `[spent-amendment]`, `[unknown]` and `@explore` results exit `0`) |
-| `1`  | Compile error, runtime error, bad JSON input, missing Z3, one or more Error diagnostics from `stone check`, or `--merge` results that do not fit together                                         |
+| `0`  | Success (`stone run` returned a value; `stone check` proved every `@check` and every failed or unknown finding has a matching `@expect`; `[spent-amendment]` warnings and `@explore` results exit `0`) |
+| `1`  | Compile error, runtime error, bad JSON input, a finding without `@expect` or an unused `@expect` in `stone check`, or `--merge` results that do not fit together                                 |
 | `2`  | Invalid CLI usage, bad `--at` date, or unknown option (`-h` / `--help` exits `2`)                                                                                                                 |

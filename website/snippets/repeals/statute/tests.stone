@@ -1,0 +1,11 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from statute.old import old_credit
+
+
+test "old.2026 old_credit" at date(2026, 6, 1):
+    assert old_credit(€500_000) == €500_000
+
+
+test "old.2027 old_credit" at date(2027, 1, 1):
+    assert fails(old_credit(€500_000), "repealed")

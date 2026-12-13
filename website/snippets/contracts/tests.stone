@@ -1,0 +1,12 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from subscription import Event, Plan, final_state
+
+
+test "subscription.lifecycle final_state":
+    p = Plan(price=$29, trial_ends=date(2026, 4, 15))
+    events = [
+        Event(kind=PAY, on=date(2026, 4, 10), amount=$29),
+        Event(kind=CANCEL, on=date(2026, 5, 1), amount=$0),
+    ]
+    assert final_state(p, events) == CANCELLED

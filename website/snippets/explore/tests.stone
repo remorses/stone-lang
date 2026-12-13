@@ -1,0 +1,8 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from increase import Lease, max_increase
+
+
+test "increase.sample max_increase":
+    l = Lease(rent=$2_000, subsidized=False)
+    assert max_increase(l) == $200

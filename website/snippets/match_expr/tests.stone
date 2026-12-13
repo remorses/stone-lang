@@ -1,0 +1,13 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from filing import Return, Spouse, taxable_income
+
+
+test "filing.joint taxable_income":
+    r = Return(filing=JOINT, income=$80_000, spouse=Spouse(income=$50_000))
+    assert taxable_income(r) == $100_000
+
+
+test "filing.single taxable_income":
+    r = Return(filing=SINGLE, income=$65_000, spouse=None)
+    assert taxable_income(r) == $50_000

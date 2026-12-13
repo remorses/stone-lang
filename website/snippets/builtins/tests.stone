@@ -1,0 +1,55 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from math_dates import demo, demo_v02
+
+
+test "math_dates.demo demo":
+    result = demo([3, 12, 7], {"a": $10, "b": $20}, date(2026, 1, 31))
+    assert result.min_val == $7.5
+    assert result.max_val == $25
+    assert result.abs_val == $42.5
+    assert result.floored_num == 3
+    assert result.ceiled_num == 4
+    assert result.floored_money == $12
+    assert result.ceiled_money == $13
+    assert result.rounded_money == $12.35
+    assert result.rounded_pct == 24.6%
+    assert result.list_len == 3
+    assert result.dict_len == 2
+    assert result.range_sum == 10
+    assert result.next_month == date(2026, 2, 28)
+    assert result.y == 2026
+    assert result.m == 1
+    assert result.d == 31
+    assert result.any_large
+    assert result.all_pos
+    assert result.count_pos == 3
+    assert result.min_item == 3
+    assert result.max_item == 12
+    assert result.duty.kind == "must"
+    assert result.duty.action == "pay rent"
+    assert result.duty.by == date(2026, 2, 28)
+    assert is_pending(result.duty)
+    assert result.permission.kind == "may"
+    assert result.permission.action == "renew lease"
+    assert result.permission.by is None
+    assert is_pending(result.permission)
+    assert result.prohibition.kind == "must_not"
+    assert result.prohibition.action == "sublet"
+    assert result.prohibition.by is None
+    assert is_pending(result.prohibition)
+
+
+test "math_dates.v02 demo_v02" at date(2026, 12, 8):
+    result = demo_v02(date(2025, 1, 31), date(2025, 2, 28))
+    assert result.months == 1
+    assert result.month_end == date(2025, 1, 31)
+    assert result.earliest == date(2025, 1, 31)
+    assert result.latest == date(2025, 2, 28)
+    assert result.floored_cents == $12.34
+    assert result.ceiled_pct == 24.6%
+    assert result.timed_may.kind == "may"
+    assert result.timed_may.action == "cancel order"
+    assert result.timed_may.by == date(2025, 2, 28)
+    assert is_pending(result.timed_may)
+    assert result.app_date == date(2026, 12, 8)

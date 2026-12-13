@@ -1,0 +1,18 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from invoice import Bill, split_three, total_due
+
+
+test "invoice.split split_three":
+    assert split_three($692) == $692 / 3
+
+
+test "invoice.standard total_due":
+    b = Bill(
+        subtotal=$1_250.50,
+        vat_rate=22%,
+        issued_on=date(2026, 1, 31),
+        term_months=1,
+        paid_on=date(2026, 3, 10),
+    )
+    assert total_due(b) == $1_525.61

@@ -1,0 +1,13 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from statute.base import Case, eligible
+
+
+test "base.2019 eligible":
+    c = Case(filed=date(2019, 11, 1), debt=$5_000_000)
+    assert not eligible(c)
+
+
+test "base.2020 eligible":
+    c = Case(filed=date(2020, 6, 15), debt=$5_000_000)
+    assert eligible(c)

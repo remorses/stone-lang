@@ -1,0 +1,7 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from brackets import bracket_tax
+
+
+test "brackets.sample bracket_tax":
+    assert bracket_tax($35_000) == $5_000

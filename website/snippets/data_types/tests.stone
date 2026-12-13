@@ -1,0 +1,15 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from claims import Claim, Portfolio, capped_payout
+
+
+test "claims.sample capped_payout":
+    p = Portfolio(
+        claims=[
+            Claim(id="C-1", amount=$400, status=APPROVED, reviewer="Ada"),
+            Claim(id="C-2", amount=$900, status=APPROVED, reviewer=None),
+            Claim(id="C-3", amount=$250, status=REJECTED, reviewer="Ada"),
+        ],
+        caps_by_year={2026: $1_000},
+    )
+    assert capped_payout(p, 2026) == $1_000

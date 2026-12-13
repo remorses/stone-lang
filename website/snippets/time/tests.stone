@@ -1,0 +1,13 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from deposit import Lease, deposit_cap
+
+
+test "deposit.after deposit_cap" at date(2024, 7, 1):
+    l = Lease(rent=$2_000, furnished=True, start=date(2024, 1, 15))
+    assert deposit_cap(l) == $2_000
+
+
+test "deposit.before deposit_cap" at date(2024, 6, 1):
+    l = Lease(rent=$2_000, furnished=True, start=date(2024, 1, 15))
+    assert deposit_cap(l) == $6_000

@@ -162,12 +162,12 @@ contracts.ca_lease.lease.pet_fee_kept(l=Lease(tenant="Maya Chen", unit=Property(
 
 Other signing scenarios with the same lease:
 
-| Input                        | Date       | `security_due` | Why                                                          |
+| Case                         | Date       | `security_due` | Why                                                          |
 | ---------------------------- | ---------- | -------------- | ------------------------------------------------------------ |
-| `lease.small-landlord.json`  | 2024-08-15 | `"5600"`       | §1950.5(c)(5)(A): two months for a small natural-person landlord |
-| `lease.service-member.json`  | 2024-08-15 | `"2800"`       | (c)(5)(B) beats (c)(5)(A) when the tenant is a service member |
-| `lease.waterbed.json`        | 2024-08-15 | `"4200"`       | §1940.5(g) adds half a month notwithstanding §1950.5         |
-| `lease.prepaid.json`         | 2024-08-15 | **conflict**   | (c)(5)(A) vs (c)(2) are both unranked exceptions to (c)(1)   |
+| `lease.small-landlord`  | 2024-08-15 | `"5600"`       | §1950.5(c)(5)(A): two months for a small natural-person landlord |
+| `lease.service-member`  | 2024-08-15 | `"2800"`       | (c)(5)(B) beats (c)(5)(A) when the tenant is a service member |
+| `lease.waterbed`        | 2024-08-15 | `"4200"`       | §1940.5(g) adds half a month notwithstanding §1950.5         |
+| `lease.prepaid`         | 2024-08-15 | **conflict**   | (c)(5)(A) vs (c)(2) are both unranked exceptions to (c)(1)   |
 
 Running `lease.prepaid.json` reproduces the statutory conflict directly at runtime:
 
@@ -218,7 +218,7 @@ contracts.ca_lease.lease.late_fee(l=Lease(tenant="Maya Chen", unit=Property(regi
 "0"
 ```
 
-When the landlord proves both facts (`lease.late-proven.json`), `late_fee` returns `"200"` ($100 + $20 × 5 days past grace), capped at `"300"` on `lease.late-capped.json` and `"0"` during the 3-day grace period (`lease.late-grace.json`).
+When the landlord proves both facts (`lease.late-proven`), `late_fee` returns `"200"` ($100 + $20 × 5 days past grace), capped at `"300"` on `lease.late-capped` and `"0"` during the 3-day grace period (`lease.late-grace`).
 
 ## Step 3: the rent increase
 
@@ -315,15 +315,15 @@ stone run contracts/ca_lease/lease.stone max_new_rent \
 
 Other increases, each a `max_new_rent` run on the date shown:
 
-| Input | At | `max_new_rent` | Why |
+| Case | At | `max_new_rent` | Why |
 | --- | --- | --- | --- |
-| `lease.increase-2025.json` | 2025-07-01 | `"2800"` | statute allows 3,049.20, but Lease §6 allows no increase in the first 12 months, and the lower limit wins |
-| `lease.increase-2026.json` | 2026-09-01 | `"3287.08"` | 3.7% + 5% = 8.7% of 3,024, floored to a cent; overcharge on 3,326.40: `"39.32"` |
-| `lease.increase-san-diego.json` | 2025-09-01 | `"3046.4"` | March 2025 / March 2024 = 3.8%, (g)(3)(B)(ii)(II) |
-| `lease.increase-new-building.json` | 2025-09-01 | `"3080"` | (d)(4): building less than 15 years old, no cap, the lease's 10% applies |
-| `lease.increase-third.json` | 2025-09-01 | `"2800"` | (a)(2): at most two increments in 12 months; overcharge on 2,900: `"100"` |
-| `lease.increase-fresno.json` | 2025-09-01 | error `[missing-key]` `2025` | the facts lack the California CPI of (g)(1)(B) |
-| `lease.increase-no-index.json` | 2025-09-01 | error `[gap]` | neither April nor March 2024 is published |
+| `lease.increase-2025` | 2025-07-01 | `"2800"` | statute allows 3,049.20, but Lease §6 allows no increase in the first 12 months, and the lower limit wins |
+| `lease.increase-2026` | 2026-09-01 | `"3287.08"` | 3.7% + 5% = 8.7% of 3,024, floored to a cent; overcharge on 3,326.40: `"39.32"` |
+| `lease.increase-san-diego` | 2025-09-01 | `"3046.4"` | March 2025 / March 2024 = 3.8%, (g)(3)(B)(ii)(II) |
+| `lease.increase-new-building` | 2025-09-01 | `"3080"` | (d)(4): building less than 15 years old, no cap, the lease's 10% applies |
+| `lease.increase-third` | 2025-09-01 | `"2800"` | (a)(2): at most two increments in 12 months; overcharge on 2,900: `"100"` |
+| `lease.increase-fresno` | 2025-09-01 | error `[missing-key]` `2025` | the facts lack the California CPI of (g)(1)(B) |
+| `lease.increase-no-index` | 2025-09-01 | error `[gap]` | neither April nor March 2024 is published |
 
 ## Step 4: the notice to leave
 
@@ -361,7 +361,7 @@ contracts.ca_lease.lease.notice_valid(l=Lease(tenant="Maya Chen", unit=Property(
 false
 ```
 
-The substantial-remodel notice (`lease.notice-remodel.json`) is valid (`true`), triggering a **relocation assistance `Norm`** of one month's rent due within 15 days (or a written waiver of the final month's rent before it falls due on `end_of_month(add_months(ends, -1)) + 1`):
+The substantial-remodel notice (`lease.notice-remodel`) is valid (`true`), triggering a **relocation assistance `Norm`** of one month's rent due within 15 days (or a written waiver of the final month's rent before it falls due on `end_of_month(add_months(ends, -1)) + 1`):
 
 ```bash
 stone run us/ca/civ/s1946_2.stone relocation \

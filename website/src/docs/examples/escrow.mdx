@@ -126,9 +126,9 @@ contracts.escrow.next_state(e=Escrow(buyer="Alice", seller="Bob", price=1200, pa
 
 Other bundled fixtures demonstrate the edge cases:
 
-- `contracts/escrow.refund.json` — Refund requested on June 2 (after the May 31 deadline) → `"REFUNDED"`.
-- `contracts/escrow.early-refund.json` — Refund requested before the deadline falls through to `"§4"` → `"AWAITING_DELIVERY"`.
-- `contracts/escrow.wrong-amount.json` — Deposit of €1,000 when price is €1,200 has no effect → `"AWAITING_PAYMENT"`.
+- `escrow.refund` — Refund requested on June 2 (after the May 31 deadline) → `"REFUNDED"`.
+- `escrow.early-refund` — Refund requested before the deadline falls through to `"§4"` → `"AWAITING_DELIVERY"`.
+- `escrow.wrong-amount` — Deposit of €1,000 when price is €1,200 has no effect → `"AWAITING_PAYMENT"`.
 
 ## Checking all invariants with Z3
 

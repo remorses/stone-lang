@@ -1,0 +1,7 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from tax.calc import gross_price
+
+
+test "calc.sample gross_price":
+    assert gross_price($50, BOOKS) == $55

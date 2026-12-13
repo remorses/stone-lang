@@ -84,7 +84,7 @@ def on_time_pays_zero(inv: Invoice):
 
 ## 4. Run real cases and check the whole file
 
-Create JSON fixtures for both an overdue invoice (`late_fee.overdue.json`) and a payment within the grace period (`late_fee.grace.json`):
+Create a JSON fixture for an overdue invoice (`late_fee.overdue.json`):
 
 ```json title="late_fee.overdue.json"
 {
@@ -114,7 +114,36 @@ late_fee.late_charge(inv=Invoice(debtor=Debtor.BUSINESS, amount=10000, due_date=
 "143.56"
 ```
 
-At 36 days late on €10,000 at 10.5% annual interest (`€40 + round(10000 * 0.105 * 36 / 365, 2)`), the exact late charge is **€143.56**, while `late_fee.grace.json` (4 days late with 5 grace days) returns `"0"`.
+At 36 days late on €10,000 at 10.5% annual interest (`€40 + round(10000 * 0.105 * 36 / 365, 2)`), the exact late charge is **€143.56**.
+
+Keep every case you computed by hand as a `test` block, so it runs on every change. Facts are records built in Stone:
+
+```stone title="tests.stone"
+from late_fee import Invoice, late_charge
+
+
+test "late_fee.grace late_charge":
+    inv = Invoice(
+        debtor=BUSINESS,
+        amount=€10_000,
+        due_date=date(2026, 3, 1),
+        paid_on=date(2026, 3, 5),
+        grace_days=5,
+    )
+    assert late_charge(inv) == €0
+```
+
+```bash
+stone test
+```
+
+```text
+PASS tests "late_fee.grace late_charge"
+PASS tests "late_fee.overdue late_charge"
+2 passed, 0 failed
+```
+
+`stone check late_fee.stone` is the other half of the test: it exits with 1 unless every `@check` is proved and every finding is accepted by an `@expect` (see [Checking](/docs/guides/checking)).
 
 ## Drafting checklist
 

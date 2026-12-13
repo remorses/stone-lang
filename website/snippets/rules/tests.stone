@@ -1,0 +1,13 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from shift import Shift, differential
+
+
+test "shift.day differential":
+    s = Shift(evening_minutes=60, night_minutes=0, total_minutes=480)
+    assert differential(s) == 0%
+
+
+test "shift.overlap differential":
+    s = Shift(evening_minutes=420, night_minutes=420, total_minutes=720)
+    assert differential(s) == 10%

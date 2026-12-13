@@ -1,0 +1,11 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from discount import apply_discount
+
+
+test "discount.invalid apply_discount":
+    assert fails(apply_discount(-€50, 15%), "assume")
+
+
+test "discount.valid apply_discount":
+    assert apply_discount(€200, 15%) == €170

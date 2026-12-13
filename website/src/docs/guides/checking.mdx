@@ -21,7 +21,60 @@ proved: tax_never_exceeds_income
 8 queries: 8 proved, 0 failed, 0 unknown
 ```
 
-Every `failed` query produces an error or warning pointing at the exact span, plus a **witness** — a concrete input in whole cents and the module's currency (`$` or `€`) that reproduces the fault.
+Every `failed` query produces an error pointing at the exact span, plus a **witness** — a concrete input in whole cents and the module's currency (`$` or `€`) that reproduces the fault.
+
+## `stone check` is the test: `@expect`
+
+A law can have errors on purpose: Stone encodes the text as written, and a gap in the text is the result. **`@expect(kind, reason)`** accepts one kind of finding on one item and says why. `stone check` exits with `1` unless every `@check` is proved and every failed or unknown finding has a matching `@expect`.
+
+```stone title="fees.stone"
+@expect("gap", "the clause sets no fee for a payment on the due day; the parties must agree one")
+def late_fee(days_late: Int) -> Money:
+    rule "§4(a)" if days_late > 0:
+        return $25
+    rule "§4(b)" if days_late > 30, beats "§4(a)", "§4(c)":
+        return $100
+    @expect("dead-rule", "§4(b) already covers every payment over 60 days late; §4(c) is kept to quote the contract")
+    rule "§4(c)" if days_late > 60, beats "§4(a)":
+        return $100
+    rule "§4(d)" if days_late < 0:
+        return $0
+
+
+@check
+def fee_is_capped(days_late: Int):
+    assume days_late != 0
+    assert late_fee(days_late) <= $100
+```
+
+Accepted findings print one line each, with the reason:
+
+```text
+expected gap in `late_fee` (fees.stone:6): the clause sets no fee for a payment on the due day; the parties must agree one
+expected dead-rule in `late_fee` (fees.stone:11): §4(b) already covers every payment over 60 days late; §4(c) is kept to quote the contract
+proved: fee_is_capped
+7 queries: 5 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
+```
+
+- **Where:** a `dead-rule` belongs to its rule, so its `@expect` goes on the line above the `rule`. Every other finding belongs to its function, `@check`, `@invariant` or constant.
+- **Kinds:** the code in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `precondition`, `invariant`, `check-failed`, `invariant-failed`, `repealed-reference`, `version-gap`, `unknown`, ... (full list in [Diagnostics](/docs/reference/diagnostics)).
+- **Reason:** required. For a law it is the analysis of the text: why the finding is real and accepted.
+- **Unknown:** an `unknown` result is an error unless the item has `@expect("unknown", reason)`.
+- **Unused:** an `@expect` that finds nothing is an error, like an unused `@ts-expect-error`. Remove it when the finding is gone:
+
+```text
+[unused-expect] Error: expected a "conflict" finding here, but `stone check` found none
+   ╭─[ fees.stone:4:1 ]
+   │
+ 4 │ @expect("conflict", "a leftover expectation")
+   │ ──────────────────────┬──────────────────────  
+   │                       ╰──────────────────────── no such finding
+   │ 
+   │ Note 1: reason given: a leftover expectation
+   │ 
+   │ Note 2: remove this `@expect` if the finding is gone for good
+───╯
+```
 
 ## Rule, data, and check findings
 

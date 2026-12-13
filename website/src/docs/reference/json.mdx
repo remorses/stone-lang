@@ -56,19 +56,20 @@ JSON numbers like `1e999999999` are rejected if the decimal exponent exceeds `10
 </Warning>
 </Aside>
 
-## Run manifests (`"at"` date)
+## Expected outputs are `test` blocks
 
-Test manifests (`runs.json` in example packs and `<stem>.<case>.expected.json` in `website/snippets/`) accept an optional **`"at"`** date string (`"YYYY-MM-DD"`) that sets the date of application (`today()` and `@in_force` versions), matching `--at` on the CLI:
+JSON is the format of `stone run`. Expected outputs are not JSON files: write each case as a `test` block, with the facts built as records and `at` for the date of application, matching `--at` on the CLI:
 
-```json
-{
-  "function": "deposit_cap",
-  "at": "2024-07-01",
-  "expected": "2000"
-}
+```stone title="tests.stone"
+from deposit import Lease, deposit_cap
+
+
+test "deposit.after deposit_cap" at date(2024, 7, 1):
+    l = Lease(rent=$2_000, furnished=True, start=date(2024, 1, 15))
+    assert deposit_cap(l) == $2_000
 ```
 
-When `"at"` is omitted, runs default to the current UTC date. Expected runtime errors use `"error": "repealed"` (or `"invariant"`, `"gap"`, `"assume"`, etc.) instead of `"expected"`.
+An expected run-time error is `assert fails(deposit_cap(l), "repealed")` (or `"invariant"`, `"gap"`, `"assume"`, etc.). `stone test` runs every test block.
 
 ## `Norm` JSON output
 

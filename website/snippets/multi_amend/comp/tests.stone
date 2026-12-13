@@ -1,0 +1,7 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from comp.contract import bonus
+
+
+test "contract.low bonus":
+    assert bonus($1_500) == $1_800

@@ -1,0 +1,12 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from lease_inv import Lease, is_expired
+
+
+test "lease_inv.bad is_expired":
+    assert fails(is_expired(Lease(rent=$2_000, deposit=$9_000, start=date(2026, 1, 1), end=None), date(2026, 6, 1)), "invariant")
+
+
+test "lease_inv.valid is_expired":
+    l = Lease(rent=$2_000, deposit=$4_000, start=date(2026, 1, 1), end=date(2027, 1, 1))
+    assert is_expired(l, date(2027, 2, 1))

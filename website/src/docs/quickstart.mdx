@@ -112,6 +112,32 @@ parking.hourly_rate(v=Visit(day=Day.WEEKDAY, hours=4, resident_permit=True)) = 0
 
 Both `"§4.1"` and `"§4.3"` were **applicable**, and `"§4.3"` won because it explicitly beats `"§4.1"`.
 
+Keep both cases as `test` blocks in `tests.stone`, so they run on every change:
+
+```stone title="tests.stone"
+from parking import Visit, parking_fee
+
+
+test "parking.resident parking_fee":
+    v = Visit(day=WEEKDAY, hours=4, resident_permit=True)
+    assert parking_fee(v) == $0
+
+
+test "parking.weekday parking_fee":
+    v = Visit(day=WEEKDAY, hours=4, resident_permit=False)
+    assert parking_fee(v) == $12
+```
+
+```bash
+stone test
+```
+
+```text
+PASS tests "parking.resident parking_fee"
+PASS tests "parking.weekday parking_fee"
+2 passed, 0 failed
+```
+
 ## 4. Check the law and read a witness
 
 Run `stone check` to verify every rule group and `@check` function across **all possible inputs**:
@@ -122,8 +148,10 @@ stone check parking.stone
 
 ```text
 proved: fee_never_exceeds_daily_cap
-6 queries: 6 proved, 0 failed, 0 unknown
+6 queries: 6 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
+
+`stone check` exits with `1` when a `@check` is not proved or a finding is not accepted by an `@expect(kind, reason)` (see [Reading stone check](./guides/checking.mdx)), so it works as a test in CI.
 
 Now see what happens when a rule is **missing an exception**. If you remove `beats "§4.1"` from rule `"§4.2"`, two rules apply on a Sunday without a resident permit and return different values (`$3` vs `$0`). `stone check` catches the **conflict** immediately and prints a concrete **witness**:
 

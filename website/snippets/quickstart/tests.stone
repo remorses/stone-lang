@@ -1,0 +1,13 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from parking import Visit, parking_fee
+
+
+test "parking.resident parking_fee":
+    v = Visit(day=WEEKDAY, hours=4, resident_permit=True)
+    assert parking_fee(v) == $0
+
+
+test "parking.weekday parking_fee":
+    v = Visit(day=WEEKDAY, hours=4, resident_permit=False)
+    assert parking_fee(v) == $12

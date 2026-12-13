@@ -1,0 +1,20 @@
+"""A late fee clause with a hole and a rule the drafter left in on purpose."""
+
+
+@expect("gap", "the clause sets no fee for a payment on the due day; the parties must agree one")
+def late_fee(days_late: Int) -> Money:
+    rule "§4(a)" if days_late > 0:
+        return $25
+    rule "§4(b)" if days_late > 30, beats "§4(a)", "§4(c)":
+        return $100
+    @expect("dead-rule", "§4(b) already covers every payment over 60 days late; §4(c) is kept to quote the contract")
+    rule "§4(c)" if days_late > 60, beats "§4(a)":
+        return $100
+    rule "§4(d)" if days_late < 0:
+        return $0
+
+
+@check
+def fee_is_capped(days_late: Int):
+    assume days_late != 0
+    assert late_fee(days_late) <= $100

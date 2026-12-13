@@ -1,0 +1,25 @@
+"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+
+from late_fee import Invoice, late_charge
+
+
+test "late_fee.grace late_charge":
+    inv = Invoice(
+        debtor=BUSINESS,
+        amount=€10_000,
+        due_date=date(2026, 3, 1),
+        paid_on=date(2026, 3, 5),
+        grace_days=5,
+    )
+    assert late_charge(inv) == €0
+
+
+test "late_fee.overdue late_charge":
+    inv = Invoice(
+        debtor=BUSINESS,
+        amount=€10_000,
+        due_date=date(2026, 3, 1),
+        paid_on=date(2026, 4, 6),
+        grace_days=5,
+    )
+    assert late_charge(inv) == €143.56

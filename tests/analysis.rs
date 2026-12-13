@@ -901,7 +901,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     conflict law.salt_cap rule group: proved
     gap law.salt_cap rule group: proved
     dead-rule law.salt_cap rule "(6)(B)": proved
-    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$625,715.90), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.02), year = 2029
+    check law.separate_never_beats_joint check: failed: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$250,000.01), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$350,000), year = 2025
 
     [gap] Error: no rule of `limitation_amount` applies
         ╭─[ law.stone:19:5 ]
@@ -928,7 +928,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
-        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$625,715.90), b = Taxpayer(filing=MARRIED_SEPARATE, magi=-$0.02), year = 2029
+        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$250,000.01), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$350,000), year = 2025
     ────╯
     "#);
 }
@@ -1091,4 +1091,54 @@ def stuck(x: Int) -> Int:
         │           ╰──────── another rule always applies
     ────╯
     "#);
+}
+
+/// Division and remainder terms in the script of a function's axioms and error guards.
+fn divisions(c: &stone::Compiled, name: &str) -> String {
+    let f = c.program.funcs.iter().find(|f| f.name == name).expect("function");
+    let cfg = stone::smt::Config { unroll: 8, list_items: 3, today: None };
+    let mut sym = stone::smt::compile(&c.program, f.id, &cfg);
+    let guards: Vec<_> = sym.sites.iter().map(|s| s.guard).collect();
+    let mut asserts = sym.axioms.clone();
+    asserts.extend(sym.definitions.iter().map(|d| d.axiom));
+    asserts.push(sym.terms.or(guards));
+    let script = sym.terms.script(&asserts, &[], 1000);
+    format!("div {}, mod {}", script.matches("(div ").count(), script.matches("(mod ").count())
+}
+
+#[test]
+fn constant_month_and_day_fold() {
+    // `date(y, 6, 30)` is valid for every year in range: its month and day stay constants, so
+    // `add_months` and `month` need no division of the month, only of the year.
+    let c = stone::compile_sources(&[("law", r#"
+@check
+def next_month(y: Int):
+    assume 2000 <= y <= 2100
+    assert month(add_months(date(y, 6, 30), 1)) == 7
+    assert day(add_months(date(y, 1, 31), 1)) >= 28
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    insta::assert_snapshot!(divisions(&c, "next_month"), @"div 0, mod 0");
+    let a = analyze(&c.program, &Options::default());
+    insta::assert_snapshot!(render_findings(&a.findings), @"
+    date law.next_month date: proved
+    date law.next_month date: proved
+    date law.next_month date: proved
+    date law.next_month date: proved
+    check law.next_month check: proved
+    ");
+}
+
+#[test]
+fn timeout_is_reported_as_timeout() {
+    // The integer strategy reports a timeout as `canceled`; the note says `timeout` either way.
+    let c = stone::compile_sources(&[("law", r#"
+@check
+def fermat(x: Int, y: Int, z: Int):
+    assume x > 0 and y > 0 and z > 0
+    assert x ** 3 + y ** 3 != z ** 3
+"#)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let a = analyze(&c.program, &Options { timeout_ms: 200, ..Options::default() });
+    insta::assert_snapshot!(render_findings(&a.findings), @"check law.fermat check: unknown: timeout");
 }

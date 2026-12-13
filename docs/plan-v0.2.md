@@ -17,7 +17,7 @@ Rule: keep the language small and Pythonic. Prefer a decorator, a builtin or an 
 ## Performance
 
 4. **Done:** Analyze the named files only. Encode callees as needed.
-5. **Done:** Use calendar constraints for symbolic date arithmetic and native `to_int` for rounding in Z3.
+5. **Done:** Use calendar constraints for symbolic date arithmetic and exact bounds and order facts for rounding in Z3.
 
 ## Language (ranked)
 

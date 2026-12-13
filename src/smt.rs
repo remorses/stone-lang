@@ -496,7 +496,7 @@ impl Terms {
         self.eq(a, back)
     }
 
-    /// Floor of a Real. Native `to_int` lets Z3 handle comparisons between rounded values.
+    /// Floor of a Real.
     pub fn to_int(&mut self, a: TermId) -> TermId {
         if self.sort(a) != Sort::Real {
             return a;
@@ -541,13 +541,32 @@ impl Terms {
                 _ => {}
             }
         }
+        let mut floors = Vec::new();
         for &t in &order {
-            if let Node::Uf(..) | Node::App(..) = self.node(t) {
-                let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
+            match self.node(t) {
+                Node::App(Op::ToInt, xs) => {
+                    let (v, x) = (self.atom(t), self.atom(xs[0]));
+                    let _ = writeln!(out, "(declare-const {v} Int)\n(assert (and (<= (to_real {v}) {x}) (< {x} (+ (to_real {v}) 1.0))))");
+                    floors.push((v, x));
+                }
+                Node::Uf(..) | Node::App(..) => {
+                    let _ = writeln!(out, "(define-fun t{} () {} {})", t.0, sort_name(self.sort(t)), self.compound(t));
+                }
+                _ => {}
             }
         }
         for &a in asserts {
             let _ = writeln!(out, "(assert {})", self.atom(a));
+        }
+        // State floor monotonicity directly so Z3 need not rediscover it by integer search.
+        // Cap the pairs when recursion or aggregates produce many floors.
+        const MAX_ORDERED_FLOORS: usize = 16;
+        if objective.is_none() && floors.len() <= MAX_ORDERED_FLOORS {
+            for (i, (a, x)) in floors.iter().enumerate() {
+                for (b, y) in &floors[i + 1..] {
+                    let _ = writeln!(out, "(assert (and (=> (<= {x} {y}) (<= {a} {b})) (=> (<= {y} {x}) (<= {b} {a}))))");
+                }
+            }
         }
         if let Some((t, maximize)) = objective {
             let op = if maximize { "maximize" } else { "minimize" };

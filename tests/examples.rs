@@ -61,7 +61,12 @@ fn run_root(root: &Path) -> Vec<String> {
             failures.push(b);
             continue;
         }
-        match eval::call(program, fid, args) {
+        // `"at": "YYYY-MM-DD"` fixes the date of application, so runs do not depend on the clock.
+        let today = match run.get("at").and_then(|v| v.as_str()) {
+            Some(at) => value::parse_date(at).unwrap_or_else(|| panic!("{qualified}: bad \"at\" {at}")),
+            None => value::system_today(),
+        };
+        match eval::call_at(program, fid, args, today) {
             Ok((v, _)) => {
                 let got = value::to_json(program, &func.ret, &v);
                 if got != run["expected"] {

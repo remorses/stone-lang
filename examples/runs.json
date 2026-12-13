@@ -68,5 +68,12 @@
     "expected": { "kind": "must", "who": "Cloud S.r.l.", "action": "notify the controller of the personal data breach without undue delay", "by": null, "else": "10000000" }
   },
   { "file": "eu/gdpr/art33.stone", "function": "notify_authority", "input": "eu/gdpr/art33.unlikely.json", "expected": null },
-  { "file": "eu/gdpr/art33.stone", "function": "infringes_33_1", "input": "eu/gdpr/art33.unlikely.json", "expected": false }
+  { "file": "eu/gdpr/art33.stone", "function": "infringes_33_1", "input": "eu/gdpr/art33.unlikely.json", "expected": false },
+
+  { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.furnished.json", "at": "2024-06-30", "expected": "6000" },
+  { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.furnished.json", "at": "2024-07-01", "expected": "2000" },
+  { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.small.json", "at": "2025-01-01", "expected": "4000" },
+  { "file": "us/ca/civ/s1950_5.stone", "function": "deposit_cap", "input": "us/ca/civ/s1950_5.service-member.json", "at": "2025-01-01", "expected": "2000" },
+  { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-06-01", "expected": true },
+  { "file": "us/ca/civ/s1950_5.stone", "function": "lawful", "input": "us/ca/civ/s1950_5.deposit.json", "at": "2024-08-01", "expected": false }
 ]

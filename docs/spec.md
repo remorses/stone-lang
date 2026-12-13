@@ -72,12 +72,14 @@ LIMIT = $10_000                                 # constant, evaluated at build t
 @check                                          # property checked for every input
 @explore                                        # minimum and maximum of a returned value
 @amends(target)                                 # adds this function's rules to `target` (another law)
+@in_force(since=date(2024, 7, 1))               # when the function is law (section 10)
+@repeals(module.function)                       # on `def f() -> Date`: ends `function` from that date
 def name(param: Type, ...) -> Type:
     """optional docstring"""
     ...
 ```
 
-A module may start with a docstring. Item order does not matter. Names are unique per module. Parameters and locals may shadow builtins (`year` as a parameter hides `year(d)` in that function).
+A module may start with a docstring. Item order does not matter. Names are unique per module, except the versions of a function in time (section 10). Parameters and locals may shadow builtins (`year` as a parameter hides `year(d)` in that function).
 
 ## 3. Types
 
@@ -197,18 +199,36 @@ Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons < `+ -` 
 
 | Builtin | Meaning |
 | --- | --- |
-| `min(a, b, ...)`, `max(a, b, ...)` | same numeric type |
+| `min(a, b, ...)`, `max(a, b, ...)` | same numeric type, or dates (also `min(d for ...)`) |
 | `abs(x)` | absolute value in the input's type |
 | `floor(x, digits)`, `ceil(x, digits)` | round down or up with `digits` decimal places. Without `digits`, `Int` and `Number` inputs give `Int`. With `digits`, they give `Number`. `Money` and `Percent` retain their types |
 | `round(x, digits)` | round half away from zero |
 | `len(xs)` | `Int` |
 | `range(a, b)` | `list[Int]` from `a` to `b - 1` |
 | `add_months(d, n)` | same day `n` months later, up to 120,000 months in either direction. Clamps to the last day of a shorter month. Fails if the result is out of the date range |
+| `months_between(a, b)` | whole months from `a` to `b`, see below |
+| `end_of_month(d)` | the last day of `d`'s month |
+| `today()` | the date of application (section 10); a constant may not use it, nor call a function that does or that has a window |
 | `date(y, m, d)`, `year(d)`, `month(d)`, `day(d)` | dates; arguments may be any `Int` expressions, an invalid date is a run-time error |
 | `must(who, action, by=date, else_=value)` | a duty; `by` and `else_` are optional |
 | `may(who, action)`, `must_not(who, action, else_=value)` | permission, prohibition |
 
 Rounding defaults to zero decimal places. The magnitude of `digits` must be at most 1000. Negative digits round to the left of the decimal point. For `Percent`, digits count percentage points. For example, `floor(24.567%, 1)` gives `24.5%`.
+
+`months_between(a, b)` counts months like `add_months` and Python's `dateutil.relativedelta(b, a)` (years × 12 + months), truncated toward zero and anchored at `a`:
+
+- `a <= b`: the largest `n` with `add_months(a, n) <= b`.
+- `b < a`: the smallest `n` (negative) with `add_months(a, n) >= b`.
+
+| `a` | `b` | `months_between(a, b)` |
+| --- | --- | --- |
+| 2025-01-31 | 2025-02-28 | `1` (31 Jan + 1 month is 28 Feb) |
+| 2025-01-31 | 2025-02-27 | `0` |
+| 2020-02-29 | 2021-02-28 | `12` |
+| 2025-02-28 | 2025-01-31 | `0` |
+| 2025-03-31 | 2025-02-28 | `-1` |
+
+Days between two dates need no builtin: `b - a` is an `Int`.
 
 ## 7. Recursion
 
@@ -216,7 +236,7 @@ Direct recursion is allowed only when one `Int` argument of every recursive call
 
 ## 8. Running (the judge)
 
-`stone run file.stone function --input facts.json` evaluates a function. The JSON object maps parameter names to values:
+`stone run file.stone function --input facts.json [--at 2026-12-08]` evaluates a function. `--at` sets the date of application (`today()`, section 10); the default is the current date (UTC). The JSON object maps parameter names to values:
 
 | Type | JSON |
 | --- | --- |
@@ -248,6 +268,7 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
 4. Every **missing dict key** and **list index out of range** the solver can reach (a gap in the facts).
 5. Every `@check` function: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error. A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
 6. Every `@explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
+7. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
 
 Results are `proved`, `failed` (with a witness) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
 
@@ -263,3 +284,53 @@ def worst_increase(l: Lease):
 ```
 
 `@explore` accepts `Int`, `Number`, `Money`, `Percent`, and `Date` results. You can omit the return type when the function ends in `return expr`. Recursive functions need an explicit type. An `assume` restricts the inputs. The bounds cover inputs for which the function returns a value.
+
+## 10. Law in time
+
+A law is read as in force on a date: the **date of application**. `today()` returns it. `stone run --at 2026-12-08` sets it (default: the current date); in `stone check` it is any day from 1900-01-01 to 2200-12-31, or the date given with `stone check --at`.
+
+```python
+@in_force(until=date(2024, 7, 1))                # until is exclusive; both arguments optional
+def deposit_cap(l: Lease) -> Money:
+    rule "1950.5(c) (2020)" if l.furnished:
+        return l.rent * 3
+    rule "1950.5(c) (2020)" else:
+        return l.rent * 2
+
+@in_force(since=date(2024, 7, 1))                # AB 12: a second version of the same function
+def deposit_cap(l: Lease) -> Money:
+    rule "1950.5(c)(1)":
+        return l.rent
+```
+
+- **`@in_force(since=d1, until=d2)`**: the function is in force from `d1` (inclusive) to `d2` (exclusive). The dates are fixed: `date(y, m, d)` or a constant holding one. `since` must be before `until`.
+- **Versions**: a name defined several times in one module. Every definition needs `@in_force`, the same parameter types and the same return type, and no two windows may share a day (error **version-overlap**). A call runs the version in force at `today()`. `--trace` shows the window of the version that ran: `deposit_cap [in force 2024-07-01..] = 2000`.
+- A call to a function not in force at `today()` is the run-time error **repealed**. A function without `@in_force` is always in force.
+- A rule in force only part of the time needs no decorator: `rule "x" if today() >= date(2024, 7, 1):`.
+- **`@in_force` on an `@amends` function**: its rules join the versions of the target in force during its window, and apply only while it is in force (`since <= today() < until` is added to each condition). Such an amendment cannot have an `else` rule. If it is in force on days its target is not, the type checker warns **spent-amendment**.
+- **Repeal written in another law**: `@repeals(module.function)` on a function with no parameters returning a `Date`. The repealed function (every version) is not in force from the date it returns. The date is an ordinary rule group, so a later law can postpone the repeal with `@amends`:
+
+```python
+# it/dlgs33_2025/abrogazioni.stone
+@repeals(it.dlgs241_1997.art25.compensation_limit)
+def from_date() -> Date:
+    rule "D.Lgs. 33/2025":
+        return date(2026, 1, 1)
+
+# it/dl200_2025/art1.stone
+@amends(it.dlgs33_2025.abrogazioni.from_date)
+def postponed() -> Date:
+    rule "D.L. 200/2025", beats "D.Lgs. 33/2025":
+        return date(2027, 1, 1)
+```
+
+A call evaluates every repeal date of the callee first (their errors are errors of the call), then picks the version whose window contains `today()`. Repeals cannot end each other (`a` repeals `b` and `b` repeals `a` is a type error), and a function has at most one `@repeals`.
+
+The checker analyzes each function, and each version, only on the days it is in force (like an `assume` at its start). So a function whose own window ends before a repeal does not cite a repealed law (dead letter, no finding), and a `@check` that calls a dated function either covers every day with versions or restricts the date: `assume today() >= date(2024, 7, 1)`.
+
+| Finding | Severity | Condition |
+| --- | --- | --- |
+| **repealed-reference** | error | a function in force at `t` can call one not in force at `t`; the witness shows `today() = t` |
+| **version-gap** | warning | no version of a function is in force on a day between its first `since` and its last `until` |
+| **version-overlap** | error (type check) | two versions of a function are in force on the same day |
+| **spent-amendment** | warning (type check) | a dated amendment is in force on a day its target is not (literal windows only) |

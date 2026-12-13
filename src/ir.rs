@@ -135,6 +135,11 @@ pub struct Func {
     pub is_check: bool,
     /// `@amends` functions: their rules were copied into the target; not callable.
     pub is_amendment: bool,
+    /// When this function (this version) is in force: `@in_force` and `@repeals` of other laws.
+    pub in_force: Window,
+    /// Every version of the function (same name in one module), in declaration order, this one
+    /// included; empty when there is one definition. A call picks the version in force at `today()`.
+    pub versions: Vec<FuncId>,
     pub span: Span,
 }
 
@@ -142,6 +147,74 @@ impl Func {
     pub fn local(&self, id: LocalId) -> &Local {
         &self.locals[id.0 as usize]
     }
+}
+
+/// `@in_force(since=..., until=...)` plus the repeals written in other laws (docs/spec.md section 10).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Window {
+    /// First day in force (days since 1970); `None`: always was.
+    pub since: Option<i64>,
+    /// First day no longer in force; `None`: no end date in the text.
+    pub until: Option<i64>,
+    /// `@repeals` functions (no parameters, return a `Date`): not in force from the date each returns.
+    pub repealed_by: Vec<FuncId>,
+    /// The `@in_force` decorator; default span when there is none.
+    pub span: Span,
+}
+
+impl Window {
+    /// In force on every day: no `@in_force` and no repeal.
+    pub fn always(&self) -> bool {
+        self.since.is_none() && self.until.is_none() && self.repealed_by.is_empty()
+    }
+
+    /// Has `@in_force` dates.
+    pub fn dated(&self) -> bool {
+        self.since.is_some() || self.until.is_some()
+    }
+
+    /// The literal window contains `day` (repeals not considered).
+    pub fn contains(&self, day: i64) -> bool {
+        self.since.is_none_or(|s| s <= day) && self.until.is_none_or(|u| day < u)
+    }
+
+    /// The literal windows share a day; the first such day (`None`: unbounded in the past).
+    pub fn overlap(&self, other: &Window) -> Option<Option<i64>> {
+        let start = self.since.max(other.since);
+        let ends_after = |u: Option<i64>| u.is_none_or(|u| start.is_none_or(|s| s < u));
+        (ends_after(self.until) && ends_after(other.until)).then_some(start)
+    }
+
+    /// `2020-01-01..2024-07-01`, `..2024-07-01`, `2024-07-01..` (until is exclusive).
+    pub fn describe(&self) -> String {
+        let show = |d: Option<i64>| d.map(crate::value::format_date).unwrap_or_default();
+        format!("{}..{}", show(self.since), show(self.until))
+    }
+}
+
+/// Days of `[since, until)` covered by none of `cover` (literal windows, `None` is unbounded):
+/// the uncovered ranges in order. Used for version gaps and spent amendments.
+pub fn uncovered(since: Option<i64>, until: Option<i64>, cover: &[&Window]) -> Vec<(Option<i64>, Option<i64>)> {
+    // Unbounded ends as sentinels; real dates are far from them.
+    let (lo, hi) = (|d: Option<i64>| d.unwrap_or(i64::MIN), |d: Option<i64>| d.unwrap_or(i64::MAX));
+    let mut spans: Vec<(i64, i64)> = cover.iter().map(|w| (lo(w.since), hi(w.until))).collect();
+    spans.sort();
+    let end = hi(until);
+    let mut at = lo(since);
+    let mut out = Vec::new();
+    for (s, u) in spans {
+        if at >= end {
+            break;
+        }
+        if s > at {
+            out.push((at, s.min(end)));
+        }
+        at = at.max(u);
+    }
+    if at < end {
+        out.push((at, end));
+    }
+    out.into_iter().map(|(a, b)| ((a != i64::MIN).then_some(a), (b != i64::MAX).then_some(b))).collect()
 }
 
 #[derive(Debug, Clone)]
@@ -272,6 +345,13 @@ pub enum Builtin {
     Date,
     /// `add_months(d, n)`: same day `n` months later (negative goes back); clamps to the last day of a shorter month.
     AddMonths,
+    /// `months_between(a, b)`: whole months from `a` to `b`, truncated toward zero and consistent
+    /// with `add_months` (dateutil `relativedelta(b, a)` in months).
+    MonthsBetween,
+    /// `end_of_month(d)`: the last day of `d`'s month.
+    EndOfMonth,
+    /// `today()`: the date of application (`stone run --at`).
+    Today,
     Year,
     Month,
     Day,

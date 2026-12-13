@@ -1,5 +1,5 @@
 //! Finds and parses modules and their imports. `from a.b import x` loads `root/a/b.stone`;
-//! `@amends(a.b.f)` also loads module `a.b`. Modules come out in dependency order.
+//! `@amends(a.b.f)` and `@repeals(a.b.f)` also load module `a.b`. Modules come out in dependency order.
 
 use crate::ast;
 use crate::diag::{Diagnostic, SourceMap, Span};
@@ -7,7 +7,7 @@ use crate::parser;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Read the entry files, their imports, and amendments targeting any included module.
+/// Read the entry files, their imports, and amendments and repeals targeting any included module.
 /// Only return diagnostics from that closure. Dependencies precede their users.
 pub fn load(root: &Path, entries: &[PathBuf], sources: &mut SourceMap) -> (Vec<ast::Module>, Vec<Diagnostic>) {
     let fetch = |path: &str| -> Option<(String, String)> {
@@ -160,7 +160,7 @@ impl Loader<'_, '_> {
     }
 }
 
-/// Modules named by `from a.b import x` and by qualified `@amends(a.b.f)` targets.
+/// Modules named by `from a.b import x` and by qualified `@amends(a.b.f)` and `@repeals(a.b.f)` targets.
 fn dependencies(module: &ast::Module) -> Vec<(String, Span)> {
     let mut deps = vec![];
     for item in &module.items {
@@ -184,12 +184,13 @@ fn import_path(imp: &ast::Import) -> String {
     imp.module.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".")
 }
 
+/// Modules that `@amends` and `@repeals` decorators of `module` change.
 fn amendment_targets(module: &ast::Module) -> Vec<(String, Span)> {
     let mut targets = Vec::new();
     for item in &module.items {
         let ast::Item::Func(f) = item else { continue };
         for d in &f.decorators {
-            if d.name.name != "amends" {
+            if !matches!(d.name.name.as_str(), "amends" | "repeals") {
                 continue;
             }
             for arg in &d.args {

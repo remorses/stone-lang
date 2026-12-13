@@ -1,8 +1,9 @@
 //! Name resolution, type checking and lowering from `ast` to typed `ir`.
 //!
 //! Phases, in order: declare items, resolve imports, record fields, signatures,
-//! constants (in dependency order), function bodies, then merge `@amends` rules into
-//! their targets and resolve `beats` cites to indices. Errors are collected; a failed
+//! constants (in dependency order), time (`@in_force` windows, versions, `@repeals`),
+//! function bodies, then merge `@amends` rules into their targets and resolve `beats`
+//! cites to indices. Errors are collected; a failed
 //! expression gets `Type::Error`, which every later check accepts silently, so one
 //! mistake gives one message (Cedar validator style).
 
@@ -26,11 +27,13 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
     for i in 0..c.consts.len() {
         c.lower_const(i, None);
     }
+    c.resolve_time();
     for fi in 0..c.funcs.len() {
         c.lower_func(fi);
     }
     c.apply_amendments();
     c.resolve_beats();
+    c.check_timeless_consts();
     c.p.currencies = c.currency.into_iter().map(|(file, (currency, _))| {
         (file, match currency { ast::Currency::Usd => '$', ast::Currency::Eur => '€' })
     }).collect();
@@ -39,7 +42,7 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
 
 const BUILTINS: &[&str] = &[
     "min", "max", "abs", "floor", "ceil", "round", "len", "range", "date", "year", "month", "day", "must", "may",
-    "must_not", "add_months", "sum", "any", "all", "count",
+    "must_not", "add_months", "sum", "any", "all", "count", "today", "months_between", "end_of_month",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -82,6 +85,16 @@ struct FuncSlot<'a> {
     amends: Vec<&'a ast::Expr>,
     targets: Vec<FuncId>,
     state: FuncState,
+    in_force: Option<&'a ast::Decorator>,
+    repeals: Option<&'a ast::Expr>,
+}
+
+/// What the decorators of one `def` say.
+struct Decorations<'a> {
+    is_check: bool,
+    amends: Vec<&'a ast::Expr>,
+    in_force: Option<&'a ast::Decorator>,
+    repeals: Option<&'a ast::Expr>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -162,6 +175,8 @@ struct Checker<'a> {
     record_defs: Vec<(&'a ast::RecordDef, usize)>,
     /// `beats` cites of each function's rule group, parallel to its rules; resolved after amendments.
     beats: Vec<Vec<Citations>>,
+    /// Functions defined under one name in one module (candidate versions), in declaration order.
+    version_groups: Vec<Vec<usize>>,
     /// Currency of each module, keyed by file.
     currency: std::collections::HashMap<crate::diag::FileId, (ast::Currency, Span)>,
     p: ir::Program,
@@ -179,6 +194,7 @@ impl<'a> Checker<'a> {
             funcs: vec![],
             record_defs: vec![],
             beats: vec![],
+            version_groups: vec![],
             currency: Default::default(),
             p: ir::Program::default(),
             diags: vec![],
@@ -234,7 +250,7 @@ impl<'a> Checker<'a> {
                     }
                     ast::Item::Func(f) => {
                         let id = FuncId(self.p.funcs.len() as u32);
-                        let (is_check, amends) = self.decorators(f, id);
+                        let Decorations { is_check, amends, in_force, repeals } = self.decorators(f, id);
                         self.p.funcs.push(ir::Func {
                             id,
                             name: f.name.name.clone(),
@@ -247,11 +263,23 @@ impl<'a> Checker<'a> {
                             body: vec![],
                             is_check,
                             is_amendment: !amends.is_empty(),
+                            in_force: ir::Window::default(),
+                            versions: vec![],
                             span: f.span,
                         });
-                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], state: FuncState::Todo });
+                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], state: FuncState::Todo, in_force, repeals });
                         self.beats.push(vec![]);
-                        self.define(mi, &f.name, Def::Func(id));
+                        // A second `def` of a name is a version; `resolve_time` checks it.
+                        match self.own[mi].get(&f.name.name) {
+                            Some(&(Def::Func(prev), _)) => {
+                                let prev = prev.0 as usize;
+                                match self.version_groups.iter_mut().find(|g| g.contains(&prev)) {
+                                    Some(g) => g.push(id.0 as usize),
+                                    None => self.version_groups.push(vec![prev, id.0 as usize]),
+                                }
+                            }
+                            _ => self.define(mi, &f.name, Def::Func(id)),
+                        }
                     }
                 }
             }
@@ -268,10 +296,12 @@ impl<'a> Checker<'a> {
         self.own[mi].insert(name.name.clone(), (def, name.span));
     }
 
-    fn decorators(&mut self, f: &'a ast::FuncDef, id: FuncId) -> (bool, Vec<&'a ast::Expr>) {
+    fn decorators(&mut self, f: &'a ast::FuncDef, id: FuncId) -> Decorations<'a> {
         let mut is_check = false;
         let mut explore = None;
         let mut amends = vec![];
+        let mut in_force = None;
+        let mut repeals = None;
         for d in &f.decorators {
             match d.name.name.as_str() {
                 "check" => {
@@ -292,7 +322,18 @@ impl<'a> Checker<'a> {
                     }
                     amends.extend(d.args.iter().map(|a| &a.value));
                 }
-                other => self.err("name", format!("unknown decorator `@{other}`; use `@check`, `@explore` or `@amends(target)`"), d.name.span),
+                "in_force" if in_force.is_some() => self.err("syntax", "`@in_force` is given twice", d.span),
+                "in_force" => in_force = Some(d),
+                "repeals" if repeals.is_some() => self.err("syntax", "`@repeals` is given twice; write one repeal function per repealed function", d.span),
+                "repeals" => match d.args.as_slice() {
+                    [arg] if arg.name.is_none() => repeals = Some(&arg.value),
+                    _ => self.err("syntax", "`@repeals` takes one function name: `@repeals(module.function)`", d.span),
+                },
+                other => self.err(
+                    "name",
+                    format!("unknown decorator `@{other}`; use `@check`, `@explore`, `@amends(target)`, `@in_force(since=..., until=...)` or `@repeals(target)`"),
+                    d.name.span,
+                ),
             }
         }
         if let Some(span) = explore {
@@ -306,7 +347,11 @@ impl<'a> Checker<'a> {
             self.err("amend", "a function cannot be both `@check` and `@amends`", f.name.span);
             amends.clear();
         }
-        (is_check, amends)
+        if repeals.is_some() && (is_check || !amends.is_empty()) {
+            self.err("repeal", "a `@repeals` function cannot be `@check` or `@amends`", f.name.span);
+            repeals = None;
+        }
+        Decorations { is_check, amends, in_force, repeals }
     }
 
     fn resolve_imports(&mut self) {
@@ -536,8 +581,24 @@ impl<'a> Checker<'a> {
     }
 
     fn resolve_amends(&mut self, fi: usize, e: &'a ast::Expr) -> Option<FuncId> {
+        let (t, shown) = self.resolve_func_ref(fi, e, "amend", "@amends")?;
+        let tf = &self.p.funcs[t.0 as usize];
+        if t.0 as usize == fi {
+            self.err("amend", "a function cannot amend itself", e.span);
+        } else if tf.is_amendment {
+            self.err("amend", format!("`{shown}` is an amendment; amend the function it amends"), e.span);
+        } else if tf.is_check {
+            self.err("amend", format!("`{shown}` is a `@check` function and cannot be amended"), e.span);
+        } else {
+            return Some(t);
+        }
+        None
+    }
+
+    /// The function a decorator argument names (`target` or `module.target`), with its text.
+    fn resolve_func_ref(&mut self, fi: usize, e: &'a ast::Expr, code: &'static str, decorator: &str) -> Option<(FuncId, String)> {
         let Some(parts) = flatten(e) else {
-            self.err("amend", "`@amends` needs a function name", e.span);
+            self.err(code, format!("`{decorator}` needs a function name"), e.span);
             return None;
         };
         let names: Vec<&str> = parts.iter().map(|p| p.name.as_str()).collect();
@@ -548,27 +609,181 @@ impl<'a> Checker<'a> {
         };
         let shown = names.join(".");
         match target {
-            Some(Target::Def(Def::Func(t))) => {
-                let tf = &self.p.funcs[t.0 as usize];
-                if t.0 as usize == fi {
-                    self.err("amend", "a function cannot amend itself", e.span);
-                } else if tf.is_amendment {
-                    self.err("amend", format!("`{shown}` is an amendment; amend the function it amends"), e.span);
-                } else if tf.is_check {
-                    self.err("amend", format!("`{shown}` is a `@check` function and cannot be amended"), e.span);
-                } else {
-                    return Some(t);
-                }
-                None
-            }
+            Some(Target::Def(Def::Func(t))) => Some((t, shown)),
             Some(_) => {
-                self.err("amend", format!("`{shown}` is not a function"), e.span);
+                self.err(code, format!("`{shown}` is not a function"), e.span);
                 None
             }
             None => {
                 self.err("name", format!("unknown function `{shown}`"), e.span);
                 None
             }
+        }
+    }
+
+    // ----------------------------------------------------------------- time
+
+    /// `@in_force` windows, versions (one name defined several times) and `@repeals`.
+    /// Runs after constants, so window dates may name `Date` constants.
+    fn resolve_time(&mut self) {
+        for fi in 0..self.funcs.len() {
+            if let Some(d) = self.funcs[fi].in_force {
+                self.resolve_window(fi, d);
+            }
+        }
+        for g in std::mem::take(&mut self.version_groups) {
+            self.resolve_versions(&g);
+        }
+        for fi in 0..self.funcs.len() {
+            if let Some(e) = self.funcs[fi].repeals {
+                self.resolve_repeal(fi, e);
+            }
+        }
+        self.check_repeal_cycles();
+    }
+
+    /// Deciding whether `f` is in force evaluates its repeal dates first, so repeals that end
+    /// each other (`a` repeals `b`, `b` repeals `a`) never finish.
+    fn check_repeal_cycles(&mut self) {
+        for start in 0..self.p.funcs.len() {
+            let mut stack: Vec<FuncId> = self.p.funcs[start].in_force.repealed_by.clone();
+            let mut seen: Vec<FuncId> = Vec::new();
+            while let Some(r) = stack.pop() {
+                if r.0 as usize == start {
+                    let name = &self.p.funcs[start].name;
+                    let msg = format!("the repeal of `{name}` depends on its own repeal: repeals cannot end each other");
+                    self.err("repeal", msg, self.funcs[start].def.name.span);
+                    break;
+                }
+                if !seen.contains(&r) {
+                    seen.push(r);
+                    stack.extend(self.p.funcs[r.0 as usize].in_force.repealed_by.iter().copied());
+                }
+            }
+        }
+    }
+
+    fn resolve_window(&mut self, fi: usize, d: &'a ast::Decorator) {
+        let names = ["since", "until"];
+        let errors = self.diags.len();
+        let bound = self.bind_args(&d.args, &names, "@in_force", false);
+        if bound.iter().all(Option::is_none) {
+            if self.diags.len() == errors {
+                self.err("in-force", "`@in_force` needs `since=` or `until=`: `@in_force(since=date(2024, 7, 1))`", d.span);
+            }
+            return;
+        }
+        let mut b = Body { module: self.funcs[fi].module, ctx: Ctx::Const, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false };
+        let mut days = [None, None];
+        for (i, arg) in bound.iter().enumerate() {
+            let Some(e) = arg else { continue };
+            let x = self.check(&mut b, e, &Type::Date);
+            let lit = |x: &ir::Expr| match &x.kind {
+                K::Lit(Lit::Date(d)) => Some(*d),
+                _ => None,
+            };
+            days[i] = match &x.kind {
+                _ if has_error(&x.ty) => return,
+                K::Const(id) => lit(&self.p.const_(*id).value),
+                _ => lit(&x),
+            };
+            if days[i].is_none() {
+                self.err("in-force", format!("`{}=` needs a fixed date, like `date(2024, 7, 1)` or a constant holding one", names[i]), e.span);
+                return;
+            }
+        }
+        if let [Some(since), Some(until)] = days
+            && since >= until
+        {
+            let msg = format!("`@in_force` ends before it starts: since={} is not before until={}", value::format_date(since), value::format_date(until));
+            self.err("in-force", msg, d.span);
+            return;
+        }
+        self.p.funcs[fi].in_force = ir::Window { since: days[0], until: days[1], repealed_by: vec![], span: d.span };
+    }
+
+    /// One name defined several times in a module: every definition is a version with
+    /// `@in_force`, the same parameter and return types, and windows that do not overlap.
+    fn resolve_versions(&mut self, group: &[usize]) {
+        let first = group[0];
+        let name = self.funcs[first].def.name.name.clone();
+        let mut ok = true;
+        for &fi in group {
+            let (slot, f) = (&self.funcs[fi], &self.p.funcs[fi]);
+            let not_plain = f.is_check || f.is_amendment || slot.repeals.is_some();
+            if slot.in_force.is_none() || not_plain {
+                let note = if not_plain {
+                    "`@check`, `@amends` and `@repeals` functions cannot have versions".to_string()
+                } else {
+                    format!("versions of a function need `@in_force(since=..., until=...)` on every `def {name}`")
+                };
+                let first_span = self.funcs[first].def.name.span;
+                let span = if fi == first { self.funcs[group[1]].def.name.span } else { slot.def.name.span };
+                let d = Diagnostic::error("name", format!("`{name}` is defined twice in this module"), span)
+                    .with_label(first_span, "first defined here")
+                    .with_note(note);
+                self.diags.push(d);
+                return;
+            }
+        }
+        let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
+        let first_sig = sig(&self.p.funcs[first]);
+        for &fi in &group[1..] {
+            let this = sig(&self.p.funcs[fi]);
+            let broken = this.0.iter().chain(first_sig.0.iter()).chain([&this.1, &first_sig.1]).any(has_error);
+            if this == first_sig {
+                continue;
+            }
+            // A type error already reported; the versions stay unlinked either way.
+            ok = false;
+            if !broken {
+                let shown = format!("({}) -> {}", first_sig.0.iter().map(|t| self.ty_name(t)).collect::<Vec<_>>().join(", "), self.ty_name(&first_sig.1));
+                let d = Diagnostic::error("version", format!("every version of `{name}` must have the same parameter types and return type"), self.funcs[fi].def.name.span)
+                    .with_label(self.funcs[first].def.name.span, format!("first version: {shown}"));
+                self.diags.push(d);
+            }
+        }
+        for (i, &a) in group.iter().enumerate() {
+            for &b in &group[i + 1..] {
+                let (wa, wb) = (&self.p.funcs[a].in_force, &self.p.funcs[b].in_force);
+                if wa.span == Span::default() || wb.span == Span::default() {
+                    continue;
+                }
+                if let Some(start) = wa.overlap(wb) {
+                    let from = start.map_or("the start".to_string(), value::format_date);
+                    let d = Diagnostic::error("version-overlap", format!("two versions of `{name}` are both in force from {from}"), wb.span)
+                        .with_label(wa.span, format!("in force {}", wa.describe()))
+                        .with_note("a day has one version in force; end the earlier one with `until=` where the next starts");
+                    self.diags.push(d);
+                    ok = false;
+                }
+            }
+        }
+        if ok {
+            let ids: Vec<FuncId> = group.iter().map(|&fi| FuncId(fi as u32)).collect();
+            for &fi in group {
+                self.p.funcs[fi].versions = ids.clone();
+            }
+        }
+    }
+
+    /// `@repeals(target)` on `def name() -> Date`: `target` (every version) is not in force
+    /// from the date this function returns.
+    fn resolve_repeal(&mut self, fi: usize, e: &'a ast::Expr) {
+        let Some((t, shown)) = self.resolve_func_ref(fi, e, "repeal", "@repeals") else { return };
+        let (f, tf) = (&self.p.funcs[fi], &self.p.funcs[t.0 as usize]);
+        if !f.params.is_empty() || !matches!(f.ret, Type::Date | Type::Error) {
+            let msg = format!("a `@repeals` function takes no parameters and returns the date of the repeal: `def {}() -> Date`", f.name);
+            self.err("repeal", msg, self.funcs[fi].def.name.span);
+            return;
+        }
+        if t.0 as usize == fi || tf.is_amendment || tf.is_check {
+            self.err("repeal", format!("`{shown}` cannot be repealed; repeal a function that laws call"), e.span);
+            return;
+        }
+        let targets = if tf.versions.is_empty() { vec![t] } else { tf.versions.clone() };
+        for v in targets {
+            self.p.funcs[v.0 as usize].in_force.repealed_by.push(FuncId(fi as u32));
         }
     }
 
@@ -1067,8 +1282,25 @@ impl<'a> Checker<'a> {
             let body = std::mem::take(&mut self.p.funcs[fi].body);
             let Some(ir::Stmt::Rules(group)) = body.into_iter().last() else { continue };
             let pending = std::mem::take(&mut self.beats[fi]);
+            let window = self.p.funcs[fi].in_force.clone();
+            if window.dated()
+                && let Some(r) = group.rules.iter().find(|r| r.is_else)
+            {
+                self.err("amend", "an amendment with `@in_force` cannot have an `else` rule; give the rule a condition", r.span);
+                continue;
+            }
+            // Each target's versions in force during the amendment's window get its rules, which
+            // apply only then: `today()` in the window is added to each condition.
+            let mut versions_hit = Vec::new();
             for t in std::mem::take(&mut self.funcs[fi].targets) {
-                let ti = t.0 as usize;
+                let tf = &self.p.funcs[t.0 as usize];
+                let versions = if tf.versions.is_empty() { vec![t] } else { tf.versions.clone() };
+                if window.dated() {
+                    self.check_spent(fi, t, &window, &versions);
+                }
+                versions_hit.extend(versions.iter().map(|v| v.0 as usize).filter(|&v| self.p.funcs[v].in_force.overlap(&window).is_some()));
+            }
+            for ti in versions_hit {
                 if !matches!(self.p.funcs[ti].body.last(), Some(ir::Stmt::Rules(_))) {
                     let d = Diagnostic::error("amend", format!("`{}` has no rule group to amend", self.p.funcs[ti].name), self.funcs[fi].def.name.span)
                         .with_label(self.funcs[ti].def.name.span, "target defined here");
@@ -1094,6 +1326,9 @@ impl<'a> Checker<'a> {
                         remap_expr(c, &map);
                     }
                     remap_block(&mut r.body, &map);
+                    if !r.is_else {
+                        r.cond = in_window(&window, r.cond.take(), r.span);
+                    }
                 }
                 let target = &mut self.p.funcs[ti];
                 target.locals.extend(extra);
@@ -1103,6 +1338,66 @@ impl<'a> Checker<'a> {
                 self.beats[ti].extend_from_slice(&pending);
             }
         }
+    }
+
+    /// Constants do not change in time: none may reach `today()` or a function with a window,
+    /// versions or repeals, also through helper functions. Runs after amendments are merged.
+    fn check_timeless_consts(&mut self) {
+        let funcs = &self.p.funcs;
+        let dated = |f: FuncId| {
+            let f = &funcs[f.0 as usize];
+            !f.in_force.always() || !f.versions.is_empty()
+        };
+        let mut timed: Vec<bool> = funcs.iter().map(|f| !f.in_force.always()).collect();
+        let mut calls: Vec<Vec<usize>> = vec![vec![]; funcs.len()];
+        for (i, f) in funcs.iter().enumerate() {
+            each_expr(&f.body, &mut |e| match &e.kind {
+                K::Builtin { op: Builtin::Today, .. } => timed[i] = true,
+                K::Call { func, .. } if dated(*func) => timed[i] = true,
+                K::Call { func, .. } => calls[i].push(func.0 as usize),
+                _ => {}
+            });
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for i in 0..funcs.len() {
+                if !timed[i] && calls[i].iter().any(|&c| timed[c]) {
+                    timed[i] = true;
+                    changed = true;
+                }
+            }
+        }
+        let mut bad: Vec<Span> = Vec::new();
+        for c in &self.p.consts {
+            each_sub(&c.value, &mut |e| {
+                if let K::Call { func, .. } = &e.kind
+                    && timed[func.0 as usize]
+                {
+                    bad.push(e.span);
+                }
+            });
+        }
+        for span in bad {
+            self.err("type", "a constant cannot depend on the date of application; this call uses `today()` or a law in force only part of the time", span);
+        }
+    }
+
+    /// Warn when a dated amendment is in force on days its target is not (a spent amendment).
+    fn check_spent(&mut self, fi: usize, target: FuncId, window: &ir::Window, versions: &[FuncId]) {
+        let cover: Vec<&ir::Window> = versions.iter().map(|v| &self.p.funcs[v.0 as usize].in_force).collect();
+        let Some(&(from, to)) = ir::uncovered(window.since, window.until, &cover).first() else { return };
+        let days = match (from, to) {
+            (None, Some(b)) => format!("before {}", value::format_date(b)),
+            (Some(a), None) => format!("from {}", value::format_date(a)),
+            (Some(a), Some(b)) => format!("from {} to {}", value::format_date(a), value::format_date(b - 1)),
+            (None, None) => "always".into(),
+        };
+        let (name, target_name) = (&self.p.funcs[fi].name, &self.p.funcs[target.0 as usize].name);
+        let mut d = Diagnostic::warning("spent-amendment", format!("amendment `{name}` is in force {days}, when `{target_name}` is not"), window.span)
+            .with_label(self.funcs[target.0 as usize].def.name.span, "target");
+        d.labels[0].1 = format!("in force {}", window.describe());
+        self.diags.push(d.with_note("its rules apply only while both are in force"));
     }
 
     fn resolve_beats(&mut self) {
@@ -1890,9 +2185,9 @@ impl<'a> Checker<'a> {
                 if has_error(&ty) {
                     return error_expr(span);
                 }
-                if !is_numeric(&ty) {
+                if !is_numeric(&ty) && ty != Type::Date {
                     let found: Vec<String> = xs.iter().map(|x| format!("`{}`", self.ty_name(&x.ty))).collect();
-                    self.err("type", format!("`{name}` needs values of one numeric type, found {}", found.join(", ")), span);
+                    self.err("type", format!("`{name}` needs values of one numeric type or dates, found {}", found.join(", ")), span);
                     return error_expr(span);
                 }
                 let xs = xs.into_iter().map(|x| convert(x, &ty)).collect();
@@ -1960,6 +2255,27 @@ impl<'a> Checker<'a> {
                 let d = self.arg_check(b, bound[0], &Type::Date, span);
                 let n = self.arg_check(b, bound[1], &Type::Int, span);
                 builtin(Builtin::AddMonths, vec![d, n], Type::Date)
+            }
+            "months_between" => {
+                let names = ["a", "b"];
+                let bound = self.bind_args(args, &names, name, true);
+                self.missing_args(&bound, &names, 2, name, span);
+                let xs = bound.iter().map(|a| self.arg_check(b, *a, &Type::Date, span)).collect();
+                builtin(Builtin::MonthsBetween, xs, Type::Int)
+            }
+            "end_of_month" => {
+                let bound = self.bind_args(args, &["d"], name, true);
+                self.missing_args(&bound, &["d"], 1, name, span);
+                let d = self.arg_check(b, bound[0], &Type::Date, span);
+                builtin(Builtin::EndOfMonth, vec![d], Type::Date)
+            }
+            "today" => {
+                self.bind_args(args, &[], name, true);
+                if b.ctx == Ctx::Const {
+                    self.err("type", "a constant cannot use `today()`; constants do not change in time", span);
+                    return error_expr(span);
+                }
+                builtin(Builtin::Today, vec![], Type::Date)
             }
             "date" => {
                 let names = ["year", "month", "day"];
@@ -2071,7 +2387,8 @@ impl<'a> Checker<'a> {
             Agg::Count => (self.infer(b, elem), Type::Int),
             Agg::Sum | Agg::Min | Agg::Max => {
                 let x = self.infer(b, elem);
-                let ty = if is_numeric(&x.ty) || has_error(&x.ty) {
+                let date_extreme = x.ty == Type::Date && agg != Agg::Sum;
+                let ty = if is_numeric(&x.ty) || has_error(&x.ty) || date_extreme {
                     x.ty.clone()
                 } else {
                     let msg = format!("this aggregate needs numbers, money or percents, found `{}`", self.ty_name(&x.ty));
@@ -2183,6 +2500,22 @@ fn some(x: ir::Expr, want: &Type) -> ir::Expr {
     mk(K::Some(Box::new(x)), want.clone(), span)
 }
 
+/// `since <= today() < until and cond`: a rule of a dated amendment applies only in its window.
+fn in_window(w: &ir::Window, cond: Option<ir::Expr>, span: Span) -> Option<ir::Expr> {
+    let today = || mk(K::Builtin { op: Builtin::Today, args: vec![] }, Type::Date, span);
+    let date = |d: i64| mk(K::Lit(Lit::Date(d)), Type::Date, span);
+    let and = |l: ir::Expr, r: ir::Expr| mk(K::Binary { op: BinOp::And, lhs: Box::new(l), rhs: Box::new(r) }, Type::Bool, span);
+    let mut parts = Vec::new();
+    if let Some(s) = w.since {
+        parts.push(mk(K::Binary { op: BinOp::Ge, lhs: Box::new(today()), rhs: Box::new(date(s)) }, Type::Bool, span));
+    }
+    if let Some(u) = w.until {
+        parts.push(mk(K::Binary { op: BinOp::Lt, lhs: Box::new(today()), rhs: Box::new(date(u)) }, Type::Bool, span));
+    }
+    parts.extend(cond);
+    parts.into_iter().reduce(and)
+}
+
 fn round_op(name: &str) -> Builtin {
     if name == "floor" { Builtin::Floor } else { Builtin::Ceil }
 }
@@ -2276,6 +2609,58 @@ fn promote(e: ir::Expr) -> ir::Expr {
     match e.kind {
         K::Lit(Lit::Int(n)) => mk(K::Lit(Lit::Num(BigRational::from_integer(n))), Type::Number, span),
         kind => mk(K::IntToNum(Box::new(ir::Expr { kind, ty: Type::Int, span })), Type::Number, span),
+    }
+}
+
+/// Visit every expression of `block` and their subexpressions.
+fn each_expr(block: &ir::Block, f: &mut impl FnMut(&ir::Expr)) {
+    for s in block {
+        match s {
+            ir::Stmt::Let { value: e, .. } | ir::Stmt::Return(e) | ir::Stmt::Assert { cond: e, .. } | ir::Stmt::Assume { cond: e, .. } => each_sub(e, f),
+            ir::Stmt::If { cond, then, else_ } => {
+                each_sub(cond, f);
+                each_expr(then, f);
+                each_expr(else_, f);
+            }
+            ir::Stmt::Match { scrutinee, arms, .. } => {
+                each_sub(scrutinee, f);
+                arms.iter().for_each(|a| each_expr(&a.body, f));
+            }
+            ir::Stmt::Rules(g) => {
+                for r in &g.rules {
+                    if let Some(c) = &r.cond {
+                        each_sub(c, f);
+                    }
+                    each_expr(&r.body, f);
+                }
+            }
+        }
+    }
+}
+
+/// Visit `e` and its subexpressions.
+fn each_sub(e: &ir::Expr, f: &mut impl FnMut(&ir::Expr)) {
+    f(e);
+    match &e.kind {
+        K::Local(_) | K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } => {}
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } => each_sub(x, f),
+        K::Call { args, .. } | K::Builtin { args, .. } | K::List(args) | K::Record { fields: args, .. } => args.iter().for_each(|a| each_sub(a, f)),
+        K::Binary { lhs, rhs, .. } | K::Index { base: lhs, index: rhs } => {
+            each_sub(lhs, f);
+            each_sub(rhs, f);
+        }
+        K::If { cond, then, else_ } => {
+            each_sub(cond, f);
+            each_sub(then, f);
+            each_sub(else_, f);
+        }
+        K::Aggregate { iter, cond, elem, .. } => {
+            each_sub(iter, f);
+            if let Some(c) = cond {
+                each_sub(c, f);
+            }
+            each_sub(elem, f);
+        }
     }
 }
 
@@ -2379,7 +2764,7 @@ pub fn dump(p: &ir::Program) -> String {
     }
     for f in &p.funcs {
         let params: Vec<String> = f.params.iter().map(|l| f.local(*l)).map(|l| format!("{}: {}", l.name, type_name(p, &l.ty))).collect();
-        let flags = if f.is_check {
+        let mut flags = if f.is_check {
             " @check"
         } else if f.is_amendment {
             " @amends (rules merged into the target)"
@@ -2387,7 +2772,14 @@ pub fn dump(p: &ir::Program) -> String {
             " @explore"
         } else {
             ""
-        };
+        }
+        .to_string();
+        if f.in_force.dated() {
+            write!(flags, " @in_force({})", f.in_force.describe()).ok();
+        }
+        for r in &f.in_force.repealed_by {
+            write!(flags, " repealed by {}", p.func(*r).qualified).ok();
+        }
         writeln!(out, "def {}({}) -> {}{flags}", f.qualified, params.join(", "), type_name(p, &f.ret)).ok();
         Dump { p, f: Some(f) }.block(&mut out, &f.body, 1);
     }

@@ -114,7 +114,11 @@ fn docs_snippets_compile_and_run() {
                 failures.push(b);
                 continue;
             }
-            match eval::call(program, fid, args) {
+            let today = match spec.get("at").and_then(|v| v.as_str()) {
+                Some(at) => value::parse_date(at).unwrap_or_else(|| panic!("{}: bad \"at\" {at}", expected_path.display())),
+                None => value::system_today(),
+            };
+            match eval::call_at(program, fid, args, today) {
                 Ok((v, _)) => {
                     if let Some(err_code) = spec.get("error").and_then(|v| v.as_str()) {
                         failures.push(format!("{qualified} ({}): expected error `{err_code}`, got {}", input_path.display(), value::to_json(program, &func.ret, &v)));

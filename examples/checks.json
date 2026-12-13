@@ -44,5 +44,16 @@
     "file": "eu/gdpr/art33.stone",
     "expect": [],
     "proved": ["on_time_never_infringes", "fine_cap_at_least_ten_million", "fine_cap_at_least_two_percent"]
+  },
+  {
+    "file": "us/ca/civ/s1950_5.stone",
+    "expect": [{ "kind": "check-failed", "func": "one_month_for_large_landlords" }],
+    "proved": ["never_above_three_months", "ab12_never_above_two_months"]
+  },
+  {
+    "file": "us/ca/civ/s1950_5.stone",
+    "at": "2025-01-01",
+    "expect": [],
+    "proved": ["never_above_three_months", "ab12_never_above_two_months", "one_month_for_large_landlords"]
   }
 ]

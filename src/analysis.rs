@@ -38,11 +38,13 @@ pub struct Options {
     pub list_items: u32,
     /// Debug: write every SMT-LIB script to this directory.
     pub dump_smt: Option<PathBuf>,
+    /// `today()` fixed to this date (days since 1970, `stone check --at`); else any day of 1900-2200.
+    pub today: Option<i64>,
 }
 
 impl Default for Options {
     fn default() -> Options {
-        Options { z3: "z3".into(), timeout_ms: 10_000, unroll: 8, list_items: 3, dump_smt: None }
+        Options { z3: "z3".into(), timeout_ms: 10_000, unroll: 8, list_items: 3, dump_smt: None, today: None }
     }
 }
 
@@ -91,7 +93,8 @@ pub fn analyze(program: &Program, options: &Options) -> Analysis {
 pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(crate::diag::FileId) -> bool) -> Analysis {
     let mut out = call_graph(program);
     out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
-    let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items };
+    version_gaps(program, &selected, &mut out);
+    let cfg = smt::Config { unroll: options.unroll.max(1), list_items: options.list_items, today: options.today };
     let mut units = Vec::new();
     let mut queries = Vec::new();
     for (i, c) in program.consts.iter().enumerate() {
@@ -607,6 +610,15 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                     Outcome::Sat(model) => {
                         let witness = sym.witness(program, &mut model.clone());
                         let mut d = match precondition {
+                            Some((callee, window)) if *kind == ErrorKind::Repealed => {
+                                let message = format!("`{name}` can call `{}` when it is not in force", program.func(*callee).name);
+                                let d = Diagnostic::error(kind.code(), message, *span);
+                                if *window == Span::default() {
+                                    d.with_note(in_force_text(program, *callee))
+                                } else {
+                                    d.with_label(*window, in_force_text(program, *callee))
+                                }
+                            }
                             Some((callee, assume)) => {
                                 let callee = &program.func(*callee).name;
                                 let message = format!("`{name}` can call `{callee}` when its precondition does not hold");
@@ -658,6 +670,19 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
     }
 }
 
+/// `in force 2020-01-01..2024-07-01, 2024-07-01..; repealed by `m.from_date``.
+fn in_force_text(program: &Program, f: FuncId) -> String {
+    let func = program.func(f);
+    let versions = if func.versions.is_empty() { vec![f] } else { func.versions.clone() };
+    let windows: Vec<String> = versions.iter().map(|v| program.func(*v).in_force.describe()).collect();
+    let mut text = format!("in force {}", windows.join(", "));
+    let repeals: Vec<String> = func.in_force.repealed_by.iter().map(|r| format!("`{}`", program.func(*r).qualified)).collect();
+    if !repeals.is_empty() {
+        text.push_str(&format!("; repealed by {}", repeals.join(", ")));
+    }
+    text
+}
+
 fn witness_note(witness: &str) -> String {
     if witness.is_empty() { "this happens for every input".into() } else { format!("witness: {witness}") }
 }
@@ -684,6 +709,7 @@ fn error_message(kind: ErrorKind) -> &'static str {
         ErrorKind::Conflict => "applicable rules conflict",
         ErrorKind::Constant => "a constant fails",
         ErrorKind::UnencodedCall => "a call is not fully encoded",
+        ErrorKind::Repealed => "a call can reach a function that is not in force",
     }
 }
 
@@ -696,10 +722,38 @@ fn error_subject(kind: ErrorKind) -> &'static str {
         ErrorKind::Empty => "min/max",
         ErrorKind::Date => "date",
         ErrorKind::Range => "range",
-        ErrorKind::Precondition => "call",
+        ErrorKind::Precondition | ErrorKind::Repealed => "call",
         ErrorKind::Gap | ErrorKind::Conflict => "rule group",
         ErrorKind::Constant => "constant",
         ErrorKind::UnencodedCall => "call",
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Versions in time (docs/spec.md section 10)
+// ---------------------------------------------------------------------------------------------
+
+/// The versions of a function must cover every day from the first `since` to the last `until`.
+/// Windows are literal dates, so no solver is needed (overlaps are type errors).
+fn version_gaps(program: &Program, selected: &impl Fn(crate::diag::FileId) -> bool, out: &mut Analysis) {
+    for f in program.funcs.iter().filter(|f| f.versions.first() == Some(&f.id) && selected(f.span.file)) {
+        let windows: Vec<&crate::ir::Window> = f.versions.iter().map(|v| &program.func(*v).in_force).collect();
+        let first = windows.iter().map(|w| w.since).min().flatten();
+        let last = if windows.iter().any(|w| w.until.is_none()) { None } else { windows.iter().filter_map(|w| w.until).max() };
+        let gaps = crate::ir::uncovered(first, last, &windows);
+        let Some(&(Some(from), Some(to))) = gaps.first() else {
+            out.findings.push(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: f.in_force.span, status: Status::Proved });
+            continue;
+        };
+        // The version that starts after the gap.
+        let next = windows.iter().find(|w| w.since == Some(to)).map_or(f.in_force.span, |w| w.span);
+        let (a, b) = (crate::value::format_date(from), crate::value::format_date(to - 1));
+        let mut d = Diagnostic::warning("version-gap", format!("no version of `{}` is in force from {a} to {b}", f.name), next)
+            .with_note("a call on those days is a `repealed` error; if the law was suspended on purpose, ignore this");
+        d.labels[0].1 = "the next version starts here".into();
+        out.diagnostics.push(d);
+        let witness = format!("{} = {a}", smt::TODAY);
+        out.findings.push(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: next, status: Status::Failed { witness } });
     }
 }
 
@@ -812,7 +866,23 @@ pub(crate) fn call_graph(program: &Program) -> Analysis {
     let mut out = Analysis { findings: vec![], diagnostics: vec![] };
     let n = program.funcs.len();
     let calls: Vec<Vec<CallSite>> = program.funcs.iter().map(|f| if f.is_amendment { vec![] } else { calls_of(f) }).collect();
-    let edges: Vec<Vec<usize>> = calls.iter().map(|cs| cs.iter().map(|c| c.callee.0 as usize).filter(|&c| c < n).collect()).collect();
+    // A call reaches every version of the callee (a version calling its own name reaches
+    // itself: one date, one version) and the callee's repeal dates.
+    let mut edges: Vec<Vec<usize>> = vec![vec![]; n];
+    for (i, cs) in calls.iter().enumerate() {
+        let f = &program.funcs[i];
+        for c in cs.iter().filter(|c| (c.callee.0 as usize) < n) {
+            let callee = program.func(c.callee);
+            if own_call(f, c.callee) {
+                edges[i].push(i);
+            } else if callee.versions.is_empty() {
+                edges[i].push(c.callee.0 as usize);
+            } else {
+                edges[i].extend(callee.versions.iter().map(|v| v.0 as usize));
+            }
+        }
+        edges[i].extend(f.in_force.repealed_by.iter().map(|r| r.0 as usize).filter(|&r| r < n));
+    }
     for scc in tarjan(&edges) {
         if scc.len() > 1 {
             mutual_recursion(program, &calls, &edges, &scc, &mut out);
@@ -868,8 +938,13 @@ fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usi
     out.diagnostics.push(d);
 }
 
+/// `callee` is `f` itself or another version of it.
+fn own_call(f: &Func, callee: FuncId) -> bool {
+    callee == f.id || f.versions.contains(&callee)
+}
+
 fn self_recursion(f: &Func, calls: &[CallSite], out: &mut Analysis) {
-    let own: Vec<&CallSite> = calls.iter().filter(|c| c.callee == f.id).collect();
+    let own: Vec<&CallSite> = calls.iter().filter(|c| own_call(f, c.callee)).collect();
     let param = f.params.iter().enumerate().find(|(i, p)| f.local(**p).ty == Type::Int && own.iter().all(|c| decreases(c.args.get(*i), **p)));
     let problem = if let Some(c) = own.iter().find(|c| !c.guarded) {
         Some((c.span, format!("the recursive call of `{}` always runs; put it under an `if` or a rule with a condition so a base case can stop it", f.name)))

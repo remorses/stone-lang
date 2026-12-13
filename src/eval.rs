@@ -71,9 +71,14 @@ fn internal(message: impl std::fmt::Display, span: Span) -> EvalError {
     fail("internal", format!("internal error: {message}"), span)
 }
 
-/// Run `func` with `args` (one value per parameter, already typed).
+/// Run `func` with `args` (one value per parameter, already typed), applying the law as in force today.
 pub fn call(program: &Program, func: FuncId, args: Vec<Value>) -> Result<(Value, Trace), EvalError> {
     Evaluator::new(program).call(func, args)
+}
+
+/// `call` with `today()` set to `today` (days since 1970): the law as in force on that date.
+pub fn call_at(program: &Program, func: FuncId, args: Vec<Value>, today: i64) -> Result<(Value, Trace), EvalError> {
+    Evaluator::at(program, today).call(func, args)
 }
 
 /// Evaluate a top-level constant.
@@ -103,6 +108,8 @@ pub struct Evaluator<'p> {
     trace_slots: HashMap<(FuncId, Arc<[Value]>), usize>,
     depth: usize,
     comptime: bool,
+    /// The date of application: `today()`, and which versions are in force.
+    today: i64,
 }
 
 struct Frame {
@@ -127,7 +134,13 @@ enum Flow {
 }
 
 impl<'p> Evaluator<'p> {
+    /// An evaluator applying the law as in force today (the system date, UTC).
     pub fn new(program: &'p Program) -> Evaluator<'p> {
+        Evaluator::at(program, value::system_today())
+    }
+
+    /// An evaluator applying the law as in force on `today` (days since 1970).
+    pub fn at(program: &'p Program, today: i64) -> Evaluator<'p> {
         Evaluator {
             program,
             consts: vec![ConstState::Todo; program.consts.len()],
@@ -135,6 +148,7 @@ impl<'p> Evaluator<'p> {
             trace_slots: HashMap::new(),
             depth: 0,
             comptime: false,
+            today,
         }
     }
 
@@ -148,7 +162,9 @@ impl<'p> Evaluator<'p> {
             if args.len() != f.params.len() {
                 return Err(internal(format!("`{}` takes {} arguments, got {}", f.name, f.params.len(), args.len()), f.span));
             }
-            let value = ev.invoke(func, args, f.span)?;
+            // A `repealed` error of the called function points at its `@in_force`.
+            let span = if f.in_force.dated() { f.in_force.span } else { f.span };
+            let value = ev.invoke(func, args, span)?;
             Ok((value, std::mem::take(&mut ev.trace)))
         })
     }
@@ -203,6 +219,7 @@ impl<'p> Evaluator<'p> {
             let name = &self.program.func(id).qualified;
             return Err(fail("recursion", format!("recursion deeper than {MAX_DEPTH} calls (in `{name}`)"), span));
         }
+        let id = self.version_in_force(id, span)?;
         let f = self.program.func(id);
         let mut frame = Frame { func: Some(id), locals: vec![None; f.locals.len()] };
         for (param, arg) in f.params.iter().zip(args) {
@@ -216,6 +233,39 @@ impl<'p> Evaluator<'p> {
             Flow::Next if f.ret == Type::Unit => Ok(Value::Unit),
             Flow::Next => Err(internal(format!("`{}` ended without a return", f.name), f.span)),
         }
+    }
+
+    /// The version of `id` in force at `today`, or a `repealed` error. Every repeal date is
+    /// evaluated (their errors propagate) before the windows are compared, as in `smt.rs`.
+    fn version_in_force(&mut self, id: FuncId, span: Span) -> R<FuncId> {
+        let f = self.program.func(id);
+        if f.versions.is_empty() && f.in_force.always() {
+            return Ok(id);
+        }
+        let mut repealed = None;
+        for &r in &f.in_force.repealed_by {
+            match self.invoke(r, vec![], span)? {
+                Value::Date(d) if d <= self.today => repealed = repealed.or(Some((r, d))),
+                Value::Date(_) => {}
+                other => return Err(internal(format!("repeal date {other:?}"), span)),
+            }
+        }
+        let versions = if f.versions.is_empty() { std::slice::from_ref(&f.id) } else { f.versions.as_slice() };
+        if repealed.is_none()
+            && let Some(v) = versions.iter().find(|v| self.program.func(**v).in_force.contains(self.today))
+        {
+            return Ok(*v);
+        }
+        let today = value::format_date(self.today);
+        let mut d = Diagnostic::error("repealed", format!("`{}` is not in force on {today}", f.name), span);
+        match repealed {
+            Some((r, day)) => d = d.with_note(format!("repealed from {} by `{}`", value::format_date(day), self.program.func(r).qualified)),
+            None => {
+                let windows: Vec<String> = versions.iter().map(|v| self.program.func(*v).in_force.describe()).collect();
+                d = d.with_note(format!("in force {}", windows.join(", ")));
+            }
+        }
+        Err(EvalError::Failed(d.with_note("set the date of application with `--at YYYY-MM-DD`")))
     }
 
     fn exec_block(&mut self, block: &Block, frame: &mut Frame) -> R<Flow> {
@@ -584,11 +634,21 @@ impl<'p> Evaluator<'p> {
                 let Some(n) = n.to_i64().filter(|n| (-value::MAX_MONTH_SHIFT..=value::MAX_MONTH_SHIFT).contains(n)) else {
                     return Err(fail("range", format!("add_months by {n} months is out of range"), span));
                 };
-                let (y, m, dd) = value::civil_from_days(d);
-                let total = y * 12 + (m as i64 - 1) + n;
-                let (ny, nm) = (total.div_euclid(12), (total.rem_euclid(12) + 1) as u32);
-                checked_date(Some(value::days_from_civil(ny, nm, dd.min(value::days_in_month(ny, nm)))), span)
+                checked_date(Some(value::add_months(d, n)), span)
             }
+            Builtin::MonthsBetween => {
+                let (Value::Date(a), Value::Date(b)) = (self.eval(arg(0)?, frame)?, self.eval(arg(1)?, frame)?) else {
+                    return Err(internal("months_between of a non-date", span));
+                };
+                Ok(Value::Int(value::months_between(a, b).into()))
+            }
+            Builtin::EndOfMonth => {
+                let Value::Date(d) = self.eval(arg(0)?, frame)? else {
+                    return Err(internal("end_of_month of a non-date", span));
+                };
+                Ok(Value::Date(value::end_of_month(d)))
+            }
+            Builtin::Today => Ok(Value::Date(self.today)),
             Builtin::Year | Builtin::Month | Builtin::Day => {
                 let Value::Date(d) = self.eval(arg(0)?, frame)? else {
                     return Err(internal(format!("{op:?} of a non-date"), span));
@@ -746,7 +806,9 @@ pub fn render_trace(program: &Program, trace: &Trace) -> String {
             format!("{}={shown}", param.name)
         }).collect::<Vec<_>>().join(", ");
         let count = if g.count > 1 { format!(" ({} calls)", g.count) } else { String::new() };
-        out.push_str(&format!("{pad}{}({args}) = {}{count}\n", g.func, value::format_value(program, &f.ret, &g.value)));
+        // Which version ran: its window.
+        let window = if f.in_force.dated() { format!(" [in force {}]", f.in_force.describe()) } else { String::new() };
+        out.push_str(&format!("{pad}{}({args}){window} = {}{count}\n", g.func, value::format_value(program, &f.ret, &g.value)));
         let applicable: Vec<String> = g.applicable.iter().map(|c| format!("{c:?}")).collect();
         out.push_str(&format!("{pad}  applicable: {}\n", applicable.join(", ")));
         for (cite, quote) in &g.winners {
@@ -759,7 +821,8 @@ pub fn render_trace(program: &Program, trace: &Trace) -> String {
     out
 }
 
-/// The trace as JSON, with unabridged arguments.
+/// The trace as JSON, with unabridged arguments, plus `in_force` (`"2020-01-01..2024-07-01"`)
+/// for a function with a window.
 pub fn trace_to_json(program: &Program, trace: &Trace) -> serde_json::Value {
     let groups = trace.groups.iter().map(|g| {
         let f = program.func(g.func_id);
@@ -767,7 +830,7 @@ pub fn trace_to_json(program: &Program, trace: &Trace) -> serde_json::Value {
             let param = f.local(*id);
             (param.name.clone(), value::to_json(program, &param.ty, v))
         }).collect::<serde_json::Map<_, _>>();
-        serde_json::json!({
+        let mut json = serde_json::json!({
             "func": g.func,
             "args": args,
             "count": g.count,
@@ -775,7 +838,13 @@ pub fn trace_to_json(program: &Program, trace: &Trace) -> serde_json::Value {
             "applicable": g.applicable,
             "winners": g.winners.iter().map(|(cite, quote)| serde_json::json!({ "cite": cite, "quote": quote })).collect::<Vec<_>>(),
             "value": value::to_json(program, &f.ret, &g.value),
-        })
+        });
+        if f.in_force.dated()
+            && let Some(map) = json.as_object_mut()
+        {
+            map.insert("in_force".into(), f.in_force.describe().into());
+        }
+        json
     });
     serde_json::Value::Array(groups.collect())
 }

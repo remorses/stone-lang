@@ -1,6 +1,7 @@
 //! Runs `stone check` on every file listed in `examples/checks.json` and compares the failed
 //! findings `(kind, function)` and the proved `@check` functions with the expected ones.
-//! Analyze only definitions from files listed in the manifest, with imports available to inline.
+//! Analyze only definitions from files listed in the manifest, with imports available to inline:
+//! one analysis per `"at"` date of application (entries without it check every day).
 //! Unknown results are not listed as failures or proofs.
 
 use stone::analysis::{Finding, Options, Status, analyze_files};
@@ -37,6 +38,11 @@ fn example_checks() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// `"at": "YYYY-MM-DD"` of a manifest entry: the date of application.
+fn at_of(entry: &serde_json::Value) -> Option<&str> {
+    entry.get("at").and_then(|v| v.as_str())
+}
+
 fn check_root(root: &Path) -> Vec<String> {
     let Ok(manifest) = std::fs::read_to_string(root.join("checks.json")) else { return vec![] };
     let entries: Vec<serde_json::Value> = serde_json::from_str(&manifest).expect("checks.json is JSON");
@@ -44,13 +50,21 @@ fn check_root(root: &Path) -> Vec<String> {
     if compiled.has_errors() {
         return vec![format!("{}:\n{}", root.display(), compiled.sources.render(&compiled.diagnostics))];
     }
-    let listed: BTreeSet<_> = entries.iter().filter_map(|entry| entry["file"].as_str()).collect();
-    let analysis = analyze_files(&compiled.program, &Options::default(), |file| listed.contains(compiled.sources.get(file).path.as_str()));
-    assert!(!analysis.diagnostics.iter().any(|d| d.code == "z3"), "z3 is not available");
-
+    // One analysis per date of application, over the files listed with that date.
+    let mut analyses: Vec<(Option<&str>, stone::analysis::Analysis)> = Vec::new();
     let mut failures = Vec::new();
     for entry in &entries {
         let file = entry["file"].as_str().expect("file");
+        let at = at_of(entry);
+        if !analyses.iter().any(|(a, _)| *a == at) {
+            let today = at.map(|d| stone::value::parse_date(d).unwrap_or_else(|| panic!("{file}: bad \"at\" {d}")));
+            let listed: BTreeSet<_> = entries.iter().filter(|e| at_of(e) == at).filter_map(|e| e["file"].as_str()).collect();
+            let options = Options { today, ..Options::default() };
+            let analysis = analyze_files(&compiled.program, &options, |f| listed.contains(compiled.sources.get(f).path.as_str()));
+            assert!(!analysis.diagnostics.iter().any(|d| d.code == "z3"), "z3 is not available");
+            analyses.push((at, analysis));
+        }
+        let Some((_, analysis)) = analyses.iter().find(|(a, _)| *a == at) else { continue };
         let module = stone::loader::module_path(root, Path::new(file));
         let in_file: Vec<&Finding> = analysis.findings.iter()
             .filter(|f| f.func.rsplit_once('.').is_some_and(|(owner, _)| owner == module)).collect();

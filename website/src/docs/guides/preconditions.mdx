@@ -66,7 +66,7 @@ Passing a bad input to `stone run` — such as `"price": -50` in `discount.inval
 
 ## Shared domain helpers vs class invariants
 
-When a constraint belongs to a **record type itself** (such as `rent > $0` or `date(1900, 1, 1) <= start <= date(2200, 1, 1)`), write `assume` directly inside the `class` body so you never have to repeat it on every function — see [Invariants and records](./invariants.mdx).
+When a constraint belongs to a **record type itself** (such as `rent > $0` or `start <= end`), write `assume` directly inside the `class` body so you never have to repeat it on every function — see [Invariants and records](./invariants.mdx).
 
 Use function-level `assume` preconditions for **relationships between parameters** (such as `0 <= k <= l.term_months`) or domain rules specific to one function. When a `@check` calls a function whose precondition can fail, `stone check` fails the `@check` as well.
 

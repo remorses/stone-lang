@@ -108,7 +108,7 @@ Z3 found inputs satisfying every `assume` in a `@check` that either break an `as
 
 ## Time and version findings
 
-When functions use `@in_force` or `@repeals`, `stone check` checks temporal consistency across every day from `1900-01-01` to `2200-12-31` (or the fixed day given with `--at`):
+When functions use `@in_force` or `@repeals`, `stone check` checks temporal consistency across every day from `1900-01-01` to `2199-12-31` (or the fixed day given with `--at`):
 
 - **`[version-overlap]`** (compile error) — Two versions of the same function are in force on the same day. Make `until` match the next version's `since` (`until` is exclusive).
 - **`[version-gap]`** (warning) — No version is in force on days between the first `since` and last `until`:

@@ -23,7 +23,6 @@ class Lease:
     furnished: Bool
     start: Date
     assume rent > $0
-    assume date(1900, 1, 1) <= start <= date(2200, 1, 1)
 
 @in_force(until=date(2024, 7, 1))
 def deposit_cap(l: Lease) -> Money:
@@ -82,7 +81,7 @@ deposit.deposit_cap(l=Lease(rent=2000, furnished=True, start=2024-01-15)) [in fo
 
 <Aside>
 <Info>
-During `stone check`, `today()` ranges symbolically over **every day from `1900-01-01` to `2200-12-31`** unless you pin a specific day with `stone check --at YYYY-MM-DD`.
+During `stone check`, `today()` ranges symbolically over **every day from `1900-01-01` to `2199-12-31`** (the date range of facts) unless you pin a specific day with `stone check --at YYYY-MM-DD`.
 </Info>
 </Aside>
 

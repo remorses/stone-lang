@@ -703,19 +703,9 @@ def end_of_february(d: Date):
     );
 
     insta::assert_snapshot!(b.run(), @"
-    date law.renew date: failed: d = 9999-12-01
+    date law.renew date: proved
     date law.end_of_february date: proved
     check law.end_of_february check: proved
-
-    [date] Error: a date can be invalid or out of range (years -9999 to 9999) in `renew`
-       ╭─[ law.stone:3:12 ]
-       │
-     3 │     return add_months(d, 1)
-       │            ────────┬───────  
-       │                    ╰───────── here
-       │ 
-       │ Note: witness: d = 9999-12-01
-    ───╯
     ");
 }
 

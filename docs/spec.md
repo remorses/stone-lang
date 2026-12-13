@@ -92,7 +92,7 @@ A module may start with a docstring. Item order does not matter. Names are uniqu
 | `Bool`, `Int`, `Number`, `Text` | as in Python; `Number` is an exact rational, never a float |
 | `Money` | exact rational amount; inputs have whole cents and each module uses one currency |
 | `Percent` | exact rational fraction |
-| `Date` | a Gregorian calendar day in years -9999 through 9999 |
+| `Date` | a Gregorian calendar day; facts lie in 1900-01-01 to 2199-12-31 (see Dates) |
 | `Norm` | a duty, permission or prohibition, built with `must`, `may`, `must_not` |
 | `Optional[T]` | `None` or a `T` (a `T` value converts to `Optional[T]` implicitly) |
 | `list[T]` | finite list |
@@ -168,9 +168,19 @@ class Lease:
 ```
 
 - `stone run`: a fact (at any depth: a field, a list item, a dict value, an optional) that breaks an invariant is an error `invariant` naming the input path, the class, the optional message and the condition. A record built in code (`Lease(...)`, `replace(...)`) that breaks one is a run-time error `invariant`.
-- `stone check`: every symbolic value of the record (parameters, nested fields, list items, dict values) satisfies the invariants, so functions need no `assume realistic(x)`. A record built in code that can break an invariant is a finding `invariant` with a witness (and the invariant's message if given), like a broken precondition.
+- `stone check`: every symbolic value of the record (parameters, nested fields, list items, dict values) satisfies the invariants, so functions need no `assume realistic(x)`. An invariant that reads `today()` holds only for values that exist, so an absent optional or an empty list stays possible on every day. A record built in code that can break an invariant is a finding `invariant` with a witness (and the invariant's message if given), like a broken precondition.
 
 An invariant may call functions; one that builds its own record again fails with `recursion`.
+
+### Dates
+
+Every **fact** date lies in **1900-01-01 to 2199-12-31**: input dates at any depth (fields, list items, dict keys and values, optionals) and the date of application `today()`. The range covers people alive today, laws still in force and 99-year leases signed now. It holds both Gregorian century rules (1900 and 2100 are not leap years, 2000 is).
+
+- `stone run`: an input date outside the range is an error naming its path (`error: lease: start: 1850-06-01 is outside the date range 1900-01-01 to 2199-12-31`), and so is `--at` outside it. A `test` block's `at` date must be in the range (type error).
+- `stone check`: every symbolic input date and `today()` is in the range, so a check needs no `assume date(1900, 1, 1) <= d`. Witnesses show real-looking dates.
+- **Computed dates** (`d + n`, `add_months`, `date(y, m, d)`, literals) may leave the fact range: a lease from 2190 ends in 2220. They must stay in years -9999 to 9999, else the run-time error `date` (and a `date` finding in `stone check`).
+
+The range is the domain of the inputs, like a parameter type. A function's own analysis covers its `Date` parameters in the range only. An error a callee has only for a computed date outside it (`band(hire + 36_500)`) is not a finding of the callee; a `@check` that reaches the call fails, because it inlines the callee. Narrower bounds use invariants or `assume` (`assume date(2018, 5, 25) <= b.aware_on`).
 
 ## 4. Statements
 
@@ -329,7 +339,7 @@ Direct recursion is allowed only when one `Int` argument of every recursive call
 | `Bool`, `Text` | `true`, `"text"` |
 | `Int` | `2025` |
 | `Number`, `Money`, `Percent` | a number or a string with an exact decimal: `40000`, `"1.75"`. `Money` inputs must be in whole cents. `Percent` accepts a fraction (`0.24`) or `"24%"` |
-| `Date` | `"2025-04-15"` |
+| `Date` | `"2025-04-15"`, from 1900-01-01 to 2199-12-31 |
 | enum | `"JOINT"` |
 | record | object with every field; must satisfy the record's invariants (error `invariant`) |
 | `Optional[T]` | `null` or the `T` |
@@ -347,7 +357,7 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
 
 1. Parse, resolve names, type check (errors stop here).
 2. **Cycles** in the call graph (section 7).
-3. For every rule group, with the solver, over all inputs that satisfy the parameter types and the record invariants:
+3. For every rule group, with the solver, over all inputs that satisfy the parameter types (with input dates in the fact range) and the record invariants:
    - **conflict**: two rules can both remain after `beats` and return different values. The report shows a witness input.
    - **gap**: no rule applies and there is no `else`.
    - **dead rule**: a rule can never win. If it is always beaten, the finding names its beaters. Rule return values do not determine deadness.
@@ -377,7 +387,7 @@ def worst_increase(l: Lease):
 
 ## 10. Law in time
 
-A law is read as in force on a date: the **date of application**. `today()` returns it. `stone run --at 2026-12-08` sets it (default: the current date); in `stone check` it is any day from 1900-01-01 to 2200-12-31, or the date given with `stone check --at`.
+A law is read as in force on a date: the **date of application**. `today()` returns it. `stone run --at 2026-12-08` sets it (default: the current date); in `stone check` it is any day from 1900-01-01 to 2199-12-31 (section 3, Dates), or the date given with `stone check --at`.
 
 ```python
 @in_force(until=date(2024, 7, 1))                # until is exclusive; both arguments optional

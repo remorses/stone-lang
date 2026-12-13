@@ -42,7 +42,7 @@ pub struct Options {
     pub list_items: u32,
     /// Debug: write every SMT-LIB script to this directory.
     pub dump_smt: Option<PathBuf>,
-    /// `today()` fixed to this date (days since 1970, `stone check --at`); else any day of 1900-2200.
+    /// `today()` fixed to this date (days since 1970, `stone check --at`); else any fact date (1900-2199).
     pub today: Option<i64>,
 }
 

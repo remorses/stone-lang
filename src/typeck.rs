@@ -1468,13 +1468,20 @@ impl<'a> Checker<'a> {
                 if has_error(&x.ty) {
                     return None;
                 }
-                match &x.kind {
+                let day = match &x.kind {
                     K::Lit(Lit::Date(d)) => Some(*d),
                     _ => match self.comptime(&x) {
                         Some(value::Value::Date(d)) => Some(d),
                         _ => None,
                     },
+                };
+                // `today()` is a fact, like `--at`.
+                if let Some(d) = day.filter(|d| !value::is_fact_date(*d)) {
+                    let message = format!("the date of a test, {}, is outside the date range {}", value::format_date(d), value::FACT_DATE_RANGE);
+                    self.err("type", message, e.span);
+                    return None;
                 }
+                day
             });
             let mut b = Body {
                 module: mi,

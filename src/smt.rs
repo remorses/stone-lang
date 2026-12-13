@@ -1329,6 +1329,9 @@ pub struct Input {
     pub name: String,
     pub args: Vec<TermId>,
     pub ty: Type,
+    /// The input exists: false for the value of an absent optional, a list item past the length
+    /// or a missing dict key. Its record invariants that read `today()` hold only where it exists.
+    pub present: TermId,
 }
 
 #[derive(Debug)]
@@ -1337,7 +1340,7 @@ pub enum Dict {
     /// A dict literal: key terms and values; a later equal key wins.
     Entries(Vec<(TermId, Val)>),
     /// `name.has(args, key)` and the value `name[](args, key)`.
-    Input { name: String, args: Vec<TermId>, val: Type },
+    Input { name: String, args: Vec<TermId>, key: Type, val: Type, present: TermId },
     Ite(TermId, Arc<Dict>, Arc<Dict>),
 }
 
@@ -1442,14 +1445,12 @@ pub struct Config {
     pub unroll: u32,
     /// Symbolic items per list.
     pub list_items: u32,
-    /// `today()` fixed (`stone check --at`), else a symbolic date in `TODAY_RANGE`.
+    /// `today()` fixed (`stone check --at`), else a symbolic fact date.
     pub today: Option<i64>,
 }
 
 /// Name of the symbolic `today()`; parentheses keep it apart from parameter names.
 pub const TODAY: &str = "today()";
-/// Years a symbolic `today()` ranges over.
-const TODAY_YEARS: (i64, i64) = (1900, 2200);
 
 /// One function compiled with its parameters as symbolic inputs.
 pub struct SymFunc {
@@ -1514,7 +1515,8 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
     let mut params = Vec::new();
     for &p in &f.params {
         let local = f.local(p);
-        env[p.0 as usize] = Some(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone() })));
+        let present = cx.tt();
+        env[p.0 as usize] = Some(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone(), present })));
         params.push((local.name.clone(), local.ty.clone()));
     }
     cx.frames.push(Frame { func: Some(func), call: f.span, env, rule_index: None });
@@ -1609,6 +1611,8 @@ struct Ctx<'p> {
     axioms: Vec<TermId>,
     definitions: Vec<Definition>,
     calendar: HashMap<TermId, (TermId, TermId, TermId)>,
+    /// Input dates and `today()`: their year is known to be a fact year.
+    fact_dates: HashSet<TermId>,
     consts: HashMap<ConstId, (Val, TermId)>,
     consts_running: HashSet<ConstId>,
     in_const: u32,
@@ -1640,6 +1644,7 @@ impl<'p> Ctx<'p> {
             axioms: vec![],
             definitions: vec![],
             calendar: HashMap::new(),
+            fact_dates: HashSet::new(),
             consts: HashMap::new(),
             consts_running: HashSet::new(),
             in_const: 0,
@@ -1716,7 +1721,8 @@ impl<'p> Ctx<'p> {
 
     fn fresh(&mut self, ty: &Type) -> Val {
         self.fresh += 1;
-        Val::Input(Arc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone() }))
+        let present = self.tt();
+        Val::Input(Arc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone(), present }))
     }
 
     /// A fresh value standing for one the encoding does not compute exactly.
@@ -2303,8 +2309,25 @@ impl<'p> Ctx<'p> {
         self.scopes.pop();
         self.invariant_depth -= 1;
         (self.path, self.err, self.tentative) = saved;
-        let axiom = self.t.and(holds);
+        let holds = self.t.and(holds);
+        // An invariant over the fields alone does not depend on what else is true, so a value that
+        // does not exist may satisfy it like any other. One that reads `today()` can be false on
+        // some days: it holds only where the input exists. (Guarding every invariant is sound too,
+        // but it made an `@explore` of a list of records `unknown`.)
+        let axiom = if self.reads_today(holds) {
+            let absent = self.t.not(input.present);
+            self.t.or([absent, holds])
+        } else {
+            holds
+        };
         self.axioms.push(axiom);
+    }
+
+    fn reads_today(&self, t: TermId) -> bool {
+        let Some(today) = self.t.find_var(TODAY) else { return false };
+        let mut seen = vec![false; self.t.nodes.len()];
+        self.t.mark(&[t], &mut seen);
+        seen[today.0 as usize]
     }
 
     fn constant_error(&mut self, id: ConstId, e: TermId) {
@@ -2366,18 +2389,14 @@ impl<'p> Ctx<'p> {
         out
     }
 
-    /// `today()`: fixed by `Config::today`, else a date in `TODAY_YEARS`.
+    /// `today()`: fixed by `Config::today`, else any fact date.
     fn today(&mut self) -> TermId {
         if let Some(d) = self.cfg.today {
             return self.t.int(d);
         }
         let (t, new) = self.t.var(TODAY, Sort::Int);
         if new {
-            let lo = self.t.int(value::days_from_civil(TODAY_YEARS.0, 1, 1));
-            let hi = self.t.int(value::days_from_civil(TODAY_YEARS.1, 12, 31));
-            let a = self.t.le(lo, t);
-            let b = self.t.le(t, hi);
-            let axiom = self.t.and([a, b]);
+            let axiom = self.fact_date(t);
             self.axioms.push(axiom);
         }
         t
@@ -2533,8 +2552,18 @@ impl<'p> Ctx<'p> {
     }
 
     fn date_in_range(&mut self, d: TermId) -> TermId {
-        let lo = self.t.int(min_date());
-        let hi = self.t.int(max_date());
+        self.days_between(d, min_date(), max_date())
+    }
+
+    /// Input dates and `today()` are facts, in a narrower range than computed dates.
+    fn fact_date(&mut self, d: TermId) -> TermId {
+        self.fact_dates.insert(d);
+        self.days_between(d, value::FACT_MIN_DATE, value::FACT_MAX_DATE)
+    }
+
+    fn days_between(&mut self, d: TermId, lo: i64, hi: i64) -> TermId {
+        let lo = self.t.int(lo);
+        let hi = self.t.int(hi);
         let a = self.t.le(lo, d);
         let b = self.t.le(d, hi);
         self.t.and([a, b])
@@ -2592,12 +2621,18 @@ impl<'p> Ctx<'p> {
                 }
                 (has, v)
             }
-            Dict::Input { name, args, val } => {
+            Dict::Input { name, args, key: kty, val, present } => {
                 let mut a = args.clone();
                 a.push(key);
-                let has = self.leaf(&format!("{name}.has"), &a, &Type::Bool);
+                let mut has = self.leaf(&format!("{name}.has"), &a, &Type::Bool);
+                if *kty == Type::Date && !name.starts_with('!') {
+                    // An input dict has only fact dates as keys; `key` itself may be computed.
+                    let fact = self.days_between(key, value::FACT_MIN_DATE, value::FACT_MAX_DATE);
+                    has = self.t.and([has, fact]);
+                }
                 self.lookups.push(Lookup { dict: name.clone(), args: args.clone(), key, has });
-                (has, Val::Input(Arc::new(Input { name: format!("{name}[]"), args: a, ty: val.clone() })))
+                let present = self.t.and([*present, has]);
+                (has, Val::Input(Arc::new(Input { name: format!("{name}[]"), args: a, ty: val.clone(), present })))
             }
             Dict::Ite(c, x, y) => {
                 let (h1, v1) = self.lookup(x, key, ty);
@@ -3338,7 +3373,15 @@ impl<'p> Ctx<'p> {
         let encoded = self.t.days_from_civil(y, m, d);
         let equal = self.t.eq(days, encoded);
         // Every day number has a triple: the month and day are valid, the year is any.
-        let axiom = self.t.and([valid, equal]);
+        let mut parts = vec![valid, equal];
+        if self.fact_dates.contains(&days) {
+            // Implied by the fact range of `days`; stated so the solver need not derive it.
+            let lo = self.t.int(value::FACT_MIN_YEAR);
+            let hi = self.t.int(value::FACT_MAX_YEAR);
+            parts.push(self.t.le(lo, y));
+            parts.push(self.t.le(y, hi));
+        }
+        let axiom = self.t.and(parts);
         self.definitions.push(Definition { about: vec![y, m, d], axiom });
         self.calendar.insert(days, (y, m, d));
         (y, m, d)
@@ -3467,7 +3510,9 @@ impl<'p> Ctx<'p> {
                     let hi = self.t.lt(t, n);
                     Some(self.t.and([lo, hi]))
                 }
-                Type::Date => Some(self.date_in_range(t)),
+                // A fresh value (`!`) may stand for a computed date, so it keeps the wider range.
+                Type::Date if name.starts_with('!') => Some(self.date_in_range(t)),
+                Type::Date => Some(self.fact_date(t)),
                 _ => None,
             };
             if let Some(a) = axiom {
@@ -3478,28 +3523,39 @@ impl<'p> Ctx<'p> {
     }
 
     fn materialize(&mut self, input: &Input) -> Val {
-        let Input { name, args, ty } = input;
-        let child = |name: String, ty: &Type| Val::Input(Arc::new(Input { name, args: args.clone(), ty: ty.clone() }));
+        let Input { name, args, ty, present } = input;
+        let child = |name: String, ty: &Type, present: TermId| Val::Input(Arc::new(Input { name, args: args.clone(), ty: ty.clone(), present }));
         match ty {
             Type::Record(id) => {
-                let fields: Arc<Vec<Val>> = Arc::new(self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty)).collect());
+                let fields: Arc<Vec<Val>> =
+                    Arc::new(self.program.record(*id).fields.iter().map(|(f, fty)| child(format!("{name}.{f}"), fty, *present)).collect());
                 self.assume_invariants(input, *id, &fields);
                 Val::Record(fields)
             }
             Type::Optional(inner) => {
                 let some = self.leaf(&format!("{name}?"), args, &Type::Bool);
                 let inner_name = if matches!(**inner, Type::Optional(_)) { format!("{name}.val") } else { name.clone() };
-                Val::Opt { some, inner: Some(Arc::new(child(inner_name, inner))) }
+                let present = self.t.and([*present, some]);
+                Val::Opt { some, inner: Some(Arc::new(child(inner_name, inner, present))) }
             }
             Type::List(elem) => {
                 let len = self.leaf(&format!("{name}.len"), args, &Type::Int);
                 let zero = self.t.int(0);
                 let axiom = self.t.le(zero, len);
                 self.axioms.push(axiom);
-                let items = (0..self.cfg.list_items).map(|i| child(format!("{name}[{i}]"), elem)).collect();
+                let items = (0..self.cfg.list_items)
+                    .map(|i| {
+                        let it = self.t.int(i);
+                        let within = self.t.lt(it, len);
+                        let present = self.t.and([*present, within]);
+                        child(format!("{name}[{i}]"), elem, present)
+                    })
+                    .collect();
                 Val::List { len, items: Arc::new(items), exact: false }
             }
-            Type::Dict(_, v) => Val::Dict(Arc::new(Dict::Input { name: name.clone(), args: args.clone(), val: (**v).clone() })),
+            Type::Dict(k, v) => {
+                Val::Dict(Arc::new(Dict::Input { name: name.clone(), args: args.clone(), key: (**k).clone(), val: (**v).clone(), present: *present }))
+            }
             Type::Unit | Type::Error => Val::Unit,
             Type::Norm => Val::Norm,
             _ => Val::Prim(self.leaf(name, args, ty)),

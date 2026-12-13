@@ -21,7 +21,7 @@ Stone is **statically typed** with dimensional checking for money, percentages, 
 | `Number`      | Exact rational number (never float)                                                                      | Exact decimal or fraction string (`"28.8"`, `"1/3"`)                                      |
 | `Money`       | Exact rational amount; inputs and witnesses are in **whole cents**; one currency (`$` or `€`) per module | Exact decimal (`"275000"`), or cents + fraction when non-terminating (`"230.67 (692/3)"`) |
 | `Percent`     | Exact rational fraction (`24%` = `0.24`)                                                                 | Percent string (`"27.5%"`)                                                                |
-| `Date`        | Proleptic Gregorian calendar day in years `-9999..=9999`                                                 | ISO date string (`"2025-04-15"`)                                                          |
+| `Date`        | Proleptic Gregorian calendar day; inputs and `today()` in `1900-01-01..=2199-12-31`                      | ISO date string (`"2025-04-15"`)                                                          |
 | `Text`        | UTF-8 string (citations, party names, labels)                                                            | JSON string                                                                               |
 | `Norm`        | Duty, permission, or prohibition (`must`, `may`, `must_not`); output only                                | Object `{kind, who, action, by, else}`                                                    |
 | `Optional[T]` | Either `None` or a `T` (narrows automatically on `is not None` / `!= None`)                              | `null` or the `T` JSON                                                                    |
@@ -47,7 +47,7 @@ No other implicit conversion exists: `Money`, `Percent`, `Date`, `Int`, and `Num
 | `+`, `-`  | `Int` / `Number`                    | `Int` / `Number`             | `Number`     | When at least one side is `Number`                             |
 | `+`, `-`  | `Money`                             | `Money`                      | `Money`      | Same currency within a module                                  |
 | `+`, `-`  | `Percent`                           | `Percent`                    | `Percent`    | E.g. `24% + 3.5% == 27.5%`                                     |
-| `+`, `-`  | `Date`                              | `Int`                        | `Date`       | Shift by days (error if outside `-9999..=9999`)                |
+| `+`, `-`  | `Date`                              | `Int`                        | `Date`       | Shift by days (error if outside years `-9999..=9999`)          |
 | `-`       | `Date`                              | `Date`                       | `Int`        | Signed difference in days                                      |
 | `+`       | `Text`                              | `Text`                       | `Text`       | String concatenation                                           |
 | `+`       | `list[T]`                           | `list[T]`                    | `list[T]`    | List concatenation, preserving order and duplicates            |

@@ -17,7 +17,7 @@ Proposals for `ir.rs`, `diag.rs`, the spec and other phases. Nothing here is imp
 - A rule never beats itself; `beats "c"` on a rule whose own cite is `"c"` beats only the other `"c"` rules.
 - **`round`/`floor`/`ceil` of `Percent`** work on the fraction: `round(24.567%, 1)` is `0.2` = `20%`. Laws mean percentage points (`24.6%`). Proposal: digits count percentage points for `Percent`.
 - **Index out of range** uses the code `missing-key`, like a missing dict key.
-- Dates are limited to years -9999 to 9999 (code `date`). `range` builds at most 1,000,000 elements (code `range`). `round` accepts at most 1000 digits.
+- Computed dates are limited to years -9999 to 9999 (code `date`); input dates and `--at` to 1900-01-01..2199-12-31 (input error). `range` builds at most 1,000,000 elements (code `range`). `round` accepts at most 1000 digits.
 - Eval orders `Text` with `<` (the spec allows only `==`/`!=`; harmless if typeck rejects it).
 
 ## Error codes used by eval

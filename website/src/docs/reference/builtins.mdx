@@ -90,7 +90,7 @@ replace(lease, rent=$2_200, end=date(2027, 6, 30))
 ### `today()`
 
 - **Signature:** `today() -> Date`
-- **Behavior:** Returns the **date of application** — set via `stone run --at YYYY-MM-DD` (default: current UTC date), or symbolic across `1900-01-01..=2200-12-31` during `stone check` (unless pinned with `stone check --at`).
+- **Behavior:** Returns the **date of application** — set via `stone run --at YYYY-MM-DD` (default: current UTC date), or symbolic across `1900-01-01..=2199-12-31` during `stone check` (unless pinned with `stone check --at`).
 - **Edge cases:** Module constants cannot call `today()` or any function that uses `today()` or `@in_force`.
 
 ### `date(year, month, day)`

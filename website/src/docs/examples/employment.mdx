@@ -17,14 +17,14 @@ prompt: |
 Two clauses are drafted to trigger mandatory statutory replacement: **§3** sets a fixed €1,850 gross monthly pay that the February 2027 CCNL wage tranche overtakes, and **§5** writes a 90-day trial period where art. 121 CCNL caps IV livello at 60 working days.
 
 ```stone title="laws/contracts-work/it/contratti/assunzione.stone (excerpt)"
-from it.ccnl_terziario.retribuzione import Level, Straordinario, in_range, minimo, scatti, importo_scatto, normale_retribuzione, quota_oraria, maggiorazione, mesi_interi, in_servizio_fino, FIRST_TABLE
+from it.ccnl_terziario.retribuzione import Level, Straordinario, minimo, scatti, importo_scatto, normale_retribuzione, quota_oraria, maggiorazione, mesi_interi, in_servizio_fino, FIRST_TABLE
 from it.ccnl_terziario.rapporto import Durata, prova_massima, fascia, preavviso_licenziamento, preavviso_dimissioni, decorrenza_preavviso, ferie_maturate, permessi_mese
 from it.ccnl_terziario.malattia import Malattia, Quota, indennita, certificati_validi
 from it.cc.art2120 import tfr_dopo_un_anno, tfr_quota
 
 def retribuzione(c: Contratto, d: Date) -> Money:
     """Monthly gross pay on `d` (retribuzione di fatto, art. 208 CCNL)."""
-    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1)
+    assume realistic(c) and c.assunzione <= d
     rule "Contratto §3":
         "La retribuzione mensile lorda è di € 1.850,00 per 14 mensilità, comprensiva del minimo tabellare del livello e di un superminimo individuale assorbibile da futuri aumenti contrattuali; gli scatti di anzianità maturano in aggiunta. La retribuzione è corrisposta entro il giorno 10 del mese successivo."
         return c.retribuzione_pattuita + importo_scatto(c.livello) * scatti(c.assunzione, d)
@@ -43,7 +43,7 @@ def prova(c: Contratto) -> Durata:
 
 @check
 def pay_never_below_ccnl_minimum(c: Contratto, d: Date):
-    assume realistic(c) and c.assunzione <= d <= date(2200, 1, 1)
+    assume realistic(c) and c.assunzione <= d
     assert retribuzione(c, d) >= minimo(c.livello, d) + importo_scatto(c.livello) * scatti(c.assunzione, d)
 
 @check

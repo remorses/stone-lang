@@ -21,7 +21,7 @@ usage:
 --rlimit   Z3 work limit per solver query (0 disables it)
 --dump-smt write the SMT-LIB queries to this directory
 --at       date of application: `today()` and the versions in force (run: default today;
-           check: default any day of 1900-2200)
+           check: default any day from 1900-01-01 to 2199-12-31)
 --filter   run only tests whose name contains this text
 ";
 
@@ -58,7 +58,11 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--trace" => args.trace = true,
             "--at" => {
                 let v = value("--at")?;
-                args.at = Some(stone::value::parse_date(&v).ok_or(format!("--at: not a date like 2026-12-08: {v}"))?);
+                let day = value::parse_date(&v).ok_or(format!("--at: not a date like 2026-12-08: {v}"))?;
+                if !value::is_fact_date(day) {
+                    return Err(format!("--at: {v} is outside the date range {}", value::FACT_DATE_RANGE));
+                }
+                args.at = Some(day);
             }
             "--filter" => args.filter = Some(value("--filter")?),
             "-h" | "--help" => return Err(String::new()),

@@ -42,7 +42,7 @@ is `unsat` the finding is `unknown` ("a witness may need ...").
 
 | Construct | Encoding |
 | --- | --- |
-| `Int`, `Date`, enums | SMT Int; enums `0 <= v < n`; date inputs in years -9999..9999 |
+| `Int`, `Date`, enums | SMT Int; enums `0 <= v < n`; date inputs and `today()` in 1900-01-01..2199-12-31 (their year in 1900..2199 when read), computed dates in years -9999..9999 |
 | `Number`, `Money`, `Percent` | SMT Real, exact |
 | `Text` | SMT String (`==`, `<`, `len`) |
 | records, optionals | vectors of values, flag + value; inputs are lazy (only read fields become constants) |

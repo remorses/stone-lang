@@ -29,7 +29,7 @@ stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [-
 | `--input <path>`    | `{}` (empty object)     | Path to a JSON file mapping each parameter name to its value                                                                                                                                 |
 | `--root <dir>`      | `.` (current directory) | Root directory for module paths (`a/b.stone` → `a.b`). Compiles the entry closure: requested file, its imports, and any `@amends`/`@repeals` targeting included modules (plus their imports) |
 | `--trace`           | off                     | Print every evaluated rule group (with call arguments, active `@in_force` window, applicable cites, winning cites, quotes, and grouping counts for identical calls) to **stderr**            |
-| `--at <YYYY-MM-DD>` | current UTC date        | Date of application returned by `today()` and used to select `@in_force` versions and evaluate `@repeals`                                                                                    |
+| `--at <YYYY-MM-DD>` | current UTC date        | Date of application returned by `today()` and used to select `@in_force` versions and evaluate `@repeals`; must be in `1900-01-01..=2199-12-31`                                             |
 
 ### Output streams
 
@@ -70,7 +70,7 @@ stone check <file.stone>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt
 | `--timeout <ms>`    | `30000` (30 seconds)    | Wall-clock safety limit per query. `0` disables it.                                                                            |
 | `--rlimit <n>`      | `40000000`              | Z3 work units per query, independent of machine speed. `0` disables it.                                                        |
 | `--dump-smt <dir>`  | not set                 | Save generated SMT-LIB scripts to a directory. The scripts include the timeout, but not the work limit.                        |
-| `--at <YYYY-MM-DD>` | any day in `1900..2200` | Pin `today()` to a single date instead of checking across all dates from `1900-01-01` to `2200-12-31`                          |
+| `--at <YYYY-MM-DD>` | any day in `1900..2199` | Pin `today()` to a single date instead of checking across all dates from `1900-01-01` to `2199-12-31`                          |
 
 ### Output format
 

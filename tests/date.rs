@@ -21,19 +21,28 @@ def leap_centuries(y: Int):
     assert day(d + 1) == 1
 
 @check
-def month_limit(d: Date):
-    assume year(d) == -9000 and month(d) == 1
-    assert year(add_months(d, 120001)) == 1000
+def month_limit(n: Int):
+    assume n == 120001
+    assert year(add_months(date(-9000, 1, 1), n)) == 1000
 
 @check
-def upper(d: Date):
-    assume d == date(9999, 12, 31)
-    assert year(d + 1) == 10000
+def upper(n: Int):
+    assume n == 1
+    assert year(date(9999, 12, 31) + n) == 10000
 
 @check
-def lower(d: Date):
-    assume year(d) == -9999 and month(d) == 1 and day(d) == 1
-    assert year(d - 1) == -10000
+def lower(n: Int):
+    assume n == 1
+    assert year(date(-9999, 1, 1) - n) == -10000
+
+@check
+def facts_in_range(d: Date):
+    assert date(1900, 1, 1) <= d <= date(2199, 12, 31)
+    assert date(1900, 1, 1) <= today() <= date(2199, 12, 31)
+
+@check
+def computed_dates_leave_the_fact_range(d: Date):
+    assert year(add_months(d, 1200)) >= 2000
 "#;
     let compiled = stone::compile_sources(&[("law", source)]);
     assert!(!compiled.has_errors(), "{}", compiled.sources.render(&compiled.diagnostics));
@@ -55,15 +64,71 @@ def lower(d: Date):
     month_limit: failed
     upper: failed
     lower: failed
+    facts_in_range: proved
+    computed_dates_leave_the_fact_range: proved
     ");
-    for (name, day, error) in [
-        ("month_limit", "-9000-01-01", "range"),
-        ("upper", "9999-12-31", "date"),
-        ("lower", "-9999-01-01", "date"),
-    ] {
+    for (name, n, error) in [("month_limit", 120001, "range"), ("upper", 1, "date"), ("lower", 1, "date")] {
         let f = compiled.program.find_func(name).unwrap();
-        let args = stone::value::args_from_json(&compiled.program, f, &serde_json::json!({"d": day})).unwrap();
+        let args = stone::value::args_from_json(&compiled.program, f, &serde_json::json!({"n": n})).unwrap();
         let err = stone::eval::call(&compiled.program, f, args).unwrap_err();
         assert_eq!(err.diagnostic().code, error);
     }
+    let f = compiled.program.find_func("computed_dates_leave_the_fact_range").unwrap();
+    let args = stone::value::args_from_json(&compiled.program, f, &serde_json::json!({"d": "2199-12-31"})).unwrap();
+    assert!(stone::eval::call(&compiled.program, f, args).is_ok());
+    let errors: Vec<String> = ["1899-12-31", "2200-01-01", "-0001-01-01"]
+        .iter()
+        .map(|d| stone::value::args_from_json(&compiled.program, f, &serde_json::json!({"d": d})).unwrap_err())
+        .collect();
+    insta::assert_snapshot!(errors.join("\n"), @r#"
+    d: 1899-12-31 is outside the date range 1900-01-01 to 2199-12-31
+    d: 2200-01-01 is outside the date range 1900-01-01 to 2199-12-31
+    d: expected a date like "2025-04-15"
+    "#);
+}
+
+/// Facts in range: an absent record need not satisfy an invariant tied to `today()`, and an input
+/// dict has no key outside the range (both once gave a wrong proof or a witness `stone run` rejects).
+#[test]
+fn fact_range_edges() {
+    let source = r#"
+class Future:
+    d: Date
+    assume d > today()
+
+@check
+def absent_record(h: Optional[Future]):
+    if h is not None:
+        assert h.d > today()
+    assert today() < date(2199, 12, 31)
+
+@check
+def empty_list(hs: list[Future]):
+    assume len(hs) == 0
+    assert today() < date(2199, 12, 31)
+
+@check
+def no_key_after_range(xs: dict[Date, Int]):
+    assert date(2200, 1, 1) not in xs
+"#;
+    let compiled = stone::compile_sources(&[("law", source)]);
+    let result = analyze(&compiled.program, &Options::default());
+    let lines: Vec<String> = result.findings.iter().filter(|f| f.kind == "check").map(|f| format!("{} {:?}", f.func, f.status)).collect();
+    insta::assert_snapshot!(lines.join("\n"), @r#"
+    law.absent_record Failed { witness: "h = None, today() = 2199-12-31" }
+    law.empty_list Failed { witness: "hs = [], today() = 2199-12-31" }
+    law.no_key_after_range Proved
+    "#);
+}
+
+#[test]
+fn test_date_is_a_fact() {
+    let compiled = stone::compile_sources(&[("law", "test \"far future\" at date(2250, 1, 1):\n    pass\n")]);
+    insta::assert_snapshot!(compiled.sources.render(&compiled.diagnostics), @r#"
+    [type] Error: the date of a test, 2250-01-01, is outside the date range 1900-01-01 to 2199-12-31
+       ╭─[ law.stone:1:22 ]
+       │
+     1 │ test "far future" at date(2250, 1, 1):
+    ───╯
+    "#);
 }

@@ -7,7 +7,18 @@ use num_traits::Signed;
 
 pub const CENTS: u32 = 100;
 pub(crate) const MAX_ROUND_DIGITS: u64 = 1000;
+/// Any `Date` value, computed ones too, lies in years -9999 to 9999.
 pub(crate) const MAX_YEAR: i64 = 9999;
+/// Facts: input dates and `today()` lie in 1900-01-01 to 2199-12-31 (docs/spec.md section 3, Dates).
+pub const FACT_MIN_YEAR: i64 = 1900;
+pub const FACT_MAX_YEAR: i64 = 2199;
+pub const FACT_MIN_DATE: i64 = days_from_civil(FACT_MIN_YEAR, 1, 1);
+pub const FACT_MAX_DATE: i64 = days_from_civil(FACT_MAX_YEAR, 12, 31);
+pub const FACT_DATE_RANGE: &str = "1900-01-01 to 2199-12-31";
+
+pub fn is_fact_date(days: i64) -> bool {
+    (FACT_MIN_DATE..=FACT_MAX_DATE).contains(&days)
+}
 pub(crate) const MAX_MONTH_SHIFT: i64 = 120_000;
 
 pub(crate) fn decimal_scale(digits: i64, percent: bool) -> BigRational {
@@ -55,7 +66,7 @@ pub struct NormValue {
 }
 
 /// Days since 1970-01-01 for a civil date (proleptic Gregorian). Howard Hinnant's `days_from_civil`.
-pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+pub const fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
@@ -205,15 +216,12 @@ pub fn parse_exact(text: &str) -> Option<BigRational> {
 const MAX_EXPONENT: u32 = 1000;
 
 /// `"YYYY-MM-DD"` to days since 1970; rejects impossible days like `2025-02-30`.
+/// Callers check the fact range, to name it in their error.
 pub fn parse_date(text: &str) -> Option<i64> {
-    let mut parts = text.rsplitn(3, '-');
-    let (d, m, y) = (parts.next()?, parts.next()?, parts.next()?);
-    let year_digits = y.strip_prefix('-').unwrap_or(y);
-    if !(3..=4).contains(&year_digits.len()) || (y == year_digits && y.len() != 4) || m.len() != 2 || d.len() != 2 {
-        return None;
-    }
-    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
-    if !digits(year_digits) || !digits(m) || !digits(d) {
+    let mut parts = text.splitn(3, '-');
+    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str, n: usize| s.len() == n && s.chars().all(|c| c.is_ascii_digit());
+    if !digits(y, 4) || !digits(m, 2) || !digits(d, 2) {
         return None;
     }
     let (y, m, d): (i64, u32, u32) = (y.parse().ok()?, m.parse().ok()?, d.parse().ok()?);
@@ -299,7 +307,11 @@ fn from_json_at(program: &ir::Program, ty: &ir::Type, json: &serde_json::Value, 
             };
             r.map(Value::Num).ok_or_else(|| at(path, "expected a fraction like 0.24 or a string like \"24%\""))
         }
-        T::Date => json.as_str().and_then(parse_date).map(Value::Date).ok_or_else(|| at(path, "expected a date like \"2025-04-15\"")),
+        T::Date => match json.as_str().and_then(parse_date) {
+            Some(d) if is_fact_date(d) => Ok(Value::Date(d)),
+            Some(d) => Err(at(path, format!("{} is outside the date range {FACT_DATE_RANGE}", format_date(d)))),
+            None => Err(at(path, "expected a date like \"2025-04-15\"")),
+        },
         T::Enum(id) => {
             let info = program.enum_(*id);
             let name = json.as_str().map(|s| s.strip_prefix(&format!("{}.", info.name)).unwrap_or(s));

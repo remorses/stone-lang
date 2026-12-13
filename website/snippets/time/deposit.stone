@@ -3,7 +3,6 @@ class Lease:
     furnished: Bool
     start: Date
     assume rent > $0
-    assume date(1900, 1, 1) <= start <= date(2200, 1, 1)
 
 @in_force(until=date(2024, 7, 1))
 def deposit_cap(l: Lease) -> Money:

@@ -23,7 +23,7 @@ def fine_cap(i: Incident) -> Money:
     return max(€10_000_000, 2% * i.turnover)
 
 def authority_notice(i: Incident) -> Optional[Norm]:
-    assume date(2018, 5, 25) <= i.aware_on <= date(2200, 1, 1)
+    assume date(2018, 5, 25) <= i.aware_on
     rule "art. 33(1)":
         "Notify the supervisory authority within 72 hours of awareness."
         return must(i.company, "notify the supervisory authority", by=i.aware_on + 3, else_=fine_cap(i))
@@ -31,7 +31,7 @@ def authority_notice(i: Incident) -> Optional[Norm]:
         return None
 
 def all_norms(i: Incident) -> list[Norm]:
-    assume date(2018, 5, 25) <= i.aware_on <= date(2200, 1, 1)
+    assume date(2018, 5, 25) <= i.aware_on
     return [
         must(i.company, "document the incident", by=i.aware_on + 3, else_=fine_cap(i)),
         must_not(i.company, "conceal the incident from auditors", else_="administrative sanction"),

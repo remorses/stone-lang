@@ -1,0 +1,33 @@
+"""IMO 2000, problem 2. Compare with Imo2000P2.imo2000_p2 in Compfiles."""
+
+def lhs(a: Number, b: Number, c: Number) -> Number:
+    assume a > 0 and b > 0 and c > 0
+    return (a - 1 + 1 / b) * (b - 1 + 1 / c) * (c - 1 + 1 / a)
+
+
+@check
+def imo2000_p2(a: Number, b: Number, c: Number):
+    assume a > 0          # Lean ha
+    assume b > 0          # Lean hb
+    assume c > 0          # Lean hc
+    assume a * b * c == 1 # Lean habc
+    assert lhs(a, b, c) <= 1  # Lean conclusion
+
+
+@check
+def without_abc_eq_one(a: Number, b: Number, c: Number):
+    assume a > 0 and b > 0 and c > 0
+    assert lhs(a, b, c) <= 1
+
+
+@check
+def gap_on_c_one(b: Number):
+    assume b > 0
+    assert 1 - lhs(1 / b, b, 1) == (b - 1) ** 2
+
+
+@explore
+def distance_to_equality_on_c_one(b: Number):
+    # On c = 1 and a = 1/b, the gap is this distance squared.
+    assume b > 0
+    return abs(b - 1)

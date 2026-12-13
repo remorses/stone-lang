@@ -155,5 +155,11 @@
   {
     "file": "contracts/ca_lease/move_out.stone", "function": "duties", "input": "contracts/ca_lease/lease.move-out-small.json", "at": "2026-04-01",
     "expected": [{"kind": "must", "who": "Pacific Crest Apartments, Inc.", "action": "furnish an itemized statement and return the remaining security (§1950.5(h)(1))", "by": "2026-04-21", "else": "12500"}, {"kind": "must_not", "who": "Pacific Crest Apartments, Inc.", "action": "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))", "by": null, "else": "12500"}, {"kind": "may", "who": "Maya Chen", "action": "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))", "by": null, "else": null}]
-  }
+  },
+
+  { "file": "math/imo2000-p2.stone", "function": "lhs", "input": "math/imo2000-p2.equality.json", "expected": "1" },
+  { "file": "math/imo2000-p2.stone", "function": "lhs", "input": "math/imo2000-p2.strict.json", "expected": "0.75" },
+  { "file": "math/imo2000-p2.stone", "function": "lhs", "input": "math/imo2000-p2.witness.json", "expected": "70/9" },
+  { "file": "math/sum-of-squares.stone", "function": "sum_squares", "input": "math/sum-of-squares.seven.json", "expected": 140 },
+  { "file": "math/sum-of-squares.stone", "function": "sum_squares", "input": "math/sum-of-squares.eight.json", "expected": 204 }
 ]

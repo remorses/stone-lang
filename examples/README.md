@@ -2,6 +2,8 @@
 
 Real laws and two contracts written in Stone (`docs/spec.md`). Every rule cites its article and, where the text was available, quotes it.
 
+For math examples, see [two Lean translations](math/README.md): a proved inequality and a bounded check of an induction lemma.
+
 ```bash
 cd examples
 stone run it/tuir/art84.stone deduction --input it/tuir/art84.sale-alive.json   # the judge

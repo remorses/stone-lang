@@ -102,5 +102,15 @@
     "file": "contracts/ca_lease/move_out.stone",
     "expect": [],
     "proved": ["deduction_never_above_claim"]
+  },
+  {
+    "file": "math/imo2000-p2.stone",
+    "expect": [{ "kind": "check-failed", "func": "without_abc_eq_one" }],
+    "proved": ["imo2000_p2", "gap_on_c_one"]
+  },
+  {
+    "file": "math/sum-of-squares.stone",
+    "expect": [],
+    "proved": ["sum_range_square_mul_six_bounded"]
   }
 ]

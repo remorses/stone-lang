@@ -10,9 +10,9 @@ test "notice.breach authority_notice":
         high_risk=True,
         turnover=€800_000_000,
     )
-    item = authority_notice(i)
-    assert item is not None
-    assert item.kind == "must"
-    assert item.action == "notify the supervisory authority"
-    assert item.by == date(2026, 5, 4)
-    assert is_pending(item)
+    assert authority_notice(i) == must(
+        "Acme S.r.l.",
+        "notify the supervisory authority",
+        by=date(2026, 5, 4),
+        else_=€16_000_000,
+    )

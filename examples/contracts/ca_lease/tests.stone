@@ -3068,22 +3068,26 @@ test "lease.move-out duties" at date(2026, 4, 1):
     )
     result = duties(l, m)
     assert len(result) == 4
-    assert result[0].kind == "must"
-    assert result[0].action == "furnish an itemized statement and return the remaining security (§1950.5(h)(1))"
-    assert result[0].by == date(2026, 4, 21)
-    assert is_pending(result[0])
-    assert result[1].kind == "must"
-    assert result[1].action == "attach receipts, invoices and photographs of each repair and cleaning (§1950.5(g)(2), (h)(2))"
-    assert result[1].by == date(2026, 4, 21)
-    assert is_pending(result[1])
-    assert result[2].kind == "must_not"
-    assert result[2].action == "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))"
-    assert result[2].by is None
-    assert is_pending(result[2])
-    assert result[3].kind == "may"
-    assert result[3].action == "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))"
-    assert result[3].by is None
-    assert is_pending(result[3])
+    assert result[0] == must(
+        "Pacific Crest Apartments, Inc.",
+        "furnish an itemized statement and return the remaining security (§1950.5(h)(1))",
+        by=date(2026, 4, 21),
+        else_=$12_500,
+    )
+    assert result[1] == must(
+        "Pacific Crest Apartments, Inc.",
+        "attach receipts, invoices and photographs of each repair and cleaning (§1950.5(g)(2), (h)(2))",
+        by=date(2026, 4, 21),
+    )
+    assert result[2] == must_not(
+        "Pacific Crest Apartments, Inc.",
+        "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))",
+        else_=$12_500,
+    )
+    assert result[3] == may(
+        "Maya Chen",
+        "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))",
+    )
 
 
 test "lease.move-out-small duties" at date(2026, 4, 1):
@@ -3148,15 +3152,18 @@ test "lease.move-out-small duties" at date(2026, 4, 1):
     )
     result = duties(l, m)
     assert len(result) == 3
-    assert result[0].kind == "must"
-    assert result[0].action == "furnish an itemized statement and return the remaining security (§1950.5(h)(1))"
-    assert result[0].by == date(2026, 4, 21)
-    assert is_pending(result[0])
-    assert result[1].kind == "must_not"
-    assert result[1].action == "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))"
-    assert result[1].by is None
-    assert is_pending(result[1])
-    assert result[2].kind == "may"
-    assert result[2].action == "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))"
-    assert result[2].by is None
-    assert is_pending(result[2])
+    assert result[0] == must(
+        "Pacific Crest Apartments, Inc.",
+        "furnish an itemized statement and return the remaining security (§1950.5(h)(1))",
+        by=date(2026, 4, 21),
+        else_=$12_500,
+    )
+    assert result[1] == must_not(
+        "Pacific Crest Apartments, Inc.",
+        "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))",
+        else_=$12_500,
+    )
+    assert result[2] == may(
+        "Maya Chen",
+        "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))",
+    )

@@ -1049,31 +1049,38 @@ test "assunzione.doveri-dec2026 doveri":
     )
     result = doveri(c, date(2026, 12, 13))
     assert len(result) == 7
-    assert result[0].kind == "must"
-    assert result[0].action == "pay the salary of this month (Contratto §3)"
-    assert result[0].by == date(2027, 1, 10)
-    assert is_pending(result[0])
-    assert result[1].kind == "must"
-    assert result[1].action == "pay the 13a mensilita (art. 220 CCNL)"
-    assert result[1].by == date(2026, 12, 24)
-    assert is_pending(result[1])
-    assert result[2].kind == "must"
-    assert result[2].action == "pay the 14a mensilita (art. 221 CCNL)"
-    assert result[2].by == date(2027, 7, 1)
-    assert is_pending(result[2])
-    assert result[3].kind == "must"
-    assert result[3].action == "let the worker take at least two weeks of this year's holidays (art. 10 c. 1 D.Lgs. 66/2003)"
-    assert result[3].by == date(2026, 12, 31)
-    assert is_pending(result[3])
-    assert result[4].kind == "must_not"
-    assert result[4].action == "pay out the 4 minimum weeks of holiday instead of granting them (art. 10 c. 2 D.Lgs. 66/2003)"
-    assert result[4].by is None
-    assert is_pending(result[4])
-    assert result[5].kind == "may"
-    assert result[5].action == "resign with notice running from the next 1st or 16th (art. 254 CCNL)"
-    assert result[5].by is None
-    assert is_pending(result[5])
-    assert result[6].kind == "must"
-    assert result[6].action == "work the resignation notice, or the employer withholds its pay (art. 254 c. 3 CCNL)"
-    assert result[6].by == date(2026, 12, 30)
-    assert is_pending(result[6])
+    assert result[0] == must(
+        "Esempio Commercio S.r.l.",
+        "pay the salary of this month (Contratto §3)",
+        by=date(2027, 1, 10),
+        else_=€1_850,
+    )
+    assert result[1] == must(
+        "Esempio Commercio S.r.l.",
+        "pay the 13a mensilita (art. 220 CCNL)",
+        by=date(2026, 12, 24),
+        else_=€1_850,
+    )
+    assert result[2] == must(
+        "Esempio Commercio S.r.l.",
+        "pay the 14a mensilita (art. 221 CCNL)",
+        by=date(2027, 7, 1),
+    )
+    assert result[3] == must(
+        "Esempio Commercio S.r.l.",
+        "let the worker take at least two weeks of this year's holidays (art. 10 c. 1 D.Lgs. 66/2003)",
+        by=date(2026, 12, 31),
+    )
+    assert result[4] == must_not(
+        "Esempio Commercio S.r.l.",
+        "pay out the 4 minimum weeks of holiday instead of granting them (art. 10 c. 2 D.Lgs. 66/2003)",
+    )
+    assert result[5] == may(
+        "Giulia Verdi",
+        "resign with notice running from the next 1st or 16th (art. 254 CCNL)",
+    )
+    assert result[6] == must(
+        "Giulia Verdi",
+        "work the resignation notice, or the employer withholds its pay (art. 254 c. 3 CCNL)",
+        by=date(2026, 12, 30),
+    )

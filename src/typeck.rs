@@ -2493,7 +2493,7 @@ impl<'a> Checker<'a> {
         let lowered: Vec<ir::Expr> = lowered.into_iter().flatten().collect();
         let mut acc: Option<ir::Expr> = None;
         for (i, (op, _)) in rest.iter().enumerate() {
-            let c = self.compare(*op, lowered[i].clone(), lowered[i + 1].clone());
+            let c = self.compare(*op, lowered[i].clone(), lowered[i + 1].clone(), b.ctx == Ctx::Test);
             acc = Some(match acc {
                 None => c,
                 Some(prev) => mk(K::Binary { op: BinOp::And, lhs: Box::new(prev), rhs: Box::new(c) }, Type::Bool, span),
@@ -2502,7 +2502,8 @@ impl<'a> Checker<'a> {
         acc.unwrap_or_else(|| error_expr(span))
     }
 
-    fn compare(&mut self, op: ast::CmpOp, a: ir::Expr, b: ir::Expr) -> ir::Expr {
+    /// `in_test`: a `test` block may also compare norms with `==` (only `eval` runs tests).
+    fn compare(&mut self, op: ast::CmpOp, a: ir::Expr, b: ir::Expr, in_test: bool) -> ir::Expr {
         let span = a.span.to(b.span);
         let (op, ordering, sym) = match op {
             ast::CmpOp::Eq | ast::CmpOp::Is => (BinOp::Eq, false, "=="),
@@ -2536,7 +2537,7 @@ impl<'a> Checker<'a> {
             matches!(a.ty, Type::Int | Type::Number | Type::Money | Type::Percent | Type::Date)
         } else {
             // Any optional compares with `None`.
-            equatable(&a.ty) || matches!(a.kind, K::NoneLit) || matches!(b.kind, K::NoneLit)
+            equatable(&a.ty) || matches!(a.kind, K::NoneLit) || matches!(b.kind, K::NoneLit) || (in_test && is_norm(&a.ty))
         };
         if !ok {
             let msg = if ordering {
@@ -2545,6 +2546,9 @@ impl<'a> Checker<'a> {
                 format!("cannot compare `{}` values with `{sym}`", self.ty_name(&a.ty))
             };
             let mut d = Diagnostic::error("type", msg, span);
+            if !ordering && is_norm(&a.ty) {
+                d = d.with_note("norms compare with `==` only in `test` blocks; in a law read `n.kind`, `n.action` and `n.by`");
+            }
             if ordering && matches!(a.ty, Type::Optional(_)) {
                 d = d.with_note("test `x is not None` first: `x is not None and x > y` reads `x` as its value");
             }
@@ -3706,6 +3710,11 @@ fn is_numeric(t: &Type) -> bool {
 
 fn is_orderable(t: &Type) -> bool {
     is_numeric(t) || *t == Type::Date
+}
+
+/// `Norm` or `Optional[Norm]`.
+fn is_norm(t: &Type) -> bool {
+    matches!(t, Type::Norm) || matches!(t, Type::Optional(x) if **x == Type::Norm)
 }
 
 fn equatable(t: &Type) -> bool {

@@ -12,12 +12,12 @@ test "art33.late notify_authority":
         notified_on=date(2026, 3, 6),
         delay_justified=False,
     )
-    item = notify_authority(b)
-    assert item is not None
-    assert item.kind == "must"
-    assert item.action == "notify the personal data breach to the competent supervisory authority"
-    assert item.by == date(2026, 3, 5)
-    assert is_pending(item)
+    assert notify_authority(b) == must(
+        "Esempio S.p.A.",
+        "notify the personal data breach to the competent supervisory authority",
+        by=date(2026, 3, 5),
+        else_=€40_000_000,
+    )
 
 
 test "art33.late infringes_33_1":
@@ -41,12 +41,11 @@ test "art33.late notify_controller":
         notified_on=date(2026, 3, 6),
         delay_justified=False,
     )
-    item = notify_controller(b)
-    assert item is not None
-    assert item.kind == "must"
-    assert item.action == "notify the controller of the personal data breach without undue delay"
-    assert item.by is None
-    assert is_pending(item)
+    assert notify_controller(b) == must(
+        "Cloud S.r.l.",
+        "notify the controller of the personal data breach without undue delay",
+        else_=€10_000_000,
+    )
 
 
 test "art33.unlikely notify_authority":

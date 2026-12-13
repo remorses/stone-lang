@@ -191,3 +191,40 @@ test "failing case":
     assert!(stdout.contains("PASS demo \"passing case\""), "{stdout}");
     assert!(stdout.contains("1 passed, 0 failed"), "{stdout}");
 }
+
+#[test]
+fn norms_compare_with_eq_in_tests_only() {
+    let src = r#"
+def duty(late: Bool) -> Norm:
+    if late:
+        return breach(must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50))
+    return must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50)
+
+def same(a: Norm, b: Norm) -> Bool:
+    return a == b
+
+test "every field counts":
+    assert duty(False) == must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50)
+    assert duty(True) == breach(must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50))
+    assert duty(False) != must("Landlord", "pay rent", by=date(2026, 1, 5), else_=$50)
+    assert duty(False) != must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$60)
+    assert duty(False) != must("Tenant", "pay rent", by=date(2026, 1, 5))
+    assert duty(True) != must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50)
+"#;
+    let c = compile_sources(&[("law", src)]);
+    insta::assert_snapshot!(c.sources.render(&c.diagnostics), @"
+    [type] Error: cannot compare `Norm` values with `==`
+       ╭─[ law.stone:8:12 ]
+       │
+     8 │     return a == b
+       │ 
+       │ Note: norms compare with `==` only in `test` blocks; in a law read `n.kind`, `n.action` and `n.by`
+    ───╯
+    ");
+    let ok = src.replace("def same(a: Norm, b: Norm) -> Bool:\n    return a == b\n", "");
+    let c = compile_sources(&[("law", &ok)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    for t in &c.program.tests {
+        eval::run_test(&c.program, t).unwrap_or_else(|e| panic!("{}", c.sources.render(std::slice::from_ref(e.diagnostic()))));
+    }
+}

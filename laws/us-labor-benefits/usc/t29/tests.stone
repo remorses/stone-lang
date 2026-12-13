@@ -36,10 +36,11 @@ test "s206.pre-1997 minimum_wage":
 test "s206.adult-2026 pay_duty":
     e = Employee(name="Ana Ruiz", birth=date(1990, 5, 10), hired=date(2025, 1, 6))
     result = pay_duty(e, "Acme Diner LLC", date(2026, 12, 7), 38, $250)
-    assert result.kind == "must"
-    assert result.action == "pay at least the minimum wage for every hour worked in the workweek"
-    assert result.by is None
-    assert is_pending(result)
+    assert result == must(
+        "Acme Diner LLC",
+        "pay at least the minimum wage for every hour worked in the workweek",
+        else_=$51,
+    )
 
 
 test "s207.cfr-778-110b wages_due":

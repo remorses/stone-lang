@@ -451,12 +451,12 @@ test "freelance.september-build duties":
     result = duties(a, 1, date(2026, 9, 30))
     assert len(result) == 2
     assert result[0] is None
-    item = result[1]
-    assert item is not None
-    assert item.kind == "must"
-    assert item.action == "pay the milestone fee"
-    assert item.by == date(2026, 8, 19)
-    assert is_pending(item)
+    assert result[1] == must(
+        "Officina Rossi S.r.l.",
+        "pay the milestone fee",
+        by=date(2026, 8, 19),
+        else_=€111.8,
+    )
 
 
 test "freelance.september-launch duties":
@@ -505,12 +505,10 @@ test "freelance.september-launch duties":
     )
     result = duties(a, 2, date(2026, 9, 30))
     assert len(result) == 2
-    item = result[0]
-    assert item is not None
-    assert item.kind == "may"
-    assert item.action == "hold the delivery until the late fees are paid (art. 1460 c.c.)"
-    assert item.by is None
-    assert is_pending(item)
+    assert result[0] == may(
+        "Giulia Neri",
+        "hold the delivery until the late fees are paid (art. 1460 c.c.)",
+    )
     assert result[1] is None
 
 
@@ -1209,18 +1207,17 @@ test "saas.early-suspension duties":
     )
     result = saas.duties(s, date(2026, 5, 15))
     assert len(result) == 3
-    item = result[0]
-    assert item is not None
-    assert item.kind == "must"
-    assert item.action == "pay the oldest undisputed invoice"
-    assert item.by == date(2026, 4, 30)
-    assert is_pending(item)
-    item_2 = result[1]
-    assert item_2 is not None
-    assert item_2.kind == "must_not"
-    assert item_2.action == "suspend the customer's access"
-    assert item_2.by is None
-    assert is_pending(item_2)
+    assert result[0] == must(
+        "Studio Bianchi S.r.l.",
+        "pay the oldest undisputed invoice",
+        by=date(2026, 4, 30),
+        else_="suspension of access after 30 days (CSA, Suspension)",
+    )
+    assert result[1] == must_not(
+        "Nuvola SaaS S.p.A.",
+        "suspend the customer's access",
+        else_="material breach: termination after 30 days' notice to cure (CSA, Termination)",
+    )
     assert result[2] is None
 
 
@@ -1468,14 +1465,15 @@ test "nda.terminated duties":
     )
     result = nda.duties(n, date(2026, 7, 1))
     assert len(result) == 2
-    assert result[0].kind == "must_not"
-    assert result[0].action == "disclose Confidential Information without written approval or use it outside the Purpose (§2)"
-    assert result[0].by is None
-    assert is_pending(result[0])
-    assert result[1].kind == "must"
-    assert result[1].action == "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing (§6)"
-    assert result[1].by is None
-    assert is_pending(result[1])
+    assert result[0] == must_not(
+        "Beta Ventures S.p.A.",
+        "disclose Confidential Information without written approval or use it outside the Purpose (§2)",
+        else_=€50_000,
+    )
+    assert result[1] == must(
+        "Beta Ventures S.p.A.",
+        "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing (§6)",
+    )
 
 
 test "nda.in-force duties":
@@ -1491,12 +1489,19 @@ test "nda.in-force duties":
     )
     result = nda.duties(n, date(2026, 3, 1))
     assert len(result) == 3
-    assert result[0].kind == "must_not"
-    assert result[0].action == "disclose Confidential Information without written approval or use it outside the Purpose (§2)"
-    assert result[1].kind == "must"
-    assert result[1].action == "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing (§6)"
-    assert result[2].kind == "may"
-    assert result[2].action == "terminate the MNDA by written notice, for any or no reason (§5)"
+    assert result[0] == must_not(
+        "Beta Ventures S.p.A.",
+        "disclose Confidential Information without written approval or use it outside the Purpose (§2)",
+        else_=€50_000,
+    )
+    assert result[1] == must(
+        "Beta Ventures S.p.A.",
+        "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing (§6)",
+    )
+    assert result[2] == may(
+        "Beta Ventures S.p.A.",
+        "terminate the MNDA by written notice, for any or no reason (§5)",
+    )
 
 
 test "usury.personal-q4-2026 threshold":

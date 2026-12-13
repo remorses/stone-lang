@@ -405,12 +405,12 @@ test "s1946_2.remodel relocation" at date(2026, 1, 15):
         rent_at_notice=$3_024,
         waive_final_month=False,
     )
-    item = relocation(p, t)
-    assert item is not None
-    assert item.kind == "must"
-    assert item.action == "pay relocation assistance of one month's rent"
-    assert item.by == date(2026, 1, 30)
-    assert is_pending(item)
+    assert relocation(p, t) == must(
+        "Pacific Crest Apartments, Inc.",
+        "pay relocation assistance of one month's rent",
+        by=date(2026, 1, 30),
+        else_="the notice of termination is void (§1946.2(d)(4))",
+    )
 
 
 test "s1946_2.remodel-waiver relocation" at date(2026, 1, 15):
@@ -438,12 +438,12 @@ test "s1946_2.remodel-waiver relocation" at date(2026, 1, 15):
         rent_at_notice=$3_024,
         waive_final_month=True,
     )
-    item = relocation(p, t)
-    assert item is not None
-    assert item.kind == "must"
-    assert item.action == "waive in writing the rent of the final month, before it is due"
-    assert item.by == date(2026, 3, 1)
-    assert is_pending(item)
+    assert relocation(p, t) == must(
+        "Pacific Crest Apartments, Inc.",
+        "waive in writing the rent of the final month, before it is due",
+        by=date(2026, 3, 1),
+        else_="the notice of termination is void (§1946.2(d)(4))",
+    )
 
 
 test "s1946_2.new-building relocation" at date(2026, 1, 15):

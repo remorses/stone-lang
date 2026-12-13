@@ -63,30 +63,36 @@ test "lease.march30 duties":
     )
     result = duties(l, date(2026, 3, 30))
     assert len(result) == 6
-    assert result[0].kind == "must"
-    assert result[0].action == "pay the next monthly rent"
-    assert result[0].by == date(2026, 4, 5)
-    assert is_pending(result[0])
-    assert result[1].kind == "must"
-    assert result[1].action == "pay the arrears and late fees"
-    assert result[1].by == date(2026, 3, 30)
-    assert is_pending(result[1])
-    assert result[2].kind == "must_not"
-    assert result[2].action == "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)"
-    assert result[2].by is None
-    assert is_pending(result[2])
-    assert result[3].kind == "may"
-    assert result[3].action == "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)"
-    assert result[3].by is None
-    assert is_pending(result[3])
-    assert result[4].kind == "may"
-    assert result[4].action == "ask the court to terminate the lease for non-payment"
-    assert result[4].by is None
-    assert is_pending(result[4])
-    assert result[5].kind == "must"
-    assert result[5].action == "return the deposit with legal interest (Contract §6)"
-    assert result[5].by == date(2030, 1, 31)
-    assert is_pending(result[5])
+    assert result[0] == must(
+        "Luca Bianchi",
+        "pay the next monthly rent",
+        by=date(2026, 4, 5),
+        else_=€150,
+    )
+    assert result[1] == must(
+        "Luca Bianchi",
+        "pay the arrears and late fees",
+        by=date(2026, 3, 30),
+        else_=€1_090,
+    )
+    assert result[2] == must_not(
+        "Luca Bianchi",
+        "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)",
+        else_="termination for breach (art. 1453 c.c.)",
+    )
+    assert result[3] == may(
+        "Luca Bianchi",
+        "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)",
+    )
+    assert result[4] == may(
+        "Maria Rossi",
+        "ask the court to terminate the lease for non-payment",
+    )
+    assert result[5] == must(
+        "Maria Rossi",
+        "return the deposit with legal interest (Contract §6)",
+        by=date(2030, 1, 31),
+    )
 
 
 test "lease.withdraw withdrawal_date":

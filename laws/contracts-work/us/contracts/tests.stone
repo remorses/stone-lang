@@ -313,19 +313,24 @@ test "offer_letter.fired-month20 duties_on_separation":
     )
     result = duties_on_separation(o, uses, s)
     assert len(result) == 4
-    assert result[0].kind == "must"
-    assert result[0].action == "pay all earned wages and the PTO payout (Lab. Code §§201, 202, 227.3)"
-    assert result[0].by == date(2027, 9, 30)
-    assert is_pending(result[0])
-    assert result[1].kind == "must"
-    assert result[1].action == "pay the severance lump sum (Offer §6), no later than 60 days after the last day"
-    assert result[1].by == date(2027, 11, 29)
-    assert is_pending(result[1])
-    assert result[2].kind == "must_not"
-    assert result[2].action == "include or attempt to enforce the noncompete clause, wherever the contract was signed"
-    assert result[2].by is None
-    assert is_pending(result[2])
-    assert result[3].kind == "may"
-    assert result[3].action == "work for a competitor at once (§16600)"
-    assert result[3].by is None
-    assert is_pending(result[3])
+    assert result[0] == must(
+        "Example Labs, Inc.",
+        "pay all earned wages and the PTO payout (Lab. Code §§201, 202, 227.3)",
+        by=date(2027, 9, 30),
+        else_=$17_307.69,
+    )
+    assert result[1] == must(
+        "Example Labs, Inc.",
+        "pay the severance lump sum (Offer §6), no later than 60 days after the last day",
+        by=date(2027, 11, 29),
+        else_=$23_076.92,
+    )
+    assert result[2] == must_not(
+        "Example Labs, Inc.",
+        "include or attempt to enforce the noncompete clause, wherever the contract was signed",
+        else_="civil violation: injunction, actual damages, attorney's fees and costs (§16600.5(d), (e))",
+    )
+    assert result[3] == may(
+        "Alex Kim",
+        "work for a competitor at once (§16600)",
+    )

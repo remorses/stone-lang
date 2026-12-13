@@ -26,18 +26,21 @@ test "math_dates.demo demo":
     assert result.count_pos == 3
     assert result.min_item == 3
     assert result.max_item == 12
-    assert result.duty.kind == "must"
-    assert result.duty.action == "pay rent"
-    assert result.duty.by == date(2026, 2, 28)
-    assert is_pending(result.duty)
-    assert result.permission.kind == "may"
-    assert result.permission.action == "renew lease"
-    assert result.permission.by is None
-    assert is_pending(result.permission)
-    assert result.prohibition.kind == "must_not"
-    assert result.prohibition.action == "sublet"
-    assert result.prohibition.by is None
-    assert is_pending(result.prohibition)
+    assert result.duty == must(
+        "Tenant",
+        "pay rent",
+        by=date(2026, 2, 28),
+        else_=$50,
+    )
+    assert result.permission == may(
+        "Tenant",
+        "renew lease",
+    )
+    assert result.prohibition == must_not(
+        "Tenant",
+        "sublet",
+        else_="termination",
+    )
 
 
 test "math_dates.v02 demo_v02" at date(2026, 12, 8):
@@ -48,8 +51,9 @@ test "math_dates.v02 demo_v02" at date(2026, 12, 8):
     assert result.latest == date(2025, 2, 28)
     assert result.floored_cents == $12.34
     assert result.ceiled_pct == 24.6%
-    assert result.timed_may.kind == "may"
-    assert result.timed_may.action == "cancel order"
-    assert result.timed_may.by == date(2025, 2, 28)
-    assert is_pending(result.timed_may)
+    assert result.timed_may == may(
+        "Buyer",
+        "cancel order",
+        by=date(2025, 2, 28),
+    )
     assert result.app_date == date(2026, 12, 8)

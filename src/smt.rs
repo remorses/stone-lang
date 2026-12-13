@@ -1706,6 +1706,8 @@ impl<'p> Ctx<'p> {
         let (path, err) = (self.path, self.err);
         self.path = self.tt();
         self.err = self.ff();
+        // Constant comprehensions number locals from zero, independently of the caller.
+        let env = std::mem::take(&mut self.frame().env);
         self.in_const += 1;
         let ff = self.ff();
         self.scopes.push(Scope { ret: ff, returns: vec![] });
@@ -1713,6 +1715,7 @@ impl<'p> Ctx<'p> {
         self.scopes.pop();
         let e = self.err;
         self.in_const -= 1;
+        self.frame().env = env;
         self.path = path;
         self.err = err;
         self.consts_running.remove(&id);

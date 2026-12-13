@@ -16,6 +16,15 @@ fn run_and_check(src: &str, name: &str, args: Vec<Value>) -> String {
 #[test]
 fn compact_and_append() {
     let src = r#"
+WEIGHTS = [i * 2 for i in [1, 0, 3] if i > 0]
+
+def weighted(n: Int) -> Int:
+    return WEIGHTS[1] + n
+
+@check
+def independent(n: Int):
+    assert weighted(n) == n + 6
+
 def tags(xs: list[Text], suffix: Text) -> list[Text]:
     return ["start"] + [x + suffix for x in xs if x != ""] + ["end"]
 
@@ -42,7 +51,7 @@ def joined(xs: list[Int], ys: list[Int]):
     let xs = Value::List(["", "a", "b"].map(|s| Value::Text(s.into())).into());
     insta::assert_snapshot!(run_and_check(src, "tags", vec![xs, Value::Text("!".into())]), @r#"
     ["start", "a!", "b!", "end"]
-    checks: 3
+    checks: 4
     "#);
 }
 

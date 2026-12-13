@@ -660,7 +660,8 @@ def split(x: Money) -> Result:
 "#)]);
     assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
     let f = c.program.find_func("split").unwrap();
-    let bad = value::args_from_json(&c.program, f, &serde_json::json!({"x": "0.001"})).unwrap_err();
+    let subcent: serde_json::Value = serde_json::from_str(r#"{"x":0.0100000000000000001}"#).unwrap();
+    let bad = value::args_from_json(&c.program, f, &subcent).unwrap_err();
     let args = value::args_from_json(&c.program, f, &serde_json::json!({"x": "692.00"})).unwrap();
     let (v, trace) = eval::call(&c.program, f, args).unwrap();
     let json = value::to_json(&c.program, &c.program.func(f).ret, &v);

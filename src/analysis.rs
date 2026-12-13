@@ -31,11 +31,11 @@
 //!                         Record { key, output, timed_out, rlimit } ──▶ Analysis::records (--json)
 //! ```
 
-use crate::diag::{Diagnostic, Span};
-use crate::ir::{ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
+use crate::diag::{Diagnostic, Severity, Span};
+use crate::ir::{self, ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
 use crate::smt::{self, Answer, ErrorKind, MVal, Model, OptBound, SymFunc, TermId};
 use num_traits::Signed;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
@@ -106,17 +106,59 @@ pub struct Finding {
     pub subject: String,
     pub span: Span,
     pub status: Status,
+    /// Index into `Analysis::diagnostics`: every failed or unknown finding has one, unless an
+    /// `@expect` accepts it.
+    pub diagnostic: Option<usize>,
+}
+
+impl Finding {
+    /// The code `@expect` names: the diagnostic code, `unknown` when the solver gave up.
+    pub fn code(&self) -> &'static str {
+        match (&self.status, self.kind) {
+            (Status::Unknown { .. }, _) => "unknown",
+            (_, "check") => "check-failed",
+            (_, "state-invariant") => "invariant-failed",
+            (_, kind) => kind,
+        }
+    }
+
+    /// Failed or unknown: a finding the author must fix or accept with `@expect`.
+    pub fn is_problem(&self) -> bool {
+        matches!(self.status, Status::Failed { .. } | Status::Unknown { .. })
+    }
+}
+
+/// A finding accepted by an `@expect` of its function, constant or rule.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Expected {
+    /// Index into `Analysis::findings`.
+    pub finding: usize,
+    pub reason: String,
 }
 
 #[derive(Default)]
 pub struct Analysis {
     pub findings: Vec<Finding>,
-    /// Errors and warnings for failed or unknown findings, with witnesses in notes.
+    /// Errors for failed or unknown findings no `@expect` accepts and for unused `@expect`s,
+    /// with witnesses in notes.
     pub diagnostics: Vec<Diagnostic>,
+    /// Findings accepted by an `@expect`, in finding order; they have no diagnostic.
+    pub expected: Vec<Expected>,
     /// Every unit of the plan, in order, solved here or by another shard.
     pub units: Vec<UnitRun>,
     /// The solver answers this run used, sorted by key.
     pub records: Vec<Record>,
+}
+
+impl Analysis {
+    /// A finding with its diagnostic (every failed or unknown finding has one).
+    fn add(&mut self, mut finding: Finding, diagnostic: Option<Diagnostic>) {
+        if let Some(d) = diagnostic {
+            finding.diagnostic = Some(self.diagnostics.len());
+            self.diagnostics.push(d);
+        }
+        self.findings.push(finding);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -176,6 +218,8 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
             analyze_invariant(program, program.func(*fid), cost_index, options, &cfg, &solver, &mut out);
         }
     }
+    let gaps_here = options.shard.as_ref().is_none_or(|s| s.index == 0);
+    apply_expects(program, &mine, gaps_here, &selected, &mut out);
     // Costs by unit of this run, then by plan position.
     let used = solver.used.into_inner().unwrap_or_else(|e| e.into_inner());
     let mut costs = vec![0u64; mine.len()];
@@ -888,16 +932,16 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
     let f = &unit.owner;
     let name = &f.name;
     let push = |out: &mut Analysis, kind: &'static str, subject: String, span: Span, status: Status, diag: Option<Diagnostic>| {
-        if let Status::Unknown { reason } = &status {
-            let what = if kind == "check" { format!("check `{name}`") } else { format!("{kind} ({subject}) in `{name}`") };
-            let mut d = Diagnostic::warning("unknown", format!("could not decide {what}"), span).with_note(reason.clone());
-            d.labels[0].1 = "not verified".into();
-            out.diagnostics.push(d);
-        }
-        if let Some(d) = diag {
-            out.diagnostics.push(d);
-        }
-        out.findings.push(Finding { kind, func: f.qualified.clone(), subject, span, status });
+        let diag = match &status {
+            Status::Unknown { reason } => {
+                let what = if kind == "check" { format!("check `{name}`") } else { format!("{kind} ({subject}) in `{name}`") };
+                let mut d = Diagnostic::warning("unknown", format!("could not decide {what}"), span).with_note(reason.clone());
+                d.labels[0].1 = "not verified".into();
+                Some(d)
+            }
+            _ => diag,
+        };
+        out.add(Finding { kind, func: f.qualified.clone(), subject, span, status, diagnostic: None }, diag);
     };
     let sym = &unit.sym;
     for question in &unit.questions {
@@ -1137,6 +1181,111 @@ fn error_subject(kind: ErrorKind) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Expectations (`@expect`, docs/spec.md section 9)
+// ---------------------------------------------------------------------------------------------
+
+/// Match every failed or unknown finding with an `@expect` of the item it belongs to: a dead
+/// rule belongs to its rule, every other finding to its function or constant. An accepted
+/// finding loses its diagnostic; any other one is an error. An `@expect` that no finding of an
+/// item analyzed in this run used is an error too, like an unused `@ts-expect-error`.
+fn apply_expects(program: &Program, mine: &[&(Def, Owner)], gaps_here: bool, selected: &impl Fn(crate::diag::FileId) -> bool, out: &mut Analysis) {
+    let mut used: HashSet<Span> = HashSet::new();
+    let mut keep = vec![true; out.diagnostics.len()];
+    for (i, finding) in out.findings.iter_mut().enumerate() {
+        if !finding.is_problem() {
+            continue;
+        }
+        let code = finding.code();
+        match expects_of(program, finding).into_iter().find(|e| e.kind == code) {
+            Some(e) => {
+                used.insert(e.span);
+                out.expected.push(Expected { finding: i, reason: e.reason.clone() });
+                if let Some(d) = finding.diagnostic.take() {
+                    keep[d] = false;
+                }
+            }
+            None => {
+                if let Some(d) = finding.diagnostic {
+                    out.diagnostics[d].severity = Severity::Error;
+                }
+            }
+        }
+    }
+    // Drop the accepted diagnostics and renumber the others.
+    let mut index = Vec::with_capacity(keep.len());
+    let mut next = 0;
+    for &k in &keep {
+        index.push(next);
+        next += usize::from(k);
+    }
+    let mut diagnostics = std::mem::take(&mut out.diagnostics).into_iter();
+    out.diagnostics = keep.iter().filter_map(|&k| diagnostics.next().filter(|_| k)).collect();
+    for finding in &mut out.findings {
+        finding.diagnostic = finding.diagnostic.map(|d| index[d]);
+    }
+    // Expectations of the items this run analyzed: version gaps are found where cycles are.
+    let mut judged: Vec<&ir::Expect> = Vec::new();
+    for (def, _) in mine {
+        match def {
+            Def::Const(i) => judged.extend(&program.consts[*i].expects),
+            Def::Func(id) | Def::Invariant(id) => {
+                let f = program.func(*id);
+                judged.extend(f.expects.iter().filter(|e| e.kind != "version-gap"));
+                judged.extend(rules_of(&f.body).into_iter().flat_map(|r| &r.expects));
+            }
+        }
+    }
+    if gaps_here {
+        for f in program.funcs.iter().filter(|f| selected(f.span.file)) {
+            judged.extend(f.expects.iter().filter(|e| e.kind == "version-gap"));
+        }
+    }
+    let mut seen = HashSet::new();
+    for e in judged {
+        if used.contains(&e.span) || !seen.insert(e.span) {
+            continue;
+        }
+        let mut d = Diagnostic::error("unused-expect", format!("expected a {:?} finding here, but `stone check` found none", e.kind), e.span)
+            .with_note(format!("reason given: {}", e.reason))
+            .with_note("remove this `@expect` if the finding is gone for good");
+        d.labels[0].1 = "no such finding".into();
+        out.diagnostics.push(d);
+    }
+}
+
+/// The `@expect`s that can accept a finding: of its rule for a dead rule, else of its constant or
+/// function (the version whose span holds the finding, or every version when none does).
+fn expects_of<'p>(program: &'p Program, finding: &Finding) -> Vec<&'p ir::Expect> {
+    if let Some(c) = program.consts.iter().find(|c| c.qualified == finding.func) {
+        return c.expects.iter().collect();
+    }
+    let funcs: Vec<&Func> = program.funcs.iter().filter(|f| f.qualified == finding.func).collect();
+    if finding.kind == "dead-rule" {
+        return funcs.iter().flat_map(|f| rules_of(&f.body)).filter(|r| r.span == finding.span).flat_map(|r| &r.expects).collect();
+    }
+    let holds = |f: &&&Func| f.span.file == finding.span.file && f.span.start <= finding.span.start && finding.span.end <= f.span.end;
+    let inside: Vec<&&Func> = funcs.iter().filter(holds).collect();
+    if inside.is_empty() { funcs.iter().flat_map(|f| &f.expects).collect() } else { inside.iter().flat_map(|f| &f.expects).collect() }
+}
+
+/// Every rule of a function body, in nested branches too.
+fn rules_of(block: &[Stmt]) -> Vec<&ir::Rule> {
+    let mut out = Vec::new();
+    for s in block {
+        match s {
+            Stmt::Rules(g) => out.extend(&g.rules),
+            Stmt::If { then, else_, .. } => {
+                out.extend(rules_of(then));
+                out.extend(rules_of(else_));
+            }
+            Stmt::Match { arms, .. } => arms.iter().for_each(|a| out.extend(rules_of(&a.body))),
+            _ => {}
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
 // Versions in time (docs/spec.md section 10)
 // ---------------------------------------------------------------------------------------------
 
@@ -1149,7 +1298,7 @@ fn version_gaps(program: &Program, selected: &impl Fn(crate::diag::FileId) -> bo
         let last = if windows.iter().any(|w| w.until.is_none()) { None } else { windows.iter().filter_map(|w| w.until).max() };
         let gaps = crate::ir::uncovered(first, last, &windows);
         let Some(&(Some(from), Some(to))) = gaps.first() else {
-            out.findings.push(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: f.in_force.span, status: Status::Proved });
+            out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: f.in_force.span, status: Status::Proved, diagnostic: None }, None);
             continue;
         };
         // The version that starts after the gap.
@@ -1158,9 +1307,8 @@ fn version_gaps(program: &Program, selected: &impl Fn(crate::diag::FileId) -> bo
         let mut d = Diagnostic::warning("version-gap", format!("no version of `{}` is in force from {a} to {b}", f.name), next)
             .with_note("a call on those days is a `repealed` error; if the law was suspended on purpose, ignore this");
         d.labels[0].1 = "the next version starts here".into();
-        out.diagnostics.push(d);
         let witness = format!("{} = {a}", smt::TODAY);
-        out.findings.push(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: next, status: Status::Failed { witness } });
+        out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: next, status: Status::Failed { witness }, diagnostic: None }, Some(d));
     }
 }
 
@@ -1400,8 +1548,7 @@ fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usi
         }
     }
     let witness = path.iter().map(|&i| program.funcs[i].name.clone()).collect::<Vec<_>>().join(" -> ");
-    out.findings.push(Finding { kind: "cycle", func: program.funcs[start].qualified.clone(), subject: "call graph".into(), span: first, status: Status::Failed { witness } });
-    out.diagnostics.push(d);
+    out.add(Finding { kind: "cycle", func: program.funcs[start].qualified.clone(), subject: "call graph".into(), span: first, status: Status::Failed { witness }, diagnostic: None }, Some(d));
 }
 
 /// `callee` is `f` itself or another version of it.
@@ -1421,14 +1568,13 @@ fn self_recursion(f: &Func, calls: &[CallSite], out: &mut Analysis) {
     };
     match (problem, param) {
         (Some((span, message)), _) => {
-            out.findings.push(Finding { kind: "cycle", func: f.qualified.clone(), subject: "recursion".into(), span, status: Status::Failed { witness: String::new() } });
             let mut d = Diagnostic::error("cycle", message, span);
             d.labels[0].1 = "recursive call".into();
-            out.diagnostics.push(d);
+            out.add(Finding { kind: "cycle", func: f.qualified.clone(), subject: "recursion".into(), span, status: Status::Failed { witness: String::new() }, diagnostic: None }, Some(d));
         }
         (None, Some((_, p))) => {
             let subject = format!("recursion on `{}`", f.local(*p).name);
-            out.findings.push(Finding { kind: "cycle", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved });
+            out.add(Finding { kind: "cycle", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None }, None);
         }
         (None, None) => {}
     }
@@ -1557,13 +1703,7 @@ fn check_bounded_invariant(
     }
     match first_unknown {
         Some(reason) => push_invariant_unknown(f, subject, reason, out),
-        None => out.findings.push(Finding {
-            kind: "state-invariant",
-            func: f.qualified.clone(),
-            subject,
-            span: f.span,
-            status: Status::Proved,
-        }),
+        None => out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None }, None),
     }
 }
 
@@ -1595,13 +1735,7 @@ fn check_inductive_invariant(
     match step_outcome {
         Outcome::Unsat => match base_unknown {
             Some(reason) => push_invariant_unknown(f, subject, reason, out),
-            None => out.findings.push(Finding {
-                kind: "state-invariant",
-                func: f.qualified.clone(),
-                subject,
-                span: f.span,
-                status: Status::Proved,
-            }),
+            None => out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None }, None),
         },
         Outcome::Unknown(reason) => push_invariant_unknown(f, subject, reason, out),
         Outcome::Sat(ind_model) => {
@@ -1647,14 +1781,7 @@ fn check_inductive_invariant(
 fn push_invariant_unknown(f: &Func, subject: String, reason: String, out: &mut Analysis) {
     let mut d = Diagnostic::warning("unknown", format!("could not decide invariant `{}`", f.name), f.span).with_note(reason.clone());
     d.labels[0].1 = "not verified".into();
-    out.diagnostics.push(d);
-    out.findings.push(Finding {
-        kind: "state-invariant",
-        func: f.qualified.clone(),
-        subject,
-        span: f.span,
-        status: Status::Unknown { reason },
-    });
+    out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Unknown { reason }, diagnostic: None }, Some(d));
 }
 
 fn report_invariant_failure(
@@ -1700,12 +1827,5 @@ fn report_invariant_failure(
             d = d.with_label(span, format!("{} fails here", s.kind.code()));
         }
     }
-    out.diagnostics.push(d);
-    out.findings.push(Finding {
-        kind: "state-invariant",
-        func: f.qualified.clone(),
-        subject,
-        span: at,
-        status: Status::Failed { witness },
-    });
+    out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: at, status: Status::Failed { witness }, diagnostic: None }, Some(d));
 }

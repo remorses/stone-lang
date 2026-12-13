@@ -171,6 +171,7 @@ impl B {
             is_amendment: false,
             in_force: Window::default(),
             versions: vec![],
+            expects: vec![],
             span,
         });
         id
@@ -195,7 +196,7 @@ impl B {
     fn rule(&self, func: &str, head: &str, cond: Option<Expr>, beats: &[usize], body: Block) -> Rule {
         let cite = head.split('"').nth(1).unwrap_or_default().to_string();
         let is_else = head.ends_with(" else");
-        Rule { cite, cond, is_else, beats: beats.to_vec(), quote: None, body, origin: format!("law.{func}"), span: self.at(&format!("def {func}("), head) }
+        Rule { cite, cond, is_else, beats: beats.to_vec(), quote: None, body, origin: format!("law.{func}"), expects: vec![], span: self.at(&format!("def {func}("), head) }
     }
 
     fn group(&self, func: &str, first: &str, last: &str, rules: Vec<Rule>) -> Stmt {
@@ -461,14 +462,14 @@ def tax(c: Company) -> Money:
     dead-rule law.tax rule "c": proved
     dead-rule law.tax rule "d": proved
 
-    [dead-rule] Warning: rule "a" of `tax` can never win
+    [dead-rule] Error: rule "a" of `tax` can never win
        ╭─[ law.stone:6:5 ]
        │
      6 │     rule "a" if c.income > $100 and c.income < $50:
        │     ───────────────────────┬──────────────────────  
        │                            ╰──────────────────────── its condition is never true where the group is reached
     ───╯
-    [dead-rule] Warning: rule "b" of `tax` can never win
+    [dead-rule] Error: rule "b" of `tax` can never win
        ╭─[ law.stone:8:5 ]
        │
      8 │     rule "b" if c.financial:
@@ -659,7 +660,7 @@ def losses_sum_positive(p: Person):
         │ 
         │ Note: witness: p = Person(income={}, losses=[])
     ────╯
-    [unknown] Warning: could not decide check `losses_sum_positive`
+    [unknown] Error: could not decide check `losses_sum_positive`
         ╭─[ law.stone:25:1 ]
         │
      25 │ def losses_sum_positive(p: Person):
@@ -950,7 +951,7 @@ def stuck(x: Int) -> Int:
     let mut b = B::new(src);
     let bad_span = b.at("", "BAD = $1 / 0");
     let div = spanned(bin(BinOp::Div, money(1), money(0)), b.at("", "$1 / 0"));
-    b.p.consts.push(ConstInfo { name: "BAD".into(), qualified: "law.BAD".into(), ty: Type::Money, value: div, span: bad_span });
+    b.p.consts.push(ConstInfo { name: "BAD".into(), qualified: "law.BAD".into(), ty: Type::Money, value: div, expects: vec![], span: bad_span });
 
     let uses_bad = b.check("uses_bad", &[("x", Type::Money)]);
     let cond = bin(BinOp::Eq, ex(ExprKind::Const(ConstId(0)), Type::Money), money(0));
@@ -1029,7 +1030,7 @@ def stuck(x: Int) -> Int:
        │ 
        │ Note: witness: x = $0
     ───╯
-    [unknown] Warning: could not decide empty (min/max) in `tail`
+    [unknown] Error: could not decide empty (min/max) in `tail`
         ╭─[ law.stone:10:12 ]
         │
      10 │     assert min(i for i in range(0, 65) if i < 0) < 0
@@ -1038,7 +1039,7 @@ def stuck(x: Int) -> Int:
         │ 
         │ Note: a witness may need lists longer than 3 items
     ────╯
-    [unknown] Warning: could not decide check `tail`
+    [unknown] Error: could not decide check `tail`
        ╭─[ law.stone:9:1 ]
        │
      9 │ def tail(x: Int):
@@ -1047,7 +1048,7 @@ def stuck(x: Int) -> Int:
        │ 
        │ Note: a witness may need lists longer than 3 items
     ───╯
-    [unknown] Warning: could not decide check `irrational`
+    [unknown] Error: could not decide check `irrational`
         ╭─[ law.stone:13:1 ]
         │
      13 │ def irrational(x: Number):
@@ -1065,7 +1066,7 @@ def stuck(x: Int) -> Int:
         │ 
         │ Note: witness: x = 0%
     ────╯
-    [dead-rule] Warning: rule "b" of `stuck` can never win
+    [dead-rule] Error: rule "b" of `stuck` can never win
         ╭─[ law.stone:27:5 ]
         │
      27 │     rule "b" else:

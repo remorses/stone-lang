@@ -116,7 +116,7 @@ fn ret(e: Expr) -> Stmt {
 }
 
 fn rule(cite: &str, cond: Option<Expr>, value: Expr) -> Rule {
-    Rule { cite: cite.into(), cond, is_else: false, beats: vec![], quote: None, body: vec![ret(value)], origin: "test".into(), span: Span::default() }
+    Rule { cite: cite.into(), cond, is_else: false, beats: vec![], quote: None, body: vec![ret(value)], origin: "test".into(), expects: vec![], span: Span::default() }
 }
 
 fn group(rules: Vec<Rule>) -> Stmt {
@@ -141,7 +141,7 @@ impl P {
 
     fn constant(&mut self, name: &str, value: Expr) -> ConstId {
         let ty = value.ty.clone();
-        self.0.consts.push(ConstInfo { name: name.into(), qualified: format!("test.{name}"), ty, value, span: Span::default() });
+        self.0.consts.push(ConstInfo { name: name.into(), qualified: format!("test.{name}"), ty, value, expects: vec![], span: Span::default() });
         ConstId(self.0.consts.len() as u32 - 1)
     }
 
@@ -170,6 +170,7 @@ impl P {
             is_amendment: false,
             in_force: Window::default(),
             versions: vec![],
+            expects: vec![],
             span: sp(900),
         });
         id

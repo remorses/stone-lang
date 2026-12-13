@@ -255,11 +255,18 @@ impl Parser<'_> {
         match self.kind() {
             T::From => self.import().map(Item::Import),
             T::Class => self.class(),
-            T::At | T::Def => self.func().map(Item::Func),
+            T::At => {
+                let decorators = self.decorators()?;
+                if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) {
+                    return self.constant(decorators).map(Item::Const);
+                }
+                self.func(decorators).map(Item::Func)
+            }
+            T::Def => self.func(Vec::new()).map(Item::Func),
             _ if self.at_name() && self.text(self.tok().span) == "test" && !matches!(self.nth(1), T::Assign | T::Colon) => {
                 self.test_def().map(Item::Test)
             }
-            _ if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) => self.constant().map(Item::Const),
+            _ if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) => self.constant(Vec::new()).map(Item::Const),
             _ => Err(self.expected("`from`, `class`, `def`, `test`, a decorator or `NAME = value`")),
         }
     }
@@ -362,18 +369,18 @@ impl Parser<'_> {
         })
     }
 
-    fn constant(&mut self) -> PResult<ConstDef> {
+    fn constant(&mut self, decorators: Vec<Decorator>) -> PResult<ConstDef> {
         let name = self.ident("a name")?;
         let ty = if self.eat(T::Colon) { Some(self.type_expr()?) } else { None };
         self.expect(T::Assign, "`=`")?;
         let value = self.expr()?;
         let span = self.span_from(name.span);
         self.expect_line_end()?;
-        Ok(ConstDef { name, ty, value, span })
+        Ok(ConstDef { decorators, name, ty, value, span })
     }
 
-    fn func(&mut self) -> PResult<FuncDef> {
-        let start = self.tok().span;
+    /// `@name` or `@name(args)` lines, one per line.
+    fn decorators(&mut self) -> PResult<Vec<Decorator>> {
         let mut decorators = Vec::new();
         while self.at(T::At) {
             let at = self.bump().span;
@@ -383,7 +390,12 @@ impl Parser<'_> {
             self.expect_line_end()?;
             decorators.push(Decorator { name, args, span });
         }
-        self.expect(T::Def, "`def` after the decorators")?;
+        Ok(decorators)
+    }
+
+    fn func(&mut self, decorators: Vec<Decorator>) -> PResult<FuncDef> {
+        let start = decorators.first().map_or(self.tok().span, |d| d.span);
+        self.expect(T::Def, "`def` or a constant after the decorators")?;
         let name = self.ident("a function name")?;
         self.expect(T::LParen, "`(`")?;
         let mut params = Vec::new();
@@ -534,7 +546,14 @@ impl Parser<'_> {
             _ if self.at_name() && self.nth(1) == T::Colon => Err(self.error_here("local names have no type annotation; write `name = value`")),
             T::If => self.if_stmt(),
             T::Match => self.match_stmt(),
-            T::Rule => self.rule().map(Stmt::Rule),
+            T::Rule => self.rule(Vec::new()).map(Stmt::Rule),
+            T::At => {
+                let decorators = self.decorators()?;
+                if !self.at(T::Rule) {
+                    return Err(self.error_here("inside a function, only a `rule` can have decorators (`@expect`)"));
+                }
+                self.rule(decorators).map(Stmt::Rule)
+            }
             T::For => {
                 self.bump();
                 let var = self.ident("a loop variable name")?;
@@ -545,7 +564,7 @@ impl Parser<'_> {
                 Ok(Stmt::RuleLoop { var, iter, body, span: self.span_from(start) })
             }
             T::String => Err(self.error_here("a string line is only allowed first in a `def` (docstring) or a `rule` block (quote)")),
-            T::Def | T::Class | T::From | T::At => Err(self.error_here("definitions are only allowed at the top level")),
+            T::Def | T::Class | T::From => Err(self.error_here("definitions are only allowed at the top level")),
             T::Elif | T::Else => Err(self.error_here("`elif` and `else` need a matching `if` just before")),
             T::Case => Err(self.error_here("`case` is only allowed inside `match`")),
             _ if self.at_expr_start() => {
@@ -613,7 +632,7 @@ impl Parser<'_> {
         }
     }
 
-    fn rule(&mut self) -> PResult<Rule> {
+    fn rule(&mut self, decorators: Vec<Decorator>) -> PResult<Rule> {
         let start = self.bump().span;
         if !self.at_name() && !matches!(self.kind(), T::String | T::LParen) {
             return Err(self.expected("the rule's citation string, like `rule \"77.1\":`"));
@@ -642,7 +661,7 @@ impl Parser<'_> {
         }
         self.expect(T::Colon, "`:`")?;
         let (quote, body) = self.suite(true)?;
-        Ok(Rule { cite, cond, beats, quote, body, span: self.span_from(start) })
+        Ok(Rule { decorators, cite, cond, beats, quote, body, span: self.span_from(start) })
     }
 
     // ---- expressions ----
@@ -1005,17 +1024,12 @@ fn dump_item(out: &mut String, item: &Item) {
             }
         }
         Item::Const(c) => {
+            dump_decorators(out, 0, &c.decorators);
             let annot = c.ty.as_ref().map_or(String::new(), |t| format!(": {}", ty(t)));
             line(out, 0, format!("const {}{} = {}", c.name.name, annot, expr(&c.value)));
         }
         Item::Func(f) => {
-            for d in &f.decorators {
-                if d.args.is_empty() {
-                    line(out, 0, format!("@{}", d.name.name));
-                } else {
-                    line(out, 0, format!("@{}({})", d.name.name, args(&d.args, ", ")));
-                }
-            }
+            dump_decorators(out, 0, &f.decorators);
             let params: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name.name, ty(&p.ty))).collect();
             let ret = f.ret.as_ref().map_or(String::new(), |t| format!(" -> {}", ty(t)));
             line(out, 0, format!("def {}({}){}", f.name.name, params.join(", "), ret));
@@ -1031,6 +1045,16 @@ fn dump_item(out: &mut String, item: &Item) {
                 line(out, 1, format!("doc {doc:?}"));
             }
             dump_stmts(out, 1, &t.body);
+        }
+    }
+}
+
+fn dump_decorators(out: &mut String, depth: usize, decorators: &[Decorator]) {
+    for d in decorators {
+        if d.args.is_empty() {
+            line(out, depth, format!("@{}", d.name.name));
+        } else {
+            line(out, depth, format!("@{}({})", d.name.name, args(&d.args, ", ")));
         }
     }
 }
@@ -1062,6 +1086,7 @@ fn dump_stmts(out: &mut String, depth: usize, stmts: &[Stmt]) {
                 dump_stmts(out, depth + 1, body);
             }
             Stmt::Rule(r) => {
+                dump_decorators(out, depth, &r.decorators);
                 let mut head = format!("rule {}", expr(&r.cite));
                 match &r.cond {
                     RuleCond::Always => {}

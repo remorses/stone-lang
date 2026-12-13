@@ -478,7 +478,11 @@ fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], optio
     if let Some(path) = json {
         let mut out = result_header(plan, options);
         out["units"] = result.units.iter().filter(|u| u.solved).map(|u| serde_json::json!({ "id": u.id, "cost": u.cost })).collect();
-        out["findings"] = result.findings.iter().map(|f| finding_json(&compiled.sources, f)).collect();
+        let mut findings: Vec<serde_json::Value> = result.findings.iter().map(|f| finding_json(&compiled.sources, f)).collect();
+        for e in &result.expected {
+            findings[e.finding]["expected"] = e.reason.as_str().into();
+        }
+        out["findings"] = findings.into();
         out["records"] = result.records.iter().map(analysis::Record::to_json).collect();
         let text = serde_json::to_string_pretty(&out).unwrap_or_default();
         let written = path.parent().filter(|p| !p.as_os_str().is_empty()).map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
@@ -491,6 +495,7 @@ fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], optio
     let mut diags = compiled.diagnostics;
     diags.extend(result.diagnostics);
     print!("{}", compiled.sources.render(&diags));
+    print!("{}", render_expected(&compiled.sources, &findings, &result.expected));
     for check in findings.iter().filter(|f| matches!(f.kind, "check" | "state-invariant") && f.status == analysis::Status::Proved) {
         let short = check.func.rsplit('.').next().unwrap_or(&check.func);
         if check.kind == "state-invariant" && check.subject != "induction" {
@@ -507,8 +512,38 @@ fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], optio
     let unknown = count(|s| matches!(s, analysis::Status::Unknown { .. }));
     let explored = count(|s| matches!(s, analysis::Status::Explored(_)));
     let summary = if explored > 0 { format!(", {explored} explored") } else { String::new() };
-    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown{summary}", findings.len());
+    let expected = result.expected.len();
+    let unexpected = failed + unknown - expected;
+    let unused = diags.iter().filter(|d| d.code == "unused-expect").count();
+    let unused = if unused > 0 { format!(", {unused} unused @expect") } else { String::new() };
+    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown{summary}; {expected} expected, {unexpected} unexpected{unused}", findings.len());
     if diags.iter().any(|d| d.is_error()) { ExitCode::from(1) } else { ExitCode::SUCCESS }
+}
+
+/// One line per accepted finding: `expected gap in `f` (file.stone:12): reason`. Findings of one
+/// item with the same kind and reason share a line.
+fn render_expected(sources: &stone::diag::SourceMap, findings: &[analysis::Finding], expected: &[analysis::Expected]) -> String {
+    let mut lines: Vec<(String, usize)> = Vec::new();
+    let mut keys: Vec<(&str, &str, &str)> = Vec::new();
+    for e in expected {
+        let f = &findings[e.finding];
+        let key = (f.func.as_str(), f.code(), e.reason.as_str());
+        if let Some(i) = keys.iter().position(|k| *k == key) {
+            lines[i].1 += 1;
+            continue;
+        }
+        let short = f.func.rsplit('.').next().unwrap_or(&f.func);
+        let (line, _) = sources.line_col(f.span.file, f.span.start);
+        let path = &sources.get(f.span.file).path;
+        keys.push(key);
+        lines.push((format!("expected {} in `{short}` ({path}:{line}", f.code()), 1));
+    }
+    let mut out = String::new();
+    for ((head, count), (_, _, reason)) in lines.iter().zip(&keys) {
+        let more = if *count > 1 { format!(", {count} findings") } else { String::new() };
+        out.push_str(&format!("{head}{more}): {reason}\n"));
+    }
+    out
 }
 
 /// Definitions of the named files are checked; imports are only inlined.

@@ -105,6 +105,7 @@ struct Decorations<'a> {
     in_force: Option<&'a ast::Decorator>,
     repeals: Option<&'a ast::Expr>,
     invariant: Option<&'a ast::Decorator>,
+    expects: Vec<ir::Expect>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -270,7 +271,7 @@ impl<'a> Checker<'a> {
                     }
                     ast::Item::Func(f) => {
                         let id = FuncId(self.p.funcs.len() as u32);
-                        let Decorations { is_check, amends, in_force, repeals, invariant } = self.decorators(f, id);
+                        let Decorations { is_check, amends, in_force, repeals, invariant, expects } = self.decorators(f, id);
                         self.p.funcs.push(ir::Func {
                             id,
                             name: f.name.name.clone(),
@@ -286,6 +287,7 @@ impl<'a> Checker<'a> {
                             is_amendment: !amends.is_empty(),
                             in_force: ir::Window::default(),
                             versions: vec![],
+                            expects,
                             span: f.span,
                         });
                         self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], state: FuncState::Todo, in_force, repeals, invariant });
@@ -362,12 +364,18 @@ impl<'a> Checker<'a> {
                     [arg] if arg.name.is_none() => repeals = Some(&arg.value),
                     _ => self.err("syntax", "`@repeals` takes one function name: `@repeals(module.function)`", d.span),
                 },
+                "expect" => {}
                 other => self.err(
                     "name",
-                    format!("unknown decorator `@{other}`; use `@check`, `@invariant`, `@explore`, `@amends(target)`, `@in_force(since=..., until=...)` or `@repeals(target)`"),
+                    format!("unknown decorator `@{other}`; use `@check`, `@invariant`, `@explore`, `@amends(target)`, `@in_force(since=..., until=...)`, `@repeals(target)` or `@expect(kind, reason)`"),
                     d.name.span,
                 ),
             }
+        }
+        let mut expects = self.expects(&f.decorators, false);
+        if !amends.is_empty() && !expects.is_empty() {
+            self.err("amend", "an `@amends` function is not checked on its own: put `@expect` on the target function, or above a `rule` of the amendment", expects[0].span);
+            expects.clear();
         }
         let is_prop = is_check || invariant.is_some();
         if is_check && invariant.is_some() {
@@ -390,7 +398,53 @@ impl<'a> Checker<'a> {
             self.err("repeal", "a `@repeals` function cannot be `@check`, `@invariant` or `@amends`", f.name.span);
             repeals = None;
         }
-        Decorations { is_check, amends, in_force, repeals, invariant }
+        Decorations { is_check, amends, in_force, repeals, invariant, expects }
+    }
+
+    /// `@expect(kind, reason)` decorators of a function, a constant or a rule (docs/spec.md section 9).
+    /// Other decorators are reported here only for constants and rules, which accept nothing else.
+    fn expects(&mut self, decorators: &[ast::Decorator], on_rule: bool) -> Vec<ir::Expect> {
+        let mut out = Vec::new();
+        for d in decorators {
+            if d.name.name != "expect" {
+                continue;
+            }
+            let texts: Vec<Option<&str>> = d.args.iter().map(|a| match (&a.name, &a.value.kind) {
+                (None, A::Str(s)) => Some(s.as_str()),
+                _ => None,
+            }).collect();
+            let [Some(kind), Some(reason)] = texts.as_slice() else {
+                self.err("syntax", "`@expect` takes a finding kind and a reason, both strings: `@expect(\"gap\", \"why the law leaves this case open\")`", d.span);
+                continue;
+            };
+            let Some(kind) = ir::EXPECT_KINDS.iter().find(|k| *k == kind) else {
+                let kinds: Vec<String> = ir::EXPECT_KINDS.iter().map(|k| format!("{k:?}")).collect();
+                self.err("syntax", format!("unknown finding kind {kind:?}; expected one of: {}", kinds.join(", ")), d.args[0].value.span);
+                continue;
+            };
+            if reason.trim().is_empty() {
+                self.err("syntax", "the reason of `@expect` cannot be empty: say why the finding is accepted", d.args[1].value.span);
+                continue;
+            }
+            if on_rule && !matches!(*kind, "dead-rule" | "unknown") {
+                self.err("syntax", format!("a rule can only expect \"dead-rule\" or \"unknown\"; put `@expect({kind:?}, ...)` on the function"), d.args[0].value.span);
+                continue;
+            }
+            if !on_rule && *kind == "dead-rule" {
+                self.err("syntax", "a dead rule belongs to its rule: put `@expect(\"dead-rule\", ...)` on the line above the `rule`", d.args[0].value.span);
+                continue;
+            }
+            out.push(ir::Expect { kind, reason: reason.to_string(), span: d.span });
+        }
+        out
+    }
+
+    /// Constants and rules accept only `@expect`.
+    fn only_expects(&mut self, decorators: &[ast::Decorator], what: &str, on_rule: bool) -> Vec<ir::Expect> {
+        for d in decorators.iter().filter(|d| d.name.name != "expect") {
+            self.err("name", format!("`@{}` does not apply to {what}; only `@expect(kind, reason)` does", d.name.name), d.name.span);
+        }
+        self.expects(decorators, on_rule)
     }
 
     fn resolve_imports(&mut self) {
@@ -1008,11 +1062,13 @@ impl<'a> Checker<'a> {
         };
         let ty = value.ty.clone();
         let id = ConstId(self.p.consts.len() as u32);
+        let expects = self.only_expects(&def.decorators, "a constant", false);
         self.p.consts.push(ir::ConstInfo {
             name: def.name.name.clone(),
             qualified: qualify(&self.modules[mi].path, &def.name.name),
             ty: ty.clone(),
             value,
+            expects,
             span: def.span,
         });
         self.consts[i].state = ConstState::Done(id, ty.clone());
@@ -1248,6 +1304,7 @@ impl<'a> Checker<'a> {
             quote: r.quote.as_ref().map(|q| q.value.clone()),
             body,
             origin: self.p.funcs[fi].qualified.clone(),
+            expects: self.only_expects(&r.decorators, "a rule", true),
             span: row.unwrap_or(r.span),
         }
     }

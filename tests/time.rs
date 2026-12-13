@@ -258,7 +258,7 @@ def fee() -> Money:
     gap law.fee rule group: proved
     dead-rule law.fee rule "new": proved
 
-    [version-gap] Warning: no version of `rate` is in force from 2024-01-01 to 2024-12-31
+    [version-gap] Error: no version of `rate` is in force from 2024-01-01 to 2024-12-31
        ╭─[ law.stone:6:1 ]
        │
      6 │ @in_force(since=date(2025, 1, 1))

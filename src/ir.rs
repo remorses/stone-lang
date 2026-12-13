@@ -130,6 +130,23 @@ pub struct ConstInfo {
     pub ty: Type,
     /// Constants may refer to earlier constants but not to functions with parameters.
     pub value: Expr,
+    pub expects: Vec<Expect>,
+    pub span: Span,
+}
+
+/// Finding kinds `@expect` accepts: the codes `stone check` reports (docs/spec.md section 9).
+pub const EXPECT_KINDS: &[&str] = &[
+    "conflict", "gap", "dead-rule", "missing-key", "division", "assert", "empty", "date", "range", "precondition",
+    "invariant", "repealed-reference", "constant", "call", "check-failed", "invariant-failed", "version-gap", "unknown",
+];
+
+/// `@expect(kind, reason)`: a finding of `stone check` the author accepts, and why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Expect {
+    /// One of `EXPECT_KINDS`.
+    pub kind: &'static str,
+    pub reason: String,
+    /// The decorator: identifies the expectation across rule-table rows and amendment targets.
     pub span: Span,
 }
 
@@ -178,6 +195,7 @@ pub struct Func {
     /// Every version of the function (same name in one module), in declaration order, this one
     /// included; empty when there is one definition. A call picks the version in force at `today()`.
     pub versions: Vec<FuncId>,
+    pub expects: Vec<Expect>,
     pub span: Span,
 }
 
@@ -314,6 +332,8 @@ pub struct Rule {
     pub body: Block,
     /// Qualified name of the function that wrote this rule (differs from the group's function for amendments).
     pub origin: String,
+    /// `@expect("dead-rule" | "unknown", reason)` above the rule.
+    pub expects: Vec<Expect>,
     pub span: Span,
 }
 

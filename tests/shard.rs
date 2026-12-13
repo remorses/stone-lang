@@ -65,7 +65,7 @@ fn merged_shards_print_the_unsharded_report() {
     proved: rate_is_bounded
     proved: banks_pay_more
     proved: cap_floor
-    64 queries: 53 proved, 11 failed, 0 unknown
+    64 queries: 53 proved, 11 failed, 0 unknown; 0 expected, 11 unexpected
     "#);
     assert_eq!(merged.2, 1);
     // The merged result covers every function once, and its costs can balance the next run.
@@ -147,7 +147,7 @@ fn cache_answers_the_same_question_once() {
         record["output"] = "unknown\n(:reason-unknown \"from the cache\")\n".into();
         std::fs::write(path, record.to_string()).unwrap();
     }
-    insta::assert_snapshot!(cached(&[]).0.lines().last().unwrap_or(""), @"4 queries: 0 proved, 0 failed, 4 unknown");
+    insta::assert_snapshot!(cached(&[]).0.lines().last().unwrap_or(""), @"4 queries: 0 proved, 0 failed, 4 unknown; 0 expected, 4 unexpected");
     // A broken record is solved again and replaced.
     for path in &first {
         std::fs::write(path, "{\"key\":").unwrap();

@@ -75,6 +75,8 @@ pub struct Field {
 /// `NAME = expr` or `NAME: Type = expr` at top level.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConstDef {
+    /// Only `@expect(kind, reason)` applies to a constant.
+    pub decorators: Vec<Decorator>,
     pub name: Ident,
     pub ty: Option<TypeExpr>,
     pub value: Expr,
@@ -103,7 +105,7 @@ pub struct TestDef {
     pub span: Span,
 }
 
-/// `@check` or `@amends(target)`.
+/// `@check`, `@amends(target)` or `@expect(kind, reason)`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decorator {
     pub name: Ident,
@@ -195,6 +197,8 @@ pub enum RuleCond {
 /// `rule "cite" if cond, beats "a", "b":` then a block whose first statement may be a quote string.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
+    /// Only `@expect(kind, reason)` applies to a rule.
+    pub decorators: Vec<Decorator>,
     pub cite: Expr,
     pub cond: RuleCond,
     pub beats: Vec<Expr>,

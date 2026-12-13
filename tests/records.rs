@@ -754,7 +754,7 @@ fn merged_features() {
     explore law.rent_floor minimum: explored: $0.01 (witness: l = Lease(rent=$0.01))
     explore law.rent_floor maximum: explored: $1,000 (witness: l = Lease(rent=$1,000))
 
-    [dead-rule] Warning: rule "b" of `limit` can never win
+    [dead-rule] Error: rule "b" of `limit` can never win
         ╭─[ law.stone:17:5 ]
         │
      17 │     for row in TABLE:

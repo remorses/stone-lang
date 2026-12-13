@@ -308,6 +308,12 @@ impl Plan {
 /// Check a compiled plan, print the report, and write the `--json` result.
 fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], options: &analysis::Options, json: Option<&Path>) -> ExitCode {
     let result = analysis::analyze_files(&compiled.program, options, selected(&compiled, entries));
+    if let Some(replay) = &options.replay
+        && let Some(missing) = result.records.iter().find(|r| !replay.contains_key(&r.key))
+    {
+        eprintln!("error: no shard has an answer for query {}; the shards asked different questions", missing.key);
+        return ExitCode::from(1);
+    }
     if let Some(shard) = &options.shard {
         let solved = result.units.iter().filter(|u| u.solved).count();
         eprintln!("shard {}/{}: {solved} of {} functions", shard.index, shard.count, result.units.len());

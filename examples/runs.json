@@ -47,7 +47,12 @@
   { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.happy.json", "expected": "COMPLETE" },
   { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.refund.json", "expected": "REFUNDED" },
   { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.early-refund.json", "expected": "AWAITING_DELIVERY" },
-  { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.wrong-amount.json", "expected": "AWAITING_PAYMENT" },
+  { "file": "contracts/escrow.stone", "function": "final_state", "input": "contracts/escrow.wrong-amount.json", "expected": "EXPIRED" },
+
+  { "file": "systems/notifications/buggy.stone", "function": "deliveries_after", "input": "systems/notifications/happy.json", "expected": 1 },
+  { "file": "systems/notifications/buggy.stone", "function": "deliveries_after", "input": "systems/notifications/crash_retry.json", "expected": 2 },
+  { "file": "systems/notifications/fixed.stone", "function": "deliveries_after", "input": "systems/notifications/happy.json", "expected": 1 },
+  { "file": "systems/notifications/fixed.stone", "function": "deliveries_after", "input": "systems/notifications/crash_retry.json", "expected": 1 },
 
   { "file": "it/cp/art624.stone", "function": "sentence", "input": "it/cp/art624.simple.json", "expected": { "min_months": 6, "max_months": 36, "min_fine": "154", "max_fine": "516" } },
   { "file": "it/cp/art624.stone", "function": "sentence", "input": "it/cp/art624.one.json", "expected": { "min_months": 24, "max_months": 72, "min_fine": "927", "max_fine": "1500" } },

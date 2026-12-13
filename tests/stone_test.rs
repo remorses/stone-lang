@@ -1,44 +1,9 @@
-//! `test` blocks, `fails(...)`, and the `stone test` CLI. Also runs every `test` block
-//! under `examples/` and `laws/*`.
+//! `test` blocks, `fails(...)`, and the `stone test` CLI. `tests/examples.rs` runs the `test` blocks
+//! of `examples/` and `laws/*`.
 
-use std::path::{Path, PathBuf};
 use std::process::Command;
 use stone::analysis::{Options, analyze};
-use stone::{compile_files, compile_sources, eval, law_files};
-
-fn roots() -> Vec<PathBuf> {
-    let base = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut roots = vec![base.join("examples")];
-    if let Ok(entries) = std::fs::read_dir(base.join("laws")) {
-        let mut packs: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
-        packs.sort();
-        roots.extend(packs);
-    }
-    roots
-}
-
-/// Runs every `test` block in `examples/` and every pack under `laws/`.
-#[test]
-fn example_stone_tests() {
-    let mut failures = Vec::new();
-    let mut total = 0usize;
-    for root in roots() {
-        let files = law_files(&root);
-        let compiled = compile_files(&root, &files);
-        if compiled.has_errors() {
-            failures.push(format!("{}:\n{}", root.display(), compiled.sources.render(&compiled.diagnostics)));
-            continue;
-        }
-        for t in &compiled.program.tests {
-            total += 1;
-            if let Err(e) = eval::run_test(&compiled.program, t) {
-                failures.push(format!("FAIL {} {:?}:\n{}", t.module, t.name, compiled.sources.render(std::slice::from_ref(e.diagnostic()))));
-            }
-        }
-    }
-    assert!(total > 0, "expected at least one Stone test in examples/ or laws/");
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
+use stone::{compile_sources, eval};
 
 #[test]
 fn test_blocks_soft_keyword_and_eval() {

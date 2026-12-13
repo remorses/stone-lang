@@ -464,22 +464,22 @@ fn cli_replay_and_depth_flag() {
     assert!(stderr.contains("0. init ->"), "{stderr}");
     assert!(stderr.contains("5. ev = Event(worker=Worker.W2, action=Action.SEND)"), "{stderr}");
 
-    // 2. `stone check --depth 5` on `buggy.stone` finds the 5-step trace and exits 1.
+    // 2. `stone check --depth 5` on `buggy.stone` finds the 5-step trace, which its `@expect` accepts.
+    let json = std::env::temp_dir().join(format!("stone-buggy-{}.json", std::process::id()));
     let out = Command::new(bin)
-        .args([
-            "check",
-            "examples/systems/notifications/buggy.stone",
-            "--root",
-            root.to_str().unwrap(),
-            "--depth",
-            "5",
-        ])
+        .args(["check", "examples/systems/notifications/buggy.stone", "--root", root.to_str().unwrap(), "--depth", "5", "--json"])
+        .arg(&json)
         .output()
         .expect("run stone check --depth");
-    assert!(!out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("fails after 5 steps"), "{stdout}");
-    assert!(stdout.contains("deliveries=2"), "{stdout}");
+    assert!(out.status.success(), "{stdout}");
+    assert!(stdout.contains("expected invariant-failed in `no_duplicate_notifications`"), "{stdout}");
+    let result: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
+    let _ = std::fs::remove_file(&json);
+    let finding = result["findings"].as_array().unwrap().iter().find(|f| f["expected"].is_string()).expect("the expected finding");
+    let witness = finding["witness"].as_str().unwrap();
+    assert!(witness.contains("  5. ev = ") && !witness.contains("  6. "), "{witness}");
+    assert!(witness.contains("deliveries=2"), "{witness}");
 }
 
 #[test]

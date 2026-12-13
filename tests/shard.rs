@@ -49,25 +49,20 @@ fn merged_shards_print_the_unsharded_report() {
     let merged = stone(&dir, &merge_args);
     assert_eq!(merged, whole);
     assert_eq!(shard_queries, queries(&whole.0));
-    insta::assert_snapshot!(merged.0.lines().filter(|l| l.contains("] Error:") || l.contains("] Warning:") || l.contains("queries:") || l.starts_with("proved")).collect::<Vec<_>>().join("\n"), @r#"
-    [missing-key] Error: a dict key can be missing in `alive`
-    [missing-key] Error: a dict key can be missing in `alive`
-    [missing-key] Error: a dict key can be missing in `alive`
-    [missing-key] Error: a dict key can be missing in `alive`
-    [missing-key] Error: a dict key can be missing in `alive`
-    [missing-key] Error: a dict key can be missing in `alive`
-    [conflict] Error: rules of `carried` give different values: "84.2" gives True, "84.3" gives False
-    [gap] Error: no rule of `length` applies
-    [gap] Error: no rule of `limitation_amount` applies
-    [gap] Error: no rule of `threshold_amount` applies
-    [check-failed] Error: check `separate_never_beats_joint` fails
+    insta::assert_snapshot!(merged.0.lines().filter(|l| l.contains("] Error:") || l.contains("] Warning:") || l.contains("queries:") || l.starts_with("proved") || l.starts_with("expected")).collect::<Vec<_>>().join("\n"), @"
+    expected missing-key in `alive` (it/tuir/art84.stone:89, 6 findings): §3-bis reads revenue and staff costs of the two periods before the sale, and the facts may have no entry for them: a gap in the facts.
+    expected conflict in `carried` (it/tuir/art84.stone:108): Comma 3 disapplies comma 1 only and 84.3 beats only 84.1, so a start-up loss hit by a sale is both carried (84.2) and blocked (84.3).
+    expected gap in `length` (us/usc/t16/s5502.stone:19): (6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.
+    expected gap in `limitation_amount` (us/usc/t26/s164.stone:36): (7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
+    expected gap in `threshold_amount` (us/usc/t26/s164.stone:54): (7)(B)(ii) gives threshold amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
+    expected check-failed in `separate_never_beats_joint` (us/usc/t26/s164.stone:96): The 10,000 floor of (7)(B)(iii) and the halved threshold apply per return, so two separate returns can give a larger total cap than one joint return.
     proved: losses_never_exceed_income
     proved: rate_is_bounded
     proved: banks_pay_more
     proved: cap_floor
-    64 queries: 53 proved, 11 failed, 0 unknown; 0 expected, 11 unexpected
-    "#);
-    assert_eq!(merged.2, 1);
+    64 queries: 53 proved, 11 failed, 0 unknown; 11 expected, 0 unexpected
+    ");
+    assert_eq!(merged.2, 0, "every finding is expected");
     // The merged result covers every function once, and its costs can balance the next run.
     let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&merged_json).unwrap()).unwrap();
     assert_eq!(json["shard"], serde_json::json!({ "index": 0, "count": 1 }));
@@ -147,7 +142,7 @@ fn cache_answers_the_same_question_once() {
         record["output"] = "unknown\n(:reason-unknown \"from the cache\")\n".into();
         std::fs::write(path, record.to_string()).unwrap();
     }
-    insta::assert_snapshot!(cached(&[]).0.lines().last().unwrap_or(""), @"4 queries: 0 proved, 0 failed, 4 unknown; 0 expected, 4 unexpected");
+    insta::assert_snapshot!(cached(&[]).0.lines().last().unwrap_or(""), @"4 queries: 0 proved, 0 failed, 4 unknown; 0 expected, 4 unexpected, 1 unused @expect");
     // A broken record is solved again and replaced.
     for path in &first {
         std::fs::write(path, "{\"key\":").unwrap();

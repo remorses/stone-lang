@@ -384,16 +384,16 @@ Results are `proved`, `failed` (with a witness) or `unknown` (the solver gave up
 A law can have errors on purpose: Stone formalizes the text as written, and a gap or conflict in the text is the result. `@expect(kind, reason)` accepts one kind of finding on one item and says why:
 
 ```python
-@expect("gap", "§164(b)(7) sets no limitation for tax years after 2029")
-def limitation_amount(t: Taxpayer) -> Money:
+# examples/us/usc/t26/s164.stone
+@expect("gap", "(7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.")
+def limitation_amount(year: Int) -> Money:
     ...
 
-def deposit_cap(l: Lease) -> Money:
-    rule "1950.5(c)(1)":
-        return l.rent
-    @expect("dead-rule", "AB 12 left the furnished case in the text, but (c)(1) now covers it")
-    rule "1950.5(c)(2)" if l.furnished, beats "1950.5(c)(1)":
-        return l.rent
+# examples/contracts/ca_lease/lease.stone: the statute's rule, added by @amends, beats the clause
+def cleaning_fee_kept(l: Lease) -> Money:
+    @expect("dead-rule", "Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.")
+    rule "Lease §4(b)":
+        return l.cleaning_fee
 ```
 
 `stone check` is the test of a law: it exits with 1 unless every finding is expected.
@@ -401,10 +401,10 @@ def deposit_cap(l: Lease) -> Money:
 - **Where:** a finding belongs to the narrowest item. A `dead-rule` finding belongs to its rule: write `@expect("dead-rule", reason)` on the line above the `rule` (also inside a rule table loop or an `@amends` function). Every other finding belongs to its function, `@check`, `@invariant` or constant. A rule accepts only `"dead-rule"` and `"unknown"`; a function or constant accepts every kind except `"dead-rule"`. An `@amends` function takes no function-level `@expect`: its conflicts and gaps belong to the target.
 - **Kinds:** the code `stone check` prints in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `assert`, `empty`, `date`, `range`, `precondition`, `invariant`, `repealed-reference`, `constant`, `call`, `check-failed` (a `@check`), `invariant-failed` (an `@invariant`), `version-gap`, `unknown`. Another text is a compile error.
 - **Reason:** required, a non-empty string literal. For a law it is the analysis of the text: why the finding is real and accepted. Adjacent strings join, so a long reason can span lines inside the parentheses.
-- **Matching:** one `@expect` accepts every finding of its kind on its item. An item can have several `@expect`s. An accepted finding prints one line (`expected gap in `limitation_amount` (usc/t26/s164.stone:41): reason`) instead of its diagnostic.
+- **Matching:** one `@expect` accepts every finding of its kind on its item. An item can have several `@expect`s. An accepted finding prints one line (`expected gap in `limitation_amount` (us/usc/t26/s164.stone:36): (7)(A) gives amounts ...`) instead of its diagnostic.
 - **Errors:** a failed or unknown finding without a matching `@expect` is an error, also kinds that used to be warnings (`dead-rule`, `version-gap`, `unknown`). An `@expect` that matches no finding is the error `unused-expect`, like an unused `@ts-expect-error`: remove it when the finding is gone.
-- **Unknown:** an unknown result is never success. It is an error unless its item has `@expect("unknown", reason)`; the reason says why the checker cannot decide (lists longer than 3 items, recursion deeper than 8 calls, nonlinear arithmetic). An unknown never matches the kind of its question: a gap the solver cannot decide needs `"unknown"`, not `"gap"`.
-- **Summary:** the last line counts them: `446 queries: 398 proved, 33 failed, 9 unknown, 6 explored; 42 expected, 0 unexpected`, plus `, N unused @expect` when there are any.
+- **Unknown:** an unknown result is never success. It is an error unless its item has `@expect("unknown", reason)`; the reason says why the checker cannot decide (lists longer than 3 items, recursion deeper than 8 calls, nonlinear arithmetic). An unknown from the wall-clock `--timeout` depends on machine load; one from `--rlimit` does not. An unknown never matches the kind of its question: a gap the solver cannot decide needs `"unknown"`, not `"gap"`.
+- **Summary:** the last line counts them: `29 queries: 26 proved, 3 failed, 0 unknown; 3 expected, 0 unexpected`, plus `, N unused @expect` when there are any.
 - **Shards:** each shard judges the `@expect`s of the functions it solved (shard 0 also those of version gaps); `--merge` prints the same report as one unsharded run. `--json` adds `"expected": reason` to each accepted finding.
 
 `stone check` runs each SMT-LIB query in a child process of the Stone binary (one worker per core, with a 2 GB per-worker memory limit). Z3 is statically linked, so no separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 40 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 30,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.

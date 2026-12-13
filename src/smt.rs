@@ -398,19 +398,81 @@ impl Terms {
         }
     }
 
+    const MAX_CONST_ITE_LEAVES: usize = 32;
+
     pub fn mul(&mut self, a: TermId, b: TermId) -> TermId {
         let (a, b) = self.promote(a, b);
-        let sort = self.sort(a);
-        match (self.as_num(a), self.as_num(b)) {
-            (Some(x), Some(y)) => self.num(sort, x * y),
-            (Some(x), _) | (_, Some(x)) if x.is_zero() => self.zero(sort),
-            (Some(x), _) if x.is_one() => b,
-            (_, Some(y)) if y.is_one() => a,
-            _ => self.app(Op::Mul, vec![a, b], sort),
+        if let Some(folded) = self.fold_mul(a, b) {
+            return folded;
+        }
+        // Push multiplication into small constant-leaf `ite` trees (e.g. rate tables) so
+        // piecewise-linear arithmetic stays linear instead of triggering Z3's nonlinear solver.
+        let a_ite = self.const_ite_leaves(a, Self::MAX_CONST_ITE_LEAVES, false);
+        let b_ite = self.const_ite_leaves(b, Self::MAX_CONST_ITE_LEAVES, false);
+        match (a_ite, b_ite) {
+            (Some(na), Some(nb)) if na * nb <= Self::MAX_CONST_ITE_LEAVES => self.distribute_mul(a, b, true),
+            (Some(na), Some(nb)) if na <= nb => self.distribute_mul(a, b, false),
+            (Some(_), Some(_)) => self.distribute_mul(b, a, false),
+            (Some(_), None) => self.distribute_mul(a, b, false),
+            (None, Some(_)) => self.distribute_mul(b, a, false),
+            (None, None) => {
+                let sort = self.sort(a);
+                self.app(Op::Mul, vec![a, b], sort)
+            }
         }
     }
 
-    /// Real division. Division by a constant becomes a multiplication (stays linear).
+    fn fold_mul(&mut self, a: TermId, b: TermId) -> Option<TermId> {
+        let sort = self.sort(a);
+        match (self.as_num(a), self.as_num(b)) {
+            (Some(x), Some(y)) => Some(self.num(sort, x * y)),
+            (Some(x), _) | (_, Some(x)) if x.is_zero() => Some(self.zero(sort)),
+            (Some(x), _) if x.is_one() => Some(b),
+            (_, Some(y)) if y.is_one() => Some(a),
+            _ => None,
+        }
+    }
+
+    fn const_ite_leaves(&self, t: TermId, limit: usize, nonzero: bool) -> Option<usize> {
+        matches!(self.node(t), Node::App(Op::Ite, _))
+            .then(|| self.count_const_leaves(t, limit, nonzero))
+            .flatten()
+    }
+
+    fn count_const_leaves(&self, t: TermId, limit: usize, nonzero: bool) -> Option<usize> {
+        if limit == 0 {
+            return None;
+        }
+        match self.node(t) {
+            Node::Int(n) => (!nonzero || !n.is_zero()).then_some(1),
+            Node::Real(r) => (!nonzero || !r.is_zero()).then_some(1),
+            Node::App(Op::Ite, xs) => {
+                let a = self.count_const_leaves(xs[1], limit, nonzero)?;
+                let b = self.count_const_leaves(xs[2], limit - a, nonzero)?;
+                Some(a + b)
+            }
+            _ => None,
+        }
+    }
+
+    fn distribute_mul(&mut self, ite_term: TermId, other: TermId, fold_other: bool) -> TermId {
+        if let Node::App(Op::Ite, xs) = self.node(ite_term) {
+            let (c, x, y) = (xs[0], xs[1], xs[2]);
+            let mx = self.distribute_mul(x, other, fold_other);
+            let my = self.distribute_mul(y, other, fold_other);
+            return self.ite(c, mx, my);
+        }
+        if fold_other {
+            return self.mul(ite_term, other);
+        }
+        if let Some(folded) = self.fold_mul(ite_term, other) {
+            return folded;
+        }
+        let sort = self.sort(ite_term);
+        self.app(Op::Mul, vec![ite_term, other], sort)
+    }
+
+    /// Real division. Division by a constant (or constant-leaf `ite`) becomes a multiplication (stays linear).
     pub fn div(&mut self, a: TermId, b: TermId) -> TermId {
         let a = self.to_real(a);
         let b = self.to_real(b);
@@ -419,8 +481,19 @@ impl Terms {
                 let inv = self.real(y.recip());
                 self.mul(a, inv)
             }
+            _ if self.const_ite_leaves(b, Self::MAX_CONST_ITE_LEAVES, true).is_some() => self.distribute_div(a, b),
             _ => self.app(Op::Div, vec![a, b], Sort::Real),
         }
+    }
+
+    fn distribute_div(&mut self, num: TermId, den: TermId) -> TermId {
+        if let Node::App(Op::Ite, xs) = self.node(den) {
+            let (c, x, y) = (xs[0], xs[1], xs[2]);
+            let dx = self.distribute_div(num, x);
+            let dy = self.distribute_div(num, y);
+            return self.ite(c, dx, dy);
+        }
+        self.div(num, den)
     }
 
     /// Floor division of an Int by a positive constant.
@@ -487,7 +560,20 @@ impl Terms {
         if let Some(x) = self.as_num(a) {
             return self.real(x);
         }
+        if self.const_ite_leaves(a, Self::MAX_CONST_ITE_LEAVES, false).is_some() {
+            return self.distribute_to_real(a);
+        }
         self.app(Op::ToReal, vec![a], Sort::Real)
+    }
+
+    fn distribute_to_real(&mut self, a: TermId) -> TermId {
+        if let Node::App(Op::Ite, xs) = self.node(a) {
+            let (c, x, y) = (xs[0], xs[1], xs[2]);
+            let rx = self.distribute_to_real(x);
+            let ry = self.distribute_to_real(y);
+            return self.ite(c, rx, ry);
+        }
+        self.to_real(a)
     }
 
     /// `a` is a whole number.
@@ -3399,6 +3485,12 @@ mod tests {
         // Division by a constant is a multiplication.
         let d = t.div(r, half);
         assert!(matches!(t.node(d), Node::App(Op::Mul, _)));
+        // Multiplying or dividing by a constant-leaf ite stays linear.
+        let rate = t.ite(c, two, three);
+        let prod = t.mul(rate, r);
+        assert!(t.is_linear(std::iter::once(prod)));
+        let quot = t.div(r, rate);
+        assert!(t.is_linear(std::iter::once(quot)));
     }
 
     #[test]

@@ -1,0 +1,37 @@
+"""California Labor Code §2775(b)(1), plus the lawyer branch of §2783(c), 2026.
+
+Paid work by an individual under the Labor Code. Assume no other exception,
+special definition or court ruling displacing ABC. The first four facts are
+what the hiring entity has proved, not terms inferred from a job title.
+False includes failure of proof. Borello review is not a classification.
+
+https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=LAB&sectionNum=2775.
+https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=LAB&sectionNum=2783.
+"""
+
+
+class Work:
+    free_by_contract: Bool         # A: freedom from control and direction
+    free_in_fact: Bool
+    outside_usual_course: Bool     # B: hiring entity's business
+    independent_same_trade: Bool   # C: customarily engaged in an independent business of this kind
+    practicing_law: Bool           # in this engagement
+    active_ca_law_license: Bool
+
+
+class Status(Enum):
+    EMPLOYEE
+    CONTRACTOR
+    BORELLO_REVIEW
+
+
+def classify(w: Work) -> Status:
+    rule "LAB §2775(b)(1)":
+        "a person providing labor or services for remuneration shall be considered an employee rather than an independent contractor unless the hiring entity demonstrates that all of the following conditions are satisfied"
+        free = w.free_by_contract and w.free_in_fact
+        if free and w.outside_usual_course and w.independent_same_trade:
+            return CONTRACTOR
+        return EMPLOYEE
+    rule "LAB §2783(c)" if w.practicing_law and w.active_ca_law_license, beats "LAB §2775(b)(1)":
+        "An individual who holds an active license from the State of California and is practicing one of the following recognized professions: lawyer, architect, landscape architect, engineer, private investigator, or accountant."
+        return BORELLO_REVIEW

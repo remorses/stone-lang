@@ -1,6 +1,10 @@
 # Stone examples
 
-Real laws and two contracts written in Stone (`docs/spec.md`). Every rule cites its article and, where the text was available, quotes it.
+Start with the [California employment agreement](contracts/employment/README.md). It imports [Codex](../library/README.md), checks a severance form and tests five court decisions.
+
+- [Mass layoffs](policy/layoffs/README.md): would a federal WARN check miss a California notice requirement?
+- [Worker classification](policy/worker_status/README.md): why does an independent cake decorator count as a bakery employee?
+- [One noncompete, two laws](contracts/noncompete/README.md): compare the same paid restriction in California and Italy.
 
 For math examples, see [two Lean translations](math/README.md): a proved inequality and a bounded check of an induction lemma.
 

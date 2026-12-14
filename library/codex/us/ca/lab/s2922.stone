@@ -1,0 +1,7 @@
+"""California Labor Code §2922: at-will employment. Text quoted in secondary sources, 2026-12-13."""
+
+
+def at_will(party: Text) -> Norm:
+    rule "Lab. Code §2922":
+        "An employment, having no specified term, may be terminated at the will of either party on notice to the other."
+        return may(party, "end the employment at any time, on notice to the other party")

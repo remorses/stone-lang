@@ -1,6 +1,8 @@
 # Employment contracts in Stone
 
-Two real-world employment contracts, each with the law that overrides its clauses:
+See the [California manager agreement](../../examples/contracts/employment/README.md) for five court decisions tested against [Codex](../../library/README.md).
+
+Two employment contracts with statutory overrides:
 
 - an **Italian** shop assistant hired under the **CCNL Terziario, Distribuzione e Servizi** (Confcommercio): pay by level and date, 14 monthly payments, seniority steps, overtime, trial period, notice, holidays, paid leave (ROL), sick pay split with INPS, TFR (art. 2120 c.c.);
 - a **California** at-will **offer letter**: salary and exempt status, bonus, PTO with a cap, equity vesting (4 years, 1-year cliff, monthly), severance, and a non-compete that Bus. & Prof. Code §§16600, 16600.5 make void.
@@ -11,7 +13,7 @@ cd laws/contracts-work                    # module root: it/cc/art2120.stone is 
 ../../target/debug/stone check us/contracts/offer_letter.stone
 ```
 
-Language problems found while writing them are in [ISSUES.md](ISSUES.md). Expected results: 44 runs as `test` blocks in the `tests.stone` of each folder, and an `@expect` on each finding.
+Language problems found while writing them are in [ISSUES.md](ISSUES.md). Each folder has `test` blocks in `tests.stone` and an `@expect` on each accepted finding.
 
 ## Files
 
@@ -21,16 +23,16 @@ it/ccnl_terziario/rapporto.stone       CCNL trial period, notice (dismissal, res
 it/ccnl_terziario/malattia.stone       CCNL sick leave: comporto, INPS and employer shares, event counting
 it/cc/art2120.stone                    Codice civile art. 2120: TFR quota and revaluation
 it/contratti/assunzione.stone          the individual contract; art. 2077 c.c. replaces worse clauses
-us/ca/labor.stone                      Cal. Labor Code §§201-203, 227.3, 515(a), 1182.12, 2922
-us/ca/bpc16600.stone                   Cal. Bus. & Prof. Code §§16600, 16600.1, 16600.5, 16601
+../../library/codex/us/ca/lab/  Cal. Labor Code §§201-203, 227.3, 515(a), 1182.12, 2922
+../../library/codex/us/ca/bpc/s16600.stone  Cal. Bus. & Prof. Code §§16600, 16600.1, 16600.5, 16601
 us/contracts/stock_grant.stone         notice of stock option grant: vesting, acceleration
 us/contracts/offer_letter.stone        the offer letter; the statutes beat §4(c) and §8
 ```
 
 ```
-   it.cc.art2120 ◀──────────────┐                            us.ca.labor ◀──────────┐
+   it.cc.art2120 ◀──────────────┐                            codex.us.ca.lab.* ◀────┐
                                 │                                                   │
-   it.ccnl_terziario.retribuzione ◀── rapporto, malattia     us.ca.bpc16600 ◀───────┤
+   it.ccnl_terziario.retribuzione ◀── rapporto, malattia     codex.us.ca.bpc.s16600 ◀┤
           ▲          ▲                                                              │
           │          └───────────── it.contratti.assunzione  us.contracts.stock_grant ◀── us.contracts.offer_letter
           └──────────────────────── (clauses + art. 2077 rules)                         (clauses + statute rules)
@@ -144,8 +146,8 @@ Results of `stone check <file>` run one file at a time with the default 10 s tim
 | `it/ccnl_terziario/malattia.stone` | none | `never_more_than_full_pay`, `employer_pays_whole_carenza_of_first_event` | 11: rules for the 3rd-5th event and preconditions need lists longer than 3 |
 | `it/cc/art2120.stone` | none | `tfr_never_shrinks` | none |
 | `it/contratti/assunzione.stone` | none | **`pay_never_below_ccnl_minimum`**, `trial_never_longer_than_ccnl` | 6, among them `overtime_pays_more_than_an_hour` and the `tfr` dict lookup |
-| `us/ca/labor.stone` | none | `penalty_at_most_30_days`, `exempt_floor_rises` | `at_will` dead rule (Norm) |
-| `us/ca/bpc16600.stone` | none | `employee_noncompete_always_void` | `employer_duty` dead rule (Norm) |
+| `../../library/codex/us/ca/lab/` | none | `penalty_at_most_30_days`, `exempt_floor_rises` | `at_will` dead rule (Norm) |
+| `../../library/codex/us/ca/bpc/s16600.stone` | none | `employee_noncompete_always_void` | `employer_duty` dead rule (Norm) |
 | `us/contracts/stock_grant.stone` | **conflict** in `kept` (cliff vs acceleration) | **`never_above_grant`**, **`monotone_in_months`** | `months_monotone_in_time`, `vested_monotone_in_time`, `all_vested_after_four_years`, 2 preconditions (dates) |
 | `us/contracts/offer_letter.stone` | **dead rule** `Offer §4(c)`; **check-failed** `noncompete_never_enforceable_any_facts` (§16601) | **`noncompete_never_enforceable`**, `pto_never_above_cap`, `exempt_only_above_floor` | 2 dead-rule queries |
 

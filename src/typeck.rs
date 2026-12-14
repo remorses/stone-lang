@@ -460,7 +460,13 @@ impl<'a> Checker<'a> {
                 };
                 for n in &imp.names {
                     let Some(&(def, _)) = self.own[ti].get(&n.name) else {
-                        self.err("name", format!("module `{path}` has no `{}`", n.name), n.span);
+                        let mut d = Diagnostic::error("name", format!("module `{path}` has no `{}`", n.name), n.span);
+                        if path.starts_with("codex.")
+                            && let Some(name) = self.own[ti].keys().min_by_key(|name| (strsim::levenshtein(&n.name, name), *name))
+                        {
+                            d = d.with_note(format!("did you mean `{name}`?"));
+                        }
+                        self.diags.push(d);
                         continue;
                     };
                     match scope.get(&n.name) {

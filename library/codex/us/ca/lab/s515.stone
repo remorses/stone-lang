@@ -1,0 +1,32 @@
+"""California Labor Code §515: executive salary floor. Text as quoted in opinions, 2026-12-13.
+State minimum wage (§1182.12, yearly CPI adjustment): DIR order MW-2026 ($16.90 from 1/1/2026)
+and the DIR minimum wage FAQ ($17.40 from 1/1/2027). Local minimum wages are not modeled.
+"""
+
+
+def minimum_wage(y: Int) -> Money:
+    """Hourly state minimum wage in year `y`."""
+    assume 2025 <= y <= 2027
+    rule "Lab. Code §1182.12; DIR MW-2026" if y == 2025:
+        "PREVIOUS YEARS: Effective January 1, 2025, Minimum Wage: $16.50 per hour"
+        return $16.50
+    rule "Lab. Code §1182.12; DIR MW-2026" if y == 2026:
+        "Effective January 1, 2026, Minimum Wage: $16.90 per hour"
+        return $16.90
+    rule "Lab. Code §1182.12; DIR FAQ" if y == 2027:
+        "Effective January 1, 2027, the minimum wage is $17.40 per hour"
+        return $17.40
+
+
+def exempt_salary_floor(y: Int) -> Money:
+    """Yearly salary below which no executive, administrative or professional exemption applies."""
+    assume 2025 <= y <= 2027
+    rule "Lab. Code §515(a), (c)":
+        "earns a monthly salary equivalent to no less than two times the state minimum wage for full-time employment [...] employment in which an employee is employed for 40 hours per week"
+        return 2 * minimum_wage(y) * 40 * 52
+
+
+@check
+def exempt_floor_rises(a: Int, b: Int):
+    assume 2025 <= a <= b <= 2027
+    assert exempt_salary_floor(a) <= exempt_salary_floor(b)

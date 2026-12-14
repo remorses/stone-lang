@@ -17,6 +17,8 @@ Guided by comparing Stone v0.2 with Catala (`clerk test`, error messages on asse
 
 ## Next (v0.3+ / v0.4)
 
+**Done: [Codex](../library/README.md).** Ship reusable law modules in the binary, with offline imports, source inspection and suggestions for misspelled paths.
+
 6. **Duration and Period types with ambiguous-date findings.** First-class `Duration` / `Period` units (calendar days, months, work days) and calendar-ambiguity findings when month-end clamping (`add_months(jan_31, 1)`) affects a legal deadline.
 7. **Literate `.stone.md` files.** Interleave statutory text and Stone code blocks in Markdown so the law and its executable formalization live in one document.
 8. **WASM playground.** Run `stone run` and `stone test` directly in the browser on `kimaki.dev` / Stone docs without a local install.

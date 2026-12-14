@@ -1,0 +1,30 @@
+"""California Labor Code §227.3: vacation pay. Text read 2026-12-13 on leginfo.
+
+Suastez v. Plastic Dress-Up, 31 Cal.3d 774 (1982): vacation promised for this service
+year, no waiting period, cap, usage, prior balance or collective agreement. Linear
+accrual over the paid service fraction, final hourly equivalent supplied by payroll.
+Only compare discharge payouts; the date vacation can be taken is a different question.
+"""
+
+
+def vacation_payout(vested_hours: Number, final_hourly_rate: Money) -> Money:
+    rule "Lab. Code §227.3":
+        "all vested vacation shall be paid to him as wages at his final rate [...] an employment contract or employer policy shall not provide for forfeiture of vested vacation time upon termination"
+        return final_hourly_rate * vested_hours
+
+
+def forfeits_vacation(anniversary_required: Bool, served: Number) -> Bool:
+    rule "Suastez, 31 Cal.3d at 784; Lab. Code §227.3":
+        "a proportionate right to a paid vacation 'vests' as the labor is rendered"
+        return anniversary_required and 0 < served < 1
+
+
+def vacation_shortfall(anniversary_required: Bool, annual_hours: Number, served: Number, rate: Money) -> Money:
+    assume 0 <= served <= 1 and annual_hours >= 0 and rate >= $0
+    return vacation_payout(annual_hours * served, rate) if forfeits_vacation(anniversary_required, served) else $0
+
+
+@check
+def lost_pay_before_anniversary(annual_hours: Number, served: Number, rate: Money):
+    assume 0 < served < 1 and annual_hours > 0 and rate > $0
+    assert vacation_shortfall(True, annual_hours, served, rate) > $0

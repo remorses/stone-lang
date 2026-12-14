@@ -4,22 +4,22 @@ Federal minimum wage and overtime (FLSA), FMLA eligibility and leave, and the So
 
 ```bash
 cd laws/us-labor-benefits
-stone run usc/t29/s207.stone wages_due --input usc/t29/s207.cfr-778-110b.json --trace   # the judge
-stone check usc/t29/s2611.stone                                                       # the drafter
+stone run usc/t29/tests.stone codex.us.usc.t29.s207.wages_due --input usc/t29/s207.cfr-778-110b.json --trace   # the judge
+stone check ../../library/codex/us/usc/t29/s2611.stone --root ../../library
 ```
 
-This folder is its own module root: `usc/t29/s207.stone` is the module `usc.t29.s207`. Both commands load every `.stone` file under it.
+Title 29 modules now ship in [Codex](../../library/README.md). Their tests and example facts live here with the Social Security pack.
 
 ## Coverage
 
 | File | Law | What is encoded |
 | --- | --- | --- |
-| `usc/t29/s206.stone` | 29 U.S.C. 206(a)(1), (g); 216(b) | minimum wage by date ($5.15 from 1997, $5.85, $6.55, $7.25 from 24 July 2009), youth wage $4.25, the pay duty with liquidated damages |
-| `usc/t29/s207.stone` | 29 U.S.C. 207(a)(1), (e); 29 CFR 778.107, 778.109, 778.110 | regular rate, half-time premium after 40 hours, minimum wage floor, 213(a)(1) exemption |
-| `cfr/t29/p541.stone` | 29 CFR 541.600, 541.601, 541.602(a)(3) | salary level $684 ($455 territories, $380 American Samoa), HCE $107,432, 10% bonus credit, computer employees $27.63/h, licensed professionals |
-| `usc/t29/s2611.stone` | 29 U.S.C. 2611(2), (4) | eligible employee (12 months, 1,250 hours, 50 within 75 miles, federal title 5 exclusion), covered employer |
-| `cfr/t29/p825.stone` | 29 CFR 825.110(b) | how the 12 months count after a break in service (seven-year rule, USERRA, rehire agreements, employer policy) |
-| `usc/t29/s2612.stone` | 29 U.S.C. 2612(a), (f)(1) | 12 workweeks, 26 for servicemember caregivers, combined 26, birth/placement expiry, COVID leave window of 2020, spouses at the same employer |
+| [usc/t29/s206.stone](../../library/codex/us/usc/t29/s206.stone) | 29 U.S.C. 206(a)(1), (g); 216(b) | minimum wage by date ($5.15 from 1997, $5.85, $6.55, $7.25 from 24 July 2009), youth wage $4.25, the pay duty with liquidated damages |
+| [usc/t29/s207.stone](../../library/codex/us/usc/t29/s207.stone) | 29 U.S.C. 207(a)(1), (e); 29 CFR 778.107, 778.109, 778.110 | regular rate, half-time premium after 40 hours, minimum wage floor, 213(a)(1) exemption |
+| [Codex: 29 CFR 541](../../library/codex/us/cfr/t29/p541.stone) | 29 CFR 541.600, 541.601, 541.602(a)(3) | salary level $684 ($455 territories, $380 American Samoa), HCE $107,432, 10% bonus credit, computer employees $27.63/h, licensed professionals |
+| [usc/t29/s2611.stone](../../library/codex/us/usc/t29/s2611.stone) | 29 U.S.C. 2611(2), (4) | eligible employee (12 months, 1,250 hours, 50 within 75 miles, federal title 5 exclusion), covered employer |
+| [cfr/t29/p825.stone](../../library/codex/us/cfr/t29/p825.stone) | 29 CFR 825.110(b) | how the 12 months count after a break in service (seven-year rule, USERRA, rehire agreements, employer policy) |
+| [usc/t29/s2612.stone](../../library/codex/us/usc/t29/s2612.stone) | 29 U.S.C. 2612(a), (f)(1) | 12 workweeks, 26 for servicemember caregivers, combined 26, birth/placement expiry, COVID leave window of 2020, spouses at the same employer |
 | `usc/t42/s415.stone` | 42 U.S.C. 415(a)(1)(A)-(B), (e)(2) | bend points from the wage index, PIA 90/32/15 percent, rounding |
 | `usc/t42/s416.stone` | 42 U.S.C. 416(l); 20 CFR 404.102 | retirement age 65 to 67 by year of attaining 62, "day before your birthday" |
 | `usc/t42/s402.stone` | 42 U.S.C. 402(a), (q), (w); 415(g) | early retirement reduction (5/9 and 5/12 of 1 percent), delayed retirement credits by cohort, rounding |

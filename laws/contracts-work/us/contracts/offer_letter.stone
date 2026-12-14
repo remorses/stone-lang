@@ -6,8 +6,11 @@ the law winning: §4(c) forfeits unused PTO (Lab. Code §227.3) and §8 is a non
 (Bus. & Prof. Code §§16600, 16600.5). Equity vesting is in `stock_grant.stone`.
 """
 
-from us.ca.labor import Leaving, at_will, exempt_salary_floor, final_wages_due, waiting_time_penalty, vacation_payout
-from us.ca.bpc16600 import Restraint, void, employer_duty
+from codex.us.ca.lab.s201 import Leaving, final_wages_due, waiting_time_penalty
+from codex.us.ca.lab.s227_3 import vacation_payout
+from codex.us.ca.lab.s515 import exempt_salary_floor
+from codex.us.ca.lab.s2922 import at_will
+from codex.us.ca.bpc.s16600 import Restraint, void, employer_duty
 from us.contracts.stock_grant import Grant, Termination, months_elapsed, vested_at_termination
 
 
@@ -126,7 +129,7 @@ def noncompete(o: Offer) -> Restraint:
 def noncompete_enforceable(o: Offer) -> Bool:
     rule "Offer §8":
         "For the stated number of months after your employment ends, you will not work for or advise any business that competes with the Company anywhere in the United States."
-        return True
+        return noncompete(o).restrains_trade
     rule "B&P Code §16600.5(a)" if void(noncompete(o)), beats "Offer §8":
         "Any contract that is void under this chapter is unenforceable regardless of where and when the contract was signed."
         return False
@@ -179,7 +182,7 @@ def duties_on_separation(o: Offer, uses: list[PtoUse], s: Separation) -> list[No
 @check
 def noncompete_never_enforceable(o: Offer):
     """For an employee who did not sell a business to the company, §8 never binds."""
-    assume o.noncompete_months > 0 and not o.sold_business_to_company
+    assume not o.sold_business_to_company
     assert not noncompete_enforceable(o)
 
 

@@ -1,7 +1,7 @@
 """Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
 
-from cfr.t29.p541 import WhiteCollar, exempt, salary_level
-from cfr.t29.p825 import EarlierService, Service, counted_weeks, employed_12_months
+from codex.us.cfr.t29.p541 import WhiteCollar, exempt, salary_level
+from codex.us.cfr.t29.p825 import EarlierService, Service, counted_weeks, employed_12_months
 
 
 test "p541.puerto-rico-455 exempt":

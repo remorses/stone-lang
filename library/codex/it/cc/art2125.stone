@@ -1,0 +1,36 @@
+"""Codice civile, art. 2125, Patto di non concorrenza (R.D. 16 marzo 1942, n. 262).
+Gazzetta Ufficiale, read 2026-12-14:
+https://www.gazzettaufficiale.it/atto/serie_generale/caricaArticolo?art.versione=1&art.idGruppo=267&art.flagTipoArticolo=2&art.codiceRedazionale=042U0262&art.idArticolo=2125&art.idSottoArticolo=1&art.idSottoArticolo1=10&art.dataPubblicazioneGazzetta=1942-04-04&art.progressivo=0
+
+Post-employment bans only. Read each requirement in the first paragraph as necessary.
+A reviewer supplies the employee's legal classification and evaluates the limits and
+agreed compensation. We do not assess adequacy, actual payment or other grounds of nullity.
+"""
+
+
+class Noncompete:
+    written: Bool
+    compensation_agreed: Bool
+    activity_limited: Bool
+    area_limited: Bool
+    months: Optional[Int]  # None means an unlimited ban, not the absence of a ban.
+    dirigente: Bool
+    assume months is None or months > 0
+
+
+def duration(p: Noncompete) -> Int:
+    """Months after applying art. 2125 alone. Zero means null under the modeled requirements."""
+    rule "art. 2125 c. 1" if not (p.written and p.compensation_agreed and p.activity_limited and p.area_limited) or p.months is None, beats "art. 2125 (durata)":
+        "Il patto con il quale si limita lo svolgimento dell'attivita' del prestatore di lavoro, per il tempo successivo alla cessazione del contratto, e' nullo se non risulta da atto scritto, se non e' pattuito un corrispettivo a favore del prestatore di lavoro e se il vincolo non e' contenuto entro determinati limiti di oggetto, di tempo e di luogo."
+        return 0
+    rule "art. 2125 (durata)" if p.months is not None:
+        "La durata del vincolo non puo' essere superiore a cinque anni, se si tratta di dirigenti, e a tre anni negli altri casi. Se e' pattuita una durata maggiore, essa si riduce nella misura indicata dal comma precedente."
+        return min(p.months, 60 if p.dirigente else 36)
+
+
+@check
+def classification_changes_only_long_bans(p: Noncompete):
+    ordinary = duration(replace(p, dirigente=False))
+    executive = duration(replace(p, dirigente=True))
+    assert ordinary == min(executive, 36)
+    assert executive <= 60

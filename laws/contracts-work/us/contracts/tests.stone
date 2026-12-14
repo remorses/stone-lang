@@ -232,6 +232,7 @@ test "offer_letter.employee noncompete_enforceable":
         noncompete_within_area_of_business=False,
     )
     assert not noncompete_enforceable(o)
+    assert not noncompete_enforceable(replace(o, noncompete_months=0))
 
 
 test "offer_letter.seller noncompete_enforceable":

@@ -21,6 +21,21 @@ In Stone, **every `.stone` file is a module** and its **dotted module path is it
                                  `from tax.rates import Category, vat_rate`
 ```
 
+## Import a law from Codex
+
+**Codex** ships inside Stone. Save this file in any directory and run `stone test pay.stone`:
+
+```stone title="pay.stone"
+from codex.us.ca.lab.s515 import exempt_salary_floor
+
+test "California executive salary threshold, 2026":
+    assert exempt_salary_floor(2026) == $70_304
+```
+
+Use **`stone codex`** to list modules. `stone codex codex.us.ca.lab.s515` prints the bundled source, including its assumptions. The `codex` namespace is reserved. A typo such as `codex.us.ca.lab.s51` produces a compile error suggesting `codex.us.ca.lab.s515`.
+
+Search by **keyword** with `stone codex WARN`. The [layoff and employment examples](../examples/codex.mdx) show how to use two jurisdictions in one program.
+
 ## Importing names from another module
 
 Define shared constants, enums, records, and helper functions in one file (`tax/rates.stone`):

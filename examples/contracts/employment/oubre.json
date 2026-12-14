@@ -1,0 +1,15 @@
+{
+  "group": false,
+  "r": {
+    "understandable_writing": true,
+    "names_adea": false,
+    "covers_future_claims": false,
+    "additional_value": true,
+    "written_advice_to_consult_counsel": true,
+    "consideration_days": 14,
+    "revocation_days": 0,
+    "effective_after_revocation_period": false,
+    "disclosures": false,
+    "restricts_eeoc": false
+  }
+}

@@ -1,0 +1,17 @@
+"""Cal-WARN, Labor Code §1400 et seq. Definitions now in §1400.5.
+Source and quotes: California EDD, federal and state WARN comparison.
+https://edd.ca.gov/en/jobs_and_training/layoff_services_warn/
+
+Assume one industrial or commercial facility operated by its owner. Count
+full- and part-time employees with six months of service in the 12 months
+before notice is due. Use the highest simultaneous headcount now or in the
+preceding 12 months. Count lack-of-work separations in one 30-day period.
+Exclude seasonal and project exceptions, relocations and terminations of operations.
+"""
+
+
+def california_mass_layoff(peak: Int, layoffs: Int) -> Bool:
+    assume 0 <= layoffs <= peak
+    rule "Cal. Lab. Code §1400.5(a), (d), (h) (EDD)":
+        "employs or has employed in the preceding 12 months, 75 or more full and part-time employees. [...] Layoff of 50 or more employees within a 30-day period regardless of % of workforce."
+        return peak >= 75 and layoffs >= 50

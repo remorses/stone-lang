@@ -1,0 +1,19 @@
+from contracts.noncompete.clause import DRAFT, compare
+
+
+test "Four years after departure: shorten for ordinary staff, not for a dirigente":
+    result = compare(DRAFT)
+    assert result.italy_months == 36 and result.california_void
+    executive = compare(replace(DRAFT, dirigente=True))
+    assert executive.italy_months == 48 and executive.california_void
+    assert compare(replace(DRAFT, dirigente=True, months=61)).italy_months == 60
+
+
+test "A shorter ban cannot cure a missing term":
+    short = replace(DRAFT, months=12)
+    assert compare(short).italy_months == 12 and compare(short).california_void
+    assert compare(replace(short, written=False)).italy_months == 0
+    assert compare(replace(short, compensation_agreed=False)).italy_months == 0
+    assert compare(replace(short, activity_limited=False)).italy_months == 0
+    assert compare(replace(short, area_limited=False)).italy_months == 0
+    assert compare(replace(short, months=None)).italy_months == 0

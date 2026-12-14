@@ -17,9 +17,9 @@ fn dirs(parent: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// `examples/` plus every pack under `laws/`: each is its own module root.
+/// `examples/`, `library/` plus every pack under `laws/`: each is its own module root.
 fn roots() -> Vec<PathBuf> {
-    let mut roots = vec![repo().join("examples")];
+    let mut roots = vec![repo().join("examples"), repo().join("library")];
     roots.extend(dirs(&repo().join("laws")));
     roots
 }

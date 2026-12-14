@@ -15,6 +15,7 @@ Found on 2026-12-13 while writing the CCNL Terziario employment contract and the
 | 9 | Lists longer than 3 items: `unknown`, even for a precondition copied verbatim | checker |
 | 10 | Tables: no or-patterns, no literal patterns, no dict literals | tables |
 | 11 | Small gaps: quote reuse, `import as`, `min`/`max` of dates, `beats` many cites, range limit | misc |
+| 12 | Sharing federal law across packs and checking case-specific witnesses | modules, checks |
 
 ## 1. A law cannot override clauses once for every contract
 
@@ -253,3 +254,17 @@ CCNL tables group levels ("Quadri e I", "II e III") and seniority bands. `case Q
 | A void clause shows as `dead-rule` | `Offer §4(c)` (PTO forfeiture) is always beaten by §227.3 | correct, but a contract reader wants "void by Lab. Code §227.3", a finding of its own |
 | `Norm` dead-rule checks are `unknown` (known, examples/ISSUES.md #2) | `at_will`, `employer_duty`, `duties_while_employed` | none |
 | `stone check <file>` pays for the whole root: every module of this pack takes about 270 s, even the 33-line `it/cc/art2120.stone` (7 queries), which takes 0.02 s alone in an empty folder | `time stone check it/cc/art2120.stone` here vs. alone | copy the module to a scratch root; proposal: analyze only the named files and their imports |
+
+## 12. Sharing statutes and checking witnesses (2026-12-14)
+
+Each pack has its own import root. The first example needed a symlink between packs.
+**Resolved:** `codex.us.cfr.t29.p541` now ships in the Stone binary.
+
+`@expect("check-failed", reason)` matches a finding, **not its cause**. The offer letter
+expected a counterexample for a business sale. The checker instead found a worker with
+zero months of restraint and no sale. The old contract returned `True` whenever the law
+did not void a clause, even if the contract imposed no restriction. The check still passed.
+
+The offer now requires a restraint. The stronger no-sale property covers zero months,
+and the concrete employee and seller tests pin both outcomes. For the manager contract,
+the layoff test checks missing disclosures separately from the short deadline.

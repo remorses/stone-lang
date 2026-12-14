@@ -1,11 +1,11 @@
 """Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
 
-from cfr.t29.p541 import WhiteCollar
-from cfr.t29.p825 import EarlierService, Service
-from usc.t29.s206 import Employee, minimum_wage, pay_duty
-from usc.t29.s207 import Workweek, wages_due
-from usc.t29.s2611 import Employer, Worker, eligible
-from usc.t29.s2612 import Request, weeks_available
+from codex.us.cfr.t29.p541 import WhiteCollar
+from codex.us.cfr.t29.p825 import EarlierService, Service
+from codex.us.usc.t29.s206 import Employee, minimum_wage, pay_duty
+from codex.us.usc.t29.s207 import Workweek, wages_due
+from codex.us.usc.t29.s2611 import Employer, Worker, eligible
+from codex.us.usc.t29.s2612 import Request, weeks_available
 
 
 test "s206.youth-day-90 minimum_wage":

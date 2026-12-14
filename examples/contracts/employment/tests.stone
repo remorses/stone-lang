@@ -1,0 +1,62 @@
+from contracts.employment.manager import agreement, federal_job, review, separation_form
+from contracts.employment.separation import schedule
+from codex.us.usc.t29.s626 import release_defects
+from codex.us.ca.lab.s227_3 import vacation_shortfall
+
+test "Edwards v Arthur Andersen (2008): even former clients only" at date(2026, 1, 1):
+    offer = agreement(False)
+    edwards = replace(offer, former_client_ban_months=18, office_solicitation_ban_months=12)
+    assert review(edwards, False, 0.5).void_restraint
+    assert review(replace(edwards, office_solicitation_ban_months=0), False, 0.5).void_restraint
+
+
+test "Armendariz (2000): backpay only and employee-only arbitration" at date(2026, 1, 1):
+    offer = agreement(False)
+    terms = replace(offer.arbitration, full_remedies=False, binds_employer=False)
+    defects = review(replace(offer, arbitration=terms), False, 0.5).arbitration
+    assert defects.remedies_limited and defects.one_sided
+    assert not defects.procedure_defective
+
+
+test "Suastez (1982): discharge before anniversary does not erase earned vacation" at date(2026, 1, 1):
+    offer = agreement(False)
+    policy = replace(offer, anniversary_required=True)
+    assert review(policy, False, 0.5).vacation_forfeiture
+    # Illustrative half year on the manager's terms: 120 h x 1/2 x $50.
+    assert vacation_shortfall(policy.anniversary_required, 120, 0.5, $50) == $3000
+    assert vacation_shortfall(offer.anniversary_required, 120, 0.5, $50) == $0
+
+
+test "Helix v Hewitt (2023): $963 per day, no weekly guarantee" at date(2026, 1, 1):
+    offer = agreement(False)
+    # Lower bounds from the opinion, not an estimate of days worked.
+    helix = replace(offer, daily_rate=$963, annual_compensation=$200_000)
+    job = federal_job(helix)
+    assert job.weekly_salary >= $684 and job.annual_compensation >= $107_432
+    assert review(helix, False, 0.5).federal_overtime_exclusion_invalid
+    assert not review(replace(helix, daily_rate=None), False, 0.5).federal_overtime_exclusion_invalid
+
+
+test "Oubre v Entergy (1998): three defects survive payment of severance" at date(2026, 1, 1):
+    offer = agreement(False)
+    oubre = replace(offer.release, names_adea=False, consideration_days=14, revocation_days=0)
+    defects = review(replace(offer, release=oubre), False, 0.5).release
+    assert defects.no_adea_reference and defects.too_little_time and defects.invalid_revocation
+    assert not defects.no_counsel_advice and not defects.no_extra_value
+
+
+test "Layoff: individual form fails twice, then only missing disclosures remain" at date(2026, 1, 1):
+    individual = separation_form(False)
+    group = release_defects(individual, True)
+    assert group.too_little_time and group.missing_disclosures
+    longer = replace(individual, consideration_days=45)
+    assert release_defects(longer, True).missing_disclosures
+    assert not release_defects(longer, True).too_little_time
+    assert release_defects(replace(longer, revocation_days=6), True).invalid_revocation
+
+
+test "Early signature starts the revocation clock, not the wage deadline":
+    plan = schedule(date(2026, 12, 21), date(2026, 12, 24), True)
+    assert plan.duties_and_options[1].by == date(2027, 2, 4)
+    assert plan.duties_and_options[2].by == date(2026, 12, 31)
+    assert plan.effective_on == date(2027, 1, 1)

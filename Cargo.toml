@@ -16,6 +16,7 @@ num-integer = "0.1"
 num-rational = "0.4"
 num-traits = "0.2"
 serde_json = { version = "1", features = ["arbitrary_precision"] }
+strsim = "0.11"
 z3-sys = { version = "0.14", features = ["vendored"] }
 
 [dev-dependencies]

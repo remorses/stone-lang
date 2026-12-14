@@ -1,4 +1,4 @@
-//! Runs `stone check` on every module root (`examples/` and each pack under `laws/`): it must
+//! Runs `stone check` on every module root (`examples/`, `library/` and each pack under `laws/`): it must
 //! succeed. Every `@check` must be proved and every finding must match an `@expect` with its
 //! reason, so the expectations live in the `.stone` files (docs/spec.md section 9).
 //!
@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use stone::analysis::default_cache_dir;
 
-/// `examples/` plus every pack under `laws/`: each is its own module root.
+/// `examples/`, `library/` plus every pack under `laws/`: each is its own module root.
 fn roots() -> Vec<PathBuf> {
     let base = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut roots = vec![base.join("examples")];
+    let mut roots = vec![base.join("examples"), base.join("library")];
     if let Ok(entries) = std::fs::read_dir(base.join("laws")) {
         let mut packs: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
         packs.sort();

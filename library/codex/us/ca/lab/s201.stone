@@ -1,0 +1,35 @@
+"""California Labor Code §§201-203: final wages and waiting time penalty.
+Text read 2026-12-13 on leginfo and in the DLSE wage payment booklet. Notice in whole days.
+"""
+
+
+class Leaving(Enum):
+    DISCHARGE                       # fired or laid off, with or without cause
+    QUIT
+
+
+def final_wages_due(how: Leaving, last_day: Date, notice_hours: Int) -> Date:
+    """Day by which all wages earned and unpaid are due."""
+    rule "Lab. Code §201(a)" if how == DISCHARGE:
+        "If an employer discharges an employee, the wages earned and unpaid at the time of discharge are due and payable immediately."
+        return last_day
+    rule "Lab. Code §202(a)" if how == QUIT and notice_hours >= 72:
+        "unless the employee has given 72 hours previous notice of his or her intention to quit, in which case the employee is entitled to his or her wages at the time of quitting"
+        return last_day
+    rule "Lab. Code §202(a)" if how == QUIT and notice_hours < 72:
+        "his or her wages shall become due and payable not later than 72 hours thereafter"
+        return last_day + 3
+
+
+def waiting_time_penalty(daily_rate: Money, due: Date, paid: Date, willful: Bool) -> Money:
+    rule "Lab. Code §203(a)" if willful and paid > due:
+        "the wages of the employee shall continue as a penalty from the due date thereof at the same rate until paid or until an action therefor is commenced; but the wages shall not continue for more than 30 days"
+        return daily_rate * min(paid - due, 30)
+    rule "Lab. Code §203(a)" else:
+        return $0
+
+
+@check
+def penalty_at_most_30_days(rate: Money, due: Date, paid: Date, willful: Bool):
+    assume rate >= $0
+    assert waiting_time_penalty(rate, due, paid, willful) <= rate * 30

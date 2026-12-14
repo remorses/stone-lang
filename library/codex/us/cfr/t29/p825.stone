@@ -1,5 +1,4 @@
-"""29 CFR 825.110(b): how the "12 months" of FMLA eligibility (29 U.S.C. 2611(2)(A)(i)) are
-counted when the employee left the employer and came back.
+"""29 CFR 825.110(b): FMLA service after a break in employment (29 USC §2611(2)(A)(i)).
 
 Text read on 2026-12-13 from the eCFR (version of 2026-12-01). One earlier period of service
 and one break are encoded. Not encoded: the second sentence of (b)(2)(i) (the USERRA absence

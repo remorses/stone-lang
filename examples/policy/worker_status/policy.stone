@@ -1,0 +1,26 @@
+"""A proposed intake shortcut for paid work in the scope of codex.us.ca.lab.s2775.
+The hiring team checks freedom from control and an independent business,
+but forgets to compare the work with its own usual business.
+"""
+
+from codex.us.ca.lab.s2775 import Work, Status, classify
+
+
+@expect("check-failed", "The shortcut omits B. Even an established independent business can do the hiring entity's usual work.")
+@check
+def shortcut_is_safe(w: Work):
+    assume not w.practicing_law
+    assume w.free_by_contract and w.free_in_fact and w.independent_same_trade
+    assert classify(w) == Status.CONTRACTOR
+
+
+@check
+def usual_work_never_clears_automatically(w: Work):
+    assume not w.outside_usual_course
+    assert classify(w) != Status.CONTRACTOR
+
+
+@check
+def licensed_legal_work_requires_review_regardless_of_abc(w: Work):
+    assume w.active_ca_law_license and w.practicing_law
+    assert classify(w) == Status.BORELLO_REVIEW

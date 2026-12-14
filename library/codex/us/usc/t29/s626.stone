@@ -1,0 +1,89 @@
+"""ADEA severance releases, 29 USC §626(f)(1), (4).
+EEOC, Age Discrimination in Employment Act of 1967. Oubre v. Entergy, 522 US 422, 424-28 (1998): retaining payment
+cannot cure a defective release. No tender-back input, restitution or offset decision.
+
+Scope: covered private employer and worker aged 40+ (§§630(b), 631(a)), existing ADEA
+claim, no pending charge or suit settled under (f)(2). Test necessary conditions only,
+not voluntariness, fraud, or the validity of the release of other claims. Count days
+OFFERED, not time actually taken. Group status and readability require human findings.
+Disclosures means written, understandable information at the start about the covered
+unit, eligibility, time limits, titles and ages of eligible/selected workers and ages
+of nonselected workers in the same classification or unit, as specified by (H).
+Interference with EEOC rights is flagged separately, not treated as automatic rescission.
+"""
+
+
+class Release:
+    understandable_writing: Bool
+    names_adea: Bool
+    covers_future_claims: Bool
+    additional_value: Bool
+    written_advice_to_consult_counsel: Bool
+    consideration_days: Int
+    revocation_days: Int
+    effective_after_revocation_period: Bool
+    disclosures: Bool
+    restricts_eeoc: Bool
+
+
+class ReleaseDefects:
+    unclear_writing: Bool
+    no_adea_reference: Bool
+    future_claims: Bool
+    no_extra_value: Bool
+    no_counsel_advice: Bool
+    too_little_time: Bool
+    invalid_revocation: Bool
+    missing_disclosures: Bool
+    eeoc_interference: Bool
+
+
+def consideration_period(group: Bool) -> Int:
+    rule "29 USC §626(f)(1)(F)(i)":
+        "the individual is given a period of at least 21 days within which to consider the agreement"
+        return 21
+    rule "29 USC §626(f)(1)(F)(ii)" if group, beats "29 USC §626(f)(1)(F)(i)":
+        "if a waiver is requested in connection with an exit incentive or other employment termination program offered to a group or class of employees, the individual is given a period of at least 45 days within which to consider the agreement"
+        return 45
+
+
+def invalid_revocation(r: Release) -> Bool:
+    rule "29 USC §626(f)(1)(G)":
+        "for a period of at least 7 days following the execution of such agreement, the individual may revoke the agreement, and the agreement shall not become effective or enforceable until the revocation period has expired"
+        return r.revocation_days < 7 or not r.effective_after_revocation_period
+
+
+def missing_reference(r: Release) -> Bool:
+    rule "29 USC §626(f)(1)(B)":
+        "the waiver specifically refers to rights or claims arising under this chapter"
+        return not r.names_adea
+
+
+def missing_disclosures(r: Release, group: Bool) -> Bool:
+    rule "29 USC §626(f)(1)(H)":
+        "the employer (at the commencement of the period specified in subparagraph (F)) informs the individual in writing [...] as to [...] any class, unit, or group of individuals covered by such program [...] the job titles and ages"
+        return group and not r.disclosures
+
+
+def release_defects(r: Release, group: Bool) -> ReleaseDefects:
+    rule "29 USC §626(f)(1)(A),(C)-(E), (4)":
+        "written in a manner calculated to be understood [...] does not waive rights or claims that may arise after the date the waiver is executed [...] consideration in addition to anything of value to which the individual already is entitled [...] advised in writing to consult with an attorney [...] No waiver agreement may affect the Commission's rights and responsibilities"
+        return ReleaseDefects(
+            unclear_writing=not r.understandable_writing, no_adea_reference=missing_reference(r),
+            future_claims=r.covers_future_claims, no_extra_value=not r.additional_value,
+            no_counsel_advice=not r.written_advice_to_consult_counsel,
+            too_little_time=r.consideration_days < consideration_period(group), invalid_revocation=invalid_revocation(r),
+            missing_disclosures=missing_disclosures(r, group), eeoc_interference=r.restricts_eeoc,
+        )
+
+
+def passes_screen(d: ReleaseDefects) -> Bool:
+    return not (d.unclear_writing or d.no_adea_reference or d.future_claims or d.no_extra_value or d.no_counsel_advice
+                or d.too_little_time or d.invalid_revocation or d.missing_disclosures or d.eeoc_interference)
+
+
+@check
+def group_form_covers_individual_minimums(r: Release):
+    """Hold readability and all other facts fixed. This does not decide actual consent."""
+    assume passes_screen(release_defects(r, True))
+    assert passes_screen(release_defects(r, False))

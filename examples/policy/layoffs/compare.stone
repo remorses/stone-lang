@@ -1,0 +1,37 @@
+"""One California business, one site, stable headcount for the prior year.
+All staff work full time and have a year of service. Permanent involuntary
+job losses for lack of work occur together, with no transfers, closure,
+relocation, other reductions or exceptions. Compare mass-layoff thresholds,
+not the timing, contents or recipients of notice.
+"""
+
+from codex.us.usc.t29.s2101 import federal_mass_layoff
+from codex.us.ca.lab.s1400 import california_mass_layoff
+
+
+class Coverage:
+    federal: Bool
+    california: Bool
+
+
+def compare(staff: Int, losses: Int) -> Coverage:
+    assume 0 <= losses <= staff
+    return Coverage(
+        federal=federal_mass_layoff(staff, staff, losses),
+        california=california_mass_layoff(staff, losses),
+    )
+
+
+@expect("check-failed", "At a 200-person site, California counts 50 layoffs but federal WARN needs 66.")
+@check
+def federal_screen_is_enough(losses: Int):
+    assume 0 <= losses <= 200
+    result = compare(200, losses)
+    assert not result.california or result.federal
+
+
+@check
+def california_catches_federal_cases_at_one_site(staff: Int, losses: Int):
+    assume 0 <= losses <= staff
+    result = compare(staff, losses)
+    assert not result.federal or result.california

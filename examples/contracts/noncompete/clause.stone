@@ -1,0 +1,42 @@
+"""One employee noncompete, assessed separately under each law. No choice-of-law analysis.
+
+Every input bars lawful competing work after employment. No sale, partnership or LLC
+exit, or other statutory exception. California BPC §16600(a), (b)(1) voids the restraint
+even if narrow, not the whole agreement. See also Edwards v. Arthur Andersen (2008):
+https://scocal.stanford.edu/opinion/edwards-v-arthur-andersen-33130
+"""
+
+from codex.it.cc.art2125 import Noncompete, duration
+from codex.us.ca.bpc.s16600 import Restraint, void
+
+
+DRAFT = Noncompete(written=True, compensation_agreed=True, activity_limited=True,
+                   area_limited=True, months=48, dirigente=False)
+
+
+class Comparison:
+    italy_months: Int
+    california_void: Bool
+
+
+def compare(p: Noncompete) -> Comparison:
+    # None of the variable terms creates an exception under §16600.
+    ban = Restraint(restrains_trade=True, sale_of_business=False,
+                    within_area_of_business=False, buyer_carries_on=False)
+    return Comparison(italy_months=duration(p), california_void=void(ban))
+
+
+@expect("check-failed", "A paid, limited ban can pass art. 2125 unchanged and still be void in California.")
+@check
+def same_result_for_short_bans(months: Int, compensation_agreed: Bool, area_limited: Bool):
+    assume 1 <= months <= 36
+    result = compare(replace(DRAFT, months=months, compensation_agreed=compensation_agreed, area_limited=area_limited))
+    assert (result.italy_months == 0) == result.california_void
+
+
+@check
+def shortening_cannot_cure_missing_compensation(p: Noncompete, months: Int):
+    assume not p.compensation_agreed
+    assume p.months is not None and 0 < months < p.months
+    result = compare(replace(p, months=months))
+    assert result.italy_months == 0 and result.california_void

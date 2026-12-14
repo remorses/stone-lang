@@ -10,7 +10,19 @@ prompt: |
   solver limits, SMT-LIB dumps, proved check list, explore lines, grouped trace output, and exit codes.
 ---
 
-The `stone` CLI has **two subcommands**: **`stone run`** evaluates a function on concrete JSON facts, and **`stone check`** runs static checks, Z3 proofs, and `@explore` queries.
+Use **`stone run`** to evaluate a function, `stone check` to verify properties and `stone test` to run examples.
+
+## `stone codex`
+
+**List built-in modules** with `stone codex`. Pass a dotted path to read the source bundled in your binary. Neither command needs a project or a network connection.
+
+```bash
+stone codex
+stone codex WARN
+stone codex codex.us.ca.lab.s515
+```
+
+See [how to import a law](../guides/modules.mdx).
 
 ## `stone run`
 

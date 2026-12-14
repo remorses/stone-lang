@@ -1,0 +1,27 @@
+"""Armendariz v. Foundation Health, 24 Cal.4th 83 (2000): mandatory arbitration of FEHA claims.
+Parts II-IV: adhesive contract, no business justification for asymmetry. Compare claims
+arising from the same events. Adequacy, neutrality and cost allocation include implied
+terms. A defect calls for review, not automatic nonseverability (Civ. Code §1670.5(a)).
+"""
+
+
+class Arbitration:
+    neutral: Bool
+    adequate_discovery: Bool
+    written_decision: Bool
+    full_remedies: Bool
+    employer_pays_forum_costs: Bool
+    binds_employer: Bool
+
+
+class ArbitrationDefects:
+    remedies_limited: Bool
+    one_sided: Bool
+    procedure_defective: Bool
+
+
+def arbitration_defects(a: Arbitration) -> ArbitrationDefects:
+    rule "Armendariz, 24 Cal.4th at 91, 102-113, 117-121":
+        "We conclude that the agreement possesses a damages limitation that is contrary to public policy, and that it is unconscionably unilateral."
+        return ArbitrationDefects(remedies_limited=not a.full_remedies, one_sided=not a.binds_employer,
+                                  procedure_defective=not a.neutral or not a.adequate_discovery or not a.written_decision or not a.employer_pays_forum_costs)

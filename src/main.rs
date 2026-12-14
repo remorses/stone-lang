@@ -19,6 +19,7 @@ usage:
               [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
   stone check --merge <result.json>... [--json file]
   stone test [file.stone...] [--root dir] [--filter text]
+  stone codex [module|keyword]    List, search or read built-in laws
 
 --root     directory that module paths start from (default: current directory)
 --input    JSON object mapping each parameter name to its value
@@ -155,6 +156,9 @@ fn main() -> ExitCode {
             }
         };
     }
+    if command == "codex" {
+        return codex(rest);
+    }
     let args = match parse_args(rest) {
         Ok(a) => a,
         Err(e) => {
@@ -175,6 +179,39 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn codex(args: &[String]) -> ExitCode {
+    let query = match args {
+        [] => "",
+        [arg] if arg == "--help" || arg == "-h" => {
+            println!("stone codex [module|keyword]    List, search or read built-in laws");
+            return ExitCode::SUCCESS;
+        }
+        [arg] => arg,
+        _ => {
+            eprint!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Some(text) = stone::loader::codex_source(query) {
+        print!("{text}");
+        return ExitCode::SUCCESS;
+    }
+    let keyword = query.to_lowercase();
+    let mut found = false;
+    for &(path, text) in stone::loader::CODEX {
+        let title = text.lines().next().unwrap_or_default().trim_matches('"');
+        if path.contains(&keyword) || title.to_lowercase().contains(&keyword) {
+            println!("{path}  {title}");
+            found = true;
+        }
+    }
+    if !found {
+        eprintln!("error: no Codex match for `{query}`; {}", stone::loader::codex_hint(query));
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
 }
 
 fn root_of(args: &Args) -> PathBuf {

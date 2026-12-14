@@ -1,0 +1,22 @@
+from codex.us.ca.lab.s2775 import Work, Status, classify
+
+
+test "Dynamex part B: a shop's plumber versus a bakery's regular cake decorator":
+    # Stipulate A and C for both. The examples in the DIR FAQ address B alone.
+    plumber = Work(free_by_contract=True, free_in_fact=True, outside_usual_course=True,
+                   independent_same_trade=True, practicing_law=False, active_ca_law_license=False)
+    decorator = replace(plumber, outside_usual_course=False)
+    assert classify(plumber) == Status.CONTRACTOR
+    assert classify(decorator) == Status.EMPLOYEE
+    assert classify(replace(plumber, free_in_fact=False)) == Status.EMPLOYEE
+    assert classify(replace(plumber, free_by_contract=False)) == Status.EMPLOYEE
+    assert classify(replace(plumber, independent_same_trade=False)) == Status.EMPLOYEE
+
+
+test "A California lawyer decorates cakes on weekends":
+    decorator = Work(free_by_contract=True, free_in_fact=True, outside_usual_course=False,
+                     independent_same_trade=True, practicing_law=False, active_ca_law_license=True)
+    assert classify(decorator) == Status.EMPLOYEE
+    legal_work = replace(decorator, practicing_law=True)
+    assert classify(legal_work) == Status.BORELLO_REVIEW
+    assert classify(replace(legal_work, outside_usual_course=True)) == Status.BORELLO_REVIEW

@@ -1,0 +1,22 @@
+from policy.layoffs.compare import compare
+
+
+test "50 losses cross California's threshold before the federal employer qualifies":
+    assert not compare(74, 50).california
+    assert not compare(75, 49).california
+    small = compare(75, 50)
+    assert small.california and not small.federal
+    assert not compare(99, 50).federal
+    assert not compare(100, 49).federal
+    assert compare(100, 50).federal
+
+
+test "33 percent is inclusive and less than one third":
+    below = compare(200, 65)
+    assert below.california and not below.federal
+    assert compare(200, 66).federal
+
+
+test "500 losses bypass the federal percentage test":
+    assert not compare(2000, 499).federal
+    assert compare(2000, 500).federal

@@ -14,6 +14,7 @@ about outturns or the availability of any individual earmarked fund.
 """
 
 class Quadro:
+    periodo: Text
     tributarie: Money
     extra: Money
     titolo_iii: Money
@@ -32,6 +33,7 @@ class Quadro:
 
 # Art. 19, A. Competenza.
 COMP_26 = Quadro(
+    periodo="competenza 2026",
     tributarie=€675_337_032_565, extra=€93_189_106_739, titolo_iii=€252_392_000,
     riscossione_crediti=€234_392_000, entrate_finali=€768_778_531_304, prestiti=€484_382_932_385,
     correnti=€791_228_666_115, capitale=€131_888_018_466, attivita_finanziarie=€2_377_980_958,
@@ -40,6 +42,7 @@ COMP_26 = Quadro(
     indebitamento=-€152_194_564_319, ricorso=-€484_382_932_385,
 )
 COMP_27 = Quadro(
+    periodo="competenza 2027",
     tributarie=€689_385_702_565, extra=€84_769_580_294, titolo_iii=€252_913_000,
     riscossione_crediti=€235_913_000, entrate_finali=€774_408_195_859, prestiti=€440_769_597_295,
     correnti=€788_654_673_417, capitale=€123_634_046_378, attivita_finanziarie=€2_246_933_092,
@@ -48,6 +51,7 @@ COMP_27 = Quadro(
     indebitamento=-€135_869_503_844, ricorso=-€440_769_597_295,
 )
 COMP_28 = Quadro(
+    periodo="competenza 2028",
     tributarie=€703_689_770_554, extra=€82_931_733_115, titolo_iii=€251_104_000,
     riscossione_crediti=€235_104_000, entrate_finali=€786_872_607_669, prestiti=€432_751_260_898,
     correnti=€790_660_228_533, capitale=€88_154_496_952, attivita_finanziarie=€1_264_360_870,
@@ -58,6 +62,7 @@ COMP_28 = Quadro(
 
 # Art. 19, B. Cassa.
 CASSA_26 = Quadro(
+    periodo="cassa 2026",
     tributarie=€644_780_155_855, extra=€76_299_828_061, titolo_iii=€249_319_618,
     riscossione_crediti=€231_319_618, entrate_finali=€721_329_303_534, prestiti=€556_929_142_620,
     correnti=€805_925_272_409, capitale=€142_288_394_637, attivita_finanziarie=€5_377_980_958,
@@ -66,6 +71,7 @@ CASSA_26 = Quadro(
     indebitamento=-€221_737_702_172, ricorso=-€556_929_142_620,
 )
 CASSA_27 = Quadro(
+    periodo="cassa 2027",
     tributarie=€659_293_883_325, extra=€67_898_714_949, titolo_iii=€250_002_245,
     riscossione_crediti=€233_002_245, entrate_finali=€727_442_600_519, prestiti=€503_630_835_252,
     correnti=€799_820_028_660, capitale=€128_364_333_752, attivita_finanziarie=€5_246_933_092,
@@ -74,6 +80,7 @@ CASSA_27 = Quadro(
     indebitamento=-€195_727_831_046, ricorso=-€503_630_835_252,
 )
 CASSA_28 = Quadro(
+    periodo="cassa 2028",
     tributarie=€672_118_102_162, extra=€66_421_065_952, titolo_iii=€247_937_445,
     riscossione_crediti=€231_937_445, entrate_finali=€738_787_105_559, prestiti=€493_590_584_810,
     correnti=€799_907_890_036, capitale=€91_660_657_251, attivita_finanziarie=€4_264_360_870,

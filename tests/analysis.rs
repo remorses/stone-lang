@@ -327,7 +327,11 @@ def rate(c: Company) -> Percent:
        │     ───────────────┬───────────────  
        │                    ╰───────────────── no rule applies
        │ 
-       │ Note: witness: c = Company(income=$0, financial=False)
+       │ Note 1: rules did not apply:
+       │           "77.1": c.income > $100 -> $0 > $100 is False
+       │           "65": c.financial = False
+       │ 
+       │ Note 2: witness: c = Company(income=$0, financial=False)
     ───╯
     "#);
 }
@@ -420,7 +424,11 @@ def deadline_else(d: Date) -> Int:
        │     ────────────────┬────────────────  
        │                     ╰────────────────── no rule applies
        │ 
-       │ Note: witness: d = 2025-01-01
+       │ Note 1: rules did not apply:
+       │           "a": d > 2025-01-01 -> 2025-01-01 > 2025-01-01 is False
+       │           "b": d < 2025-01-01 -> 2025-01-01 < 2025-01-01 is False
+       │ 
+       │ Note 2: witness: d = 2025-01-01
     ───╯
     "#);
 }
@@ -470,12 +478,16 @@ def tax(c: Company) -> Money:
        │                            ╰──────────────────────── its condition is never true where the group is reached
     ───╯
     [dead-rule] Error: rule "b" of `tax` can never win
-       ╭─[ law.stone:8:5 ]
-       │
-     8 │     rule "b" if c.financial:
-       │     ───────────┬───────────  
-       │                ╰───────────── rule "c" beats it whenever it applies
-    ───╯
+        ╭─[ law.stone:8:5 ]
+        │
+      8 │     rule "b" if c.financial:
+        │     ───────────┬───────────  
+        │                ╰───────────── rule "c" beats it whenever it applies
+        │ 
+     10 │     rule "c" if c.financial, beats "b":
+        │     ─────────────────┬────────────────  
+        │                      ╰────────────────── beats "b"
+    ────╯
     "#);
 }
 
@@ -634,7 +646,9 @@ def losses_sum_positive(p: Person):
        │            ───────┬──────  
        │                   ╰──────── here
        │ 
-       │ Note: witness: p = Person(income={0: missing}, losses=[]), year = 0
+       │ Note 1: missing key: p.income[0] (year = 0)
+       │ 
+       │ Note 2: witness: p = Person(income={0: missing}, losses=[]), year = 0
     ───╯
     [division] Error: division by zero can happen in `share`
         ╭─[ law.stone:10:12 ]
@@ -643,7 +657,9 @@ def losses_sum_positive(p: Person):
         │            ────┬────  
         │                ╰────── here
         │ 
-        │ Note: witness: total = $0, n = 0
+        │ Note 1: division: total / n -> $0 / 0 (n = 0)
+        │ 
+        │ Note 2: witness: total = $0, n = 0
     ────╯
     [precondition] Error: `worst` can call `last_loss` when its precondition does not hold
         ╭─[ law.stone:17:12 ]
@@ -658,7 +674,10 @@ def losses_sum_positive(p: Person):
         │     ────────────┬───────────  
         │                 ╰───────────── precondition of `last_loss`
         │ 
-        │ Note: witness: p = Person(income={}, losses=[])
+        │ Note 1: call: last_loss(p=Person(income={}, losses=[]))
+        │           failed: len(p.losses) > 0 -> 0 > 0 is False
+        │ 
+        │ Note 2: witness: p = Person(income={}, losses=[])
     ────╯
     [unknown] Error: could not decide check `losses_sum_positive`
         ╭─[ law.stone:25:1 ]
@@ -893,7 +912,13 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │     ─────────────────────────────┬────────────────────────────  
         │                                  ╰────────────────────────────── no rule applies
         │ 
-        │ Note: witness: year = 0
+        │ Note 1: rules did not apply:
+        │           "(7)(A)(i)": year == 2025 -> 0 == 2025 is False
+        │           "(7)(A)(ii)": year == 2026 -> 0 == 2026 is False
+        │           "(7)(A)(iii)": 2026 < year -> 2026 < 0 is False
+        │           "(7)(A)(iv)": year > 2029 -> 0 > 2029 is False
+        │ 
+        │ Note 2: witness: year = 0
     ────╯
     [gap] Error: no rule of `threshold_amount` applies
         ╭─[ law.stone:25:5 ]
@@ -902,7 +927,12 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │     ─────────────────────────────┬─────────────────────────────  
         │                                  ╰─────────────────────────────── no rule applies
         │ 
-        │ Note: witness: year = 0
+        │ Note 1: rules did not apply:
+        │           "(7)(B)(ii)(I)": year == 2025 -> 0 == 2025 is False
+        │           "(7)(B)(ii)(II)": year == 2026 -> 0 == 2026 is False
+        │           "(7)(B)(ii)(III)": year > 2026 -> 0 > 2026 is False
+        │ 
+        │ Note 2: witness: year = 0
     ────╯
     [check-failed] Error: check `separate_never_beats_joint` fails
         ╭─[ law.stone:45:9 ]
@@ -911,7 +941,12 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
-        │ Note: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151.01), year = 2029
+        │ Note 1: failed: salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year) -> $25,812.07915 <= $10,000 is False
+        │           salt_cap(a, year) = $5,000.000075 (by "(6)(B)")
+        │           salt_cap(b, year) = $20,812.079075 (by "(6)(B)")
+        │           salt_cap(joint, year) = $10,000 (by "(6)(B)")
+        │ 
+        │ Note 2: witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151.01), year = 2029
     ────╯
     "#);
 }
@@ -1015,7 +1050,7 @@ def stuck(x: Int) -> Int:
        │       ───┬──  
        │          ╰──── here
        │ 
-       │ Note: this happens for every input
+       │ Note: division: $1 / $0
     ───╯
     [check-failed] Error: check `uses_bad` fails
        ╭─[ law.stone:5:1 ]
@@ -1028,7 +1063,9 @@ def stuck(x: Int) -> Int:
        │ ──────┬─────  
        │       ╰─────── constant fails here
        │ 
-       │ Note: witness: x = $0
+       │ Note 1: constant `BAD` failed to evaluate
+       │ 
+       │ Note 2: witness: x = $0
     ───╯
     [unknown] Error: could not decide empty (min/max) in `tail`
         ╭─[ law.stone:10:12 ]
@@ -1064,7 +1101,9 @@ def stuck(x: Int) -> Int:
         │            ──────────────┬──────────────  
         │                          ╰──────────────── here
         │ 
-        │ Note: witness: x = 0%
+        │ Note 1: round digits = 9223372036854775807 is outside -1000..=1000
+        │ 
+        │ Note 2: witness: x = 0%
     ────╯
     [dead-rule] Error: rule "b" of `stuck` can never win
         ╭─[ law.stone:27:5 ]

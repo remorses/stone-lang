@@ -124,8 +124,8 @@ def holiday_add(x: Money, night: Bool, holiday: Bool) -> Money:
     // Neither sees the other's rules: night gives x + 10, holiday gives x + 20 -> conflict.
     let err = run(&[("law", src)], "fee", json!({ "x": 100, "night": true, "holiday": true }), None);
     assert!(err.contains("[conflict]"), "{err}");
-    assert!(err.contains("\"night\" gives 110"), "{err}");
-    assert!(err.contains("\"holiday\" gives 120"), "{err}");
+    assert!(err.contains("\"night\" gives $110"), "{err}");
+    assert!(err.contains("\"holiday\" gives $120"), "{err}");
 
     let out = check(&[("law", src)], None);
     assert!(out.contains("conflict law.fee rule group: failed:"), "{out}");

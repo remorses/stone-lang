@@ -54,7 +54,7 @@ When `stone check` runs on a `@check` function:
 2. Every `assume` statement restricts the search space to inputs where the condition is true. A runtime error while evaluating an `assume` also fails the check.
 3. Z3 asks: *"Is there any input satisfying all `assume`s that makes any `assert` false **or causes a reachable runtime error** (such as a callee conflict, gap, precondition, or invariant failure)?"*
    - **`unsat`** — No counterexample exists; the property is printed under `proved: <name>`.
-   - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness.
+   - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness and the evaluated comparison, sub-values, and winning rule cites/quotes that caused the failure.
    - **`unknown`** — The solver timed out or hit a symbolic bound (such as lists longer than 3 items).
 
 Need to discover the minimum or maximum of a function rather than test a fixed bound? Use [`@explore`](./explore.mdx).
@@ -74,7 +74,9 @@ SPESE_2026 = [€791_228_666_115, €131_888_018_466, €330_044_779_108]
 assert sum(x for x in SPESE_2026) == €1_253_161_463_689, "Art. 18: competenza 2026"
 ```
 
-Change a line by **one cent** and the module no longer compiles. This check needs no solver. For a table that must cover every integer from 0 through 10, use `assert all(n in TABLE for n in range(0, 11))` on a dictionary. For rules, use `assume 0 <= n <= 10` in the function and let `stone check` find an uncovered input.
+Change a line by **one cent** and the module no longer compiles. Stone shows both totals and the difference, left minus right. With `all(...)`, it also shows the first failing value, such as `year = 2026`.
+
+For a dictionary that must cover **every integer from 0 through 10**, use `assert all(n in TABLE for n in range(0, 11))`. For rules, use `assume 0 <= n <= 10` in the function and let `stone check` find an uncovered input.
 
 ## High-value properties to write
 

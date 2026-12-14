@@ -21,7 +21,7 @@ proved: tax_never_exceeds_income
 8 queries: 8 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
-Every `failed` query produces an error pointing at the exact span, plus a **witness** — a concrete input in whole cents and the module's currency (`$` or `€`) that reproduces the fault.
+Every `failed` query produces an error pointing at the exact span, plus a **witness** (in whole cents and the module's currency) and **failure details** evaluated on that witness — the failing comparison, sub-values, callee rule cites/quotes, missing key, zero divisor, or rules that did not apply.
 
 ## `stone check` is the test: `@expect`
 
@@ -107,7 +107,10 @@ There is an input for which **no non-`else` rule condition holds** and there is 
 
 ```text
 [gap] Error: no rule of `has_gap` applies
-    │ Note: witness: age = 18
+    │ Note 1: rules did not apply:
+    │           "child": age < 18 -> 18 < 18 is False
+    │           "adult": age > 18 -> 18 > 18 is False
+    │ Note 2: witness: age = 18
 ```
 
 **How to fix:** Fix the boundary (`age >= 18`), add a rule for the missing case, add `rule "..." else:`, or add an `assume` precondition / class invariant if the witness is outside the valid domain.
@@ -140,7 +143,8 @@ Z3 found a dict and key where `d[k]` has no entry (or a list index `xs[i]` out o
 
 ```text
 [missing-key] Error: a dict key can be missing in `has_missing_key`
-    │ Note: witness: rates = {0: missing}, year = 0
+    │ Note 1: missing key: rates[0] (year = 0)
+    │ Note 2: witness: rates = {0: missing}, year = 0
 ```
 
 **How to fix:** Guard the lookup with `if year in rates:`, add a precondition/invariant, or keep it visible if it reveals a real drafting omission.
@@ -156,8 +160,11 @@ Z3 found inputs satisfying every `assume` in a `@check` that either break an `as
 
 ```text
 [check-failed] Error: check `broken_property` fails
-    │ Note: witness: x = 100
+    │ Note 1: failed: x < 100 -> 100 < 100 is False
+    │ Note 2: witness: x = 100
 ```
+
+For compound expressions, calls, and `all(...)` checks, the `failed:` note also shows the evaluated sub-values, one level of callee locals/sub-values or winning rule cites and quotes, and the failing item of `all(...)` — even for zero-parameter checks.
 
 **How to fix:** Run the witness through `stone run` to decide whether the statute has a genuine bug or the `@check`'s assumptions need tightening.
 

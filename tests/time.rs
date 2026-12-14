@@ -216,7 +216,9 @@ def dead_letter(year: Int) -> Money:
         │ ─────────────────┬─────────────────  
         │                  ╰─────────────────── in force 1998-12-24..; repealed by `art25.from_date`
         │ 
-        │ Note: witness: year = 0, today() = 2027-01-01
+        │ Note 1: on 2027-01-01, `compensation_limit` is repealed from 2027-01-01 by `art25.from_date`
+        │ 
+        │ Note 2: witness: year = 0, today() = 2027-01-01
     ────╯
     "#);
     insta::assert_snapshot!(check(&c, Some("2026-12-31")), @r#"
@@ -264,6 +266,12 @@ def fee() -> Money:
      6 │ @in_force(since=date(2025, 1, 1))
        │ ────────────────┬────────────────  
        │                 ╰────────────────── the next version starts here
+       │
+       ├─[ law.stone:6:1 ]
+       │
+     2 │ @in_force(until=date(2024, 1, 1))
+       │ ────────────────┬────────────────  
+       │                 ╰────────────────── previous version ends before 2024-01-01
        │ 
        │ Note: a call on those days is a `repealed` error; if the law was suspended on purpose, accept it with `@expect("version-gap", reason)`
     ───╯

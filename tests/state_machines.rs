@@ -67,9 +67,11 @@ def strong_once(s: S):
         │ 
         │ Note 1: message: fired at most once
         │ 
-        │ Note 2: witness: s = S(armed=True, fired=1), ev = FIRE, next = S(armed=False, fired=2)
+        │ Note 2: failed: s.fired <= 1 -> 2 <= 1 is False
         │ 
-        │ Note 3: the invariant is not inductive; this state may be unreachable — strengthen the invariant or check bounded traces with `--depth k` or `depth=k`
+        │ Note 3: witness: s = S(armed=True, fired=1), ev = FIRE, next = S(armed=False, fired=2)
+        │ 
+        │ Note 4: the invariant is not inductive; this state may be unreachable — strengthen the invariant or check bounded traces with `--depth k` or `depth=k`
     ────╯
     "#);
 }
@@ -106,7 +108,9 @@ def non_negative(s: S):
         │ 
         │ Note 1: message: x must stay non-negative
         │ 
-        │ Note 2: trace:
+        │ Note 2: failed: s.x >= 0 -> -1 >= 0 is False
+        │ 
+        │ Note 3: trace:
         │           0. init -> S(x=-1)
     ────╯
     "#);
@@ -165,7 +169,9 @@ def never_armed_inductive(s: S):
         │ 
         │ Note 1: message: boom triggered
         │ 
-        │ Note 2: trace:
+        │ Note 2: failed: s.armed = True
+        │ 
+        │ Note 3: trace:
         │           0. init -> S(count=0, armed=False)
         │           1. ev = STEP -> S(count=1, armed=False)
         │           2. ev = STEP -> S(count=2, armed=False)
@@ -180,9 +186,11 @@ def never_armed_inductive(s: S):
         │ 
         │ Note 1: message: boom triggered
         │ 
-        │ Note 2: witness: s = S(count=2, armed=False), ev = BOOM, next = S(count=2, armed=True)
+        │ Note 2: failed: s.armed = True
         │ 
-        │ Note 3: the invariant is not inductive; this state may be unreachable — strengthen the invariant or check bounded traces with `--depth k` or `depth=k`
+        │ Note 3: witness: s = S(count=2, armed=False), ev = BOOM, next = S(count=2, armed=True)
+        │ 
+        │ Note 4: the invariant is not inductive; this state may be unreachable — strengthen the invariant or check bounded traces with `--depth k` or `depth=k`
     ────╯
     "#);
 
@@ -223,9 +231,11 @@ def count_is_zero(s: S):
         │     ─────────┬─────────  
         │              ╰─────────── this assert fails
         │ 
-        │ Note 1: witness: s = S(locked=False, count=0), ev = INC, next = S(locked=False, count=1)
+        │ Note 1: failed: s.count == 0 -> 1 == 0 is False
         │ 
-        │ Note 2: the invariant is not inductive (no counterexample trace within 3 steps from init); this state may be unreachable — strengthen the invariant
+        │ Note 2: witness: s = S(locked=False, count=0), ev = INC, next = S(locked=False, count=1)
+        │ 
+        │ Note 3: the invariant is not inductive (no counterexample trace within 3 steps from init); this state may be unreachable — strengthen the invariant
     ────╯
     ");
 }

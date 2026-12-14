@@ -1751,15 +1751,14 @@ impl<'a> Checker<'a> {
     }
 
     fn lower_assertions(&mut self) {
-        let mut assertions = vec![];
         for (module, m) in self.modules.iter().enumerate() {
             for item in &m.items {
                 let ast::Item::Assert(stmt) = item else { continue };
                 let mut b = Body { module, ctx: Ctx::Func, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false, narrow: vec![], in_amendment: false };
-                self.lower_stmt(&mut b, stmt, &mut assertions);
+                let (body, _) = self.lower_stmts(&mut b, std::slice::from_ref(stmt.as_ref()));
+                self.p.assertions.push(ir::ModuleAssert { file: m.file, locals: b.locals, body });
             }
         }
-        self.p.assertions = assertions;
     }
 
     /// Constants and module assertions cannot reach `today()` or a function with a window,
@@ -1798,13 +1797,15 @@ impl<'a> Checker<'a> {
         for span in bad {
             self.err("type", "a constant cannot depend on the date of application; this call uses `today()` or a law in force only part of the time", span);
         }
-        each_expr(&self.p.assertions, &mut |e| {
-            if matches!(e.kind, K::Builtin { op: Builtin::Today, .. })
-                || matches!(e.kind, K::Call { func, .. } if timed[func.0 as usize])
-            {
-                self.diags.push(Diagnostic::error("type", "a module assertion cannot depend on the date of application", e.span));
-            }
-        });
+        for assertion in &self.p.assertions {
+            each_expr(&assertion.body, &mut |e| {
+                if matches!(e.kind, K::Builtin { op: Builtin::Today, .. })
+                    || matches!(e.kind, K::Call { func, .. } if timed[func.0 as usize])
+                {
+                    self.diags.push(Diagnostic::error("type", "a module assertion cannot depend on the date of application", e.span));
+                }
+            });
+        }
     }
 
     /// Warn when a dated amendment is in force on days its target is not (a spent amendment).

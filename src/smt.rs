@@ -1259,6 +1259,46 @@ impl Model {
         self.memo.insert(t, v.clone());
         v
     }
+
+    /// Evaluate `t` for display, defaulting leaves that the solver never needed to the same
+    /// default values `SymFunc::witness` prints (0 / False / ""). Still returns `None` on
+    /// undefined arithmetic such as division by zero.
+    pub fn eval_default(&self, terms: &Terms, t: TermId) -> Option<MVal> {
+        let mut memo = HashMap::new();
+        self.eval_default_memo(terms, t, &mut memo)
+    }
+
+    pub fn bool_default(&self, terms: &Terms, t: TermId) -> Option<bool> {
+        match self.eval_default(terms, t)? {
+            MVal::Bool(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    fn eval_default_memo(&self, terms: &Terms, t: TermId, memo: &mut HashMap<TermId, Option<MVal>>) -> Option<MVal> {
+        if let Some(v) = memo.get(&t) {
+            return v.clone();
+        }
+        let v = match terms.node(t) {
+            Node::Bool(b) => Some(MVal::Bool(*b)),
+            Node::Int(n) => Some(MVal::Num(BigRational::from_integer(n.clone()))),
+            Node::Real(r) => Some(MVal::Num(r.clone())),
+            Node::Str(s) => Some(MVal::Str(s.clone())),
+            Node::Var(_) | Node::Uf(..) => self.leaves.get(&t).cloned().or_else(|| {
+                Some(match terms.sort(t) {
+                    Sort::Bool => MVal::Bool(false),
+                    Sort::Int | Sort::Real => MVal::Num(BigRational::zero()),
+                    Sort::Str => MVal::Str(String::new()),
+                })
+            }),
+            Node::App(op, args) => {
+                let vals: Vec<Option<MVal>> = args.iter().map(|a| self.eval_default_memo(terms, *a, memo)).collect();
+                apply(*op, &vals)
+            }
+        };
+        memo.insert(t, v.clone());
+        v
+    }
 }
 
 fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
@@ -1412,6 +1452,143 @@ impl ErrorKind {
     }
 }
 
+/// Structured explanation data attached to an error site, rendered against Z3's witness model.
+#[derive(Clone, Debug)]
+pub enum SiteDetail {
+    Condition(CondExplain),
+    Precondition {
+        callee: FuncId,
+        args: Vec<(String, Val, Type)>,
+        cond: CondExplain,
+    },
+    Invariant {
+        record: RecordId,
+        fields: Vec<(String, Val, Type)>,
+        cond: CondExplain,
+    },
+    Division {
+        expr_text: String,
+        lhs: Val,
+        lhs_ty: Type,
+        rhs_text: String,
+        rhs: Val,
+        rhs_ty: Type,
+    },
+    MissingKey {
+        dict_text: String,
+        key_text: String,
+        key: Val,
+        key_ty: Type,
+        known_keys: Option<Vec<(TermId, Type)>>,
+    },
+    Index {
+        list_text: String,
+        index_text: String,
+        index: TermId,
+        len: TermId,
+    },
+    Empty {
+        op: &'static str,
+        filtered: bool,
+        source_len: Option<TermId>,
+    },
+    DateInvalid {
+        y: TermId,
+        m: TermId,
+        d: TermId,
+    },
+    DateShift {
+        op: &'static str,
+        base: TermId,
+        delta: TermId,
+    },
+    Range {
+        op: &'static str,
+        values: Vec<(String, TermId)>,
+    },
+    Repealed {
+        callee: FuncId,
+        repeals: Vec<(FuncId, TermId)>,
+    },
+    RuleGroup {
+        func: FuncId,
+        is_conflict: bool,
+        args: Vec<(String, Val, Type)>,
+        rules: Vec<RuleSite>,
+        ret: Type,
+    },
+    Constant {
+        id: ConstId,
+    },
+}
+
+/// Tree capturing the structure and symbolic values of a boolean condition (`assert`, `assume`,
+/// class `invariant`, or rule condition) so a failure shows which comparison failed and why.
+#[derive(Clone, Debug)]
+pub enum CondExplain {
+    And { lhs: Box<CondExplain>, rhs: Box<CondExplain>, lhs_val: TermId },
+    Or { lhs: Box<CondExplain>, rhs: Box<CondExplain> },
+    Not { text: String, inner: Box<CondExplain>, inner_val: TermId },
+    Cmp {
+        op: BinOp,
+        lhs_text: String,
+        lhs: Val,
+        lhs_ty: Type,
+        lhs_subs: Vec<SubExplain>,
+        rhs_text: String,
+        rhs: Val,
+        rhs_ty: Type,
+        rhs_subs: Vec<SubExplain>,
+    },
+    In {
+        x_text: String,
+        x: Val,
+        x_ty: Type,
+        xs_text: String,
+        xs: Val,
+        xs_ty: Type,
+    },
+    All {
+        text: String,
+        items: Vec<AllItem>,
+    },
+    Atom {
+        text: String,
+        val: TermId,
+        callee: Option<Box<CallExplain>>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct AllItem {
+    pub bindings: Vec<(String, Val, Type)>,
+    pub active: TermId,
+    pub elem_val: TermId,
+    pub elem: CondExplain,
+}
+
+#[derive(Clone, Debug)]
+pub struct SubExplain {
+    pub text: String,
+    pub val: Val,
+    pub ty: Type,
+    pub callee: Option<CallExplain>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CallExplain {
+    pub rules: Vec<RuleSummary>,
+    pub subs: Vec<(TermId, String, Val, Type)>,
+    pub conds: Vec<(TermId, CondExplain)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RuleSummary {
+    pub cite: String,
+    pub quote: Option<String>,
+    pub remaining: TermId,
+}
+
 /// A reachable error, with its guard.
 pub struct Site {
     pub kind: ErrorKind,
@@ -1425,6 +1602,8 @@ pub struct Site {
     pub guard: TermId,
     /// Also report this site as a standalone finding outside a `@check`.
     pub report: bool,
+    /// Structured values for explaining why this site failed on a witness.
+    pub detail: Option<SiteDetail>,
 }
 
 /// A rule group in the analyzed function's own body.
@@ -1440,16 +1619,22 @@ pub struct GroupSite {
     pub condition_approximations: usize,
 }
 
+#[derive(Clone, Debug)]
 pub struct RuleSite {
     pub cite: String,
+    pub quote: Option<String>,
     pub span: Span,
     pub is_else: bool,
+    /// Indices into `GroupSite::rules` of the rules this rule beats.
+    pub beats: Vec<usize>,
     /// Group reached and the condition holds (for the `else` rule: no other rule applies).
     pub applicable: TermId,
     /// Group reached and the rule survives `beats`.
     pub remaining: TermId,
     pub value: Option<Val>,
     pub beaters: Vec<String>,
+    pub cond_text: Option<String>,
+    pub cond_explain: Option<CondExplain>,
 }
 
 /// A place where the encoding used a fresh value instead of the exact one.
@@ -1561,7 +1746,7 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
         env[p.0 as usize] = Some(Val::Input(Arc::new(Input { name: local.name.clone(), args: vec![], ty: local.ty.clone(), present })));
         params.push((local.name.clone(), local.ty.clone()));
     }
-    cx.frames.push(Frame { func: Some(func), call: f.span, env, rule_index: None, assume_as_guard: true });
+    cx.frames.push(Frame::new(Some(func), &f.locals, f.span, env, true));
     // A function (one version) is analyzed while it is in force, like an `assume` at its start.
     if !f.in_force.always() {
         let ok = cx.repeals_ok(func, f.span);
@@ -1583,7 +1768,7 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
 pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
     let info = program.const_(id);
     let mut cx = Ctx::new(program, cfg);
-    cx.frames.push(Frame { func: None, call: info.span, env: vec![], rule_index: None, assume_as_guard: true });
+    cx.frames.push(Frame::new(None, &[], info.span, vec![], true));
     let tt = cx.t.bool(true);
     cx.scoped(tt, &info.ty, |cx| {
         let v = cx.expr(&info.value);
@@ -1627,7 +1812,7 @@ pub fn compile_invariant_bmc(program: &Program, inv_id: FuncId, depth: u32, cfg:
     for (i, v) in ctx_vals.iter().enumerate() {
         env[inv.params[i].0 as usize] = Some(v.clone());
     }
-    cx.frames.push(Frame { func: Some(inv_id), call: inv.span, env, rule_index: None, assume_as_guard: true });
+    cx.frames.push(Frame::new(Some(inv_id), &inv.locals, inv.span, env, true));
     if !inv.in_force.always() {
         let ok = cx.repeals_ok(inv_id, inv.span);
         let window = cx.window_holds(&inv.in_force);
@@ -1712,7 +1897,7 @@ pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -
         env[inv.params[i].0 as usize] = Some(v.clone());
     }
     env[inv.params[m].0 as usize] = Some(s_val.clone());
-    cx.frames.push(Frame { func: Some(inv_id), call: inv.span, env, rule_index: None, assume_as_guard: true });
+    cx.frames.push(Frame::new(Some(inv_id), &inv.locals, inv.span, env, true));
     if !inv.in_force.always() {
         let ok = cx.repeals_ok(inv_id, inv.span);
         let window = cx.window_holds(&inv.in_force);
@@ -1819,9 +2004,10 @@ struct Scope {
     returns: Vec<(TermId, Val)>,
 }
 
-struct Frame {
-    /// `None` for a constant's expression.
+struct Frame<'p> {
+    /// `None` for a constant's expression or a record invariant.
     func: Option<FuncId>,
+    locals: &'p [crate::ir::Local],
     /// The call expression that inlined this frame (the function's own span for the root).
     call: Span,
     env: Vec<Option<Val>>,
@@ -1830,6 +2016,17 @@ struct Frame {
     /// When true, `assume` statements in this frame act as guards (unreported execution stop)
     /// rather than caller precondition obligations.
     assume_as_guard: bool,
+    /// When set, records 1-level callee sub-values, rule summaries, or returned bool condition.
+    capture: Option<CallExplain>,
+    /// For root frames: direct sub-values of bound locals (`s = c - o`), so `assert s >= 0`
+    /// can show `c` and `o`.
+    local_subs: HashMap<LocalId, CallExplain>,
+}
+
+impl<'p> Frame<'p> {
+    fn new(func: Option<FuncId>, locals: &'p [crate::ir::Local], call: Span, env: Vec<Option<Val>>, assume_as_guard: bool) -> Frame<'p> {
+        Frame { func, locals, call, env, rule_index: None, assume_as_guard, capture: None, local_subs: HashMap::new() }
+    }
 }
 
 struct Ctx<'p> {
@@ -1841,7 +2038,7 @@ struct Ctx<'p> {
     /// Disjunction of every error guard so far.
     err: TermId,
     scopes: Vec<Scope>,
-    frames: Vec<Frame>,
+    frames: Vec<Frame<'p>>,
     sites: Vec<Site>,
     groups: Vec<GroupSite>,
     approx: Vec<Approx>,
@@ -1860,6 +2057,9 @@ struct Ctx<'p> {
     /// Inputs (name and dict keys) whose record invariants are already axioms.
     invariants_assumed: HashSet<(String, Vec<TermId>)>,
     invariant_depth: u32,
+    /// When true, the next `inline` captures 1-level sub-values / rule summaries into `last_capture`.
+    capture_next: bool,
+    last_capture: Option<CallExplain>,
 }
 
 impl<'p> Ctx<'p> {
@@ -1890,7 +2090,21 @@ impl<'p> Ctx<'p> {
             fresh: 0,
             invariants_assumed: HashSet::new(),
             invariant_depth: 0,
+            capture_next: false,
+            last_capture: None,
         }
+    }
+
+    fn fmt(&self, e: &Expr) -> String {
+        let locals = self.frames.last().map_or(&[][..], |f| f.locals);
+        let cur = self.frames.last().map_or('$', |f| self.program.currency(f.call.file));
+        crate::ir::format_expr(self.program, locals, cur, e)
+    }
+
+    fn fmt_bin(&self, op: BinOp, lhs: &Expr, rhs: &Expr) -> String {
+        let locals = self.frames.last().map_or(&[][..], |f| f.locals);
+        let cur = self.frames.last().map_or('$', |f| self.program.currency(f.call.file));
+        crate::ir::format_binary(self.program, locals, cur, op, lhs, rhs)
     }
 
     fn tt(&mut self) -> TermId {
@@ -1921,18 +2135,18 @@ impl<'p> Ctx<'p> {
         self.t.and([self.path, ne, nr])
     }
 
-    fn fail(&mut self, kind: ErrorKind, span: Span, cond: TermId) {
-        self.fail_at(kind, span, cond, None, None);
+    fn fail_detail(&mut self, kind: ErrorKind, span: Span, cond: TermId, detail: SiteDetail) {
+        self.fail_at(kind, span, cond, None, None, Some(detail));
     }
 
-    fn fail_at(&mut self, kind: ErrorKind, span: Span, cond: TermId, invariant: Option<(RecordId, Span)>, message: Option<TermId>) {
+    fn fail_at(&mut self, kind: ErrorKind, span: Span, cond: TermId, invariant: Option<(RecordId, Span)>, message: Option<TermId>, detail: Option<SiteDetail>) {
         let live = self.live();
         let guard = self.t.and([live, cond]);
         if self.t.as_bool(guard) == Some(false) {
             return;
         }
         if self.root() || (self.checking() && self.in_const == 0) {
-            self.sites.push(Site { kind, span, precondition: None, invariant, message, guard, report: self.root() });
+            self.sites.push(Site { kind, span, precondition: None, invariant, message, guard, report: self.root(), detail });
         }
         self.add_err(guard);
     }
@@ -1976,7 +2190,7 @@ impl<'p> Ctx<'p> {
         self.leaf(&name, &[], ty)
     }
 
-    fn frame(&mut self) -> &mut Frame {
+    fn frame(&mut self) -> &mut Frame<'p> {
         self.frames.last_mut().expect("compile pushes the root frame")
     }
 
@@ -2042,12 +2256,70 @@ impl<'p> Ctx<'p> {
     fn stmt(&mut self, s: &Stmt) {
         match s {
             Stmt::Let { local, value } => {
-                let v = self.expr(value);
-                self.bind(*local, v);
+                let (v, sub_cap) = if self.root() && self.checking() {
+                    let (v, subs) = self.eval_val_explain(value, 0);
+                    let live = self.live();
+                    let cap = if !subs.is_empty() {
+                        let mut c = CallExplain::default();
+                        for sub in subs {
+                            if let Some(inner) = sub.callee {
+                                c.rules.extend(inner.rules);
+                                c.subs.extend(inner.subs);
+                                c.conds.extend(inner.conds);
+                            } else {
+                                c.subs.push((live, sub.text, sub.val, sub.ty));
+                            }
+                        }
+                        Some(c)
+                    } else {
+                        None
+                    };
+                    (v, cap)
+                } else {
+                    (self.expr(value), None)
+                };
+                self.bind(*local, v.clone());
+                if let Some(cap) = sub_cap {
+                    self.frame().local_subs.insert(*local, cap);
+                }
+                if self.frame().capture.is_some() {
+                    let live = self.live();
+                    let name = self.frame().locals.get(local.0 as usize).map(|l| l.name.clone());
+                    if let Some(name) = name
+                        && let Some(cap) = self.frame().capture.as_mut()
+                    {
+                        cap.subs.push((live, name, v, value.ty.clone()));
+                    }
+                }
             }
             Stmt::Return(e) => {
-                let v = self.expr(e);
-                self.ret(v);
+                let live = self.live();
+                if self.frame().capture.is_some() {
+                    if e.ty == Type::Bool {
+                        let (t, ex) = self.eval_cond_explain(e, 1);
+                        if let Some(cap) = self.frame().capture.as_mut() {
+                            cap.conds.push((live, ex));
+                        }
+                        self.ret(Val::Prim(t));
+                    } else {
+                        let has_locals = self.frame().capture.as_ref().is_some_and(|c| !c.subs.is_empty());
+                        if !has_locals {
+                            let (v, subs) = self.eval_val_explain(e, 1);
+                            if let Some(cap) = self.frame().capture.as_mut() {
+                                for sub in subs {
+                                    cap.subs.push((live, sub.text, sub.val, sub.ty));
+                                }
+                            }
+                            self.ret(v);
+                        } else {
+                            let v = self.expr(e);
+                            self.ret(v);
+                        }
+                    }
+                } else {
+                    let v = self.expr(e);
+                    self.ret(v);
+                }
             }
             Stmt::If { cond, then, else_ } => {
                 let c = self.prim(cond);
@@ -2091,7 +2363,12 @@ impl<'p> Ctx<'p> {
             }
             Stmt::Rules(group) => self.rules(group),
             Stmt::Assert { cond, message, span } => {
-                let c = self.prim(cond);
+                let (c, detail) = if self.root() || (self.checking() && self.in_const == 0) {
+                    let (c, ex) = self.eval_cond_explain(cond, 0);
+                    (c, Some(SiteDetail::Condition(ex)))
+                } else {
+                    (self.prim(cond), None)
+                };
                 let nc = self.t.not(c);
                 let msg = message.as_ref().and_then(|m| {
                     let live = self.live();
@@ -2105,24 +2382,41 @@ impl<'p> Ctx<'p> {
                     self.path = p;
                     Some(t)
                 });
-                self.fail_at(ErrorKind::Assert, *span, nc, None, msg);
+                self.fail_at(ErrorKind::Assert, *span, nc, None, msg, detail);
             }
             Stmt::Assume { cond, message, span } => {
                 let before = self.err;
-                let c = self.prim(cond);
+                let is_guard = self.frames.last().is_some_and(|f| f.assume_as_guard);
+                let record_pre = !is_guard
+                    && (self.frames.len() == 2 || (self.frames.len() > 2 && self.checking()))
+                    && self.in_const == 0
+                    && self.frames.last().and_then(|f| f.func).is_some();
+                let (c, cond_ex) = if record_pre {
+                    let (c, ex) = self.eval_cond_explain(cond, 0);
+                    (c, Some(ex))
+                } else {
+                    (self.prim(cond), None)
+                };
                 let live = self.live();
                 let nc = self.t.not(c);
                 let guard = self.t.and([live, nc]);
                 // In the analyzed function (or direct `init`/`step`/`inv` guard frames) an `assume`
                 // restricts the inputs (execution stops, unreported). In a callee it is a call obligation.
-                let is_guard = self.frames.last().is_some_and(|f| f.assume_as_guard);
-                if !is_guard
-                    && (self.frames.len() == 2 || (self.frames.len() > 2 && self.checking()))
-                    && self.in_const == 0
+                if record_pre
                     && let Some(frame) = self.frames.last()
                     && let Some(callee) = frame.func
                 {
                     let call = frame.call;
+                    let callee_fn = self.program.func(callee);
+                    let args: Vec<(String, Val, Type)> = callee_fn
+                        .params
+                        .iter()
+                        .filter_map(|p| {
+                            let local = callee_fn.local(*p);
+                            let v = frame.env.get(p.0 as usize).and_then(|x| x.clone())?;
+                            Some((local.name.clone(), v, local.ty.clone()))
+                        })
+                        .collect();
                     let msg = message.as_ref().and_then(|m| {
                         if self.t.as_bool(guard) == Some(false) {
                             return None;
@@ -2137,6 +2431,7 @@ impl<'p> Ctx<'p> {
                     let evaluation_error = self.t.and([no_previous_error, self.err]);
                     let failed = self.t.or([guard, evaluation_error]);
                     if self.t.as_bool(failed) != Some(false) {
+                        let detail = cond_ex.map(|cond| SiteDetail::Precondition { callee, args, cond });
                         self.sites.push(Site {
                             kind: ErrorKind::Precondition,
                             span: call,
@@ -2145,6 +2440,7 @@ impl<'p> Ctx<'p> {
                             message: msg,
                             guard: failed,
                             report: self.frames.len() == 2,
+                            detail,
                         });
                     }
                 }
@@ -2202,17 +2498,27 @@ impl<'p> Ctx<'p> {
         let rules = &group.rules;
         let m = subset.len();
         let prev_rule = self.frame().rule_index;
+        let explain_conds = prior_span.is_none() && self.root();
         let mut app = Vec::with_capacity(m);
+        let mut cond_texts: Vec<Option<String>> = Vec::with_capacity(m);
+        let mut cond_explains: Vec<Option<CondExplain>> = Vec::with_capacity(m);
         for &idx in subset {
             let r = &rules[idx];
             self.frame().rule_index = Some(idx);
-            let a = match (&r.cond, r.is_else) {
-                (_, true) => self.ff(),
-                (Some(c), false) => self.prim(c),
-                (None, false) => self.tt(),
+            let (a, ctext, cex) = match (&r.cond, r.is_else) {
+                (_, true) => (self.ff(), None, None),
+                (Some(c), false) if explain_conds => {
+                    let ct = self.fmt(c);
+                    let (t, ex) = self.eval_cond_explain(c, 1);
+                    (t, Some(ct), Some(ex))
+                }
+                (Some(c), false) => (self.prim(c), None, None),
+                (None, false) => (self.tt(), None, None),
             };
             self.frame().rule_index = prev_rule;
             app.push(a);
+            cond_texts.push(ctext);
+            cond_explains.push(cex);
         }
         let p1 = self.live();
         let any = self.t.or((0..m).filter(|&k| !rules[subset[k]].is_else).map(|k| app[k]));
@@ -2266,35 +2572,109 @@ impl<'p> Ctx<'p> {
         let p2 = self.live();
         let gap_guard = self.t.and([p2, gap]);
         let conflict_guard = self.t.and([p2, conflict]);
+        if prior_span.is_none() && self.frame().capture.is_some() {
+            let summaries: Vec<RuleSummary> = subset
+                .iter()
+                .enumerate()
+                .map(|(k, &idx)| {
+                    let r = &rules[idx];
+                    let remaining = self.t.and([p1, rem[k]]);
+                    RuleSummary { cite: r.cite.clone(), quote: r.quote.clone(), remaining }
+                })
+                .collect();
+            if let Some(cap) = self.frame().capture.as_mut() {
+                cap.rules.extend(summaries);
+            }
+        }
+        let make_rule_sites = |cx: &mut Self, cond_texts: &mut [Option<String>], cond_explains: &mut [Option<CondExplain>]| -> Vec<RuleSite> {
+            let mut sites = Vec::with_capacity(m);
+            for (k, &idx) in subset.iter().enumerate() {
+                let r = &rules[idx];
+                let applicable = cx.t.and([p1, if r.is_else { none_applies } else { app[k] }]);
+                let remaining = cx.t.and([p1, rem[k]]);
+                let beaters = subset
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, &jdx)| j != k && !rules[jdx].is_else && rules[jdx].beats.contains(&idx) && cx.t.as_bool(app[j]) != Some(false))
+                    .map(|(_, &jdx)| rules[jdx].cite.clone())
+                    .collect();
+                let beats: Vec<usize> = r.beats.iter().filter_map(|&b| subset.iter().position(|&s| s == b)).collect();
+                sites.push(RuleSite {
+                    cite: r.cite.clone(),
+                    quote: r.quote.clone(),
+                    span: r.span,
+                    is_else: r.is_else,
+                    beats,
+                    applicable,
+                    remaining,
+                    value: vals[k].clone(),
+                    beaters,
+                    cond_text: cond_texts[k].take(),
+                    cond_explain: cond_explains[k].take(),
+                });
+            }
+            sites
+        };
+        let frame_args = |cx: &Self| -> Option<(FuncId, Vec<(String, Val, Type)>)> {
+            let frame = cx.frames.last()?;
+            let fid = frame.func?;
+            let func = cx.program.func(fid);
+            let args = func
+                .params
+                .iter()
+                .filter_map(|p| {
+                    let local = func.local(*p);
+                    let v = frame.env.get(p.0 as usize).and_then(|x| x.clone())?;
+                    Some((local.name.clone(), v, local.ty.clone()))
+                })
+                .collect();
+            Some((fid, args))
+        };
         if let Some(span) = prior_span {
             if self.root() || (self.checking() && self.in_const == 0) {
-                for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
-                    if self.t.as_bool(guard) != Some(false) {
-                        self.sites.push(Site { kind, span, precondition: None, invariant: None, message: None, guard, report: self.root() });
+                let gap_ok = self.t.as_bool(gap_guard) != Some(false);
+                let conf_ok = self.t.as_bool(conflict_guard) != Some(false);
+                if gap_ok || conf_ok {
+                    let sites = make_rule_sites(self, &mut cond_texts, &mut cond_explains);
+                    let fa = frame_args(self);
+                    for (kind, is_conflict, guard) in [(ErrorKind::Gap, false, gap_guard), (ErrorKind::Conflict, true, conflict_guard)] {
+                        if self.t.as_bool(guard) != Some(false) {
+                            let detail = fa.as_ref().map(|(func, args)| SiteDetail::RuleGroup {
+                                func: *func,
+                                is_conflict,
+                                args: args.clone(),
+                                rules: sites.clone(),
+                                ret: ret.clone(),
+                            });
+                            self.sites.push(Site { kind, span, precondition: None, invariant: None, message: None, guard, report: self.root(), detail });
+                        }
                     }
                 }
             }
         } else {
+            let mut built_sites = None;
             if self.root() {
-                let mut sites = Vec::with_capacity(m);
-                for (k, &idx) in subset.iter().enumerate() {
-                    let r = &rules[idx];
-                    let applicable = self.t.and([p1, if r.is_else { none_applies } else { app[k] }]);
-                    let remaining = self.t.and([p1, rem[k]]);
-                    let beaters = subset
-                        .iter()
-                        .enumerate()
-                        .filter(|&(j, &jdx)| j != k && !rules[jdx].is_else && rules[jdx].beats.contains(&idx) && self.t.as_bool(app[j]) != Some(false))
-                        .map(|(_, &jdx)| rules[jdx].cite.clone())
-                        .collect();
-                    sites.push(RuleSite { cite: r.cite.clone(), span: r.span, is_else: r.is_else, applicable, remaining, value: vals[k].clone(), beaters });
-                }
+                let sites = make_rule_sites(self, &mut cond_texts, &mut cond_explains);
+                built_sites = Some(sites.clone());
                 self.groups.push(GroupSite { span: group.span, ret: ret.clone(), rules: sites, gap: gap_guard, conflict: conflict_guard, condition_approximations });
             }
             if self.checking() && self.in_const == 0 {
-                for (kind, guard) in [(ErrorKind::Gap, gap_guard), (ErrorKind::Conflict, conflict_guard)] {
-                    if self.t.as_bool(guard) != Some(false) {
-                        self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, report: false });
+                let gap_ok = self.t.as_bool(gap_guard) != Some(false);
+                let conf_ok = self.t.as_bool(conflict_guard) != Some(false);
+                if gap_ok || conf_ok {
+                    let sites = built_sites.unwrap_or_else(|| make_rule_sites(self, &mut cond_texts, &mut cond_explains));
+                    let fa = frame_args(self);
+                    for (kind, is_conflict, guard) in [(ErrorKind::Gap, false, gap_guard), (ErrorKind::Conflict, true, conflict_guard)] {
+                        if self.t.as_bool(guard) != Some(false) {
+                            let detail = fa.as_ref().map(|(func, args)| SiteDetail::RuleGroup {
+                                func: *func,
+                                is_conflict,
+                                args: args.clone(),
+                                rules: sites.clone(),
+                                ret: ret.clone(),
+                            });
+                            self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, report: false, detail });
+                        }
                     }
                 }
             }
@@ -2311,6 +2691,214 @@ impl<'p> Ctx<'p> {
     }
 
     // ---- expressions ----
+
+    /// Evaluate a boolean condition identically to `self.prim(e)`, also building a `CondExplain`
+    /// tree so diagnostics can show which comparison or branch failed and with what values.
+    fn eval_cond_explain(&mut self, e: &Expr, depth: u8) -> (TermId, CondExplain) {
+        match &e.kind {
+            ExprKind::Binary { op: BinOp::And, lhs, rhs } => {
+                let p = self.path;
+                let (l, le) = self.eval_cond_explain(lhs, depth);
+                self.path = self.t.and([p, l]);
+                let (r, re) = self.eval_cond_explain(rhs, depth);
+                self.path = p;
+                let t = self.t.and([l, r]);
+                (t, CondExplain::And { lhs: Box::new(le), rhs: Box::new(re), lhs_val: l })
+            }
+            ExprKind::Binary { op: BinOp::Or, lhs, rhs } => {
+                let p = self.path;
+                let (l, le) = self.eval_cond_explain(lhs, depth);
+                let nl = self.t.not(l);
+                self.path = self.t.and([p, nl]);
+                let (r, re) = self.eval_cond_explain(rhs, depth);
+                self.path = p;
+                let t = self.t.or([l, r]);
+                (t, CondExplain::Or { lhs: Box::new(le), rhs: Box::new(re) })
+            }
+            ExprKind::Unary { op: UnOp::Not, expr } => {
+                let (x, xe) = self.eval_cond_explain(expr, depth);
+                let t = self.t.not(x);
+                (t, CondExplain::Not { text: self.fmt(expr), inner: Box::new(xe), inner_val: x })
+            }
+            ExprKind::Binary { op, lhs, rhs } if op.is_cmp() => {
+                let lhs_text = self.fmt(lhs);
+                let rhs_text = self.fmt(rhs);
+                let (a, lhs_subs) = self.eval_val_explain(lhs, depth);
+                let (b, rhs_subs) = self.eval_val_explain(rhs, depth);
+                let t = match op {
+                    BinOp::Eq => self.val_eq(&a, &b, 0),
+                    BinOp::Ne => {
+                        let eq = self.val_eq(&a, &b, 0);
+                        self.t.not(eq)
+                    }
+                    _ => {
+                        let ap = self.prim_of(&a, &lhs.ty);
+                        let bp = self.prim_of(&b, &rhs.ty);
+                        match op {
+                            BinOp::Lt => self.t.lt(ap, bp),
+                            BinOp::Le => self.t.le(ap, bp),
+                            BinOp::Gt => self.t.lt(bp, ap),
+                            BinOp::Ge => self.t.le(bp, ap),
+                            _ => unreachable!(),
+                        }
+                    }
+                };
+                (
+                    t,
+                    CondExplain::Cmp {
+                        op: *op,
+                        lhs_text,
+                        lhs: a,
+                        lhs_ty: lhs.ty.clone(),
+                        lhs_subs,
+                        rhs_text,
+                        rhs: b,
+                        rhs_ty: rhs.ty.clone(),
+                        rhs_subs,
+                    },
+                )
+            }
+            ExprKind::Builtin { op: Builtin::In, args } if args.len() == 2 => {
+                let x_text = self.fmt(&args[0]);
+                let xs_text = self.fmt(&args[1]);
+                let x = self.expr(&args[0]);
+                let xs = self.expr(&args[1]);
+                let v = self.membership_vals(x.clone(), xs.clone(), &args[0].ty, &args[1].ty);
+                let t = self.prim_of(&v, &Type::Bool);
+                (t, CondExplain::In { x_text, x, x_ty: args[0].ty.clone(), xs_text, xs, xs_ty: args[1].ty.clone() })
+            }
+            ExprKind::Aggregate { agg: Agg::All, iter, cond, elem } if depth == 0 => {
+                let text = self.fmt(e);
+                let mut items = Vec::new();
+                let v = self.aggregate_with_explain(Agg::All, iter, cond.as_deref(), elem, &e.ty, e.span, Some(&mut items));
+                let t = self.prim_of(&v, &Type::Bool);
+                (t, CondExplain::All { text, items })
+            }
+            ExprKind::Call { func, args } if depth == 0 => {
+                let text = self.fmt(e);
+                let (v, cap) = self.call_captured(*func, args, &e.ty, e.span);
+                let t = self.prim_of(&v, &Type::Bool);
+                (t, CondExplain::Atom { text, val: t, callee: cap.map(Box::new) })
+            }
+            ExprKind::Local(id) => {
+                let text = self.fmt(e);
+                let callee = self.frame().local_subs.get(id).cloned().map(Box::new);
+                let t = self.prim(e);
+                (t, CondExplain::Atom { text, val: t, callee })
+            }
+            _ => {
+                let text = self.fmt(e);
+                let t = self.prim(e);
+                (t, CondExplain::Atom { text, val: t, callee: None })
+            }
+        }
+    }
+
+    /// Evaluate an expression identically to `self.expr(e)`, collecting non-literal sub-values
+    /// and 1-level callee explanations (`saldo() = -$10 (c = $140, o = $150)`).
+    fn eval_val_explain(&mut self, e: &Expr, depth: u8) -> (Val, Vec<SubExplain>) {
+        match &e.kind {
+            ExprKind::Some(x) => {
+                let (v, subs) = self.eval_val_explain(x, depth);
+                (Val::Opt { some: self.tt(), inner: Some(Arc::new(v)) }, subs)
+            }
+            ExprKind::IntToNum(x) => {
+                let (v, subs) = self.eval_val_explain(x, depth);
+                let t = self.prim_of(&v, &x.ty);
+                (Val::Prim(self.t.to_real(t)), subs)
+            }
+            ExprKind::Unwrap(x) => {
+                let (v, subs) = self.eval_val_explain(x, depth);
+                let out = match self.force(&v) {
+                    Val::Opt { inner: Some(inner), .. } => (*inner).clone(),
+                    _ => self.default(&e.ty),
+                };
+                (out, subs)
+            }
+            ExprKind::Call { func, args } if depth == 0 && self.frame().capture.is_none() => {
+                let text = self.fmt(e);
+                let (v, cap) = self.call_captured(*func, args, &e.ty, e.span);
+                (v.clone(), vec![SubExplain { text, val: v, ty: e.ty.clone(), callee: cap }])
+            }
+            ExprKind::Field { base, index } if depth == 0 && self.frame().capture.is_none() && expr_has_call(base) => {
+                let text = self.fmt(e);
+                let (bv, bsubs) = self.eval_val_explain(base, depth);
+                let fv = match self.force(&bv) {
+                    Val::Record(fields) if (*index as usize) < fields.len() => fields[*index as usize].clone(),
+                    _ => self.unknown(&e.ty, "internal: field of a non-record"),
+                };
+                let callee = bsubs.into_iter().find_map(|s| s.callee);
+                (fv.clone(), vec![SubExplain { text, val: fv, ty: e.ty.clone(), callee }])
+            }
+            ExprKind::Binary { op: op @ (BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div), lhs, rhs } if depth <= 1 => {
+                let child_depth = if depth == 0 && matches!(op, BinOp::Add | BinOp::Sub) { 0 } else { depth + 1 };
+                let (av, asubs) = self.eval_val_explain(lhs, child_depth);
+                let (bv, bsubs) = self.eval_val_explain(rhs, child_depth);
+                let out = match op {
+                    BinOp::Add if matches!(e.ty, Type::List(_)) => self.concat(av.clone(), bv.clone(), &e.ty),
+                    BinOp::Add if e.ty == Type::Text => {
+                        let a = self.prim_of(&av, &lhs.ty);
+                        let b = self.prim_of(&bv, &rhs.ty);
+                        Val::Prim(self.t.app(Op::StrConcat, vec![a, b], Sort::Str))
+                    }
+                    _ => {
+                        let a = self.prim_of(&av, &lhs.ty);
+                        let b = self.prim_of(&bv, &rhs.ty);
+                        Val::Prim(self.binary_prim(*op, a, b, lhs, rhs, &e.ty, e.span))
+                    }
+                };
+                let mut subs = Vec::new();
+                if depth == 0 {
+                    // Collect meaningful operands (flatten + / - chains, capture calls).
+                    self.push_operand_subs(lhs, &av, asubs, &mut subs);
+                    self.push_operand_subs(rhs, &bv, bsubs, &mut subs);
+                } else {
+                    // At depth 1 (inside a captured `return coperture() - oneri()`), collect direct operands.
+                    if !crate::ir::is_literal_expr(lhs) {
+                        subs.push(SubExplain { text: self.fmt(lhs), val: av, ty: lhs.ty.clone(), callee: None });
+                    }
+                    if !crate::ir::is_literal_expr(rhs) {
+                        subs.push(SubExplain { text: self.fmt(rhs), val: bv, ty: rhs.ty.clone(), callee: None });
+                    }
+                }
+                (out, subs)
+            }
+            ExprKind::Local(id) if depth == 0 => {
+                let text = self.fmt(e);
+                let callee = self.frame().local_subs.get(id).cloned();
+                let v = self.expr(e);
+                let subs = if callee.is_some() {
+                    vec![SubExplain { text, val: v.clone(), ty: e.ty.clone(), callee }]
+                } else {
+                    vec![]
+                };
+                (v, subs)
+            }
+            _ => {
+                let v = self.expr(e);
+                let subs = if depth == 0 && !crate::ir::is_literal_expr(e) && !matches!(e.kind, ExprKind::Local(_)) {
+                    vec![SubExplain { text: self.fmt(e), val: v.clone(), ty: e.ty.clone(), callee: None }]
+                } else {
+                    vec![]
+                };
+                (v, subs)
+            }
+        }
+    }
+
+    fn push_operand_subs(&self, e: &Expr, v: &Val, child_subs: Vec<SubExplain>, out: &mut Vec<SubExplain>) {
+        if crate::ir::is_literal_expr(e) {
+            return;
+        }
+        if matches!(e.kind, ExprKind::Binary { op: BinOp::Add | BinOp::Sub, .. }) && !child_subs.is_empty() {
+            out.extend(child_subs);
+        } else if !child_subs.is_empty() && child_subs.len() == 1 && child_subs[0].text == self.fmt(e) {
+            out.extend(child_subs);
+        } else {
+            let callee = child_subs.into_iter().find_map(|s| s.callee);
+            out.push(SubExplain { text: self.fmt(e), val: v.clone(), ty: e.ty.clone(), callee });
+        }
+    }
 
     fn prim(&mut self, e: &Expr) -> TermId {
         let v = self.expr(e);
@@ -2484,13 +3072,18 @@ impl<'p> Ctx<'p> {
     }
 
     /// The condition of a record invariant over `fields`, evaluated in a frame of its own.
-    fn invariant_holds(&mut self, inv: &Invariant, fields: &[Val], eval_msg: bool) -> (TermId, Option<TermId>) {
+    fn invariant_holds(&mut self, inv: &'p Invariant, fields: &[Val], eval_msg: bool) -> (TermId, Option<TermId>, Option<CondExplain>) {
         let mut env = vec![None; inv.locals.len()];
         for (slot, v) in env.iter_mut().zip(fields) {
             *slot = Some(v.clone());
         }
-        self.frames.push(Frame { func: None, call: inv.span, env, rule_index: None, assume_as_guard: false });
-        let holds = self.prim(&inv.cond);
+        self.frames.push(Frame::new(None, &inv.locals, inv.span, env, false));
+        let (holds, cond_ex) = if eval_msg {
+            let (h, ex) = self.eval_cond_explain(&inv.cond, 0);
+            (h, Some(ex))
+        } else {
+            (self.prim(&inv.cond), None)
+        };
         let msg = if eval_msg {
             inv.message.as_ref().and_then(|m| {
                 let broken = self.t.not(holds);
@@ -2509,22 +3102,28 @@ impl<'p> Ctx<'p> {
             None
         };
         self.frames.pop();
-        (holds, msg)
+        (holds, msg, cond_ex)
     }
 
     /// A record built in code: breaking an invariant is an error at `span`.
     fn check_invariants(&mut self, record: RecordId, fields: &[Val], span: Span) {
         let program = self.program;
-        for inv in &program.record(record).invariants {
-            let (holds, msg) = if self.frames.len() >= MAX_INLINE {
+        let rec_info = program.record(record);
+        for inv in &rec_info.invariants {
+            let (holds, msg, cond_ex) = if self.frames.len() >= MAX_INLINE {
                 let tt = self.tt();
                 self.approx(tt, &format!("invariants checked in calls nested deeper than {MAX_INLINE}"));
-                (self.fresh_prim(&Type::Bool), None)
+                (self.fresh_prim(&Type::Bool), None, None)
             } else {
                 self.invariant_holds(inv, fields, true)
             };
             let broken = self.t.not(holds);
-            self.fail_at(ErrorKind::Invariant, span, broken, Some((record, inv.span)), msg);
+            let detail = cond_ex.map(|cond| SiteDetail::Invariant {
+                record,
+                fields: rec_info.fields.iter().zip(fields).map(|((n, ty), v)| (n.clone(), v.clone(), ty.clone())).collect(),
+                cond,
+            });
+            self.fail_at(ErrorKind::Invariant, span, broken, Some((record, inv.span)), msg, detail);
         }
     }
 
@@ -2566,7 +3165,16 @@ impl<'p> Ctx<'p> {
         let live = self.live();
         let guard = self.t.and([live, e]);
         if self.checking() && self.in_const == 0 && self.t.as_bool(guard) != Some(false) {
-            self.sites.push(Site { kind: ErrorKind::Constant, span: self.program.const_(id).span, precondition: None, invariant: None, message: None, guard, report: false });
+            self.sites.push(Site {
+                kind: ErrorKind::Constant,
+                span: self.program.const_(id).span,
+                precondition: None,
+                invariant: None,
+                message: None,
+                guard,
+                report: false,
+                detail: Some(SiteDetail::Constant { id }),
+            });
         }
         self.add_err(guard);
     }
@@ -2575,7 +3183,7 @@ impl<'p> Ctx<'p> {
         if self.checking() {
             let guard = self.live();
             if self.t.as_bool(guard) != Some(false) {
-                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, message: None, guard, report: false });
+                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, message: None, guard, report: false, detail: None });
             }
         }
         self.unknown(ty, reason)
@@ -2588,6 +3196,18 @@ impl<'p> Ctx<'p> {
         self.call_vals(id, vals, ty, span, false)
     }
 
+    fn call_captured(&mut self, id: FuncId, args: &[Expr], ty: &Type, span: Span) -> (Val, Option<CallExplain>) {
+        let vals: Vec<Val> = args.iter().map(|a| self.expr(a)).collect();
+        let prev = self.capture_next;
+        let prev_last = self.last_capture.take();
+        self.capture_next = true;
+        let v = self.call_vals(id, vals, ty, span, false);
+        self.capture_next = prev;
+        let cap = self.last_capture.take();
+        self.last_capture = prev_last;
+        (v, cap)
+    }
+
     fn call_vals(&mut self, id: FuncId, vals: Vec<Val>, ty: &Type, span: Span, assume_as_guard: bool) -> Val {
         let program = self.program;
         let f = program.func(id);
@@ -2595,7 +3215,7 @@ impl<'p> Ctx<'p> {
             let tt = self.tt();
             return self.inline(id, vals, tt, ty, span, assume_as_guard);
         }
-        let ok = self.repeals_ok(id, span);
+        let (ok, repeals) = self.repeals_ok_with_dates(id, span);
         let versions = if f.versions.is_empty() { vec![id] } else { f.versions.clone() };
         let mut taken = self.ff();
         let mut picks = Vec::with_capacity(versions.len());
@@ -2611,16 +3231,37 @@ impl<'p> Ctx<'p> {
         let guard = self.t.and([live, none]);
         if self.t.as_bool(guard) != Some(false) {
             if self.root() || (self.checking() && self.in_const == 0) {
-                self.sites.push(Site { kind: ErrorKind::Repealed, span, precondition: Some((id, f.in_force.span)), invariant: None, message: None, guard, report: self.root() });
+                self.sites.push(Site {
+                    kind: ErrorKind::Repealed,
+                    span,
+                    precondition: Some((id, f.in_force.span)),
+                    invariant: None,
+                    message: None,
+                    guard,
+                    report: self.root(),
+                    detail: Some(SiteDetail::Repealed { callee: id, repeals }),
+                });
             }
             self.add_err(guard);
         }
+        let want_capture = self.capture_next;
+        self.capture_next = false;
+        let mut combined = want_capture.then(CallExplain::default);
         let mut out = self.default(ty);
         for (v, c) in picks.into_iter().rev() {
             if self.t.as_bool(c) != Some(false) {
+                self.capture_next = want_capture;
                 let x = self.inline(v, vals.clone(), c, ty, span, assume_as_guard);
+                if let (Some(acc), Some(cap)) = (combined.as_mut(), self.last_capture.take()) {
+                    acc.rules.extend(cap.rules);
+                    acc.subs.extend(cap.subs);
+                    acc.conds.extend(cap.conds);
+                }
                 out = self.merge(c, x, out);
             }
+        }
+        if let Some(acc) = combined {
+            self.last_capture = Some(acc);
         }
         out
     }
@@ -2704,18 +3345,25 @@ impl<'p> Ctx<'p> {
 
     /// `today()` is before every repeal date of `f`; each date is a call, whose errors stop the path.
     fn repeals_ok(&mut self, f: FuncId, span: Span) -> TermId {
+        self.repeals_ok_with_dates(f, span).0
+    }
+
+    fn repeals_ok_with_dates(&mut self, f: FuncId, span: Span) -> (TermId, Vec<(FuncId, TermId)>) {
         let mut conds = Vec::new();
+        let mut dates = Vec::new();
         for r in self.program.func(f).in_force.repealed_by.clone() {
             let v = self.call(r, &[], &Type::Date, span);
             let date = self.prim_of(&v, &Type::Date);
+            dates.push((r, date));
             let today = self.today();
             conds.push(self.t.lt(today, date));
         }
-        self.t.and(conds)
+        (self.t.and(conds), dates)
     }
 
     /// Inline the body of `id` with `vals` as its parameters, entered where `cond` holds.
     fn inline(&mut self, id: FuncId, vals: Vec<Val>, cond: TermId, ty: &Type, span: Span, assume_as_guard: bool) -> Val {
+        let capture = std::mem::take(&mut self.capture_next);
         let program = self.program;
         let f = program.func(id);
         let depth = self.frames.iter().filter(|fr| fr.func == Some(id)).count();
@@ -2732,9 +3380,16 @@ impl<'p> Ctx<'p> {
                 *slot = Some(v);
             }
         }
-        self.frames.push(Frame { func: Some(id), call: span, env, rule_index: None, assume_as_guard });
+        let mut frame = Frame::new(Some(id), &f.locals, span, env, assume_as_guard);
+        if capture {
+            frame.capture = Some(CallExplain::default());
+        }
+        self.frames.push(frame);
         let (v, _) = self.scoped(cond, &f.ret, |cx| cx.block(&f.body));
-        self.frames.pop();
+        let popped = self.frames.pop();
+        if capture {
+            self.last_capture = popped.and_then(|fr| fr.capture);
+        }
         v
     }
 
@@ -2768,34 +3423,54 @@ impl<'p> Ctx<'p> {
             _ => {
                 let a = self.prim(lhs);
                 let b = self.prim(rhs);
-                match op {
-                    BinOp::Lt => self.t.lt(a, b),
-                    BinOp::Le => self.t.le(a, b),
-                    BinOp::Gt => self.t.lt(b, a),
-                    BinOp::Ge => self.t.le(b, a),
-                    BinOp::Div => {
-                        let zero = self.t.real(BigRational::zero());
-                        let is_zero = self.t.eq(b, zero);
-                        self.fail(ErrorKind::Division, span, is_zero);
-                        self.t.div(a, b)
-                    }
-                    _ => {
-                        let r = match op {
-                            BinOp::Add => self.t.add(a, b),
-                            BinOp::Sub => self.t.sub(a, b),
-                            _ => self.t.mul(a, b),
-                        };
-                        if *ty == Type::Date {
-                            let ok = self.date_in_range(r);
-                            let bad = self.t.not(ok);
-                            self.fail(ErrorKind::Date, span, bad);
-                        }
-                        r
-                    }
-                }
+                self.binary_prim(op, a, b, lhs, rhs, ty, span)
             }
         };
         Val::Prim(t)
+    }
+
+    fn binary_prim(&mut self, op: BinOp, a: TermId, b: TermId, lhs: &Expr, rhs: &Expr, ty: &Type, span: Span) -> TermId {
+        match op {
+            BinOp::Lt => self.t.lt(a, b),
+            BinOp::Le => self.t.le(a, b),
+            BinOp::Gt => self.t.lt(b, a),
+            BinOp::Ge => self.t.le(b, a),
+            BinOp::Div => {
+                let zero = self.t.real(BigRational::zero());
+                let is_zero = self.t.eq(b, zero);
+                let expr_text = self.fmt_bin(BinOp::Div, lhs, rhs);
+                let rhs_text = self.fmt(rhs);
+                self.fail_detail(
+                    ErrorKind::Division,
+                    span,
+                    is_zero,
+                    SiteDetail::Division {
+                        expr_text,
+                        lhs: Val::Prim(a),
+                        lhs_ty: lhs.ty.clone(),
+                        rhs_text,
+                        rhs: Val::Prim(b),
+                        rhs_ty: rhs.ty.clone(),
+                    },
+                );
+                self.t.div(a, b)
+            }
+            _ => {
+                let r = match op {
+                    BinOp::Add => self.t.add(a, b),
+                    BinOp::Sub => self.t.sub(a, b),
+                    _ => self.t.mul(a, b),
+                };
+                if *ty == Type::Date {
+                    let ok = self.date_in_range(r);
+                    let bad = self.t.not(ok);
+                    let (base, delta) = if lhs.ty == Type::Date { (a, b) } else { (b, a) };
+                    let op_s = if op == BinOp::Add { "+" } else { "-" };
+                    self.fail_detail(ErrorKind::Date, span, bad, SiteDetail::DateShift { op: op_s, base, delta });
+                }
+                r
+            }
+        }
     }
 
     fn concat(&mut self, a: Val, b: Val, ty: &Type) -> Val {
@@ -2864,7 +3539,13 @@ impl<'p> Ctx<'p> {
                 let hi = self.t.lt(i, len);
                 let in_range = self.t.and([lo, hi]);
                 let out = self.t.not(in_range);
-                self.fail(ErrorKind::Index, span, out);
+                let detail = SiteDetail::Index {
+                    list_text: self.fmt(base),
+                    index_text: self.fmt(index),
+                    index: i,
+                    len,
+                };
+                self.fail_detail(ErrorKind::Index, span, out, detail);
                 let mut v = self.default(ty);
                 for j in (0..items.len()).rev() {
                     let jt = self.t.int(j);
@@ -2885,7 +3566,15 @@ impl<'p> Ctx<'p> {
                 let key = self.prim_of(&k, &index.ty);
                 let (has, v) = self.lookup(&d, key, ty);
                 let missing = self.t.not(has);
-                self.fail(ErrorKind::MissingKey, span, missing);
+                let known_keys = self.literal_keys(&d).map(|ks| ks.into_iter().map(|kt| (kt, index.ty.clone())).collect());
+                let detail = SiteDetail::MissingKey {
+                    dict_text: self.fmt(base),
+                    key_text: self.fmt(index),
+                    key: Val::Prim(key),
+                    key_ty: index.ty.clone(),
+                    known_keys,
+                };
+                self.fail_detail(ErrorKind::MissingKey, span, missing, detail);
                 v
             }
             _ => self.unknown(ty, "internal: indexing a value that is not a list or dict"),
@@ -3007,6 +3696,20 @@ impl<'p> Ctx<'p> {
 
     #[allow(clippy::too_many_arguments)]
     fn aggregate(&mut self, agg: Agg, iter: &Iter, cond: Option<&Expr>, elem: &Expr, ty: &Type, span: Span) -> Val {
+        self.aggregate_with_explain(agg, iter, cond, elem, ty, span, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn aggregate_with_explain(
+        &mut self,
+        agg: Agg,
+        iter: &Iter,
+        cond: Option<&Expr>,
+        elem: &Expr,
+        ty: &Type,
+        span: Span,
+        mut all_items: Option<&mut Vec<AllItem>>,
+    ) -> Val {
         let SymIter { len, slots, stand_in, exact, past_reason } = self.eval_iter(iter);
         let p = self.path;
         let sort = sort_of(ty);
@@ -3064,7 +3767,26 @@ impl<'p> Ctx<'p> {
                 continue;
             }
             self.path = self.t.and([p, sel]);
-            let e = self.prim(elem);
+            let e = if agg == Agg::All
+                && let Some(items_out) = all_items.as_deref_mut()
+            {
+                let (e, ex) = self.eval_cond_explain(elem, 0);
+                let bound: Vec<(String, Val, Type)> = bindings
+                    .iter()
+                    .map(|(var, val)| {
+                        let (name, vty) = self
+                            .frames
+                            .last()
+                            .and_then(|fr| fr.locals.get(var.0 as usize))
+                            .map_or(("?".into(), Type::Unit), |l| (l.name.clone(), l.ty.clone()));
+                        (name, val.clone(), vty)
+                    })
+                    .collect();
+                items_out.push(AllItem { bindings: bound, active: sel, elem_val: e, elem: ex });
+                e
+            } else {
+                self.prim(elem)
+            };
             self.path = p;
             match agg {
                 Agg::Sum => {
@@ -3125,7 +3847,8 @@ impl<'p> Ctx<'p> {
                 self.path = p;
                 let nf = self.t.not(found);
                 let maybe_empty = self.t.and([nf, beyond]);
-                self.fail(ErrorKind::Empty, span, maybe_empty);
+                let op = if agg == Agg::Min { "min" } else { "max" };
+                self.fail_detail(ErrorKind::Empty, span, maybe_empty, SiteDetail::Empty { op, filtered: cond.is_some(), source_len: Some(len) });
             }
             self.tentative -= 1;
             self.path = p;
@@ -3145,7 +3868,8 @@ impl<'p> Ctx<'p> {
             let nf = self.t.not(found);
             let nb = self.t.not(beyond);
             let empty = self.t.and([nf, nb]);
-            self.fail(ErrorKind::Empty, span, empty);
+            let op = if agg == Agg::Min { "min" } else { "max" };
+            self.fail_detail(ErrorKind::Empty, span, empty, SiteDetail::Empty { op, filtered: cond.is_some(), source_len: Some(len) });
         }
         if agg == Agg::Collect {
             return Val::List { len: acc, items: Arc::new(collected), exact };
@@ -3201,7 +3925,7 @@ impl<'p> Ctx<'p> {
             self.expr(elem);
             if default.is_none() {
                 self.path = p;
-                self.fail(ErrorKind::Empty, span, reached);
+                self.fail_detail(ErrorKind::Empty, span, reached, SiteDetail::Empty { op: "next", filtered: cond.is_some(), source_len: Some(len) });
             }
             self.tentative -= 1;
             self.path = p;
@@ -3212,7 +3936,7 @@ impl<'p> Ctx<'p> {
             let nf = self.t.not(found);
             let nb = self.t.not(beyond);
             let empty = self.t.and([nf, nb]);
-            self.fail(ErrorKind::Empty, span, empty);
+            self.fail_detail(ErrorKind::Empty, span, empty, SiteDetail::Empty { op: "next", filtered: cond.is_some(), source_len: Some(len) });
         }
         result
     }
@@ -3252,7 +3976,8 @@ impl<'p> Ctx<'p> {
             self.path = p;
             let nf = self.t.not(found);
             let maybe_empty = self.t.and([nf, beyond]);
-            self.fail(ErrorKind::Empty, span, maybe_empty);
+            let op = if is_max { "max" } else { "min" };
+            self.fail_detail(ErrorKind::Empty, span, maybe_empty, SiteDetail::Empty { op, filtered: false, source_len: Some(len) });
             self.tentative -= 1;
             let u = self.fresh(ty);
             best_val = self.merge(beyond, u, best_val);
@@ -3260,7 +3985,8 @@ impl<'p> Ctx<'p> {
         let nf = self.t.not(found);
         let nb = self.t.not(beyond);
         let empty = self.t.and([nf, nb]);
-        self.fail(ErrorKind::Empty, span, empty);
+        let op = if is_max { "max" } else { "min" };
+        self.fail_detail(ErrorKind::Empty, span, empty, SiteDetail::Empty { op, filtered: false, source_len: Some(len) });
         best_val
     }
 
@@ -3413,7 +4139,7 @@ impl<'p> Ctx<'p> {
                 let d = self.arg(args, 2, &Type::Int);
                 let valid = self.valid_date(y, m, d);
                 let bad = self.t.not(valid);
-                self.fail(ErrorKind::Date, span, bad);
+                self.fail_detail(ErrorKind::Date, span, bad, SiteDetail::DateInvalid { y, m, d });
                 // Cache only true calendar triples, including on branches where the
                 // constructor failed. Its value there is unobservable, so use the epoch.
                 // Any year has a true triple: only the month and day decide (constant ones fold).
@@ -3435,7 +4161,7 @@ impl<'p> Ctx<'p> {
                 let low = self.t.lt(n, min);
                 let high = self.t.lt(max, n);
                 let bad = self.t.or([low, high]);
-                self.fail(ErrorKind::Range, span, bad);
+                self.fail_detail(ErrorKind::Range, span, bad, SiteDetail::Range { op: "add_months", values: vec![("months".into(), n)] });
                 self.add_months(date, n, span)
             }
             Builtin::MonthsBetween => {
@@ -3594,7 +4320,11 @@ impl<'p> Ctx<'p> {
         let (Some(xe), Some(xse)) = (args.first(), args.get(1)) else { return self.unknown(&Type::Bool, "internal: `in` without operands") };
         let x = self.expr(xe);
         let xs = self.expr(xse);
-        let found = match (self.force(&xs), &xse.ty) {
+        self.membership_vals(x, xs, &xe.ty, &xse.ty)
+    }
+
+    fn membership_vals(&mut self, x: Val, xs: Val, x_ty: &Type, xs_ty: &Type) -> Val {
+        let found = match (self.force(&xs), xs_ty) {
             (Val::List { len, items, exact }, _) => {
                 let mut found = self.ff();
                 for (j, item) in items.iter().enumerate() {
@@ -3618,7 +4348,7 @@ impl<'p> Ctx<'p> {
                 found
             }
             (Val::Dict(d), Type::Dict(_, vty)) => {
-                let key = self.prim_of(&x, &xe.ty);
+                let key = self.prim_of(&x, x_ty);
                 self.lookup(&d, key, vty).0
             }
             _ => return self.unknown(&Type::Bool, "internal: `in` of a value that is not a list or dict"),
@@ -3662,7 +4392,12 @@ impl<'p> Ctx<'p> {
         let below = self.t.lt(digits, lo);
         let above = self.t.lt(hi, digits);
         let bad = self.t.or([below, above]);
-        self.fail(ErrorKind::Range, span, bad);
+        let op_name = match op {
+            Builtin::Floor => "floor",
+            Builtin::Ceil => "ceil",
+            _ => "round",
+        };
+        self.fail_detail(ErrorKind::Range, span, bad, SiteDetail::Range { op: op_name, values: vec![("digits".into(), digits)] });
         let Some(d) = self.t.as_num(digits).map(|d| d.to_integer()) else {
             return self.unknown(ty, "rounding with digits that are not a constant");
         };
@@ -3709,7 +4444,7 @@ impl<'p> Ctx<'p> {
         let len = self.t.ite(lt, diff, zero);
         let max = self.t.int(MAX_RANGE);
         let too_long = self.t.lt(max, len);
-        self.fail(ErrorKind::Range, span, too_long);
+        self.fail_detail(ErrorKind::Range, span, too_long, SiteDetail::Range { op: "range", values: vec![("start".into(), a), ("stop".into(), b), ("len".into(), len)] });
         if let Some(n) = self.t.as_num(len).and_then(|n| n.to_integer().to_usize())
             && n <= EXACT_RANGE
         {
@@ -3824,7 +4559,7 @@ impl<'p> Ctx<'p> {
         let bad = t.or([low, high]);
         let m2 = t.imod(total, 12);
         let m2 = t.add_int(m2, 1);
-        self.fail(ErrorKind::Date, span, bad);
+        self.fail_detail(ErrorKind::Date, span, bad, SiteDetail::DateShift { op: "add_months", base: date, delta: n });
         let dim = self.t.days_in_month(y2, m2);
         let shorter = self.t.lt(dim, d);
         let d2 = self.t.ite(shorter, dim, d);
@@ -4399,51 +5134,587 @@ impl SymFunc {
     /// A computed value (a rule's result) in the model.
     pub fn render_val(&self, program: &Program, model: &mut Model, v: &Val, ty: &Type) -> String {
         match (v, ty) {
-            (Val::Prim(t), _) => {
-                let m = model.eval(&self.terms, *t);
-                render_prim(program, ty, m.as_ref(), self.currency)
-            }
+            (Val::Prim(t), _) => match model.eval_default(&self.terms, *t) {
+                Some(m) => render_prim(program, ty, Some(&m), self.currency),
+                None => "?".into(),
+            },
             (Val::Record(fields), Type::Record(id)) => {
                 let info = program.record(*id);
                 let parts: Vec<String> =
                     info.fields.iter().zip(fields.iter()).map(|((f, fty), fv)| format!("{f}={}", self.render_val(program, model, fv, fty))).collect();
                 format!("{}({})", info.name, parts.join(", "))
             }
-            (Val::Opt { some, inner }, Type::Optional(ity)) => match (model.bool(&self.terms, *some), inner) {
+            (Val::Opt { some, inner }, Type::Optional(ity)) => match (model.bool_default(&self.terms, *some), inner) {
                 (Some(true), Some(x)) => self.render_val(program, model, x, ity),
                 _ => "None".into(),
             },
             (Val::List { len, items, .. }, Type::List(ety)) => {
-                let n = match model.eval(&self.terms, *len) {
+                let n = match model.eval_default(&self.terms, *len) {
                     Some(MVal::Num(n)) => n.to_integer().to_usize().unwrap_or(0),
                     _ => 0,
                 };
                 let shown: Vec<String> = items.iter().take(n).map(|x| self.render_val(program, model, x, ety)).collect();
                 if n > items.len() { format!("[{}, ...]", shown.join(", ")) } else { format!("[{}]", shown.join(", ")) }
             }
+            (Val::Dict(d), Type::Dict(kty, vty)) => self.render_dict(program, model, d, kty, vty),
             (Val::Input(i), _) => {
-                let args: Option<Vec<MVal>> = i.args.iter().map(|a| model.eval(&self.terms, *a)).collect();
+                let args: Option<Vec<MVal>> = i.args.iter().map(|a| model.eval_default(&self.terms, *a)).collect();
                 match args {
                     Some(args) => self.render_input(program, model, &i.name, &args, &i.ty),
                     None => "?".into(),
                 }
             }
-            (Val::Ite(c, a, b), _) => match model.bool(&self.terms, *c) {
+            (Val::Ite(c, a, b), _) => match model.bool_default(&self.terms, *c) {
                 Some(true) => self.render_val(program, model, a, ty),
                 Some(false) => self.render_val(program, model, b, ty),
                 None => "?".into(),
             },
             (Val::Unit, _) => "None".into(),
             (Val::Norm(n), _) => {
-                let kind = model.eval(&self.terms, n.kind);
-                let action = model.eval(&self.terms, n.action);
-                let by_some = model.eval(&self.terms, n.by_some);
-                let by_val = model.eval(&self.terms, n.by_val);
-                let status = model.eval(&self.terms, n.status);
+                let kind = model.eval_default(&self.terms, n.kind);
+                let action = model.eval_default(&self.terms, n.action);
+                let by_some = model.eval_default(&self.terms, n.by_some);
+                let by_val = model.eval_default(&self.terms, n.by_val);
+                let status = model.eval_default(&self.terms, n.status);
                 render_sym_norm(program, kind.as_ref(), action.as_ref(), by_some.as_ref(), by_val.as_ref(), status.as_ref(), self.currency)
             }
             _ => "?".into(),
         }
+    }
+
+    fn render_dict(&self, program: &Program, model: &mut Model, d: &Dict, kty: &Type, vty: &Type) -> String {
+        match d {
+            Dict::Empty => "{}".into(),
+            Dict::Entries(entries) => {
+                let mut pairs: Vec<(String, String)> = Vec::new();
+                for (k, v) in entries {
+                    let ks = match model.eval_default(&self.terms, *k) {
+                        Some(m) => render_prim(program, kty, Some(&m), self.currency),
+                        None => "?".into(),
+                    };
+                    let vs = self.render_val(program, model, v, vty);
+                    if let Some(slot) = pairs.iter_mut().find(|(ek, _)| *ek == ks) {
+                        slot.1 = vs;
+                    } else {
+                        pairs.push((ks, vs));
+                    }
+                }
+                let shown: Vec<String> = pairs.into_iter().map(|(k, v)| format!("{k}: {v}")).collect();
+                format!("{{{}}}", shown.join(", "))
+            }
+            Dict::Input { name, args, .. } => {
+                let a: Option<Vec<MVal>> = args.iter().map(|x| model.eval_default(&self.terms, *x)).collect();
+                match a {
+                    Some(a) => self.render_input(program, model, name, &a, &Type::Dict(Box::new(kty.clone()), Box::new(vty.clone()))),
+                    None => "?".into(),
+                }
+            }
+            Dict::Ite(c, a, b) => match model.bool_default(&self.terms, *c) {
+                Some(true) => self.render_dict(program, model, a, kty, vty),
+                Some(false) => self.render_dict(program, model, b, kty, vty),
+                None => "?".into(),
+            },
+        }
+    }
+
+    /// Human-readable explanation notes for a failed `Site`, evaluated on Z3's witness model.
+    pub fn explain_site(&self, program: &Program, site: &Site, model: &mut Model) -> Vec<String> {
+        let Some(detail) = &site.detail else { return vec![] };
+        match detail {
+            SiteDetail::Condition(cond) => self.render_cond_failure(program, cond, model).into_iter().collect(),
+            SiteDetail::Precondition { callee, args, cond } => {
+                let mut notes = Vec::new();
+                let fn_name = &program.func(*callee).name;
+                let rendered_args: Vec<String> = args
+                    .iter()
+                    .map(|(n, v, ty)| format!("{n}={}", crate::ir::truncate_text(&self.render_val(program, model, v, ty), 80)))
+                    .collect();
+                if let Some(reason) = self.render_cond_failure(program, cond, model) {
+                    let indented = reason.replace('\n', "\n  ");
+                    notes.push(format!("call: {fn_name}({})\n  {indented}", rendered_args.join(", ")));
+                } else {
+                    notes.push(format!("call: {fn_name}({})", rendered_args.join(", ")));
+                }
+                notes
+            }
+            SiteDetail::Invariant { record, fields, cond } => {
+                let mut notes = Vec::new();
+                let rec_name = &program.record(*record).name;
+                let rendered_fields: Vec<String> = fields
+                    .iter()
+                    .map(|(n, v, ty)| format!("{n}={}", crate::ir::truncate_text(&self.render_val(program, model, v, ty), 80)))
+                    .collect();
+                if let Some(reason) = self.render_cond_failure(program, cond, model) {
+                    let indented = reason.replace('\n', "\n  ");
+                    notes.push(format!("record: {rec_name}({})\n  {indented}", rendered_fields.join(", ")));
+                } else {
+                    notes.push(format!("record: {rec_name}({})", rendered_fields.join(", ")));
+                }
+                notes
+            }
+            SiteDetail::Division { expr_text, lhs, lhs_ty, rhs_text, rhs, rhs_ty } => {
+                let lv = self.render_val(program, model, lhs, lhs_ty);
+                let rv = self.render_val(program, model, rhs, rhs_ty);
+                let vals = format!("{lv} / {rv}");
+                if *expr_text == vals {
+                    vec![format!("division: {vals}")]
+                } else if *rhs_text == rv {
+                    vec![format!("division: {expr_text} -> {vals}")]
+                } else {
+                    vec![format!("division: {expr_text} -> {vals} ({rhs_text} = {rv})")]
+                }
+            }
+            SiteDetail::MissingKey { dict_text, key_text, key, key_ty, known_keys } => {
+                let kv = self.render_val(program, model, key, key_ty);
+                let mut line = if *key_text == kv {
+                    format!("missing key: {dict_text}[{kv}]")
+                } else {
+                    format!("missing key: {dict_text}[{kv}] ({key_text} = {kv})")
+                };
+                if let Some(ks) = known_keys {
+                    if ks.is_empty() {
+                        line.push_str(" (dict is empty)");
+                    } else {
+                        let shown: Vec<String> = ks
+                            .iter()
+                            .take(6)
+                            .map(|(kt, ty)| self.render_val(program, model, &Val::Prim(*kt), ty))
+                            .collect();
+                        let more = if ks.len() > 6 { format!(", ... ({} more)", ks.len() - 6) } else { String::new() };
+                        line.push_str(&format!(" (available keys: {}{more})", shown.join(", ")));
+                    }
+                }
+                vec![line]
+            }
+            SiteDetail::Index { list_text, index_text, index, len } => {
+                let iv = self.render_val(program, model, &Val::Prim(*index), &Type::Int);
+                let lv = self.render_val(program, model, &Val::Prim(*len), &Type::Int);
+                if *index_text == iv {
+                    vec![format!("index {iv} is out of range for `{list_text}` (length {lv})")]
+                } else {
+                    vec![format!("index {index_text} = {iv} is out of range for `{list_text}` (length {lv})")]
+                }
+            }
+            SiteDetail::Empty { op, filtered, source_len } => {
+                let len_s = source_len.map(|l| self.render_val(program, model, &Val::Prim(l), &Type::Int));
+                let msg = match (filtered, len_s.as_deref()) {
+                    (true, Some("0")) => format!("{op}(...) received an empty sequence (source has 0 items)"),
+                    (true, Some(n)) => format!("{op}(...) received an empty sequence (0 of {n} items matched the filter)"),
+                    (false, Some(n)) => format!("{op}(...) received an empty sequence (length {n})"),
+                    _ => format!("{op}(...) received an empty sequence"),
+                };
+                vec![msg]
+            }
+            SiteDetail::DateInvalid { y, m, d } => {
+                let ys = self.render_val(program, model, &Val::Prim(*y), &Type::Int);
+                let ms = self.render_val(program, model, &Val::Prim(*m), &Type::Int);
+                let ds = self.render_val(program, model, &Val::Prim(*d), &Type::Int);
+                vec![format!("invalid date: date({ys}, {ms}, {ds})")]
+            }
+            SiteDetail::DateShift { op, base, delta } => {
+                let bs = self.render_val(program, model, &Val::Prim(*base), &Type::Date);
+                let ds = self.render_val(program, model, &Val::Prim(*delta), &Type::Int);
+                let text = if *op == "add_months" {
+                    format!("date out of range: add_months({bs}, {ds}) leaves years -9999..=9999")
+                } else {
+                    format!("date out of range: {bs} {op} {ds} days leaves years -9999..=9999")
+                };
+                vec![text]
+            }
+            SiteDetail::Range { op, values } => {
+                let mut get = |i: usize| values.get(i).map(|(_, t)| self.render_val(program, model, &Val::Prim(*t), &Type::Int)).unwrap_or_else(|| "?".into());
+                let text = match *op {
+                    "range" => format!("range({}, {}) has {} elements (maximum is {MAX_RANGE})", get(0), get(1), get(2)),
+                    "add_months" => format!("add_months shift {} is outside -{}..={}", get(0), value::MAX_MONTH_SHIFT, value::MAX_MONTH_SHIFT),
+                    other => format!("{other} digits = {} is outside -{}..={}", get(0), value::MAX_ROUND_DIGITS, value::MAX_ROUND_DIGITS),
+                };
+                vec![text]
+            }
+            SiteDetail::Repealed { callee, repeals } => {
+                let today_s = self.terms.find_var(TODAY).map(|t| self.render_val(program, model, &Val::Prim(t), &Type::Date));
+                let today_days = self.terms.find_var(TODAY).and_then(|t| model.eval_default(&self.terms, t)).and_then(|v| match v {
+                    MVal::Num(r) => r.to_integer().to_i64(),
+                    _ => None,
+                });
+                for (rep_fn, rep_term) in repeals {
+                    if let (Some(td), Some(MVal::Num(rd))) = (today_days, model.eval_default(&self.terms, *rep_term))
+                        && let Some(rd) = rd.to_integer().to_i64()
+                        && rd <= td
+                    {
+                        return vec![format!(
+                            "on {}, `{}` is repealed from {} by `{}`",
+                            value::format_date(td),
+                            program.func(*callee).name,
+                            value::format_date(rd),
+                            program.func(*rep_fn).qualified
+                        )];
+                    }
+                }
+                if let Some(ts) = today_s {
+                    let f = program.func(*callee);
+                    let versions = if f.versions.is_empty() { vec![*callee] } else { f.versions.clone() };
+                    let windows: Vec<String> = versions.iter().map(|v| program.func(*v).in_force.describe()).collect();
+                    vec![format!("on {ts}, `{}` is not in force (in force {})", f.name, windows.join(", "))]
+                } else {
+                    vec![]
+                }
+            }
+            SiteDetail::RuleGroup { func, is_conflict, args, rules, ret } => {
+                let fn_name = &program.func(*func).name;
+                let rendered_args: Vec<String> = args
+                    .iter()
+                    .map(|(n, v, ty)| format!("{n}={}", crate::ir::truncate_text(&self.render_val(program, model, v, ty), 80)))
+                    .collect();
+                let header = format!("in {fn_name}({})", rendered_args.join(", "));
+                if *is_conflict {
+                    let remaining: Vec<&RuleSite> = rules.iter().filter(|r| model.bool_default(&self.terms, r.remaining) == Some(true)).collect();
+                    if remaining.is_empty() {
+                        let app: Vec<String> = rules
+                            .iter()
+                            .filter(|r| model.bool_default(&self.terms, r.applicable) == Some(true))
+                            .map(|r| format!("{:?}", r.cite))
+                            .collect();
+                        vec![format!("{header}: every applicable rule is beaten ({})", app.join(", "))]
+                    } else {
+                        let mut lines = vec![format!("{header}: conflicting rules:")];
+                        for r in remaining {
+                            let val = r.value.as_ref().map_or_else(|| "?".into(), |v| self.render_val(program, model, v, ret));
+                            match &r.quote {
+                                Some(q) => lines.push(format!("  {:?} gives {val}: {:?}", r.cite, crate::ir::truncate_text(q, 90))),
+                                None => lines.push(format!("  {:?} gives {val}", r.cite)),
+                            }
+                        }
+                        vec![lines.join("\n")]
+                    }
+                } else {
+                    let cites: Vec<String> = rules.iter().map(|r| format!("{:?}", r.cite)).collect();
+                    vec![format!("{header}: no rule applies (considered {})", cites.join(", "))]
+                }
+            }
+            SiteDetail::Constant { id } => {
+                vec![format!("constant `{}` failed to evaluate", program.const_(*id).name)]
+            }
+        }
+    }
+
+    /// Quotes and beating-cycle notes for a standalone rule-group conflict.
+    pub fn explain_conflict(&self, group: &GroupSite, model: &mut Model) -> Vec<String> {
+        let mut notes = Vec::new();
+        let remaining: Vec<usize> = (0..group.rules.len())
+            .filter(|&i| model.bool_default(&self.terms, group.rules[i].remaining) == Some(true))
+            .collect();
+        if remaining.is_empty() {
+            let applicable: Vec<usize> = (0..group.rules.len())
+                .filter(|&i| model.bool_default(&self.terms, group.rules[i].applicable) == Some(true))
+                .collect();
+            let mut edges = Vec::new();
+            for &j in &applicable {
+                for &i in &applicable {
+                    if j != i && group.rules[j].beats.contains(&i) {
+                        edges.push(format!("{:?} beats {:?}", group.rules[j].cite, group.rules[i].cite));
+                    }
+                }
+            }
+            if !edges.is_empty() {
+                notes.push(format!("beating cycle: {}", edges.join(", ")));
+            }
+        } else {
+            let quotes: Vec<String> = remaining
+                .iter()
+                .filter_map(|&i| {
+                    let r = &group.rules[i];
+                    let q = r.quote.as_deref()?;
+                    Some(format!("  {:?}: {:?}", r.cite, crate::ir::truncate_text(q, 100)))
+                })
+                .collect();
+            if !quotes.is_empty() {
+                notes.push(format!("quotes:\n{}", quotes.join("\n")));
+            }
+        }
+        notes
+    }
+
+    /// Explain why no rule of `group` applied on the gap witness.
+    pub fn explain_gap(&self, program: &Program, group: &GroupSite, model: &mut Model) -> Option<String> {
+        const MAX_SHOWN: usize = 8;
+        let rules: Vec<&RuleSite> = group.rules.iter().filter(|r| !r.is_else).collect();
+        if rules.is_empty() {
+            return None;
+        }
+        let mut lines = vec!["rules did not apply:".to_string()];
+        for r in rules.iter().take(MAX_SHOWN) {
+            let detail = r
+                .cond_explain
+                .as_ref()
+                .and_then(|ex| self.render_cond_brief(program, ex, model))
+                .or_else(|| r.cond_text.clone());
+            match detail {
+                Some(d) => lines.push(format!("  {:?}: {d}", r.cite)),
+                None => lines.push(format!("  {:?}", r.cite)),
+            }
+        }
+        if rules.len() > MAX_SHOWN {
+            lines.push(format!("  ... and {} more rules", rules.len() - MAX_SHOWN));
+        }
+        Some(lines.join("\n"))
+    }
+
+    /// One-line summary of why a condition evaluated to False (for gap rules and nested calls).
+    fn render_cond_brief(&self, program: &Program, cond: &CondExplain, model: &mut Model) -> Option<String> {
+        match cond {
+            CondExplain::And { lhs, rhs, lhs_val } => {
+                if model.bool_default(&self.terms, *lhs_val) == Some(false) {
+                    self.render_cond_brief(program, lhs, model)
+                } else {
+                    self.render_cond_brief(program, rhs, model)
+                }
+            }
+            CondExplain::Or { lhs, rhs } => {
+                let l = self.render_cond_brief(program, lhs, model);
+                let r = self.render_cond_brief(program, rhs, model);
+                match (l, r) {
+                    (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+                    (a, b) => a.or(b),
+                }
+            }
+            CondExplain::Not { text, inner_val, .. } => {
+                let v = model.bool_default(&self.terms, *inner_val)?;
+                Some(format!("{text} = {}", if v { "True" } else { "False" }))
+            }
+            CondExplain::Cmp { op, lhs_text, lhs, lhs_ty, rhs_text, rhs, rhs_ty, .. } => {
+                let lv = self.render_val(program, model, lhs, lhs_ty);
+                let rv = self.render_val(program, model, rhs, rhs_ty);
+                let sym = op.symbol();
+                if lhs_text == &lv && rhs_text == &rv {
+                    Some(format!("{lv} {sym} {rv} is False"))
+                } else {
+                    Some(format!("{lhs_text} {sym} {rhs_text} -> {lv} {sym} {rv} is False"))
+                }
+            }
+            CondExplain::In { x_text, x, x_ty, xs_text, xs, xs_ty } => {
+                let xv = self.render_val(program, model, x, x_ty);
+                let xsv = crate::ir::truncate_text(&self.render_val(program, model, xs, xs_ty), 80);
+                Some(format!("{x_text} ({xv}) not in {xs_text} ({xsv})"))
+            }
+            CondExplain::All { text, items } => {
+                for item in items {
+                    if model.bool_default(&self.terms, item.active) == Some(true)
+                        && model.bool_default(&self.terms, item.elem_val) == Some(false)
+                    {
+                        let bs: Vec<String> = item
+                            .bindings
+                            .iter()
+                            .map(|(n, v, ty)| format!("{n} = {}", crate::ir::truncate_text(&self.render_val(program, model, v, ty), 60)))
+                            .collect();
+                        let inner = self.render_cond_brief(program, &item.elem, model).unwrap_or_else(|| "False".into());
+                        return Some(format!("for {}: {inner}", bs.join(", ")));
+                    }
+                }
+                Some(format!("{text} is False"))
+            }
+            CondExplain::Atom { text, val, .. } => {
+                let v = model.bool_default(&self.terms, *val)?;
+                Some(format!("{text} = {}", if v { "True" } else { "False" }))
+            }
+        }
+    }
+
+    /// Rich explanation of why a top-level condition (`assert`, `assume`, `invariant`) evaluated to False.
+    fn render_cond_failure(&self, program: &Program, cond: &CondExplain, model: &mut Model) -> Option<String> {
+        match cond {
+            CondExplain::And { lhs, rhs, lhs_val } => {
+                if model.bool_default(&self.terms, *lhs_val) == Some(false) {
+                    self.render_cond_failure(program, lhs, model)
+                } else {
+                    self.render_cond_failure(program, rhs, model)
+                }
+            }
+            CondExplain::Or { lhs, rhs } => {
+                let mut parts = Vec::new();
+                self.collect_false_disjuncts(program, lhs, model, &mut parts);
+                self.collect_false_disjuncts(program, rhs, model, &mut parts);
+                if parts.is_empty() {
+                    None
+                } else {
+                    let mut out = String::from("failed:");
+                    for p in parts {
+                        out.push_str("\n  ");
+                        out.push_str(&p);
+                    }
+                    Some(out)
+                }
+            }
+            CondExplain::Not { text, inner, inner_val } => {
+                if model.bool_default(&self.terms, *inner_val) != Some(true) {
+                    return None;
+                }
+                match inner.as_ref() {
+                    CondExplain::Cmp { op, lhs_text, lhs, lhs_ty, rhs_text, rhs, rhs_ty, .. } => {
+                        let lv = self.render_val(program, model, lhs, lhs_ty);
+                        let rv = self.render_val(program, model, rhs, rhs_ty);
+                        Some(format!("failed: not ({lhs_text} {} {rhs_text}) -> {lv} {} {rv} is True", op.symbol(), op.symbol()))
+                    }
+                    CondExplain::Atom { callee: Some(cap), .. } => {
+                        let mut out = format!("failed: {text} = True");
+                        if let Some(extra) = self.format_call_explain(program, cap, model) {
+                            out.push_str(&format!(" ({extra})"));
+                        }
+                        Some(out)
+                    }
+                    _ => Some(format!("failed: {text} = True")),
+                }
+            }
+            CondExplain::Cmp { op, lhs_text, lhs, lhs_ty, lhs_subs, rhs_text, rhs, rhs_ty, rhs_subs } => {
+                let lv = self.render_val(program, model, lhs, lhs_ty);
+                let rv = self.render_val(program, model, rhs, rhs_ty);
+                let sym = op.symbol();
+                let header = if *lhs_text == lv && *rhs_text == rv {
+                    format!("failed: {lv} {sym} {rv} is False")
+                } else {
+                    format!("failed: {lhs_text} {sym} {rhs_text} -> {lv} {sym} {rv} is False")
+                };
+                let mut lines = vec![header];
+                let mut seen = HashSet::new();
+                for sub in lhs_subs.iter().chain(rhs_subs.iter()) {
+                    if let Some(line) = self.format_sub_explain(program, sub, lhs_text, rhs_text, model, &mut seen) {
+                        lines.push(format!("  {line}"));
+                    }
+                }
+                Some(lines.join("\n"))
+            }
+            CondExplain::In { x_text, x, x_ty, xs_text, xs, xs_ty } => {
+                let xv = self.render_val(program, model, x, x_ty);
+                let xsv = crate::ir::truncate_text(&self.render_val(program, model, xs, xs_ty), 120);
+                Some(format!("failed: {x_text} in {xs_text} -> {xv} not in {xsv}"))
+            }
+            CondExplain::All { text, items } => {
+                for item in items {
+                    if model.bool_default(&self.terms, item.active) == Some(true)
+                        && model.bool_default(&self.terms, item.elem_val) == Some(false)
+                    {
+                        let bs: Vec<String> = item
+                            .bindings
+                            .iter()
+                            .map(|(n, v, ty)| format!("{n} = {}", crate::ir::truncate_text(&self.render_val(program, model, v, ty), 80)))
+                            .collect();
+                        let inner = self.render_cond_failure(program, &item.elem, model);
+                        return Some(match inner {
+                            Some(d) => {
+                                let d = d.strip_prefix("failed: ").unwrap_or(&d);
+                                format!("failed for {}: {d}", bs.join(", "))
+                            }
+                            None => format!("failed for {}", bs.join(", ")),
+                        });
+                    }
+                }
+                Some(format!("failed: {text} is False"))
+            }
+            CondExplain::Atom { text, val, callee } => {
+                let v = model.bool_default(&self.terms, *val)?;
+                if v {
+                    return None;
+                }
+                let mut lines = vec![format!("failed: {text} = False")];
+                if let Some(cap) = callee {
+                    if let Some(extra) = self.format_call_explain(program, cap, model) {
+                        lines.push(format!("  {extra}"));
+                    }
+                    for (guard, inner_cond) in &cap.conds {
+                        if model.bool_default(&self.terms, *guard) == Some(true)
+                            && let Some(why) = self.render_cond_brief(program, inner_cond, model)
+                        {
+                            lines.push(format!("  {why}"));
+                            break;
+                        }
+                    }
+                }
+                Some(lines.join("\n"))
+            }
+        }
+    }
+
+    fn collect_false_disjuncts(&self, program: &Program, cond: &CondExplain, model: &mut Model, out: &mut Vec<String>) {
+        match cond {
+            CondExplain::Or { lhs, rhs } => {
+                self.collect_false_disjuncts(program, lhs, model, out);
+                self.collect_false_disjuncts(program, rhs, model, out);
+            }
+            _ => {
+                if let Some(b) = self.render_cond_brief(program, cond, model) {
+                    out.push(b);
+                }
+            }
+        }
+    }
+
+    fn format_sub_explain(
+        &self,
+        program: &Program,
+        sub: &SubExplain,
+        lhs_text: &str,
+        rhs_text: &str,
+        model: &mut Model,
+        seen: &mut HashSet<String>,
+    ) -> Option<String> {
+        let val = crate::ir::truncate_text(&self.render_val(program, model, &sub.val, &sub.ty), 80);
+        let extra = sub.callee.as_ref().and_then(|cap| self.format_call_explain(program, cap, model));
+        // Skip plain parameter/literal duplicates or whole-operand repeats that carry no extra breakdown.
+        if extra.is_none()
+            && (sub.text == val
+                || sub.text == lhs_text
+                || sub.text == rhs_text
+                || self.params.iter().any(|(p, _)| p == &sub.text))
+        {
+            return None;
+        }
+        let key = format!("{}={val}", sub.text);
+        if !seen.insert(key) {
+            return None;
+        }
+        Some(match extra {
+            Some(ex) => format!("{} = {val} ({ex})", sub.text),
+            None => format!("{} = {val}", sub.text),
+        })
+    }
+
+    fn format_call_explain(&self, program: &Program, cap: &CallExplain, model: &mut Model) -> Option<String> {
+        let mut parts = Vec::new();
+        // Winning rules of the called function (with short quote when present).
+        let winners: Vec<String> = cap
+            .rules
+            .iter()
+            .filter(|r| model.bool_default(&self.terms, r.remaining) == Some(true))
+            .map(|r| match &r.quote {
+                Some(q) => format!("by {:?}: {:?}", r.cite, crate::ir::truncate_text(q, 70)),
+                None => format!("by {:?}", r.cite),
+            })
+            .collect();
+        if !winners.is_empty() {
+            parts.push(winners.join(", "));
+        }
+        // Locals or return sub-expressions evaluated inside the called function.
+        let mut seen = HashSet::new();
+        let mut sub_parts = Vec::new();
+        for (guard, name, val, ty) in &cap.subs {
+            if model.bool_default(&self.terms, *guard) == Some(true) && seen.insert(name.clone()) {
+                let v = crate::ir::truncate_text(&self.render_val(program, model, val, ty), 60);
+                if name != &v {
+                    sub_parts.push(format!("{name} = {v}"));
+                }
+            }
+        }
+        if !sub_parts.is_empty() {
+            parts.push(sub_parts.join(", "));
+        }
+        if parts.is_empty() { None } else { Some(parts.join("; ")) }
+    }
+}
+
+fn expr_has_call(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Call { .. } => true,
+        ExprKind::Field { base, .. } | ExprKind::Unwrap(base) => expr_has_call(base),
+        _ => false,
     }
 }
 

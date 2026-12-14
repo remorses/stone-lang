@@ -463,7 +463,7 @@ impl<'a> Checker<'a> {
                 for n in &imp.names {
                     let Some(&(def, _)) = self.own[ti].get(&n.name) else {
                         let mut d = Diagnostic::error("name", format!("module `{path}` has no `{}`", n.name), n.span);
-                        if path.starts_with("codex.")
+                        if path.starts_with("std.")
                             && let Some(name) = self.own[ti].keys().min_by_key(|name| (strsim::levenshtein(&n.name, name), *name))
                         {
                             d = d.with_note(format!("did you mean `{name}`?"));

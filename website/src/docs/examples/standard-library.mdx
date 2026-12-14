@@ -1,19 +1,19 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "Check employment policies with the Codex law library"
-sidebarTitle: "Codex examples"
+title: "Check employment policies with `std.law`"
+sidebarTitle: "Standard library"
 description: "Compare federal and California layoff thresholds, check worker classification, and test a severance release against real court decisions."
 icon: "lucide:library"
 prompt: |
   Show the examples in @/examples/policy/ and @/examples/contracts/employment/ and
-  @/examples/contracts/noncompete/ using the modules in @/library/codex/.
+  @/examples/contracts/noncompete/ using the modules in @/std/law/.
 ---
 
 **Fifty layoffs at one 200-person site** meet California's mass-layoff threshold. Federal WARN needs 66 in this scenario. A federal-only screen misses the case.
 
 ```stone title="policy/layoffs/compare.stone (excerpt)"
-from codex.us.usc.t29.s2101 import federal_mass_layoff
-from codex.us.ca.lab.s1400 import california_mass_layoff
+from std.law.us.usc.t29.s2101 import federal_mass_layoff
+from std.law.us.ca.lab.s1400 import california_mass_layoff
 ```
 
 Assume **one site**, a stable full-time workforce with a year of service, and one round of permanent job losses. The example compares coverage, not the contents or timing of a notice.

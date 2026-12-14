@@ -6,8 +6,8 @@ even if narrow, not the whole agreement. See also Edwards v. Arthur Andersen (20
 https://scocal.stanford.edu/opinion/edwards-v-arthur-andersen-33130
 """
 
-from codex.it.cc.art2125 import Noncompete, duration
-from codex.us.ca.bpc.s16600 import Restraint, void
+from std.law.it.cc.art2125 import Noncompete, duration
+from std.law.us.ca.bpc.s16600 import Restraint, void
 
 
 DRAFT = Noncompete(written=True, compensation_agreed=True, activity_limited=True,

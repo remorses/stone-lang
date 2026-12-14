@@ -1,6 +1,6 @@
 # Stone examples
 
-Start with the [California employment agreement](contracts/employment/README.md). It imports [Codex](../library/README.md), checks a severance form and tests five court decisions.
+Start with the [California employment agreement](contracts/employment/README.md). It imports [the standard library](../std/README.md), checks a severance form and tests five court decisions.
 
 - [Mass layoffs](policy/layoffs/README.md): would a federal WARN check miss a California notice requirement?
 - [Worker classification](policy/worker_status/README.md): why does an independent cake decorator count as a bakery employee?

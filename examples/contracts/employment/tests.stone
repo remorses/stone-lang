@@ -1,7 +1,7 @@
 from contracts.employment.manager import agreement, federal_job, review, separation_form
 from contracts.employment.separation import schedule
-from codex.us.usc.t29.s626 import release_defects
-from codex.us.ca.lab.s227_3 import vacation_shortfall
+from std.law.us.usc.t29.s626 import release_defects
+from std.law.us.ca.lab.s227_3 import vacation_shortfall
 
 test "Edwards v Arthur Andersen (2008): even former clients only" at date(2026, 1, 1):
     offer = agreement(False)

@@ -5,11 +5,11 @@ Statute read on 2026-12-13 from Cornell LII; 29 CFR part 778 from the eCFR (vers
 2026-12-01). One workweek of an hourly employee, possibly with a nondiscretionary bonus.
 The other exemptions of 207(b)-(q) and 213 (hospitals' 14-day period, public safety
 28-day period, commissioned retail employees, ...) are not encoded: only the white-collar
-exemption of 213(a)(1), from `codex.us.cfr.t29.p541`.
+exemption of 213(a)(1), from `std.law.us.cfr.t29.p541`.
 """
 
-from codex.us.cfr.t29.p541 import WhiteCollar, exempt
-from codex.us.usc.t29.s206 import Employee, in_scope, minimum_wage
+from std.law.us.cfr.t29.p541 import WhiteCollar, exempt
+from std.law.us.usc.t29.s206 import Employee, in_scope, minimum_wage
 
 MAX_HOURS = 40                      # "a workweek longer than forty hours"
 

@@ -8,19 +8,19 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 // Sorted by module path, plus an index of possible amendments.
-include!(concat!(env!("OUT_DIR"), "/codex.rs"));
+include!(concat!(env!("OUT_DIR"), "/stdlib.rs"));
 
-pub fn codex_source(path: &str) -> Option<&'static str> {
-    CODEX.binary_search_by_key(&path, |(name, _)| *name).ok().map(|i| CODEX[i].1)
+pub fn stdlib_source(path: &str) -> Option<&'static str> {
+    STDLIB.binary_search_by_key(&path, |(name, _)| *name).ok().map(|i| STDLIB[i].1)
 }
 
-fn is_codex(path: &str) -> bool {
-    path == "codex" || path.starts_with("codex.")
+fn is_stdlib(path: &str) -> bool {
+    path == "std" || path.starts_with("std.")
 }
 
-pub fn codex_hint(path: &str) -> String {
-    let (closest, _) = CODEX.iter().min_by_key(|(name, _)| strsim::levenshtein(path, name)).expect("nonempty Codex");
-    format!("did you mean `{closest}`? Run `stone codex` to list built-in modules")
+pub fn stdlib_hint(path: &str) -> String {
+    let (closest, _) = STDLIB.iter().min_by_key(|(name, _)| strsim::levenshtein(path, name)).expect("nonempty standard library");
+    format!("did you mean `{closest}`? Run `stone std` to list built-in modules")
 }
 
 /// Read the entry files, their imports, and amendments and repeals targeting any included module.
@@ -58,7 +58,7 @@ pub fn load(root: &Path, entries: &[PathBuf], sources: &mut SourceMap) -> (Vec<a
     loader.finish()
 }
 
-/// In-memory variant: `(module path, source)` pairs plus Codex.
+/// In-memory variant: `(module path, source)` pairs plus the standard library.
 pub fn load_sources(files: &[(&str, &str)], sources: &mut SourceMap) -> (Vec<ast::Module>, Vec<Diagnostic>) {
     let map: HashMap<&str, &str> = files.iter().copied().collect();
     let fetch = |path: &str| map.get(path).map(|text| (module_file(path), text.to_string()));
@@ -120,7 +120,7 @@ impl Loader<'_, '_> {
         // An amendment may target a law that does not import it.
         for &path in AMENDMENTS {
             if !self.state.contains_key(path) && !self.parsed.contains_key(path) {
-                let text = codex_source(path).expect("indexed Codex amendment");
+                let text = stdlib_source(path).expect("indexed standard library amendment");
                 let parsed = self.parse(path, module_file(path), text.to_string());
                 self.parsed.insert(path.to_string(), parsed);
             }
@@ -143,8 +143,8 @@ impl Loader<'_, '_> {
     fn parse(&mut self, path: &str, file_path: String, text: String) -> (ast::Module, Vec<Diagnostic>) {
         let file = self.sources.add(file_path, text.clone());
         let (mut module, mut diags) = parser::parse(&text, file);
-        if is_codex(path) && codex_source(path) != Some(text.as_str()) {
-            diags.push(unlocated("name", format!("`{path}` differs from the built-in Codex. Rename the local module or rebuild Stone after editing the library.")));
+        if is_stdlib(path) && stdlib_source(path) != Some(text.as_str()) {
+            diags.push(unlocated("name", format!("`{path}` differs from the standard library. Rename the local module or rebuild Stone after editing the library.")));
         }
         module.path = path.to_string();
         (module, diags)
@@ -169,15 +169,15 @@ impl Loader<'_, '_> {
         }
         let Some((module, diags)) = self.parsed.remove(path)
             .or_else(|| (self.fetch)(path).map(|(file, text)| self.parse(path, file, text)))
-            .or_else(|| codex_source(path).map(|text| self.parse(path, module_file(path), text.to_string())))
+            .or_else(|| stdlib_source(path).map(|text| self.parse(path, module_file(path), text.to_string())))
         else {
             let message = format!("module `{path}` not found");
             let d = match from {
                 Some(span) => Diagnostic::error("name", message, span),
                 None => unlocated("name", message),
             };
-            let note = if is_codex(path) {
-                codex_hint(path)
+            let note = if is_stdlib(path) {
+                stdlib_hint(path)
             } else {
                 format!("looked for `{}`", module_file(path))
             };

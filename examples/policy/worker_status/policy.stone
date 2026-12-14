@@ -1,9 +1,9 @@
-"""A proposed intake shortcut for paid work in the scope of codex.us.ca.lab.s2775.
+"""A proposed intake shortcut for paid work in the scope of std.law.us.ca.lab.s2775.
 The hiring team checks freedom from control and an independent business,
 but forgets to compare the work with its own usual business.
 """
 
-from codex.us.ca.lab.s2775 import Work, Status, classify
+from std.law.us.ca.lab.s2775 import Work, Status, classify
 
 
 @expect("check-failed", "The shortcut omits B. Even an established independent business can do the hiring entity's usual work.")

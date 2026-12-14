@@ -31,7 +31,7 @@ def rate_is_bounded(c: Company):
 
 Files use the extension `.stone`. A file is a module; its dotted path is its path from the project root without the extension (`usc/t26/s164.stone` is `usc.t26.s164`).
 
-**Codex** reserves `codex` and its submodules for the law library embedded in the binary. `from codex.us.ca.lab.s515 import minimum_wage` works under any root. Local files cannot replace a built-in module. Stone loads the requested modules and their dependencies, not every law in the library. Unknown Codex paths and names are compile errors with a nearest-match suggestion. `stone codex` lists paths. `stone codex <path>` prints the bundled source. The snapshot changes when you install a different build, not when you change `--at`.
+**The standard library** reserves `std` and its submodules for the law library embedded in the binary. `from std.law.us.ca.lab.s515 import minimum_wage` works under any root. Local files cannot replace a built-in module. Stone loads the requested modules and their dependencies, not every law in the library. Unknown standard library paths and names are compile errors with a nearest-match suggestion. `stone std` lists paths. `stone std <path>` prints the bundled source. The snapshot changes when you install a different build, not when you change `--at`.
 
 ## 1. Lexical structure
 

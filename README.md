@@ -246,15 +246,15 @@ Details and a GitHub Actions example: [CLI reference](https://stonelang.org/docs
 - Liveness and fairness ("every request is eventually served"). Use TLA+.
 - Certified proofs. A Stone `proved` trusts Z3 and the compiler, and some hard date or nonlinear queries end as `unknown`.
 
-## Codex, the built-in law library
+## `std.law`, the built-in law library
 
-Stone ships with [Codex](library/README.md), a selection of laws you can import offline. Run `stone codex` to list them or `stone codex codex.us.ca.lab.s515` to read the exact source in your binary.
+Stone ships with [the standard library](std/README.md), a selection of laws you can import offline. Run `stone std` to list them or `stone std std.law.us.ca.lab.s515` to read the exact source in your binary.
 
 ```python
 # examples/contracts/employment/manager.stone: an employment contract imports the statutes that govern it
-from codex.us.ca.bpc.s16600 import Restraint, void
-from codex.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
-from codex.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
+from std.law.us.ca.bpc.s16600 import Restraint, void
+from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
+from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
 ```
 
 - A **contract** is its clauses plus the statutes that override them, checked before anyone signs.

@@ -15,15 +15,15 @@ California §515(a) salary is a separate necessary condition, not a full duties 
 Edwards v. Arthur Andersen, 44 Cal.4th 937 (2008): same services for former clients
 or soliciting office clients to provide those services restricts practice. No sale,
 partnership, LLC dissolution, trade secrets or employee recruiting. Other assumptions
-in codex.us.ca.cases.armendariz and codex.us.usc.t29.s626. The release is offered at separation, not hire.
+in std.law.us.ca.cases.armendariz and std.law.us.usc.t29.s626. The release is offered at separation, not hire.
 """
 
-from codex.us.ca.bpc.s16600 import Restraint, void
-from codex.us.ca.lab.s515 import exempt_salary_floor
-from codex.us.ca.lab.s227_3 import forfeits_vacation
-from codex.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
-from codex.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
-from codex.us.cfr.t29.p541 import WhiteCollar, exempt
+from std.law.us.ca.bpc.s16600 import Restraint, void
+from std.law.us.ca.lab.s515 import exempt_salary_floor
+from std.law.us.ca.lab.s227_3 import forfeits_vacation
+from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
+from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
+from std.law.us.cfr.t29.p541 import WhiteCollar, exempt
 
 
 class Agreement:

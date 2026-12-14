@@ -7,7 +7,7 @@ no other exceptions (including religious schools), no disparate impact claim.
 False means this screen does not establish a violation, not that hiring was lawful.
 """
 
-from codex.us.usc.t42.s2000e import Employer, covered
+from std.law.us.usc.t42.s2000e import Employer, covered
 
 
 class Basis(Enum):

@@ -119,7 +119,7 @@
             "group": "Statutes",
             "icon": "lucide:landmark",
             "pages": [
-              "docs/examples/codex",
+              "docs/examples/standard-library",
               "docs/examples/italian-ires",
               "docs/examples/us-salt-cap",
               "docs/examples/vessel-length"

@@ -17,9 +17,9 @@ fn dirs(parent: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// `examples/`, `library/` plus every pack under `laws/`: each is its own module root.
+/// `examples/`, `std/` plus every pack under `laws/`: only `std/` uses the repository root.
 fn roots() -> Vec<PathBuf> {
-    let mut roots = vec![repo().join("examples"), repo().join("library")];
+    let mut roots = vec![repo().join("examples"), repo().join("std")];
     roots.extend(dirs(&repo().join("laws")));
     roots
 }
@@ -29,7 +29,11 @@ fn every_test_block_passes() {
     let mut failures = Vec::new();
     let mut total = 0usize;
     for root in roots() {
-        let compiled = compile_files(&root, &law_files(&root));
+        let compiled = if root.ends_with("std") {
+            stone::compile_sources(stone::loader::STDLIB)
+        } else {
+            compile_files(&root, &law_files(&root))
+        };
         if compiled.has_errors() {
             failures.push(format!("{}:\n{}", root.display(), compiled.sources.render(&compiled.diagnostics)));
             continue;

@@ -22,7 +22,7 @@ explore contracts.employment.manager.qualifying_salary maximum: explored: unboun
 
 `@expect` records the deliberate mistake. The corrected `agreement(group)` gives workers **45 days and written disclosures** for a group program. The [tests](tests.stone) show why changing the deadline alone fails. `manager_terms_pass` checks both versions against the encoded requirements.
 
-The reverse works under these assumptions. [§626](../../../library/codex/us/usc/t29/s626.stone) proves that any form meeting the group requirements also meets the individual minimums when the other facts stay fixed.
+The reverse works under these assumptions. [§626](../../../std/law/us/usc/t29/s626.stone) proves that any form meeting the group requirements also meets the individual minimums when the other facts stay fixed.
 
 Change `--at` to `2027-01-01`. The minimum salary for this executive rises to **$72,384**. The [separation schedule](separation.stone) also checks every allowed signature date. A manager discharged on December 21 who signs on December 24 can revoke through December 31. Final wages are still due on December 21.
 
@@ -31,7 +31,7 @@ Change `--at` to `2027-01-01`. The minimum salary for this executive rises to **
 Dolores Oubre had 14 days to decide. Her release did not name the Age Discrimination in Employment Act (ADEA) or give her seven days to revoke. The Supreme Court held that keeping the severance money did not cure those defects.
 
 ```bash
-stone run contracts/employment/manager.stone codex.us.usc.t29.s626.release_defects --input contracts/employment/oubre.json
+stone run contracts/employment/manager.stone std.law.us.usc.t29.s626.release_defects --input contracts/employment/oubre.json
 ```
 
 ```json
@@ -64,9 +64,9 @@ Each test changes the disputed terms of the manager agreement. These are clause 
 
 ## Scope of the library
 
-- [Federal salary tests](../../../library/codex/us/cfr/t29/p541.stone) also serve the `us-labor-benefits` pack. See the [DOL salary rule](https://www.dol.gov/agencies/whd/fact-sheets/17g-overtime-salary), [29 CFR §541.604(b)](https://www.govinfo.gov/content/pkg/CFR-2023-title29-vol3/pdf/CFR-2023-title29-vol3-sec541-604.pdf) and [California's 2026 salary floor](https://www.dir.ca.gov/DIRNews/2025/2025-118.html). Assume the manager performs [executive duties](https://www.dol.gov/agencies/whd/fact-sheets/17b-overtime-executive). A job title alone cannot establish that.
-- [Federal releases](../../../library/codex/us/usc/t29/s626.stone) apply [29 USC §626(f)](https://www.eeoc.gov/statutes/age-discrimination-employment-act-1967) to a covered worker aged 40 or older outside settlement of a filed charge or suit.
-- [California arbitration and vacation](../../../library/codex/us/ca/cases/armendariz.stone) use the decisions above and [Labor Code §227.3](../../../library/codex/us/ca/lab/s227_3.stone). The client restrictions use the existing [§16600 library](../../../library/codex/us/ca/bpc/s16600.stone).
+- [Federal salary tests](../../../std/law/us/cfr/t29/p541.stone) also serve the `us-labor-benefits` pack. See the [DOL salary rule](https://www.dol.gov/agencies/whd/fact-sheets/17g-overtime-salary), [29 CFR §541.604(b)](https://www.govinfo.gov/content/pkg/CFR-2023-title29-vol3/pdf/CFR-2023-title29-vol3-sec541-604.pdf) and [California's 2026 salary floor](https://www.dir.ca.gov/DIRNews/2025/2025-118.html). Assume the manager performs [executive duties](https://www.dol.gov/agencies/whd/fact-sheets/17b-overtime-executive). A job title alone cannot establish that.
+- [Federal releases](../../../std/law/us/usc/t29/s626.stone) apply [29 USC §626(f)](https://www.eeoc.gov/statutes/age-discrimination-employment-act-1967) to a covered worker aged 40 or older outside settlement of a filed charge or suit.
+- [California arbitration and vacation](../../../std/law/us/ca/cases/armendariz.stone) use the decisions above and [Labor Code §227.3](../../../std/law/us/ca/lab/s227_3.stone). The client restrictions use the existing [§16600 library](../../../std/law/us/ca/bpc/s16600.stone).
 
 **Stone checks structured facts.** A reviewer must decide what the prose means and whether facts such as adequate discovery or understandable disclosures hold. Passing these checks does not establish that the whole contract is enforceable.
 

@@ -225,12 +225,12 @@ def f(x: Int) -> Int:
 
 #[test]
 fn embedded_law_imports() {
-    let src = "from codex.us.ca.lab.s227_3 import vacation_shortfall\n\ndef payout() -> Money:\n    return vacation_shortfall(True, 120, 0.5, $50)\n";
+    let src = "from std.law.us.ca.lab.s227_3 import vacation_shortfall\n\ndef payout() -> Money:\n    return vacation_shortfall(True, 120, 0.5, $50)\n";
     assert_eq!(run(src, "payout", json!({})), r#""3000""#);
-    let typo = errors("from codex.us.ca.cases.armendarz import Arbitration");
-    assert!(typo.contains("did you mean `codex.us.ca.cases.armendariz`"), "{typo}");
-    let typo = errors("from codex.us.ca.lab.s515 import minmum_wage");
+    let typo = errors("from std.law.us.ca.cases.armendarz import Arbitration");
+    assert!(typo.contains("did you mean `std.law.us.ca.cases.armendariz`"), "{typo}");
+    let typo = errors("from std.law.us.ca.lab.s515 import minmum_wage");
     assert!(typo.contains("did you mean `minimum_wage`"), "{typo}");
-    let shadow = stone::compile_sources(&[("codex.us.ca.lab.s515", "RATE = $1")]);
-    assert!(shadow.sources.render(&shadow.diagnostics).contains("differs from the built-in Codex"));
+    let shadow = stone::compile_sources(&[("std.law.us.ca.lab.s515", "RATE = $1")]);
+    assert!(shadow.sources.render(&shadow.diagnostics).contains("differs from the standard library"));
 }

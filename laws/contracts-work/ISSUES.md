@@ -258,7 +258,7 @@ This gives 10 of the unknowns of `it/ccnl_terziario/malattia.stone`. **Proposal*
 ## 12. Sharing statutes and checking witnesses (2026-12-14)
 
 Each pack has its own import root. The first example needed a symlink between packs.
-**Resolved:** `codex.us.cfr.t29.p541` now ships in the Stone binary.
+**Resolved:** `std.law.us.cfr.t29.p541` now ships in the Stone binary.
 
 `@expect("check-failed", reason)` matches a finding, **not its cause**. The offer letter
 expected a counterexample for a business sale. The checker instead found a worker with

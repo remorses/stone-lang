@@ -5,8 +5,8 @@ adjustment. These are form terms, not a duty to sign or an adjudication of conse
 """
 
 from contracts.employment.manager import separation_form
-from codex.us.ca.lab.s201 import final_wages_due
-from codex.us.usc.t29.s626 import consideration_period
+from std.law.us.ca.lab.s201 import final_wages_due
+from std.law.us.usc.t29.s626 import consideration_period
 
 
 class Schedule:

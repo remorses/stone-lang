@@ -4,8 +4,8 @@
 
 Assume a written agreement, an ordinary employee and no sale of a business. [The same clause](clause.stone) gets two different answers:
 
-- [Italy, art. 2125](../../../library/codex/it/cc/art2125.stone): the term drops to **36 months**. For a *dirigente*, all 48 months fit within the five-year cap. Omit the payment promise or the geographic limit and the pact is null instead.
-- [California, §16600](../../../library/codex/us/ca/bpc/s16600.stone): **the restraint is void**, even with payment and narrow limits.
+- [Italy, art. 2125](../../../std/law/it/cc/art2125.stone): the term drops to **36 months**. For a *dirigente*, all 48 months fit within the five-year cap. Omit the payment promise or the geographic limit and the pact is null instead.
+- [California, §16600](../../../std/law/us/ca/bpc/s16600.stone): **the restraint is void**, even with payment and narrow limits.
 
 From `examples/`, ask Stone whether both laws agree on shorter bans:
 

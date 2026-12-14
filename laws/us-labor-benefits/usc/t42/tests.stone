@@ -3,9 +3,9 @@
 from usc.t42.s402 import Claimant, drc_rate, monthly_benefit
 from usc.t42.s415 import bend_points, pia
 from usc.t42.s416 import Person, retirement_age
-from codex.us.usc.t42.s1981a import Claim, Workforce, Award, damages_allowed, punitive_allowed, cap, passes_screen
-from codex.us.usc.t42.s2000e import Employer, covered
-from codex.us.usc.t42.s2000e_2 import unlawful_refusal
+from std.law.us.usc.t42.s1981a import Claim, Workforce, Award, damages_allowed, punitive_allowed, cap, passes_screen
+from std.law.us.usc.t42.s2000e import Employer, covered
+from std.law.us.usc.t42.s2000e_2 import unlawful_refusal
 
 
 test "Title VII counts 20 qualifying weeks in either year, not across years":

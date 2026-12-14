@@ -1,4 +1,4 @@
-from codex.us.ca.lab.s2775 import Work, Status, classify
+from std.law.us.ca.lab.s2775 import Work, Status, classify
 
 
 test "Dynamex part B: a shop's plumber versus a bakery's regular cake decorator":

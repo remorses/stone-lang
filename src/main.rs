@@ -19,7 +19,7 @@ usage:
               [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
   stone check --merge <result.json>... [--json file]
   stone test [file.stone...] [--root dir] [--filter text]
-  stone codex [module|keyword]    List, search or read built-in laws
+  stone std [module|keyword]      List, search or read standard library modules
 
 --root     directory that module paths start from (default: current directory)
 --input    JSON object mapping each parameter name to its value
@@ -156,8 +156,8 @@ fn main() -> ExitCode {
             }
         };
     }
-    if command == "codex" {
-        return codex(rest);
+    if command == "std" {
+        return stdlib(rest);
     }
     let args = match parse_args(rest) {
         Ok(a) => a,
@@ -181,11 +181,11 @@ fn main() -> ExitCode {
     }
 }
 
-fn codex(args: &[String]) -> ExitCode {
+fn stdlib(args: &[String]) -> ExitCode {
     let query = match args {
         [] => "",
         [arg] if arg == "--help" || arg == "-h" => {
-            println!("stone codex [module|keyword]    List, search or read built-in laws");
+            println!("stone std [module|keyword]      List, search or read standard library modules");
             return ExitCode::SUCCESS;
         }
         [arg] => arg,
@@ -194,13 +194,13 @@ fn codex(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some(text) = stone::loader::codex_source(query) {
+    if let Some(text) = stone::loader::stdlib_source(query) {
         print!("{text}");
         return ExitCode::SUCCESS;
     }
     let keyword = query.to_lowercase();
     let mut found = false;
-    for &(path, text) in stone::loader::CODEX {
+    for &(path, text) in stone::loader::STDLIB {
         let title = text.lines().next().unwrap_or_default().trim_matches('"');
         if path.contains(&keyword) || title.to_lowercase().contains(&keyword) {
             println!("{path}  {title}");
@@ -208,7 +208,7 @@ fn codex(args: &[String]) -> ExitCode {
         }
     }
     if !found {
-        eprintln!("error: no Codex match for `{query}`; {}", stone::loader::codex_hint(query));
+        eprintln!("error: no standard library match for `{query}`; {}", stone::loader::stdlib_hint(query));
         return ExitCode::from(1);
     }
     ExitCode::SUCCESS

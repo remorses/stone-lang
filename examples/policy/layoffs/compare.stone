@@ -5,8 +5,8 @@ relocation, other reductions or exceptions. Compare mass-layoff thresholds,
 not the timing, contents or recipients of notice.
 """
 
-from codex.us.usc.t29.s2101 import federal_mass_layoff
-from codex.us.ca.lab.s1400 import california_mass_layoff
+from std.law.us.usc.t29.s2101 import federal_mass_layoff
+from std.law.us.ca.lab.s1400 import california_mass_layoff
 
 
 class Coverage:

@@ -6,11 +6,11 @@ the law winning: §4(c) forfeits unused PTO (Lab. Code §227.3) and §8 is a non
 (Bus. & Prof. Code §§16600, 16600.5). Equity vesting is in `stock_grant.stone`.
 """
 
-from codex.us.ca.lab.s201 import Leaving, final_wages_due, waiting_time_penalty
-from codex.us.ca.lab.s227_3 import vacation_payout
-from codex.us.ca.lab.s515 import exempt_salary_floor
-from codex.us.ca.lab.s2922 import at_will
-from codex.us.ca.bpc.s16600 import Restraint, void, employer_duty
+from std.law.us.ca.lab.s201 import Leaving, final_wages_due, waiting_time_penalty
+from std.law.us.ca.lab.s227_3 import vacation_payout
+from std.law.us.ca.lab.s515 import exempt_salary_floor
+from std.law.us.ca.lab.s2922 import at_will
+from std.law.us.ca.bpc.s16600 import Restraint, void, employer_duty
 from us.contracts.stock_grant import Grant, Termination, months_elapsed, vested_at_termination
 
 

@@ -1,4 +1,4 @@
-//! Runs `stone check` on every module root (`examples/`, `library/` and each pack under `laws/`): it must
+//! Runs `stone check` on every module root (`examples/`, `std/` and each pack under `laws/`): it must
 //! succeed. Every `@check` must be proved and every finding must match an `@expect` with its
 //! reason, so the expectations live in the `.stone` files (docs/spec.md section 9).
 //!
@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use stone::analysis::default_cache_dir;
 
-/// `examples/`, `library/` plus every pack under `laws/`: each is its own module root.
+/// `examples/`, `std/` plus every pack under `laws/`: only `std/` uses the repository root.
 fn roots() -> Vec<PathBuf> {
     let base = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut roots = vec![base.join("examples"), base.join("library")];
+    let mut roots = vec![base.join("examples"), base.join("std")];
     if let Ok(entries) = std::fs::read_dir(base.join("laws")) {
         let mut packs: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
         packs.sort();
@@ -42,7 +42,8 @@ fn every_root_checks() {
     let _lock = lock_suite();
     let mut failures = Vec::new();
     for root in roots() {
-        let out = Command::new(env!("CARGO_BIN_EXE_stone")).arg("check").arg(&root).arg("--root").arg(&root).output().unwrap();
+        let base = if root.ends_with("std") { root.parent().unwrap() } else { &root };
+        let out = Command::new(env!("CARGO_BIN_EXE_stone")).arg("check").arg(&root).arg("--root").arg(base).output().unwrap();
         if !out.status.success() {
             failures.push(format!("stone check {}:\n{}{}", root.display(), String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
         }

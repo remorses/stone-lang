@@ -216,14 +216,14 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
 </Warning>
 </Aside>
 
-## Codex, the built-in law library
+## `std.law`, the built-in law library
 
-Stone ships with selected laws. Run `stone codex` to list them or `stone codex codex.us.ca.lab.s515` to read the exact source in your binary. Import them from any project, offline:
+Stone ships with selected laws. Run `stone std` to list them or `stone std std.law.us.ca.lab.s515` to read the exact source in your binary. Import them from any project, offline:
 
 ```stone title="examples/contracts/employment/manager.stone"
-from codex.us.ca.bpc.s16600 import Restraint, void
-from codex.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
-from codex.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
+from std.law.us.ca.bpc.s16600 import Restraint, void
+from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
+from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
 ```
 
 - A **contract** is its clauses plus the statutes that override them, checked before anyone signs.

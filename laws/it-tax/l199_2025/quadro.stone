@@ -1,0 +1,181 @@
+"""L. 30 dicembre 2025, n. 199, arts. 1 c. 1, 18 and 19. State budget as enacted.
+
+GU 301, SO 42/L, 30 December 2025, Quadri generali riassuntivi A (p. 261)
+and B (p. 281), in euros. Each record is one printed column. The six totals
+in art. 18 agree with both grand total lines in the tables. The 'di cui'
+amounts are subsets, not extra receipts or expenses.
+
+Art. 1 c. 1: "I livelli massimi del saldo netto da finanziare e del ricorso
+al mercato finanziario, in termini di competenza e di cassa, [...] sono indicati
+nell'allegato I". Compare the magnitude of the negative balances with the caps
+in millions. Use the published ricorso, not gross debt issuance: the law excludes
+early repayment and restructuring of existing State liabilities. No inference
+about outturns or the availability of any individual earmarked fund.
+"""
+
+class Quadro:
+    tributarie: Money
+    extra: Money
+    titolo_iii: Money
+    riscossione_crediti: Money
+    entrate_finali: Money
+    prestiti: Money
+    correnti: Money
+    capitale: Money
+    attivita_finanziarie: Money
+    spese_finali: Money
+    rimborsi: Money
+    risparmio: Money
+    saldo: Money
+    indebitamento: Money
+    ricorso: Money
+
+# Art. 19, A. Competenza.
+COMP_26 = Quadro(
+    tributarie=€675_337_032_565, extra=€93_189_106_739, titolo_iii=€252_392_000,
+    riscossione_crediti=€234_392_000, entrate_finali=€768_778_531_304, prestiti=€484_382_932_385,
+    correnti=€791_228_666_115, capitale=€131_888_018_466, attivita_finanziarie=€2_377_980_958,
+    spese_finali=€923_116_684_581, rimborsi=€330_044_779_108,
+    risparmio=-€22_702_526_811, saldo=-€154_338_153_277,
+    indebitamento=-€152_194_564_319, ricorso=-€484_382_932_385,
+)
+COMP_27 = Quadro(
+    tributarie=€689_385_702_565, extra=€84_769_580_294, titolo_iii=€252_913_000,
+    riscossione_crediti=€235_913_000, entrate_finali=€774_408_195_859, prestiti=€440_769_597_295,
+    correnti=€788_654_673_417, capitale=€123_634_046_378, attivita_finanziarie=€2_246_933_092,
+    spese_finali=€912_288_719_795, rimborsi=€302_889_073_359,
+    risparmio=-€14_499_390_558, saldo=-€137_880_523_936,
+    indebitamento=-€135_869_503_844, ricorso=-€440_769_597_295,
+)
+COMP_28 = Quadro(
+    tributarie=€703_689_770_554, extra=€82_931_733_115, titolo_iii=€251_104_000,
+    riscossione_crediti=€235_104_000, entrate_finali=€786_872_607_669, prestiti=€432_751_260_898,
+    correnti=€790_660_228_533, capitale=€88_154_496_952, attivita_finanziarie=€1_264_360_870,
+    spese_finali=€878_814_725_485, rimborsi=€340_809_143_082,
+    risparmio=-€4_038_724_864, saldo=-€91_942_117_816,
+    indebitamento=-€90_912_860_946, ricorso=-€432_751_260_898,
+)
+
+# Art. 19, B. Cassa.
+CASSA_26 = Quadro(
+    tributarie=€644_780_155_855, extra=€76_299_828_061, titolo_iii=€249_319_618,
+    riscossione_crediti=€231_319_618, entrate_finali=€721_329_303_534, prestiti=€556_929_142_620,
+    correnti=€805_925_272_409, capitale=€142_288_394_637, attivita_finanziarie=€5_377_980_958,
+    spese_finali=€948_213_667_046, rimborsi=€330_044_779_108,
+    risparmio=-€84_845_288_493, saldo=-€226_884_363_512,
+    indebitamento=-€221_737_702_172, ricorso=-€556_929_142_620,
+)
+CASSA_27 = Quadro(
+    tributarie=€659_293_883_325, extra=€67_898_714_949, titolo_iii=€250_002_245,
+    riscossione_crediti=€233_002_245, entrate_finali=€727_442_600_519, prestiti=€503_630_835_252,
+    correnti=€799_820_028_660, capitale=€128_364_333_752, attivita_finanziarie=€5_246_933_092,
+    spese_finali=€928_184_362_412, rimborsi=€302_889_073_359,
+    risparmio=-€72_627_430_386, saldo=-€200_741_761_893,
+    indebitamento=-€195_727_831_046, ricorso=-€503_630_835_252,
+)
+CASSA_28 = Quadro(
+    tributarie=€672_118_102_162, extra=€66_421_065_952, titolo_iii=€247_937_445,
+    riscossione_crediti=€231_937_445, entrate_finali=€738_787_105_559, prestiti=€493_590_584_810,
+    correnti=€799_907_890_036, capitale=€91_660_657_251, attivita_finanziarie=€4_264_360_870,
+    spese_finali=€891_568_547_287, rimborsi=€340_809_143_082,
+    risparmio=-€61_368_721_922, saldo=-€152_781_441_728,
+    indebitamento=-€148_749_018_303, ricorso=-€493_590_584_810,
+)
+
+QUADRI = [COMP_26, COMP_27, COMP_28, CASSA_26, CASSA_27, CASSA_28]
+
+assert all(q.tributarie + q.extra + q.titolo_iii == q.entrate_finali for q in QUADRI), "Art. 19: entrate finali"
+assert all(q.correnti + q.capitale == q.spese_finali for q in QUADRI), "Art. 19: spese finali"
+assert all(q.tributarie + q.extra - q.correnti == q.risparmio for q in QUADRI), "Art. 19: risparmio pubblico"
+assert all(q.entrate_finali - q.spese_finali == q.saldo for q in QUADRI), "Art. 19: saldo netto da finanziare"
+assert all(q.saldo - q.riscossione_crediti + q.attivita_finanziarie == q.indebitamento for q in QUADRI), "Art. 19: indebitamento netto"
+assert all(q.saldo - q.rimborsi == q.ricorso for q in QUADRI), "Art. 19: ricorso al mercato"
+assert all(q.entrate_finali + q.prestiti == q.spese_finali + q.rimborsi for q in QUADRI), "Art. 19: pareggio con prestiti"
+
+# Art. 19, "Totale generale" by ministry. A pp. 264-265, B pp. 284-285.
+class Ministero:
+    nome: Text
+    competenza26: Money
+    competenza27: Money
+    competenza28: Money
+    cassa26: Money
+    cassa27: Money
+    cassa28: Money
+
+MINISTERI = [
+    Ministero(nome="Economia e finanze",
+        competenza26=€878_029_646_314, competenza27=€837_918_022_620, competenza28=€852_213_972_920,
+        cassa26=€900_330_297_745, cassa27=€853_218_451_970, cassa28=€864_554_965_864),
+    Ministero(nome="Imprese e made in Italy",
+        competenza26=€9_383_734_179, competenza27=€8_876_882_912, competenza28=€6_924_750_691,
+        cassa26=€9_383_532_337, cassa27=€9_028_623_369, cassa28=€6_924_750_690),
+    Ministero(nome="Lavoro e politiche sociali",
+        competenza26=€186_214_374_973, competenza27=€186_632_951_316, competenza28=€184_881_762_707,
+        cassa26=€187_151_108_024, cassa27=€186_742_878_316, cassa28=€184_881_762_707),
+    Ministero(nome="Giustizia",
+        competenza26=€11_404_142_207, competenza27=€11_247_072_444, competenza28=€11_010_538_621,
+        cassa26=€11_454_142_207, cassa27=€11_247_072_444, cassa28=€11_010_538_621),
+    Ministero(nome="Affari esteri e cooperazione internazionale",
+        competenza26=€3_833_940_445, competenza27=€3_655_372_073, competenza28=€3_191_017_381,
+        cassa26=€3_833_973_873, cassa27=€3_655_372_073, cassa28=€3_191_017_381),
+    Ministero(nome="Istruzione e merito",
+        competenza26=€57_947_540_594, competenza27=€57_345_234_493, competenza28=€57_151_204_492,
+        cassa26=€58_067_414_461, cassa27=€57_370_814_859, cassa28=€57_176_784_858),
+    Ministero(nome="Interno",
+        competenza26=€30_353_277_929, competenza27=€30_480_081_007, competenza28=€30_060_820_700,
+        cassa26=€30_353_277_929, cassa27=€30_480_081_007, cassa28=€30_063_408_182),
+    Ministero(nome="Ambiente e sicurezza energetica",
+        competenza26=€3_444_955_864, competenza27=€2_990_112_895, competenza28=€2_501_714_480,
+        cassa26=€3_444_955_864, cassa27=€2_990_112_895, cassa28=€2_501_714_480),
+    Ministero(nome="Infrastrutture e trasporti",
+        competenza26=€18_547_320_762, competenza27=€21_393_287_754, competenza28=€19_015_322_133,
+        cassa26=€19_872_032_180, cassa27=€21_472_582_728, cassa28=€19_013_333_825),
+    Ministero(nome="Università e ricerca",
+        competenza26=€13_907_117_693, competenza27=€14_278_537_619, competenza28=€13_996_361_481,
+        cassa26=€14_010_120_163, cassa27=€14_348_530_089, cassa28=€14_293_297_567),
+    Ministero(nome="Difesa",
+        competenza26=€32_415_763_450, competenza27=€32_718_212_681, competenza28=€32_082_917_693,
+        cassa26=€32_471_877_571, cassa27=€32_966_204_006, cassa28=€32_245_980_403),
+    Ministero(nome="Agricoltura, sovranità alimentare e foreste",
+        competenza26=€1_758_017_357, competenza27=€1_617_013_343, competenza28=€994_793_302,
+        cassa26=€1_758_017_357, cassa27=€1_617_013_343, cassa28=€994_793_302),
+    Ministero(nome="Cultura",
+        competenza26=€3_069_685_827, competenza27=€3_251_743_362, competenza28=€3_032_138_667,
+        cassa26=€3_275_750_348, cassa27=€3_251_743_362, cassa28=€3_032_238_667),
+    Ministero(nome="Salute",
+        competenza26=€2_578_768_003, competenza27=€2_479_668_394, competenza28=€2_359_297_430,
+        cassa26=€2_578_768_003, cassa27=€2_390_355_069, cassa28=€2_285_847_953),
+    Ministero(nome="Turismo",
+        competenza26=€273_178_092, competenza27=€293_600_241, competenza28=€207_255_869,
+        cassa26=€273_178_092, cassa27=€293_600_241, cassa28=€207_255_869),
+]
+
+# Art. 18 c. 1, "totali generali della spesa dello Stato per il triennio 2026-2028".
+assert sum(m.competenza26 for m in MINISTERI) == COMP_26.spese_finali + COMP_26.rimborsi, "Ministeri: competenza 2026"
+assert sum(m.competenza27 for m in MINISTERI) == COMP_27.spese_finali + COMP_27.rimborsi, "Ministeri: competenza 2027"
+assert sum(m.competenza28 for m in MINISTERI) == COMP_28.spese_finali + COMP_28.rimborsi, "Ministeri: competenza 2028"
+assert sum(m.cassa26 for m in MINISTERI) == CASSA_26.spese_finali + CASSA_26.rimborsi, "Ministeri: cassa 2026"
+assert sum(m.cassa27 for m in MINISTERI) == CASSA_27.spese_finali + CASSA_27.rimborsi, "Ministeri: cassa 2027"
+assert sum(m.cassa28 for m in MINISTERI) == CASSA_28.spese_finali + CASSA_28.rimborsi, "Ministeri: cassa 2028"
+
+assert COMP_26.spese_finali + COMP_26.rimborsi == €1_253_161_463_689, "Art. 18: competenza 2026"
+assert COMP_27.spese_finali + COMP_27.rimborsi == €1_215_177_793_154, "Art. 18: competenza 2027"
+assert COMP_28.spese_finali + COMP_28.rimborsi == €1_219_623_868_567, "Art. 18: competenza 2028"
+assert CASSA_26.spese_finali + CASSA_26.rimborsi == €1_278_258_446_154, "Art. 18: cassa 2026"
+assert CASSA_27.spese_finali + CASSA_27.rimborsi == €1_231_073_435_771, "Art. 18: cassa 2027"
+assert CASSA_28.spese_finali + CASSA_28.rimborsi == €1_232_377_690_369, "Art. 18: cassa 2028"
+
+# Art. 1 c. 1, Allegato I. Two independent ceilings, not two equalities.
+MLN = €1_000_000
+assert -COMP_26.saldo <= 154_857 * MLN, "Allegato I: saldo competenza 2026"
+assert -COMP_27.saldo <= 138_462 * MLN, "Allegato I: saldo competenza 2027"
+assert -COMP_28.saldo <= 92_105 * MLN, "Allegato I: saldo competenza 2028"
+assert -CASSA_26.saldo <= 227_693 * MLN, "Allegato I: saldo cassa 2026"
+assert -CASSA_27.saldo <= 201_398 * MLN, "Allegato I: saldo cassa 2027"
+assert -CASSA_28.saldo <= 153_026 * MLN, "Allegato I: saldo cassa 2028"
+assert -COMP_26.ricorso <= 484_902 * MLN, "Allegato I: ricorso competenza 2026"
+assert -COMP_27.ricorso <= 441_351 * MLN, "Allegato I: ricorso competenza 2027"
+assert -COMP_28.ricorso <= 432_914 * MLN, "Allegato I: ricorso competenza 2028"
+assert -CASSA_26.ricorso <= 557_738 * MLN, "Allegato I: ricorso cassa 2026"
+assert -CASSA_27.ricorso <= 504_287 * MLN, "Allegato I: ricorso cassa 2027"
+assert -CASSA_28.ricorso <= 493_835 * MLN, "Allegato I: ricorso cassa 2028"

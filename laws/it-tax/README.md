@@ -1,4 +1,4 @@
-# it-tax: Italian IRPEF for employees and the regime forfetario, tax years 2025-2026
+# it-tax: Italian income tax and the 2026 budget
 
 Stone pack for the Italian personal income tax as it stands for **2025 and 2026**: brackets, the employee detraction, the 2025 "cuneo fiscale", the trattamento integrativo and the flat-rate regime for small businesses. The checks look for **cliffs**: points where €1 more income means less money.
 
@@ -8,7 +8,33 @@ cd laws/it-tax
 ../../target/debug/stone check combined/employee.stone
 ```
 
-## Coverage
+## Enacted budget, L. 199/2025
+
+```bash
+cd laws/it-tax
+../../target/debug/stone check l199_2025
+```
+
+[`quadro.stone`](l199_2025/quadro.stone) checks arts. 18-19 against the State accounts and art. 1 c. 1, annex I. [`coverage.stone`](l199_2025/coverage.stone) checks selected art. 1 charges and their named funding sources. [`annexes.stone`](l199_2025/annexes.stone) adds the rows independently. Module assertions pin the figures, including the exact differences below.
+
+### Four findings to review
+
+- **C. 361, annex III:** the 21 regional caps total €101,884,999 for doctors and €41,614,999 for other staff. Each column falls €1 short of its printed total. The two national figures do add to €143,500,000.
+- **Cc. 616-618, annex VI:** the six earthquake caps sum to €1,620,670,000. The annual maxima total €251,710,000 in 2027 plus nine times €152,110,000 through 2036. That leaves **€30,000** that cannot be allocated under the event caps. These are ceilings, not promises to spend.
+- **C. 640, annex VII:** the 26 annual payments from 2026 through 2051 sum to €31,392,827,004.57. The printed total is **one cent less**.
+- **Cc. 925-926, false alarm:** the €60m design credit ceiling is for 2026. C. 925 allows a single instalment but keeps the start date in [L. 160/2019 art. 1 c. 204](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160!vig=2026-01-01). A calendar-year taxpayer can first use the credit in 2027. The €60m cut falls in that year.
+
+### What balances
+
+- **State accounts:** all 15 ministries sum to the art. 18 totals in each year from 2026 to 2028, for both commitments and cash. Receipts plus borrowing equal spending including debt repayments. All 12 financing limits in annex I hold. The narrowest margin is €162,739,102 on 2028 borrowing in the commitment budget.
+- **Health:** c. 363 funds €450m of permanent hires each year: €207m + €243m, €328m + €122m, then €340m + €110m. Nine express draws on [L. 207/2024 art. 1 c. 275](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2024-12-30;207@originale) leave €50,414,778, €50,107,000 and €100,407,000 against its original increases for 2026, 2027 and 2028 onward. These are comparisons, not available balances.
+- **Other sources:** c. 288 covers €1,207,211 in 2026 and €1,184,711 annually thereafter, even when the savings expire. C. 461 covers €133.289m in **2025**. C. 478 covers €1m then €2m. C. 805 covers €35m each year in 2026-28, not €35m over three years. The model also checks employment and caregiver funds, university funding, reconstruction and sport allocations. It keeps cash and net borrowing compensation separate from nominal cost.
+- **Regions and ministries:** annex VIII totals €160m annually and IX totals €100m, €100m and €50m. C. 716 defers €5,422,291,000: every ministry cut in XII reappears three years later in XIII, including its statutory subset. At the printed precision of €1,000, ministry sums minus published totals are +1, −3, −2 in XI and +1, −1, 0 in both XII and XIII. The code checks the subsets separately. These small differences may reflect rounding.
+- **C. 756:** all six special fund columns in tables A and B balance. Both HTML editions truncate the Interior Ministry's 2027 and 2028 entries to `27.247.00`. The official PDF, p. 255, gives **€27,247,005** for both.
+
+Sources: [Normattiva, original text](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199@originale) and [Gazzetta Ufficiale 301, SO 42/L](https://www.gazzettaufficiale.it/eli/gu/2025/12/30/301/so/42/sg/pdf), printed pp. 189, 199-202, 205-250, 255-256, 261, 264-265, 281 and 284-285. No later amendments, actual disbursements, or audit of every claim on external funds. Do not sum overlapping caps, transfers and offsets as new spending.
+
+## Income tax coverage
 
 | File | Law | What it encodes |
 | --- | --- | --- |

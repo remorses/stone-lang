@@ -249,6 +249,10 @@ Allegato 4 groups ATECO codes by prefix ("46.1", "da 46.2 a 46.9", "47.81"). `Te
 - `stone check` prints failed and unknown findings but never the names of the proved checks; `checks.json` had to be filled by elimination. Proposal: `--verbose` listing every query with its status and time.
 - `[assume] Error: assumption violated` shows the `assume` line but not the call chain or the values that broke it (`year = 2024`).
 
+## 14. Budget tables: aggregates in assertions but not constants
+
+`l199_2025/annexes.stone` needs the same column sum in a module assertion and an expected failed check. `DOCTORS = sum(r.doctors for r in III)` reports “constants cannot use aggregates”. A zero-argument function works in both places. The tables are fixed, so this needs no symbolic input.
+
 ## Workarounds used in this pack
 
 | Workaround | Where | Why |

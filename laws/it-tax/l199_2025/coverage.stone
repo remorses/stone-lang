@@ -1,0 +1,157 @@
+"""L. 199/2025 art. 1 as enacted, Normattiva original. Euros, not millions.
+
+Compare authorizations with named sources, not observed expenditure with cash on hand.
+For continuing amounts, the last unchanged year represents all later years. Where the
+law says 'corrispondente riduzione', count the charge once. A reduction to compensate
+fabbisogno/indebitamento netto need not equal the nominal cost. No fungibility assumed.
+"""
+
+from l199_2025.annexes import C361
+
+# D.L. 185/2008 art. 18 c. 1(a), Fondo sociale per occupazione e formazione.
+# 2026: fishing, crisis areas, cessation, wage supplements, call centres, strategic firms,
+# further CIGS, higher cap, industrial crisis allowance. C. 166 reduces the fund by €9.3m
+# for a €6.5m exemption. C. 862 last sentence covers only part of c. 7.
+C174 = €50_000_000
+assert €150_000_000 - €100_000_000 == C174, "cc. 173-174: annual increment, 2026 and 2027"
+C166_CUT = €9_300_000
+C862_PART_2026 = €143_000_000
+C862_PART_2027 = €28_000_000
+SOCIAL_2026 = (€30_000_000 + €100_000_000 + C166_CUT + €100_000_000 + €19_000_000
+               + €20_000_000 + €63_300_000 + €20_000_000 + C174 + €1_332_000 + C862_PART_2026)
+assert SOCIAL_2026 == €555_932_000, "cc. 164-168, 170-174, 787, 862: 2026 fund uses"
+assert C166_CUT - €6_500_000 == €2_800_000, "c. 166: compensation vs exemption"
+
+# C. 175 changes the authorization and the fund on different schedules. Positive = cut.
+C175 = {2027: €3_150_000, 2028: €11_150_000, 2029: -€3_100_000, 2030: €2_000_000}
+assert sum(C175[y] for y in C175) == €13_200_000, "c. 175: net fund cuts, 2027-30"
+assert (€24_100_000 - €21_900_000) + (€12_200_000 - €3_500_000) == €10_900_000, "c. 175: higher limits"
+
+# Cc. 860-862: credit in 2026, costs also in 2027-28. Later offsets are grossed up.
+C862_CUT_2027 = €580_000
+C862_CUT_2028 = €150_000
+assert C862_CUT_2027 - €400_000 == €180_000, "c. 862: 2027 compensation vs cost"
+assert C862_CUT_2028 - €100_000 == €50_000, "c. 862: 2028 compensation vs cost"
+assert C174 + C175[2027] + C862_CUT_2027 + C862_PART_2027 == €81_730_000, "social fund 2027"
+assert C175[2028] + C862_CUT_2028 == €11_300_000, "social fund 2028"
+# D.L. 48/2023 art. 13 c. 9(a): c. 208(b) adds resources; c. 862 cuts twice.
+assert €14_180_000 - €21_500_000 - €50_000_000 == -€57_320_000, "cc. 208(b), 862: 2026 net change, not balance"
+
+# Cc. 227, 284: platform transfer comes from the caregiver fund, not the posts in c. 288.
+assert €1_150_000 - €1_050_000 == €100_000, "caregiver fund after INPS transfer, 2026"
+assert €207_000_000 - €330_000 == €206_670_000, "caregiver fund after INPS transfer, 2027"
+assert €207_000_000 - €230_000 == €206_770_000, "caregiver fund after INPS transfer, 2028+"
+
+# Cc. 228-230, 813, 816: only c. 228 is named for the sport project.
+C813 = €2_000_000
+assert €10_000_000 - C813 == €8_000_000, "c. 816: residual c. 228 increase in 2026"
+assert €10_000_000 + €5_500_000 + €1_000_000 - C813 == €14_500_000, "equal opportunities: 2026 net increase"
+assert €10_000_000 + €9_000_000 + €1_000_000 == €20_000_000, "equal opportunities: 2027"
+assert €10_000_000 + €4_000_000 == €14_000_000, "equal opportunities: 2028+"
+
+# C. 247(b): MIT prison works. Cc. 266-267: Napoli maritime directorate vs L. 207/2024 c. 898.
+assert €27_050_000 + €74_426_000 + €40_324_000 == €141_800_000, "c. 247: 2026-28"
+C266 = {2026: €2_068_000, 2027: €998_000}
+assert C266[2026] == €2_068_000 and C266[2027] == €998_000, "c. 267: authorizations vs fund reductions"
+
+# C. 276: €30k is per expert, €100k for all experts, separately from the adviser.
+# Cc. 277 and 611 draw on L. 190/2014 art. 1 c. 200. C. 279 uses L. 207/2024 c. 617 instead.
+C277 = €180_000
+assert €80_000 + €100_000 == C277, "child authority annual cap from 2026"
+assert C277 + €150_000 == €330_000, "cc. 277, 611: each of 2026 and 2027"
+assert 2 * €50_400 == €100_800, "cc. 278-279: 2026 and 2027 reimbursements"
+
+# C. 288: c. 283 + c. 284 vs (a) c. 285 savings and (b) L. 234/2021 c. 613.
+SAVINGS = €311_491
+RECURRING = €313_671 + €871_040
+assert €316_171 + €891_040 == SAVINGS + €895_720, "c. 288: 2026"
+assert RECURRING == SAVINGS + €873_220, "c. 288: 2027"
+assert RECURRING == €1_184_711, "c. 288: 2028+, savings expire"
+
+# Cc. 307, 311, 314: 'ulteriori' means additions to recurring amounts, not replacements.
+RESEARCH_2026 = €11_300_000 + €300_000 + €7_270_000
+assert RESEARCH_2026 == €18_870_000, "university and research fund increases, 2026"
+assert RESEARCH_2026 + €38_700_000 + €1_700_000 + €1_450_000 == €60_720_000, "increases, 2027+"
+assert 50% * €17_440_000 == €7_270_000 + €1_450_000, "cc. 313-314: cofundable cost from 2027 at full match"
+
+# National health. Two different sources: the new c. 333 increase and L. 207/2024 c. 275.
+# Only count explicit citations. C. 340's €238m has a broader base than the new increase.
+C341_OLD = €127_000_000
+C341_NEW = €120_000_000
+assert C341_OLD + C341_NEW == €247_000_000, "c. 341: extra prevention in 2026"
+C363_A = {2026: €207_000_000, 2027: €328_000_000, 2028: €340_000_000}
+C363_B = {2026: €243_000_000, 2027: €122_000_000, 2028: €110_000_000}
+assert all(C363_A[y] + C363_B[y] == €450_000_000 for y in range(2026, 2029)), "cc. 362-363: permanent hires, 2026/27/28+"
+
+# Cc. 334 (dementia), 338 (priority objectives), 341, 363(a). C. 338 resumes only in 2029.
+assert €100_000_000 + €188_200_000 + C341_NEW + C363_A[2026] <= €2_382_200_000, "c. 333: 2026"
+assert €98_000_000 + C363_A[2027] <= €2_631_000_000, "c. 333: 2027"
+assert €83_100_000 + C363_A[2028] <= €2_633_100_000, "c. 333: 2028"
+assert €83_100_000 + €60_000_000 + C363_A[2028] <= €2_633_100_000, "c. 333: 2029+"
+
+# All nine explicit references to L. 207/2024 art. 1 c. 275 in L. 199, against its original
+# increase. Not a current account balance: no intervening acts, other claims or carryover.
+# Continuing: cc. 342, 385, 390, 405-406. One-year: cc. 341, 361, 403, 410-412.
+BASE_2026 = €1_000_000 + €2_000_000 + €166_000_000 + €985_222
+BASE_LATER = €1_000_000 + €1_000_000 + €166_000_000 + €793_000
+ONCE = C341_OLD + C361 + €20_000_000 + €20_000_000
+assert €773_900_000 - BASE_2026 - ONCE - C363_B[2026] == €50_414_778, "c. 275 reference margin 2026"
+assert €340_900_000 - BASE_LATER - C363_B[2027] == €50_107_000, "c. 275 reference margin 2027"
+assert €379_200_000 - BASE_LATER - C363_B[2028] == €100_407_000, "c. 275 reference margin 2028+"
+
+# C. 461: accounting no. 1778 + residual funds, net borrowing effect in publication year.
+assert €62_289_000 + €71_000_000 == €133_289_000, "cc. 460-461: ZES agriculture, 2025"
+
+# One-off 2026 charges vs the corresponding cuts or payment. No pooling between sources.
+GRANTS = {475: €1_210_000, 499: €5_000_000, 744: €300_000, 813: C813, 920: €10_000_000}
+OFFSETS = {
+    475: €1_210_000,  # c. 475, L. 213/2023 c. 76
+    499: €5_000_000,  # c. 500, D.L. 223/2006 art. 19 c. 2
+    744: €300_000,    # c. 745, D.L. 282/2004 art. 10 c. 5
+    813: €2_000_000,  # c. 816, c. 228 above
+    920: €10_000_000, # c. 921, CONSAP payment to the State
+}
+assert all(GRANTS[k] == OFFSETS[k] for k in GRANTS), "2026: each one-off charge matches its own source"
+
+# C. 478: L. 178/2020 c. 671 and D.L. 34/2020 art. 214 c. 3.
+assert €300_000 + €700_000 == €1_000_000, "c. 478(a): transport 2026"
+assert €300_000 + €2_000_000 == €2_300_000, "c. 478(a,b): c. 671 reductions across 2026-27"
+
+# Reconstruction, 2026. Preserve the order of the lettered items. C. 570(e) has two.
+assert €18_500_000 + €3_000_000 + €21_500_000 + €13_000_000 + €2_000_000 + €1_000_000 == €59_000_000, "c. 570(a-e)"
+assert €1_409_000 + €641_000 + €1_500_000 + €1_000_000 == €4_550_000, "c. 597(a-d)"
+assert €1_820_000 + €736_500 + €263_500 == €2_820_000, "c. 600(a-c)"
+# L. 296/2006 c. 511 compensation fund. C. 796 offsets only the effects of c. 570;
+# c. 924 has another €542,400 funding leg under L. 288/2002, not a second benefit.
+assert €870_000 + €485_000 + €542_400 == €1_897_400, "cc. 687, 796, 924: 2026 compensation"
+
+# C. 737: floors only. The €292.3m for federations etc. is inside Sport e salute.
+OTHER_SPORT = €7_700_000 + €385_300_000 + €2_000_000
+assert €45_000_000 + OTHER_SPORT == €440_000_000, "c. 630-bis: 2026 floor"
+assert €55_000_000 + OTHER_SPORT == €450_000_000, "c. 630-ter: 2027+ floor"
+
+# C. 801 says 'per ciascuno degli anni'. C. 805(a) continues, (b) gives way to (c).
+STEEL = €35_000_000
+C805_A = €20_000_000
+C805_B = €15_000_000
+C805_C = €15_000_000
+assert C805_A + C805_B == STEEL, "c. 805: 2026"
+assert C805_A + C805_C == STEEL, "c. 805: each of 2027 and 2028"
+assert 3 * STEEL == €105_000_000, "cc. 801-805: three annual caps, not one"
+
+# C. 925 changes the number of instalments to one but preserves the other conditions
+# of L. 160/2019 art. 1 c. 204: "a decorrere dal periodo d'imposta successivo a quello
+# di maturazione". Calendar-year taxpayers, certification complete, full use at first opportunity.
+DESIGN_CAP = {2026: €60_000_000, 2027: €0}
+DESIGN_OFFSET = {2026: €0, 2027: €60_000_000}
+assert DESIGN_CAP[2026] == DESIGN_OFFSET[2026 + 1], "cc. 925-926: first use matches the D.L. 104/2023 art. 5 cut"
+
+@expect("check-failed", "Same-year comparison is a false alarm: L. 160/2019 art. 1 c. 204 delays use until the next tax period.")
+@check
+def design_same_year(year: Int):
+    assume 2026 <= year <= 2027
+    assert DESIGN_CAP[year] <= DESIGN_OFFSET[year], "credit ceiling precedes the named offset"
+
+# C. 968: conditional on still-unassigned L. 178/2020 c. 177 resources. C. 972: two institutes.
+assert 2 * €10_000_000 == €20_000_000, "c. 968: resources needed for 2026 and 2027 together"
+assert 2 * €1_000_000 == €2_000_000, "c. 972: annual total from 2026"

@@ -1,0 +1,232 @@
+"""L. 199/2025 art. 1, original Normattiva text, annexes III, VI-IX, XI-XIII and tables A/B.
+Euros except XI-XIII, which use thousands as printed. No rounding tolerance.
+The failed checks compare the printed totals. The module assertions pin the differences.
+"""
+
+class Overtime:
+    region: Text
+    doctors: Money
+    staff: Money
+
+# C. 361, allegato III: 2026 gross ceilings for prestazioni aggiuntive.
+III = [
+    Overtime(region="Piemonte", doctors=€7_457_324, staff=€3_045_949),
+    Overtime(region="Valle d'Aosta", doctors=€213_582, staff=€87_238),
+    Overtime(region="Lombardia", doctors=€17_092_512, staff=€6_981_448),
+    Overtime(region="PA Bolzano", doctors=€890_427, staff=€363_696),
+    Overtime(region="PA Trento", doctors=€925_759, staff=€378_127),
+    Overtime(region="Veneto", doctors=€8_364_167, staff=€3_416_350),
+    Overtime(region="Friuli Venezia Giulia", doctors=€2_103_245, staff=€859_072),
+    Overtime(region="Liguria", doctors=€2_694_580, staff=€1_100_603),
+    Overtime(region="Emilia-Romagna", doctors=€7_673_781, staff=€3_134_361),
+    Overtime(region="Toscana", doctors=€6_416_757, staff=€2_620_929),
+    Overtime(region="Umbria", doctors=€1_504_348, staff=€614_452),
+    Overtime(region="Marche", doctors=€2_591_787, staff=€1_058_617),
+    Overtime(region="Lazio", doctors=€9_812_053, staff=€4_007_740),
+    Overtime(region="Abruzzo", doctors=€2_217_457, staff=€905_722),
+    Overtime(region="Molise", doctors=€512_400, staff=€209_290),
+    Overtime(region="Campania", doctors=€9_485_475, staff=€3_874_349),
+    Overtime(region="Puglia", doctors=€6_763_415, staff=€2_762_521),
+    Overtime(region="Basilicata", doctors=€934_288, staff=€381_611),
+    Overtime(region="Calabria", doctors=€3_185_280, staff=€1_301_030),
+    Overtime(region="Sicilia", doctors=€8_263_172, staff=€3_375_098),
+    Overtime(region="Sardegna", doctors=€2_783_190, staff=€1_136_796),
+]
+
+def doctors() -> Money:
+    return sum(r.doctors for r in III)
+
+
+def staff() -> Money:
+    return sum(r.staff for r in III)
+
+C361 = €143_500_000
+assert €101_885_000 + €41_615_000 == C361, "c. 361: national totals"
+assert €101_885_000 - doctors() == €1, "III: doctors, unallocated euros changed"
+assert €41_615_000 - staff() == €1, "III: other staff, unallocated euros changed"
+
+@expect("check-failed", "Annex III: each column sums to €1 below its printed total, possibly rounding.")
+@check
+def regional_caps_exhaust_c361():
+    assert doctors() + staff() == C361, "2026: regional caps total €143,499,998, not €143,500,000"
+
+# Cc. 616-618, allegato VI: limits by earthquake vs limits by year, not a payment schedule.
+VI = {"Emilia-Romagna 2012": €61_410_000, "Ischia 2017": €260_000,
+      "Campobasso 2018": €3_900_000, "Catania 2018": €12_100_000,
+      "Abruzzo 2009": €215_000_000, "Centro Italia 2016": €1_328_000_000}
+
+def event_caps() -> Money:
+    return sum(VI[k] for k in VI)
+
+YEAR_CAPS = €251_710_000 + (2036 - 2028 + 1) * €152_110_000
+assert YEAR_CAPS - event_caps() == €30_000, "c. 616: annual headroom over the six event caps"
+
+@expect("check-failed", "The six caps bind €30,000 before the 2027-36 annual maxima. Neither is a duty to spend.")
+@check
+def reconstruction_can_use_full_authorization():
+    assert event_caps() >= YEAR_CAPS, "VI: €1,620,670,000 by event vs €1,620,700,000 by year"
+
+# C. 640, allegato VII: payments to the State, not appropriations.
+VII = {
+    2026: €1_092_279_191.32, 2027: €1_502_120_528.27, 2028: €1_502_120_528.26,
+    2029: €1_502_120_528.24, 2030: €1_502_120_528.30, 2031: €1_502_120_528.25,
+    2032: €1_502_120_528.21, 2033: €1_502_120_528.28, 2034: €1_502_120_528.20,
+    2035: €1_501_647_500.55, 2036: €1_501_647_500.52, 2037: €1_501_647_500.50,
+    2038: €1_501_647_500.51, 2039: €1_496_982_477.47, 2040: €1_496_982_477.43,
+    2041: €1_496_982_477.50, 2042: €1_476_365_973.74, 2043: €1_476_365_973.74,
+    2044: €1_446_988_789.19, 2045: €797_680_232.34, 2046: €536_665_301.90,
+    2047: €527_608_574.71, 2048: €383_202_388.94, 2049: €383_202_389.03,
+    2050: €378_983_264.60, 2051: €378_983_264.57,
+}
+
+def repayments() -> Money:
+    return sum(VII[y] for y in range(2026, 2052))
+
+PRINTED = €31_392_827_004.56
+assert repayments() - PRINTED == €0.01, "VII: excess over printed total changed"
+
+@expect("check-failed", "The 26 annual payments in VII exceed Totale by one cent.")
+@check
+def repayments_match_total():
+    assert repayments() == PRINTED, "VII: €31,392,827,004.57 vs €31,392,827,004.56"
+
+# C. 642(c)-(e), allegato VIII: initial split of the transferable pool each year 2026-30.
+# Excludes the separate €404m for Lazio from 2027 (d.2).
+VIII = {"Campania": €39_720_000, "Veneto": €53_380_000, "Emilia Romagna": €20_620_000,
+        "Lazio": €39_320_000, "Toscana": €6_960_000}
+assert sum(VIII[k] for k in VIII) == €160_000_000, "c. 642(e): annual pool"
+
+class Allocation:
+    name: Text
+    y2026: Money
+    y2027: Money
+    y2028: Money
+
+# C. 657, allegato IX: special regions and autonomous provinces.
+IX = [
+    Allocation(name="Valle d'Aosta", y2026=€2_600_000, y2027=€2_700_000, y2028=€1_400_000),
+    Allocation(name="Friuli Venezia Giulia", y2026=€14_400_000, y2027=€14_700_000, y2028=€7_600_000),
+    Allocation(name="PA Trento", y2026=€10_900_000, y2027=€11_700_000, y2028=€6_000_000),
+    Allocation(name="PA Bolzano", y2026=€10_500_000, y2027=€11_500_000, y2028=€5_800_000),
+    Allocation(name="Sicilia", y2026=€43_500_000, y2027=€42_200_000, y2028=€20_800_000),
+    Allocation(name="Sardegna", y2026=€18_100_000, y2027=€17_200_000, y2028=€8_400_000),
+]
+assert sum(r.y2026 for r in IX) == €100_000_000, "c. 657: 2026"
+assert sum(r.y2027 for r in IX) == €100_000_000, "c. 657: 2027"
+assert sum(r.y2028 for r in IX) == €50_000_000, "c. 657: 2028"
+
+# Cc. 715-716, allegati XI-XIII, GU 301 SO 42/L pp. 205-250. Thousands of euros.
+# Columns: year 1, its statutory subset, year 2, subset, year 3, subset.
+# Do not add a "di cui" to its parent. Compare printed precision, not unrounded accounts.
+
+# current cuts: 2026, 2027, 2028 onward
+XI = {
+    "Economia": [158_296, 56_427, 134_014, 36_723, 986_348, 6_555],
+    "Imprese": [2_681, 1_047, 2_512, 1_173, 2_424, 1_216],
+    "Lavoro": [5_434, 3_476, 6_373, 4_205, 6_551, 4_215],
+    "Giustizia": [7_572, 401, 8_717, 413, 9_097, 618],
+    "Esteri": [19_225, 11_126, 9_634, 1_162, 9_886, 1_162],
+    "Istruzione": [15_950, 3_709, 17_523, 3_985, 19_742, 5_985],
+    "Interno": [11_687, 1_481, 12_213, 1_471, 12_128, 1_325],
+    "Ambiente": [6_981, 2_518, 8_438, 3_099, 8_225, 3_157],
+    "Infrastrutture": [20_416, 9_883, 21_266, 10_845, 21_652, 10_705],
+    "Università": [10_682, 5_500, 11_732, 5_739, 12_385, 6_599],
+    "Agricoltura": [7_844, 426, 8_647, 457, 8_406, 407],
+    "Cultura": [10_146, 6_082, 10_194, 6_016, 10_483, 5_969],
+    "Salute": [77_256, 72_587, 31_839, 26_803, 31_790, 26_840],
+    "Turismo": [758, 185, 759, 191, 757, 174],
+}
+XI_TOTAL = [354_927, 174_848, 283_864, 102_282, 1_139_876, 74_929]
+XI_DELTA = [1, 0, -3, 0, -2, -2]
+assert all(sum(XI[m][i] for m in XI) - XI_TOTAL[i] == XI_DELTA[i] for i in range(0, 6)), "XI: ministry sums minus Totale, thousands"
+
+# capital cuts: 2026, 2027, 2028
+XII = {
+    "Economia": [297_828, 160_560, 325_127, 178_184, 347_655, 207_193],
+    "Imprese": [118_270, 100_521, 119_061, 102_351, 163_060, 154_293],
+    "Lavoro": [1_121, 0, 1_121, 0, 1_121, 0],
+    "Giustizia": [32_882, 23_697, 32_332, 23_148, 10_311, 1_127],
+    "Esteri": [2_606, 420, 2_606, 420, 3_437, 0],
+    "Istruzione": [125_470, 62_628, 207_711, 144_858, 233_925, 161_573],
+    "Interno": [170_005, 89_641, 274_119, 192_971, 132_504, 94_112],
+    "Ambiente": [369_790, 357_177, 271_861, 257_182, 225_787, 217_090],
+    "Infrastrutture": [504_513, 433_401, 448_966, 365_322, 348_966, 264_986],
+    "Università": [16_272, 16_240, 16_385, 16_353, 18_285, 18_253],
+    "Agricoltura": [68_372, 67_558, 31_326, 30_691, 31_153, 27_992],
+    "Cultura": [68_098, 66_555, 65_463, 64_358, 158_768, 155_281],
+    "Salute": [11_961, 11_774, 11_961, 11_774, 382, 0],
+    "Turismo": [63_854, 63_577, 63_654, 63_577, 24_202, 23_750],
+}
+XII_TOTAL = [1_851_041, 1_453_751, 1_871_694, 1_451_189, 1_699_556, 1_325_649]
+XII_DELTA = [1, -2, -1, 0, 0, 1]
+assert all(sum(XII[m][i] for m in XII) - XII_TOTAL[i] == XII_DELTA[i] for i in range(0, 6)), "XII: ministry sums minus Totale, thousands"
+
+# capital additions: 2029, 2030, 2031
+XIII = {
+    "Economia": [297_828, 160_560, 325_127, 178_184, 347_655, 207_193],
+    "Imprese": [118_270, 100_521, 119_061, 102_351, 163_060, 154_293],
+    "Lavoro": [1_121, 0, 1_121, 0, 1_121, 0],
+    "Giustizia": [32_882, 23_697, 32_332, 23_148, 10_311, 1_127],
+    "Esteri": [2_606, 420, 2_606, 420, 3_437, 0],
+    "Istruzione": [125_470, 62_628, 207_711, 144_858, 233_925, 161_573],
+    "Interno": [170_005, 89_641, 274_119, 192_971, 132_504, 94_112],
+    "Ambiente": [369_790, 357_177, 271_861, 257_182, 225_787, 217_090],
+    "Infrastrutture": [504_513, 433_401, 448_966, 365_322, 348_966, 264_986],
+    "Università": [16_272, 16_240, 16_385, 16_353, 18_285, 18_253],
+    "Agricoltura": [68_372, 67_558, 31_326, 30_691, 31_153, 27_992],
+    "Cultura": [68_098, 66_555, 65_463, 64_358, 158_768, 155_281],
+    "Salute": [11_961, 11_774, 11_961, 11_774, 382, 0],
+    "Turismo": [63_854, 63_577, 63_654, 63_577, 24_202, 23_750],
+}
+XIII_TOTAL = [1_851_041, 1_453_751, 1_871_694, 1_451_189, 1_699_556, 1_325_649]
+XIII_DELTA = [1, -2, -1, 0, 0, 1]
+assert all(sum(XIII[m][i] for m in XIII) - XIII_TOTAL[i] == XIII_DELTA[i] for i in range(0, 6)), "XIII: ministry sums minus Totale, thousands"
+
+assert all(all(XII[m][i] == XIII[m][i] for i in range(0, 6)) for m in XII), "c. 716: each cut restored three years later"
+assert all(XII_TOTAL[i] == XIII_TOTAL[i] for i in range(0, 6)), "c. 716: printed totals also match"
+assert €1_000 * (XII_TOTAL[0] + XII_TOTAL[2] + XII_TOTAL[4]) == €5_422_291_000, "c. 716: total deferred"
+
+# C. 756, tabella A, parte corrente. Both HTML editions truncate Interno to '27.247.00'
+# for 2027 and 2028. The original GU PDF p. 255 prints 27.247.005 in both columns.
+A = [
+    Allocation(name="Economia", y2026=€138_918_143, y2027=€152_918_143, y2028=€150_918_143),
+    Allocation(name="Imprese", y2026=€41_359_752, y2027=€45_438_392, y2028=€46_938_392),
+    Allocation(name="Lavoro", y2026=€39_449_572, y2027=€39_449_572, y2028=€38_949_572),
+    Allocation(name="Giustizia", y2026=€21_608_663, y2027=€28_328_601, y2028=€28_328_601),
+    Allocation(name="Esteri", y2026=€36_143_625, y2027=€38_292_017, y2028=€37_077_481),
+    Allocation(name="Istruzione", y2026=€23_892_616, y2027=€30_280_858, y2028=€30_280_858),
+    Allocation(name="Interno", y2026=€23_247_005, y2027=€27_247_005, y2028=€27_247_005),
+    Allocation(name="Ambiente", y2026=€24_201_714, y2027=€24_501_714, y2028=€24_501_714),
+    Allocation(name="Infrastrutture", y2026=€22_781_133, y2027=€25_252_514, y2028=€18_252_514),
+    Allocation(name="Università", y2026=€34_237_332, y2027=€42_237_332, y2028=€42_237_332),
+    Allocation(name="Difesa", y2026=€39_874_099, y2027=€39_059_099, y2028=€39_059_099),
+    Allocation(name="Agricoltura", y2026=€32_778_991, y2027=€41_768_991, y2028=€38_768_991),
+    Allocation(name="Cultura", y2026=€24_165_131, y2027=€28_165_131, y2028=€28_165_131),
+    Allocation(name="Salute", y2026=€31_984_980, y2027=€29_984_980, y2028=€30_984_980),
+    Allocation(name="Turismo", y2026=€16_885_184, y2027=€17_442_904, y2028=€17_442_904),
+]
+assert sum(r.y2026 for r in A) == €551_527_940, "A: 2026"
+assert sum(r.y2027 for r in A) == €610_367_253, "A: 2027"
+assert sum(r.y2028 for r in A) == €599_152_717, "A: 2028"
+
+# C. 756, tabella B, conto capitale.
+B = [
+    Allocation(name="Economia", y2026=€139_303_664, y2027=€189_303_664, y2028=€189_303_664),
+    Allocation(name="Imprese", y2026=€29_492_071, y2027=€27_492_071, y2028=€27_492_071),
+    Allocation(name="Lavoro", y2026=€23_187_979, y2027=€23_187_979, y2028=€23_187_979),
+    Allocation(name="Giustizia", y2026=€9_500_000, y2027=€17_500_000, y2028=€17_500_000),
+    Allocation(name="Esteri", y2026=€17_528_048, y2027=€17_528_048, y2028=€17_528_048),
+    Allocation(name="Istruzione", y2026=€3_000_000, y2027=€30_000_000, y2028=€30_000_000),
+    Allocation(name="Interno", y2026=€15_146_036, y2027=€16_922_836, y2028=€16_922_836),
+    Allocation(name="Ambiente", y2026=€16_831_828, y2027=€18_831_828, y2028=€18_831_828),
+    Allocation(name="Infrastrutture", y2026=€5_283_481, y2027=€23_583_481, y2028=€23_583_481),
+    Allocation(name="Università", y2026=€19_606_655, y2027=€25_606_655, y2028=€25_606_655),
+    Allocation(name="Difesa", y2026=€36_192_071, y2027=€36_842_369, y2028=€36_842_369),
+    Allocation(name="Agricoltura", y2026=€23_421_083, y2027=€23_921_083, y2028=€24_921_083),
+    Allocation(name="Cultura", y2026=€1_070_902, y2027=€18_270_902, y2028=€18_270_902),
+    Allocation(name="Salute", y2026=€31_292_072, y2027=€45_292_072, y2028=€45_292_072),
+    Allocation(name="Turismo", y2026=€10_971_858, y2027=€10_971_858, y2028=€10_971_858),
+]
+assert sum(r.y2026 for r in B) == €381_827_748, "B: 2026"
+assert sum(r.y2027 for r in B) == €525_254_846, "B: 2027"
+assert sum(r.y2028 for r in B) == €526_254_846, "B: 2028"

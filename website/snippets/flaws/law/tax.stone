@@ -1,0 +1,21 @@
+"""A loss rule with a known conflict and a rate with a gap nobody accepted."""
+
+
+class Loss:
+    startup: Bool
+    sold: Bool
+
+
+@expect("conflict", "comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked")
+def carried(l: Loss) -> Bool:
+    rule "1" if not l.startup:
+        return True
+    rule "2" if l.startup:
+        return True
+    rule "3" if l.sold, beats "1":
+        return False
+
+
+def rate(year: Int) -> Percent:
+    rule "a" if year >= 2025:
+        return 24%

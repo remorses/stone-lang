@@ -1599,10 +1599,25 @@ pub struct Site {
     /// Optional `Text` message attached to `assert`/`assume`/invariant.
     pub message: Option<TermId>,
     pub guard: TermId,
+    /// The function whose body holds the site (the caller, for a precondition): its `@expect`s
+    /// accept the site when a property reaches it (docs/spec.md section 9).
+    pub owner: Option<FuncId>,
     /// Also report this site as a standalone finding outside a `@check`.
     pub report: bool,
     /// Structured values for explaining why this site failed on a witness.
     pub detail: Option<SiteDetail>,
+}
+
+/// The `@expect` that accepts an error a property can reach (docs/spec.md section 9, "Flaws in
+/// the law you call"): the property's own, else one of the function whose body holds the error.
+/// The solver's own approximations (`call`) and the property's asserts are never accepted.
+pub fn accepting<'p>(program: &'p Program, property: FuncId, site: &Site) -> Option<&'p crate::ir::Expect> {
+    if site.kind == ErrorKind::UnencodedCall || (site.report && site.kind == ErrorKind::Assert) {
+        return None;
+    }
+    let code = site.kind.code();
+    let find = |f: FuncId| program.func(f).expects.iter().find(|e| e.kind == code);
+    find(property).or_else(|| site.owner.and_then(find))
 }
 
 /// A rule group in the analyzed function's own body.
@@ -1933,7 +1948,9 @@ pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -
         let no_saved_err = cx.t.not(saved_err);
         let hyp_path = cx.t.and([saved_path, no_saved_err]);
         cx.scoped(hyp_path, &Type::Unit, |cx| cx.block(&inv.body));
-        let hyp_failed = cx.t.or(cx.sites[sites_len..].iter().map(|s| s.guard));
+        // A pre-state where an accepted error happens is kept: the checker proves its successors too.
+        let program = cx.program;
+        let hyp_failed = cx.t.or(cx.sites[sites_len..].iter().filter(|s| accepting(program, inv_id, s).is_none()).map(|s| s.guard));
         cx.sites.truncate(sites_len);
         cx.groups.truncate(groups_len);
         cx.path = saved_path;
@@ -2114,6 +2131,11 @@ impl<'p> Ctx<'p> {
         self.t.bool(false)
     }
 
+    /// The function of the frame `skip` frames below the innermost function frame.
+    fn owner(&self, skip: usize) -> Option<FuncId> {
+        self.frames.iter().rev().filter_map(|f| f.func).nth(skip)
+    }
+
     /// Sites and groups are recorded only for the analyzed function's own body.
     fn root(&self) -> bool {
         self.frames.len() == 1 && self.in_const == 0
@@ -2145,7 +2167,8 @@ impl<'p> Ctx<'p> {
             return;
         }
         if self.root() || (self.checking() && self.in_const == 0) {
-            self.sites.push(Site { kind, span, precondition: None, invariant, message, guard, report: self.root(), detail });
+            let owner = self.owner(0);
+            self.sites.push(Site { kind, span, precondition: None, invariant, message, guard, owner, report: self.root(), detail });
         }
         self.add_err(guard);
     }
@@ -2426,11 +2449,18 @@ impl<'p> Ctx<'p> {
                         self.path = p;
                         Some(t)
                     });
-                    let no_previous_error = self.t.not(before);
-                    let evaluation_error = self.t.and([no_previous_error, self.err]);
-                    let failed = self.t.or([guard, evaluation_error]);
+                    // In a property, errors inside the condition have their own sites, which an
+                    // `@expect` can accept; elsewhere they count as a broken precondition.
+                    let failed = if self.checking() {
+                        guard
+                    } else {
+                        let no_previous_error = self.t.not(before);
+                        let evaluation_error = self.t.and([no_previous_error, self.err]);
+                        self.t.or([guard, evaluation_error])
+                    };
                     if self.t.as_bool(failed) != Some(false) {
                         let detail = cond_ex.map(|cond| SiteDetail::Precondition { callee, args, cond });
+                        let owner = self.owner(1);
                         self.sites.push(Site {
                             kind: ErrorKind::Precondition,
                             span: call,
@@ -2438,6 +2468,7 @@ impl<'p> Ctx<'p> {
                             invariant: None,
                             message: msg,
                             guard: failed,
+                            owner,
                             report: self.frames.len() == 2,
                             detail,
                         });
@@ -2645,7 +2676,8 @@ impl<'p> Ctx<'p> {
                                 rules: sites.clone(),
                                 ret: ret.clone(),
                             });
-                            self.sites.push(Site { kind, span, precondition: None, invariant: None, message: None, guard, report: self.root(), detail });
+                            let owner = self.owner(0);
+                            self.sites.push(Site { kind, span, precondition: None, invariant: None, message: None, guard, owner, report: self.root(), detail });
                         }
                     }
                 }
@@ -2672,7 +2704,8 @@ impl<'p> Ctx<'p> {
                                 rules: sites.clone(),
                                 ret: ret.clone(),
                             });
-                            self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, report: false, detail });
+                            let owner = self.owner(0);
+                            self.sites.push(Site { kind, span: group.span, precondition: None, invariant: None, message: None, guard, owner, report: false, detail });
                         }
                     }
                 }
@@ -3171,6 +3204,7 @@ impl<'p> Ctx<'p> {
                 invariant: None,
                 message: None,
                 guard,
+                owner: self.owner(0),
                 report: false,
                 detail: Some(SiteDetail::Constant { id }),
             });
@@ -3182,7 +3216,8 @@ impl<'p> Ctx<'p> {
         if self.checking() {
             let guard = self.live();
             if self.t.as_bool(guard) != Some(false) {
-                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, message: None, guard, report: false, detail: None });
+                let owner = self.owner(0);
+                self.sites.push(Site { kind: ErrorKind::UnencodedCall, span, precondition: None, invariant: None, message: None, guard, owner, report: false, detail: None });
             }
         }
         self.unknown(ty, reason)
@@ -3237,6 +3272,7 @@ impl<'p> Ctx<'p> {
                     invariant: None,
                     message: None,
                     guard,
+                    owner: self.owner(0),
                     report: self.root(),
                     detail: Some(SiteDetail::Repealed { callee: id, repeals }),
                 });

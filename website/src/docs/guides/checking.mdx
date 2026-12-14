@@ -78,6 +78,75 @@ proved: fee_is_capped
 ───╯
 ```
 
+## Flaws in the law you call
+
+Real law has flaws, and your program calls it anyway. A `@check` or `@invariant` fails when it can reach a run-time error, also inside a called law. Two kinds of `@expect` let it check cleanly:
+
+- **The law's `@expect`** stays valid in every property that reaches the error. You do nothing.
+- **Your `@expect(kind, reason)` on the property** accepts a flaw the law does not accept. Your reason wins over the law's.
+
+The property is then proved on every input where the law gives an answer. Here `carried` has a conflict its law accepts, and `rate` has a gap nobody accepted:
+
+```stone title="law/tax.stone"
+@expect("conflict", "comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked")
+def carried(l: Loss) -> Bool:
+    rule "1" if not l.startup:
+        return True
+    rule "2" if l.startup:
+        return True
+    rule "3" if l.sold, beats "1":
+        return False
+
+
+def rate(year: Int) -> Percent:
+    rule "a" if year >= 2025:
+        return 24%
+```
+
+```stone title="user.stone"
+from law.tax import Loss, carried, rate
+
+
+@check
+def sold_losses_are_blocked(l: Loss):
+    assume l.sold
+    assert not carried(l)
+
+
+@expect("gap", "this program files only 2025 returns and later")
+@check
+def rate_is_positive(year: Int):
+    assert rate(year) > 0%
+```
+
+`stone check user.stone` proves both checks and prints each accepted flaw once, with the checks that reach it:
+
+```text
+expected conflict in `law.tax.carried`, reached from `sold_losses_are_blocked` (law/tax.stone:11): comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked
+  witness: l = Loss(startup=True, sold=True)
+expected gap in `law.tax.rate`, reached from `rate_is_positive` (law/tax.stone:20): this program files only 2025 returns and later
+  witness: year = 0
+proved: sold_losses_are_blocked
+proved: rate_is_positive
+4 queries: 2 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
+```
+
+Without the `@expect("gap", ...)`, `rate_is_positive` fails with `[check-failed]` and `gap fails here`. An `@expect` on a property that reaches no such error is `[unused-expect]`.
+
+### Pick a reading to get an answer
+
+Accepting a flaw does not answer the case. `stone run law/tax.stone carried --input sold-startup.json` still fails with `[conflict]`, and the error quotes the law's reason. To decide it, add a **reading** to your program: an `@amends` rule with the cite it reads. Every rule that beats `"3"` beats the reading too.
+
+```stone title="user.stone"
+@amends(carried)
+def startups_too(l: Loss) -> Bool:
+    rule "3" if l.sold, beats "2":
+        "reading: comma 3 blocks start-up losses too"
+        return False
+```
+
+Now the same run prints `false`, and `stone check user.stone` proves `sold_losses_are_blocked` with no expected finding. An amendment applies to every file under its `--root`, so keep readings in your program's root, not in the law's.
+
 ## Rule, data, and check findings
 
 ### `[conflict]` — overlapping rules disagree
@@ -166,7 +235,7 @@ Z3 found inputs satisfying every `assume` in a `@check` that either break an `as
 
 For compound expressions, calls, and `all(...)` checks, the `failed:` note also shows the evaluated sub-values, one level of callee locals/sub-values or winning rule cites and quotes, and the failing item of `all(...)` — even for zero-parameter checks.
 
-**How to fix:** Run the witness through `stone run` to decide whether the statute has a genuine bug or the `@check`'s assumptions need tightening.
+**How to fix:** Run the witness through `stone run` to decide whether the statute has a genuine bug or the `@check`'s assumptions need tightening. If the error is a flaw of a law you call, accept it or pick a reading ([Flaws in the law you call](#flaws-in-the-law-you-call)).
 
 ## Time and version findings
 

@@ -389,7 +389,7 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
    - **gap**: no rule applies and there is no `else`.
    - **dead rule**: a rule can never win. If it is always beaten, the finding names its beaters. Rule return values do not determine deadness.
 4. Every **missing dict key** and **list index out of range** the solver can reach (a gap in the facts), and every record built in code that can break an **invariant**.
-5. Every `@check` function: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error. A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
+5. Every `@check` function: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error that no `@expect` accepts (see "Flaws in the law you call" below). A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
 6. Every `@invariant` function (section 12): proves state-machine safety by induction (base case + inductive step) or checks bounded traces up to `depth` events (`depth=k` on the decorator or `--depth k` on the CLI).
 7. Every `@explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
 8. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
@@ -439,6 +439,63 @@ def cleaning_fee_kept(l: Lease) -> Money:
 - **Unknown:** an unknown result is never success. It is an error unless its item has `@expect("unknown", reason)`; the reason says why the checker cannot decide (lists longer than 3 items, recursion deeper than 8 calls, nonlinear arithmetic). An unknown from the wall-clock `--timeout` depends on machine load; one from `--rlimit` does not. An unknown never matches the kind of its question: a gap the solver cannot decide needs `"unknown"`, not `"gap"`.
 - **Summary:** the last line counts them: `29 queries: 26 proved, 3 failed, 0 unknown; 3 expected, 0 unexpected`, plus `, N unused @expect` when there are any.
 - **Shards:** each shard judges the `@expect`s of the functions it solved (shard 0 also those of version gaps); `--merge` prints the same report as one unsharded run. `--json` adds `"expected": reason` to each accepted finding.
+
+#### Flaws in the law you call
+
+A program that calls a flawed law still checks cleanly. A `@check` or `@invariant` fails when it can reach a run-time error, in its own body or in a callee, unless an `@expect` accepts that error:
+
+1. **The law's own `@expect`.** An error accepted by an `@expect` of the function that holds it (the caller, for a broken precondition) stays accepted in every property that reaches it, like a Lean theorem that uses a lemma proved with `sorry`.
+2. **The property's `@expect`.** `@expect(kind, reason)` on a `@check` or `@invariant` accepts every error of that kind it reaches, also in callees: use it for a flaw the law does not accept. It wins over the law's `@expect`, so the program's reason is printed.
+
+The property is then checked on every input where no accepted error happens: an error stops the run, so the asserts after it are never reached. A `call` (an approximation of the checker) is never accepted.
+
+```python
+# website/snippets/flaws/law/tax.stone
+@expect("conflict", "comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked")
+def carried(l: Loss) -> Bool:
+    ...
+
+def rate(year: Int) -> Percent:      # a gap before 2025, accepted by nobody
+    rule "a" if year >= 2025:
+        return 24%
+
+# website/snippets/flaws/user.stone
+@check
+def sold_losses_are_blocked(l: Loss):
+    assume l.sold
+    assert not carried(l)
+
+@expect("gap", "this program files only 2025 returns and later")
+@check
+def rate_is_positive(year: Int):
+    assert rate(year) > 0%
+```
+
+Each accepted error a property can reach is a finding of the callee: one query per function and kind, with the property in `via` (`--json`). It prints one line with the properties that reach it:
+
+```
+expected conflict in `law.tax.carried`, reached from `sold_losses_are_blocked` (law/tax.stone:11): comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked
+  witness: l = Loss(startup=True, sold=True)
+expected gap in `law.tax.rate`, reached from `rate_is_positive` (law/tax.stone:20): this program files only 2025 returns and later
+  witness: year = 0
+```
+
+- A property's `@expect` that no reached error uses is `unused-expect`, as above. The law's `@expect`s are judged only when the law's own file is checked.
+- When the solver cannot decide whether a property reaches an accepted error, the same `@expect` accepts it, with the solver's note (`unknown:`) below the line.
+- **On facts nothing changes:** `stone run` still fails with the `conflict` or `gap`, because the law gives no answer. The error notes the law's reason.
+
+**A reading decides the case.** To get an answer, a program picks a reading of the law with `@amends` (section 5). A rule with the cite it reads joins that cite: below, `"3"` of the reading also blocks start-up losses, and every rule that beats `"3"` beats it too.
+
+```python
+# website/snippets/reading/user.stone
+@amends(carried)
+def startups_too(l: Loss) -> Bool:
+    rule "3" if l.sold, beats "2":
+        "reading: comma 3 blocks start-up losses too"
+        return False
+```
+
+An amendment applies to every program under its module root (section 8), so keep a reading in the root of your program, not in the law's. With the reading, `stone run` returns `false` for a sold start-up loss, and `stone check` proves `sold_losses_are_blocked` with no expected finding.
 
 `stone check` runs each SMT-LIB query in a child process of the Stone binary (one worker per core, with a 2 GB per-worker memory limit). Z3 is statically linked, so no separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 40 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 30,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.
 

@@ -580,24 +580,34 @@ fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], optio
 /// (or the solver's reason for an unknown) indented below. Findings of one item with the same
 /// kind and reason share a line and show the first witness.
 fn render_expected(sources: &stone::diag::SourceMap, findings: &[analysis::Finding], expected: &[analysis::Expected]) -> String {
-    // (item, kind, reason) -> first accepted finding and count.
-    let mut groups: Vec<((&str, &str, &str), &analysis::Expected, usize)> = Vec::new();
+    // (item, reached by a property, kind, reason) -> first accepted finding, count and the properties.
+    type Group<'a> = ((&'a str, bool, &'a str, &'a str), &'a analysis::Expected, usize, Vec<&'a str>);
+    let mut groups: Vec<Group> = Vec::new();
     for e in expected {
         let f = &findings[e.finding];
-        let key = (f.func.as_str(), f.code(), e.reason.as_str());
-        match groups.iter_mut().find(|(k, _, _)| *k == key) {
-            Some(group) => group.2 += 1,
-            None => groups.push((key, e, 1)),
+        let key = (f.func.as_str(), f.via.is_some(), f.expect_kind(), e.reason.as_str());
+        let via = f.via.as_deref().map(|p| p.rsplit('.').next().unwrap_or(p));
+        match groups.iter_mut().find(|(k, ..)| *k == key) {
+            Some(group) => {
+                group.2 += 1;
+                group.3.extend(via.filter(|p| !group.3.contains(p)));
+            }
+            None => groups.push((key, e, 1, via.into_iter().collect())),
         }
     }
     let mut out = String::new();
-    for ((func, code, reason), first, count) in groups {
+    for ((func, via, code, reason), first, count, properties) in groups {
         let f = &findings[first.finding];
-        let short = func.rsplit('.').next().unwrap_or(func);
         let (line, _) = sources.line_col(f.span.file, f.span.start);
         let path = &sources.get(f.span.file).path;
-        let more = if count > 1 { format!(", {count} findings") } else { String::new() };
-        out.push_str(&format!("expected {code} in `{short}` ({path}:{line}{more}): {reason}\n"));
+        let more = if count > 1 && !via { format!(", {count} findings") } else { String::new() };
+        let item = if via {
+            let properties: Vec<String> = properties.iter().map(|p| format!("`{p}`")).collect();
+            format!("`{func}`, reached from {}", properties.join(", "))
+        } else {
+            format!("`{}`", func.rsplit('.').next().unwrap_or(func))
+        };
+        out.push_str(&format!("expected {code} in {item} ({path}:{line}{more}): {reason}\n"));
         match &f.status {
             analysis::Status::Failed { witness } if witness.contains('\n') => {
                 out.push_str("  trace:\n");
@@ -642,6 +652,9 @@ fn finding_json(sources: &stone::diag::SourceMap, f: &analysis::Finding) -> serd
         "kind": f.kind, "func": f.func, "subject": f.subject,
         "file": sources.get(f.span.file).path, "line": line, "column": column,
     });
+    if let Some(via) = &f.via {
+        v["via"] = via.as_str().into();
+    }
     let (status, detail) = match &f.status {
         Status::Proved => ("proved", None),
         Status::Failed { witness } => ("failed", Some(("witness", witness.clone()))),

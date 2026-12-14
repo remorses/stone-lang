@@ -94,6 +94,15 @@ fn fail(code: &'static str, message: impl Into<String>, span: Span) -> EvalError
     EvalError::Failed(Diagnostic::error(code, message, span))
 }
 
+/// A gap or conflict the law accepts with `@expect` stays an error on facts: the note gives the
+/// law's reason and how a program decides the case (docs/spec.md section 9).
+fn known_flaw(diag: Diagnostic, func: &crate::ir::Func) -> Diagnostic {
+    let Some(e) = func.expects.iter().find(|e| e.kind == diag.code) else { return diag };
+    let rule = if diag.code == "gap" { "a rule for these cases" } else { "a rule that beats the conflicting ones" };
+    diag.with_note(format!("a known flaw of `{}`, expected by the law: {}", func.name, e.reason))
+        .with_note(format!("to decide these cases, add a reading to your program: `@amends({})` with {rule}", func.name))
+}
+
 fn internal(message: impl std::fmt::Display, span: Span) -> EvalError {
     fail("internal", format!("internal error: {message}"), span)
 }
@@ -720,7 +729,7 @@ impl<'p> Evaluator<'p> {
             if let Some(a) = args_note {
                 diag = diag.with_note(a);
             }
-            EvalError::Failed(diag)
+            EvalError::Failed(known_flaw(diag, func))
         } else {
             let mut diag = Diagnostic::error("conflict", format!("every applicable rule of `{}` is beaten by another", func.name), group.span);
             for &i in applicable {
@@ -740,7 +749,7 @@ impl<'p> Evaluator<'p> {
             if let Some(a) = args_note {
                 diag = diag.with_note(a);
             }
-            EvalError::Failed(diag)
+            EvalError::Failed(known_flaw(diag, func))
         }
     }
 
@@ -767,7 +776,7 @@ impl<'p> Evaluator<'p> {
         if let Some(a) = self.format_frame_args(func, frame) {
             diag = diag.with_note(a);
         }
-        EvalError::Failed(diag)
+        EvalError::Failed(known_flaw(diag, func))
     }
 
     fn format_frame_args(&self, func: &crate::ir::Func, frame: &Frame<'p>) -> Option<String> {

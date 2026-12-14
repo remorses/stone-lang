@@ -109,6 +109,9 @@ pub struct Finding {
     /// Index into `Analysis::diagnostics`: every failed or unknown finding has one, unless an
     /// `@expect` accepts it.
     pub diagnostic: Option<usize>,
+    /// The property (`@check`, `@invariant`) that reached this error of `func`, a callee whose
+    /// `@expect` or the property's own accepts it.
+    pub via: Option<String>,
 }
 
 impl Finding {
@@ -120,6 +123,12 @@ impl Finding {
             (_, "state-invariant") => "invariant-failed",
             (_, kind) => kind,
         }
+    }
+
+    /// The kind an `@expect` must name to accept it. A callee error reached by a property keeps
+    /// its kind when the solver cannot decide it: the `@expect` accepts that it can happen.
+    pub fn expect_kind(&self) -> &'static str {
+        if self.via.is_some() { self.kind } else { self.code() }
     }
 
     /// Failed or unknown: a finding the author must fix or accept with `@expect`.
@@ -211,7 +220,7 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     let mut queries = Vec::new();
     tracing::info_span!("plan").in_scope(|| {
         for (cost_index, owner, sym) in compiled {
-            units.push(unit(cost_index, owner, sym, units.len(), &mut queries));
+            units.push(unit(program, cost_index, owner, sym, units.len(), &mut queries));
         }
     });
     tracing::Span::current().record("units", units.len()).record("queries", queries.len());
@@ -261,13 +270,13 @@ fn definitions(program: &Program, selected: &impl Fn(crate::diag::FileId) -> boo
     let mut defs = Vec::new();
     for (i, c) in program.consts.iter().enumerate() {
         if selected(c.span.file) && !has_error(&c.ty) {
-            defs.push((Def::Const(i), Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false }));
+            defs.push((Def::Const(i), Owner { name: c.name.clone(), qualified: c.qualified.clone(), span: c.span, is_check: false, func: None }));
         }
     }
     for f in &program.funcs {
         if selected(f.span.file) && !f.is_amendment && !has_error(&f.ret) && !f.params.iter().any(|p| has_error(&f.local(*p).ty)) {
             let def = if f.invariant.is_some() { Def::Invariant(f.id) } else { Def::Func(f.id) };
-            defs.push((def, Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check }));
+            defs.push((def, Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: f.is_check, func: Some(f.id) }));
         }
     }
     defs
@@ -349,6 +358,7 @@ struct Owner {
     qualified: String,
     span: Span,
     is_check: bool,
+    func: Option<FuncId>,
 }
 
 struct Unit {
@@ -367,6 +377,8 @@ enum Question {
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
     Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, sites: Vec<usize>, q: usize },
     Check { property: usize, errors: usize },
+    /// Errors of one callee function and kind that an `@expect` accepts, reached by a `@check`.
+    Accepted { sites: Vec<usize>, q: usize },
 }
 
 /// Satisfiable iff the asked-for situation can happen: the axioms and one of `goals`.
@@ -381,13 +393,13 @@ struct Query {
     after: Option<usize>,
 }
 
-fn unit(cost_index: usize, owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> Unit {
-    let questions = plan(&owner, &sym, index, queries);
+fn unit(program: &Program, cost_index: usize, owner: Owner, sym: SymFunc, index: usize, queries: &mut Vec<Query>) -> Unit {
+    let questions = plan(program, &owner, &sym, index, queries);
     let leaves = sym.terms.leaves();
     Unit { cost_index, owner, sym, leaves, questions }
 }
 
-fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<Question> {
+fn plan(program: &Program, f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<Question> {
     let first = queries.len();
     // Equal goals give equal scripts (a rule nothing beats: applicable is remaining): ask once.
     let mut add = |goals: Vec<TermId>, label: String, approximations, witness, after: Option<usize>| {
@@ -434,12 +446,40 @@ fn plan(f: &Owner, sym: &SymFunc, unit: usize, queries: &mut Vec<Query>) -> Vec<
         questions.push(Question::Error { kind: site.kind, span: site.span, precondition: site.precondition, invariant: site.invariant, sites, q });
     }
     if f.is_check {
-        let guards = |property| sym.sites.iter().filter(|s| (s.report && s.kind == ErrorKind::Assert) == property).map(|s| s.guard).collect();
-        let property = add(guards(true), "check-assert".into(), sym.approx.len(), true, None);
-        let errors = add(guards(false), "check-errors".into(), sym.approx.len(), true, None);
+        let accepted = accepted_sites(program, f.func, sym);
+        let property = sym.sites.iter().filter(|s| s.report && s.kind == ErrorKind::Assert).map(|s| s.guard).collect();
+        let errors = sym.sites.iter().zip(&accepted).filter(|(s, a)| !(s.report && s.kind == ErrorKind::Assert) && !**a).map(|(s, _)| s.guard).collect();
+        let property = add(property, "check-assert".into(), sym.approx.len(), true, None);
+        let errors = add(errors, "check-errors".into(), sym.approx.len(), true, None);
         questions.push(Question::Check { property, errors });
+        for (i, (sites, guards)) in accepted_groups(sym, &accepted, false).into_iter().enumerate() {
+            let q = add(guards, format!("x{i}-{}", sym.sites[sites[0]].kind.code()), sym.approx.len(), true, None);
+            questions.push(Question::Accepted { sites, q });
+        }
     }
     questions
+}
+
+/// Per site of a property: an `@expect` accepts it, so the property is checked without it.
+fn accepted_sites(program: &Program, property: Option<FuncId>, sym: &SymFunc) -> Vec<bool> {
+    sym.sites.iter().map(|s| property.is_some_and(|p| smt::accepting(program, p, s).is_some())).collect()
+}
+
+/// Accepted errors, one group per function and kind, each asked once to report it. A `@check`
+/// reports the errors of its own body with their own questions (`with_own` false).
+fn accepted_groups(sym: &SymFunc, accepted: &[bool], with_own: bool) -> Vec<(Vec<usize>, Vec<TermId>)> {
+    let mut groups: Vec<((Option<FuncId>, &str), Vec<usize>, Vec<TermId>)> = Vec::new();
+    for (si, s) in sym.sites.iter().enumerate().filter(|(si, s)| accepted[*si] && (with_own || !s.report)) {
+        let key = (s.owner, s.kind.code());
+        match groups.iter_mut().find(|(k, _, _)| *k == key) {
+            Some((_, sites, guards)) => {
+                sites.push(si);
+                guards.push(s.guard);
+            }
+            None => groups.push((key, vec![si], vec![s.guard])),
+        }
+    }
+    groups.into_iter().map(|(_, sites, guards)| (sites, guards)).collect()
 }
 
 enum Outcome {
@@ -973,7 +1013,7 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
             }
             _ => diag,
         };
-        out.add(Finding { kind, func: f.qualified.clone(), subject, span, status, diagnostic: None }, diag);
+        out.add(Finding { kind, func: f.qualified.clone(), subject, span, status, diagnostic: None, via: None }, diag);
     };
     let sym = &unit.sym;
     for question in &unit.questions {
@@ -1171,6 +1211,7 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                 };
                 push(out, "check", "check".into(), span, status, diag);
             }
+            Question::Accepted { sites, q } => report_accepted(program, f, sym, sites, &outcomes[*q], out),
         }
     }
     if let Some(extrema) = extrema {
@@ -1178,6 +1219,34 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
             push(out, "explore", subject.into(), f.span, status, None);
         }
     }
+}
+
+/// One callee error group an `@expect` accepts, reached by property `f`: a finding of the callee
+/// with `via` set, so `apply_expects` accepts it with the property's or the callee's `@expect`.
+fn report_accepted(program: &Program, f: &Owner, sym: &SymFunc, sites: &[usize], outcome: &Outcome, out: &mut Analysis) {
+    let first = &sym.sites[sites[0]];
+    let callee = first.owner.map_or(f.qualified.as_str(), |o| program.func(o).qualified.as_str());
+    let what = format!("{} in `{callee}`, reached from `{}`", error_message(first.kind), f.name);
+    let (status, span, diag) = match outcome {
+        Outcome::Sat(model) => {
+            let mut model = model.clone();
+            let witness = sym.render_trace_witness(program, &mut model).unwrap_or_else(|| sym.witness(program, &mut model));
+            let site = sites.iter().map(|&si| &sym.sites[si]).find(|s| model.bool(&sym.terms, s.guard) == Some(true)).unwrap_or(first);
+            let mut d = Diagnostic::error(first.kind.code(), what, site.span);
+            for note in sym.explain_site(program, site, &mut model) {
+                d = d.with_note(note);
+            }
+            d = d.with_note(witness_note(&witness));
+            (Status::Failed { witness }, site.span, Some(d))
+        }
+        Outcome::Unknown(reason) => {
+            let d = Diagnostic::error("unknown", format!("could not decide if {what}"), first.span).with_note(reason.clone());
+            (Status::Unknown { reason: reason.clone() }, first.span, Some(d))
+        }
+        Outcome::Unsat => (Status::Proved, first.span, None),
+    };
+    let finding = Finding { kind: first.kind.code(), func: callee.to_string(), subject: error_subject(first.kind).into(), span, status, diagnostic: None, via: Some(f.qualified.clone()) };
+    out.add(finding, diag);
 }
 
 /// `in force 2020-01-01..2024-07-01, 2024-07-01..; repealed by `m.from_date``.
@@ -1264,7 +1333,7 @@ fn apply_expects(program: &Program, mine: &[&(Def, Owner)], options: &Options, s
         if !finding.is_problem() {
             continue;
         }
-        let code = finding.code();
+        let code = finding.expect_kind();
         if let Some(e) = expects_of(program, finding).into_iter().find(|e| e.kind == code) {
             used.insert(e.span);
             let why = finding.diagnostic.filter(|_| finding.kind == "dead-rule").and_then(|d| out.diagnostics[d].labels.first()).map(|l| l.1.clone());
@@ -1321,8 +1390,14 @@ fn apply_expects(program: &Program, mine: &[&(Def, Owner)], options: &Options, s
 }
 
 /// The `@expect`s that can accept a finding: of its rule for a dead rule, else of its constant or
-/// function (the version whose span holds the finding, or every version when none does).
+/// function (the version whose span holds the finding, or every version when none does). A callee
+/// error reached by a property is accepted first by the property, then by the callee.
 fn expects_of<'p>(program: &'p Program, finding: &Finding) -> Vec<&'p ir::Expect> {
+    if let Some(property) = &finding.via {
+        let own = program.funcs.iter().filter(|f| &f.qualified == property).flat_map(|f| &f.expects);
+        let callee = expects_of(program, &Finding { via: None, ..finding.clone() });
+        return own.chain(callee).collect();
+    }
     if let Some(c) = program.consts.iter().find(|c| c.qualified == finding.func) {
         return c.expects.iter().collect();
     }
@@ -1356,7 +1431,7 @@ fn version_gaps(program: &Program, selected: &impl Fn(crate::diag::FileId) -> bo
         let last = if windows.iter().any(|w| w.until.is_none()) { None } else { windows.iter().filter_map(|w| w.until).max() };
         let gaps = crate::ir::uncovered(first, last, &windows);
         let Some(&(Some(from), Some(to))) = gaps.first() else {
-            out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: f.in_force.span, status: Status::Proved, diagnostic: None }, None);
+            out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: f.in_force.span, status: Status::Proved, diagnostic: None, via: None }, None);
             continue;
         };
         // The version that starts after the gap, and the previous version that ended before it.
@@ -1372,7 +1447,7 @@ fn version_gaps(program: &Program, selected: &impl Fn(crate::diag::FileId) -> bo
             d = d.with_label(prev, format!("previous version ends before {a}"));
         }
         let witness = format!("{} = {a}", smt::TODAY);
-        out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: next, status: Status::Failed { witness }, diagnostic: None }, Some(d));
+        out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: next, status: Status::Failed { witness }, diagnostic: None, via: None }, Some(d));
     }
 }
 
@@ -1612,7 +1687,7 @@ fn mutual_recursion(program: &Program, calls: &[Vec<CallSite>], edges: &[Vec<usi
         }
     }
     let witness = path.iter().map(|&i| program.funcs[i].name.clone()).collect::<Vec<_>>().join(" -> ");
-    out.add(Finding { kind: "cycle", func: program.funcs[start].qualified.clone(), subject: "call graph".into(), span: first, status: Status::Failed { witness }, diagnostic: None }, Some(d));
+    out.add(Finding { kind: "cycle", func: program.funcs[start].qualified.clone(), subject: "call graph".into(), span: first, status: Status::Failed { witness }, diagnostic: None, via: None }, Some(d));
 }
 
 /// `callee` is `f` itself or another version of it.
@@ -1634,11 +1709,11 @@ fn self_recursion(f: &Func, calls: &[CallSite], out: &mut Analysis) {
         (Some((span, message)), _) => {
             let mut d = Diagnostic::error("cycle", message, span);
             d.labels[0].1 = "recursive call".into();
-            out.add(Finding { kind: "cycle", func: f.qualified.clone(), subject: "recursion".into(), span, status: Status::Failed { witness: String::new() }, diagnostic: None }, Some(d));
+            out.add(Finding { kind: "cycle", func: f.qualified.clone(), subject: "recursion".into(), span, status: Status::Failed { witness: String::new() }, diagnostic: None, via: None }, Some(d));
         }
         (None, Some((_, p))) => {
             let subject = format!("recursion on `{}`", f.local(*p).name);
-            out.add(Finding { kind: "cycle", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None }, None);
+            out.add(Finding { kind: "cycle", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None, via: None }, None);
         }
         (None, None) => {}
     }
@@ -1718,15 +1793,22 @@ fn analyze_invariant(
     }
 }
 
-fn solve_invariant_sym(f: &Func, cost_index: usize, sym: SymFunc, label: &str, solver: &Solver<'_>) -> (Unit, Outcome) {
-    let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: true };
+fn solve_invariant_sym(program: &Program, f: &Func, cost_index: usize, sym: SymFunc, label: &str, solver: &Solver<'_>, out: &mut Analysis, reported: &mut Vec<(Option<FuncId>, &'static str)>) -> (Unit, Outcome) {
+    let owner = Owner { name: f.name.clone(), qualified: f.qualified.clone(), span: f.span, is_check: true, func: Some(f.id) };
+    let accepted = accepted_sites(program, Some(f.id), &sym);
     let prop_guards: Vec<TermId> = sym.sites.iter().filter(|s| s.report && s.kind == ErrorKind::Assert).map(|s| s.guard).collect();
-    let err_guards: Vec<TermId> = sym.sites.iter().filter(|s| !(s.report && s.kind == ErrorKind::Assert)).map(|s| s.guard).collect();
+    let err_guards: Vec<TermId> = sym.sites.iter().zip(&accepted).filter(|(s, a)| !(s.report && s.kind == ErrorKind::Assert) && !**a).map(|(s, _)| s.guard).collect();
     let approx = sym.approx.len();
-    let queries = vec![
+    let mut queries = vec![
         Query { unit: 0, goals: prop_guards, label: format!("{label}-assert"), approximations: approx, witness: true, after: None },
         Query { unit: 0, goals: err_guards, label: format!("{label}-errors"), approximations: approx, witness: true, after: None },
     ];
+    // An invariant has no error questions of its own: its accepted errors are reported here too.
+    let groups = accepted_groups(&sym, &accepted, true);
+    for (i, (sites, guards)) in groups.iter().enumerate() {
+        let label = format!("{label}-x{i}-{}", sym.sites[sites[0]].kind.code());
+        queries.push(Query { unit: 0, goals: guards.clone(), label, approximations: approx, witness: true, after: None });
+    }
     let leaves = sym.terms.leaves();
     let mut units = vec![Unit { cost_index, owner, sym, leaves, questions: vec![] }];
     let outcomes = solve(&mut units, &queries, solver);
@@ -1735,7 +1817,18 @@ fn solve_invariant_sym(f: &Func, cost_index: usize, sym: SymFunc, label: &str, s
         (Outcome::Unknown(r), _) | (_, Outcome::Unknown(r)) => Outcome::Unknown(r.clone()),
         (Outcome::Unsat, Outcome::Unsat) => Outcome::Unsat,
     };
-    (units.pop().unwrap(), outcome)
+    let unit = units.pop().unwrap();
+    // Every trace length and the inductive step ask again: report each accepted error once.
+    for ((sites, _), outcome) in groups.iter().zip(&outcomes[2..]) {
+        let first = &unit.sym.sites[sites[0]];
+        let key = (first.owner, first.kind.code());
+        if matches!(outcome, Outcome::Unsat) || reported.contains(&key) {
+            continue;
+        }
+        reported.push(key);
+        report_accepted(program, &unit.owner, &unit.sym, sites, outcome, out);
+    }
+    (unit, outcome)
 }
 
 fn check_bounded_invariant(
@@ -1747,11 +1840,12 @@ fn check_bounded_invariant(
     solver: &Solver<'_>,
     out: &mut Analysis,
 ) {
+    let mut reported = Vec::new();
     let subject = format!("bounded (depth {max_d})");
     let mut first_unknown: Option<String> = None;
     for d in 0..=max_d {
         let sym = smt::compile_invariant_bmc(program, f.id, d, cfg);
-        let (unit, outcome) = solve_invariant_sym(f, cost_index, sym, &format!("bmc-d{d}"), solver);
+        let (unit, outcome) = solve_invariant_sym(program, f, cost_index, sym, &format!("bmc-d{d}"), solver, out, &mut reported);
         match outcome {
             Outcome::Sat(model) => {
                 report_invariant_failure(program, f, &unit.sym, model, subject, Some(d), None, out);
@@ -1767,7 +1861,7 @@ fn check_bounded_invariant(
     }
     match first_unknown {
         Some(reason) => push_invariant_unknown(f, subject, reason, out),
-        None => out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None }, None),
+        None => out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None, via: None }, None),
     }
 }
 
@@ -1780,10 +1874,11 @@ fn check_inductive_invariant(
     solver: &Solver<'_>,
     out: &mut Analysis,
 ) {
+    let mut reported = Vec::new();
     let subject = "induction".to_string();
     // 1. Base case: `init` satisfies the invariant.
     let base_sym = smt::compile_invariant_bmc(program, f.id, 0, cfg);
-    let (base_unit, base_outcome) = solve_invariant_sym(f, cost_index, base_sym, "ind-base", solver);
+    let (base_unit, base_outcome) = solve_invariant_sym(program, f, cost_index, base_sym, "ind-base", solver, out, &mut reported);
     let base_unknown = match base_outcome {
         Outcome::Sat(model) => {
             report_invariant_failure(program, f, &base_unit.sym, model, subject, Some(0), None, out);
@@ -1795,11 +1890,11 @@ fn check_inductive_invariant(
 
     // 2. Inductive step: `Inv(c, s) => Inv(c, step(c, s, ev))`.
     let step_sym = smt::compile_invariant_step(program, f.id, cfg);
-    let (step_unit, step_outcome) = solve_invariant_sym(f, cost_index, step_sym, "ind-step", solver);
+    let (step_unit, step_outcome) = solve_invariant_sym(program, f, cost_index, step_sym, "ind-step", solver, out, &mut reported);
     match step_outcome {
         Outcome::Unsat => match base_unknown {
             Some(reason) => push_invariant_unknown(f, subject, reason, out),
-            None => out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None }, None),
+            None => out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Proved, diagnostic: None, via: None }, None),
         },
         Outcome::Unknown(reason) => push_invariant_unknown(f, subject, reason, out),
         Outcome::Sat(ind_model) => {
@@ -1810,7 +1905,7 @@ fn check_inductive_invariant(
                 let mut bmc_unknown = base_unknown;
                 for d in 1..=max_d {
                     let sym = smt::compile_invariant_bmc(program, f.id, d, cfg);
-                    let (unit, outcome) = solve_invariant_sym(f, cost_index, sym, &format!("bmc-d{d}"), solver);
+                    let (unit, outcome) = solve_invariant_sym(program, f, cost_index, sym, &format!("bmc-d{d}"), solver, out, &mut reported);
                     match outcome {
                         Outcome::Sat(bmc_model) => {
                             report_invariant_failure(program, f, &unit.sym, bmc_model, subject, Some(d), None, out);
@@ -1845,7 +1940,7 @@ fn check_inductive_invariant(
 fn push_invariant_unknown(f: &Func, subject: String, reason: String, out: &mut Analysis) {
     let mut d = Diagnostic::error("unknown", format!("could not decide invariant `{}`", f.name), f.span).with_note(reason.clone());
     d.labels[0].1 = "not verified".into();
-    out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Unknown { reason }, diagnostic: None }, Some(d));
+    out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: f.span, status: Status::Unknown { reason }, diagnostic: None, via: None }, Some(d));
 }
 
 fn report_invariant_failure(
@@ -1895,5 +1990,5 @@ fn report_invariant_failure(
             d = d.with_label(span, format!("{} fails here", s.kind.code()));
         }
     }
-    out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: at, status: Status::Failed { witness }, diagnostic: None }, Some(d));
+    out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: at, status: Status::Failed { witness }, diagnostic: None, via: None }, Some(d));
 }

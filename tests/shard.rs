@@ -60,7 +60,7 @@ fn merged_shards_print_the_unsharded_report() {
     proved: rate_is_bounded
     proved: banks_pay_more
     proved: cap_floor
-    64 queries: 53 proved, 11 failed, 0 unknown; 11 expected, 0 unexpected
+    68 queries: 57 proved, 11 failed, 0 unknown; 11 expected, 0 unexpected
     ");
     assert_eq!(merged.2, 0, "every finding is expected");
     // The merged result covers every function once, and its costs can balance the next run.

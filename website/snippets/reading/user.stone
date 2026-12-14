@@ -1,0 +1,20 @@
+"""The same program with a reading: comma 3 also blocks start-up losses."""
+
+from law.tax import Loss, carried
+
+
+@amends(carried)
+def startups_too(l: Loss) -> Bool:
+    rule "3" if l.sold, beats "2":
+        "reading: comma 3 blocks start-up losses too"
+        return False
+
+
+@check
+def sold_losses_are_blocked(l: Loss):
+    assume l.sold
+    assert not carried(l)
+
+
+test "the reading blocks a sold start-up loss":
+    assert not carried(Loss(startup=True, sold=True))

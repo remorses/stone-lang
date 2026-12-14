@@ -11,12 +11,35 @@ pub mod eval;
 pub mod ir;
 pub mod lexer;
 pub mod loader;
+#[doc(hidden)]
+pub mod otlp_json;
 pub mod parser;
 pub mod smt;
 pub mod typeck;
 pub mod value;
 
 use diag::{Diagnostic, SourceMap};
+
+/// `--profile`: phases, files, functions and solver queries as spans, exported by `otlp_json`
+/// to the local Strada project `local-stone` (`strada dev`). See docs/profiling.md.
+pub mod profile {
+    pub const PROJECT_ID: &str = "local-stone";
+    /// Set on `stone __solve` workers so they export their spans too.
+    pub const CHILD_ENV: &str = "STONE_PROFILE";
+    /// Overrides the default `http://127.0.0.1:7872/local-stone`.
+    pub const ENDPOINT_ENV: &str = "STONE_PROFILE_ENDPOINT";
+
+    /// Install the exporter. Keep the guard alive until the end of `main`: dropping it flushes.
+    pub fn init() -> crate::otlp_json::FlushGuard {
+        use tracing_subscriber::prelude::*;
+        // Own env var: shells often export OTEL_EXPORTER_OTLP_ENDPOINT for another app.
+        let endpoint = std::env::var(ENDPOINT_ENV).unwrap_or_else(|_| format!("http://127.0.0.1:7872/{PROJECT_ID}"));
+        let config = crate::otlp_json::Config::from_env().endpoint(endpoint).service_name("stone").resource_attribute("service.version", env!("CARGO_PKG_VERSION"));
+        let (layer, guard) = crate::otlp_json::layer(config);
+        tracing_subscriber::registry().with(layer).init();
+        guard
+    }
+}
 use std::path::{Path, PathBuf};
 
 /// Result of loading and type checking a program.
@@ -34,8 +57,9 @@ impl Compiled {
 
 /// Compile `entries`, their imports, and amendments targeting any included module.
 pub fn compile_files(root: &Path, entries: &[PathBuf]) -> Compiled {
+    let _span = tracing::info_span!("compile", entries = entries.len()).entered();
     let mut sources = SourceMap::default();
-    let (modules, diagnostics) = loader::load(root, entries, &mut sources);
+    let (modules, diagnostics) = tracing::info_span!("load").in_scope(|| loader::load(root, entries, &mut sources));
     if diagnostics.iter().any(|d| d.is_error()) {
         return Compiled { program: ir::Program::default(), sources, diagnostics };
     }
@@ -43,10 +67,10 @@ pub fn compile_files(root: &Path, entries: &[PathBuf]) -> Compiled {
 }
 
 fn finish(modules: Vec<ast::Module>, sources: SourceMap, mut diagnostics: Vec<Diagnostic>) -> Compiled {
-    let (program, more) = typeck::lower(&modules);
+    let (program, more) = tracing::info_span!("typecheck", modules = modules.len()).in_scope(|| typeck::lower(&modules));
     diagnostics.extend(more);
     if diagnostics.iter().all(|d| !d.is_error()) {
-        diagnostics.extend(analysis::call_graph(&program).diagnostics);
+        diagnostics.extend(tracing::info_span!("call_graph").in_scope(|| analysis::call_graph(&program)).diagnostics);
     }
     if !program.assertions.is_empty() && diagnostics.iter().all(|d| !d.is_error()) {
         diagnostics.extend(eval::module_assertions(&program));

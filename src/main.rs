@@ -19,6 +19,7 @@ usage:
               [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
   stone check --merge <result.json>... [--json file]
   stone test [file.stone...] [--root dir] [--filter text]
+  (run, check and test take --profile)
   stone std [module|keyword]      List, search or read standard library modules
 
 --root     directory that module paths start from (default: current directory)
@@ -40,6 +41,8 @@ usage:
 --cache    directory of cached solver answers (default: $XDG_CACHE_HOME/stone or ~/.cache/stone)
 --no-cache always ask the solver
 --filter   run only tests whose name contains this text
+--profile  record phases, files, functions and solver queries as spans in the local Strada
+           project local-stone (start it with `strada dev`); prints the trace to open
 ";
 
 struct Args {
@@ -63,6 +66,7 @@ struct Args {
     merge: bool,
     cache: Option<PathBuf>,
     no_cache: bool,
+    profile: bool,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -85,6 +89,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         merge: false,
         cache: None,
         no_cache: false,
+        profile: false,
     };
     let mut it = raw.iter();
     while let Some(a) = it.next() {
@@ -131,6 +136,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--merge" => args.merge = true,
             "--cache" => args.cache = Some(value("--cache")?.into()),
             "--no-cache" => args.no_cache = true,
+            "--profile" => args.profile = true,
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => args.positional.push(a.clone()),
@@ -148,7 +154,9 @@ fn main() -> ExitCode {
     if command == "__solve" {
         let [rlimit] = rest else { return ExitCode::from(2) };
         let Ok(rlimit) = rlimit.parse() else { return ExitCode::from(2) };
-        return match stone::smt::solver_stdio(rlimit) {
+        let _profile = std::env::var_os(stone::profile::CHILD_ENV).map(|_| stone::profile::init());
+        let solved = tracing::info_span!("solver.worker", rlimit).in_scope(|| stone::smt::solver_stdio(rlimit));
+        return match solved {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("{error}");
@@ -169,16 +177,27 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match command.as_str() {
-        "run" => run(&args),
-        "check" => check(&args),
-        "test" => test(&args),
-        _ => {
-            eprintln!("error: unknown command {command}");
-            eprint!("{USAGE}");
-            ExitCode::from(2)
-        }
+    let profile = args.profile.then(stone::profile::init);
+    let (code, trace_id) = tracing::info_span!("stone", command = %command, files = args.positional.len()).in_scope(|| {
+        let trace_id = stone::otlp_json::current_trace_id();
+        let code = match command.as_str() {
+            "run" => run(&args),
+            "check" => check(&args),
+            "test" => test(&args),
+            _ => {
+                eprintln!("error: unknown command {command}");
+                eprint!("{USAGE}");
+                ExitCode::from(2)
+            }
+        };
+        (code, trace_id)
+    });
+    // Flush before printing, so the trace is queryable when the hint appears.
+    drop(profile);
+    if let Some(id) = trace_id {
+        eprintln!("profile: strada traces view {id} -p {}", stone::profile::PROJECT_ID);
     }
+    code
 }
 
 fn stdlib(args: &[String]) -> ExitCode {

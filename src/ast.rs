@@ -18,6 +18,7 @@ pub enum Item {
     Enum(EnumDef),
     Record(RecordDef),
     Const(ConstDef),
+    Assert(Box<Stmt>),
     Func(FuncDef),
     Test(TestDef),
 }

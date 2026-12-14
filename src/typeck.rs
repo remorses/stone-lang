@@ -36,7 +36,8 @@ pub fn lower(modules: &[ast::Module]) -> (ir::Program, Vec<Diagnostic>) {
     c.apply_amendments();
     c.resolve_beats();
     c.lower_tests();
-    c.check_timeless_consts();
+    c.lower_assertions();
+    c.check_timeless_items();
     c.p.currencies = c.currency.into_iter().map(|(file, (currency, _))| {
         (file, match currency { ast::Currency::Usd => '$', ast::Currency::Eur => '€' })
     }).collect();
@@ -242,7 +243,7 @@ impl<'a> Checker<'a> {
             self.own.push(HashMap::new());
             for item in &m.items {
                 match item {
-                    ast::Item::Import(_) => {}
+                    ast::Item::Import(_) | ast::Item::Assert(_) => {}
                     ast::Item::Enum(e) => {
                         let mut variants: Vec<String> = vec![];
                         for v in &e.variants {
@@ -1749,20 +1750,27 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Constants do not change in time: none may reach `today()` or a function with a window,
+    fn lower_assertions(&mut self) {
+        let mut assertions = vec![];
+        for (module, m) in self.modules.iter().enumerate() {
+            for item in &m.items {
+                let ast::Item::Assert(stmt) = item else { continue };
+                let mut b = Body { module, ctx: Ctx::Func, ret: Type::Unit, locals: vec![], scopes: vec![HashMap::new()], row: None, at_start: false, narrow: vec![], in_amendment: false };
+                self.lower_stmt(&mut b, stmt, &mut assertions);
+            }
+        }
+        self.p.assertions = assertions;
+    }
+
+    /// Constants and module assertions cannot reach `today()` or a function with a window,
     /// versions or repeals, also through helper functions. Runs after amendments are merged.
-    fn check_timeless_consts(&mut self) {
+    fn check_timeless_items(&mut self) {
         let funcs = &self.p.funcs;
-        let dated = |f: FuncId| {
-            let f = &funcs[f.0 as usize];
-            !f.in_force.always() || !f.versions.is_empty()
-        };
-        let mut timed: Vec<bool> = funcs.iter().map(|f| !f.in_force.always()).collect();
+        let mut timed: Vec<bool> = funcs.iter().map(|f| !f.in_force.always() || !f.versions.is_empty()).collect();
         let mut calls: Vec<Vec<usize>> = vec![vec![]; funcs.len()];
         for (i, f) in funcs.iter().enumerate() {
             each_expr(&f.body, &mut |e| match &e.kind {
                 K::Builtin { op: Builtin::Today, .. } => timed[i] = true,
-                K::Call { func, .. } if dated(*func) => timed[i] = true,
                 K::Call { func, .. } => calls[i].push(func.0 as usize),
                 _ => {}
             });
@@ -1790,6 +1798,13 @@ impl<'a> Checker<'a> {
         for span in bad {
             self.err("type", "a constant cannot depend on the date of application; this call uses `today()` or a law in force only part of the time", span);
         }
+        each_expr(&self.p.assertions, &mut |e| {
+            if matches!(e.kind, K::Builtin { op: Builtin::Today, .. })
+                || matches!(e.kind, K::Call { func, .. } if timed[func.0 as usize])
+            {
+                self.diags.push(Diagnostic::error("type", "a module assertion cannot depend on the date of application", e.span));
+            }
+        });
     }
 
     /// Warn when a dated amendment is in force on days its target is not (a spent amendment).

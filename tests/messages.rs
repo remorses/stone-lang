@@ -30,6 +30,28 @@ fn errors(src: &str) -> String {
 }
 
 #[test]
+fn module_assertions_run_during_compilation() {
+    let budget = r#"
+assert sum(x for x in FUNDS) >= cost(2026), "coverage " + "2026"
+assert cost(2027) == €0, "missing year"
+
+def cost(year: Int) -> Money:
+    if year == 2026:
+        return €10
+    return €0
+"#;
+    let compile = |funds: &str| stone::compile_sources(&[("budget", &format!("{budget}\nFUNDS = {funds}\n"))]);
+    let ok = compile("[€6, €4]");
+    assert!(!ok.has_errors(), "{}", ok.sources.render(&ok.diagnostics));
+    let short = compile("[€6, €3.99]");
+    assert!(short.has_errors());
+    assert_eq!(short.diagnostics.len(), 1);
+    assert_eq!(short.diagnostics[0].code, "assert");
+    assert!(short.diagnostics[0].message.contains("coverage 2026"));
+    assert!(errors("assert now() == date(2026, 1, 1)\ndef now() -> Date:\n    return today()\n").contains("date of application"));
+}
+
+#[test]
 fn runtime_assert_assume_and_invariant_messages() {
     let src = r#"
 class Lease:

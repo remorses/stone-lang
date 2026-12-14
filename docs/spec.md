@@ -71,6 +71,7 @@ class Taxpayer:                                 # record (like a dataclass); fie
     assume magi >= $0                           # invariant: holds for every Taxpayer (section 3, Record invariants)
 
 LIMIT = $10_000                                 # constant, evaluated at build time
+assert LIMIT > $0, "limit must be positive"     # checked when the module compiles
 
 @check                                          # property checked for every input
 @invariant(init=init, step=step, depth=4)       # state-machine invariant (section 12)
@@ -88,6 +89,12 @@ test "concrete scenario" at date(2024, 8, 15):  # executable test block (section
 ```
 
 A module may start with a docstring. Item order does not matter. Names are unique per module, except the versions of a function in time (section 10). Parameters and locals may shadow builtins (`year` as a parameter hides `year(d)` in that function).
+
+### Module assertions
+
+`assert condition[, message]` at module level requires a `Bool` and an optional `Text` expression. Stone evaluates the condition once per compilation, after it resolves imports, merges amendments and checks call cycles. The message runs only on failure. A false condition (`assert`) or an evaluation error stops compilation for `run`, `check` and `test`, including when the assertion belongs to an imported module.
+
+Module assertions can use aggregates and call functions with concrete arguments. They cannot depend on `today()` or dated laws. They run in the interpreter, without solver queries or `@expect`. Use `@check` for properties over symbolic inputs.
 
 ## 3. Types
 

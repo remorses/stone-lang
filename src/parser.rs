@@ -254,6 +254,7 @@ impl Parser<'_> {
     fn item(&mut self) -> PResult<Item> {
         match self.kind() {
             T::From => self.import().map(Item::Import),
+            T::Assert => self.statement().map(|s| Item::Assert(Box::new(s))),
             T::Class => self.class(),
             T::At => {
                 let decorators = self.decorators()?;
@@ -267,7 +268,7 @@ impl Parser<'_> {
                 self.test_def().map(Item::Test)
             }
             _ if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) => self.constant(Vec::new()).map(Item::Const),
-            _ => Err(self.expected("`from`, `class`, `def`, `test`, a decorator or `NAME = value`")),
+            _ => Err(self.expected("`from`, `class`, `def`, `test`, `assert`, a decorator or `NAME = value`")),
         }
     }
 
@@ -1007,6 +1008,7 @@ fn line(out: &mut String, depth: usize, text: String) {
 
 fn dump_item(out: &mut String, item: &Item) {
     match item {
+        Item::Assert(s) => dump_stmts(out, 0, std::slice::from_ref(s.as_ref())),
         Item::Import(i) => line(out, 0, format!("from {} import {}", path(&i.module), names(&i.names))),
         Item::Enum(e) => {
             line(out, 0, format!("enum {}", e.name.name));

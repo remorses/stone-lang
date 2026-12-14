@@ -15,6 +15,8 @@ Guided by comparing Stone v0.2 with Catala (`clerk test`, error messages on asse
 4. **Done: Pythonic list builtins and restricted `lambda`.** `sorted(xs[, key=lambda x: e][, reverse=bool])`, `min`/`max` on lists and with `key=lambda x: e` (arg-min/arg-max), `next((gen)[, default])`, `zip` and `enumerate` in generator/comprehension `for` clauses, and `reduce(lambda acc, x: e, xs, initial)` in both `eval` and `smt`. Lambdas are restricted to builtin arguments (not first-class values).
 5. **Done: `@expect(kind, reason)`.** Expected findings live in the code next to the function, constant or rule they belong to, with the analysis that accepts them; `stone check` exits 1 on any other finding, on an `unknown` without `@expect("unknown", ...)` and on an unused `@expect`. Every `runs.json` case became a `test` block and `checks.json` was deleted.
 
+6. **Done: Module assertions.** Check fixed totals and coverage at compile time with `assert condition, message`. The Italian budget pack compares the State accounts with the spending totals and financing ceilings for 2026 to 2028.
+
 ## Next (v0.3+ / v0.4)
 
 **Done: `match` alternatives and integer literals.** Group enum variants in Title VII and CCNL tables. Match child counts in the EITC table. Check every alternative for overlap and require a fallback for `Int`.

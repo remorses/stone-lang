@@ -48,6 +48,7 @@ pub struct Program {
     pub enums: Vec<EnumInfo>,
     pub records: Vec<RecordInfo>,
     pub consts: Vec<ConstInfo>,
+    pub assertions: Block,
     pub funcs: Vec<Func>,
     pub tests: Vec<Test>,
     pub explores: std::collections::HashSet<FuncId>,

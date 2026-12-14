@@ -151,17 +151,7 @@ pub fn constant(program: &Program, id: ConstId) -> Result<Value, EvalError> {
 
 /// Run one `test` block.
 pub fn run_test(program: &Program, test: &crate::ir::Test) -> Result<(), EvalError> {
-    let mut ev = Evaluator {
-        program,
-        consts: vec![ConstState::Todo; program.consts.len()],
-        trace: Trace::default(),
-        trace_slots: HashMap::new(),
-        depth: 0,
-        group_depth: 0,
-        comptime: false,
-        in_test: true,
-        today: test.at,
-    };
+    let mut ev = Evaluator::with_mode(program, Mode::Test(test.at));
     ev.on_big_stack(|ev| {
         let mut frame = Frame::new(None, test.locals.len());
         ev.exec_block(&test.body, &mut frame)?;
@@ -169,10 +159,27 @@ pub fn run_test(program: &Program, test: &crate::ir::Test) -> Result<(), EvalErr
     })
 }
 
+/// Run every assertion after linking, sharing constant values but not generator locals.
+pub(crate) fn module_assertions(program: &Program) -> Vec<Diagnostic> {
+    let mut ev = Evaluator::with_mode(program, Mode::ModuleAssert);
+    let mut diagnostics = vec![];
+    let result = ev.on_big_stack(|ev| {
+        for stmt in &program.assertions {
+            if let Err(EvalError::Failed(d)) = ev.exec(stmt, &mut Frame::new(None, 0)) {
+                diagnostics.push(d);
+            }
+        }
+        Ok(())
+    });
+    if let Err(EvalError::Failed(d)) = result {
+        diagnostics.push(d);
+    }
+    diagnostics
+}
+
 /// Rule tables and citations are needed before functions and amendments are lowered.
 pub(crate) fn comptime(program: &Program, expr: &Expr) -> R<Value> {
-    let mut ev = Evaluator::new(program);
-    ev.comptime = true;
+    let mut ev = Evaluator::with_mode(program, Mode::RuleTable);
     ev.on_big_stack(|ev| ev.eval(expr, &mut Frame::new(None, 0)))
 }
 
@@ -181,6 +188,14 @@ enum ConstState {
     Todo,
     Running,
     Done(Value),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Run(i64),
+    Test(Option<i64>),
+    RuleTable,
+    ModuleAssert,
 }
 
 /// Runs functions of one program. Constants are computed on first use and kept across calls.
@@ -192,12 +207,7 @@ pub struct Evaluator<'p> {
     depth: usize,
     /// Rule groups being evaluated: the trace depth of the next group.
     group_depth: usize,
-    comptime: bool,
-    /// True while running a `test` block: adds comparison values to failed `assert`s.
-    in_test: bool,
-    /// The date of application: `today()`, and which versions are in force.
-    /// `None` in a `test` block without `at`: reaching `today()` or a dated law is an error.
-    today: Option<i64>,
+    mode: Mode,
 }
 
 struct Frame {
@@ -237,6 +247,10 @@ impl<'p> Evaluator<'p> {
 
     /// An evaluator applying the law as in force on `today` (days since 1970).
     pub fn at(program: &'p Program, today: i64) -> Evaluator<'p> {
+        Self::with_mode(program, Mode::Run(today))
+    }
+
+    fn with_mode(program: &'p Program, mode: Mode) -> Evaluator<'p> {
         Evaluator {
             program,
             consts: vec![ConstState::Todo; program.consts.len()],
@@ -244,16 +258,16 @@ impl<'p> Evaluator<'p> {
             trace_slots: HashMap::new(),
             depth: 0,
             group_depth: 0,
-            comptime: false,
-            in_test: false,
-            today: Some(today),
+            mode,
         }
     }
 
     fn require_today(&self, span: Span) -> R<i64> {
-        self.today.ok_or_else(|| {
-            fail("no-date", "this test reaches `today()` or a dated law; add `at date(YYYY, M, D)` to the test", span)
-        })
+        match self.mode {
+            Mode::Run(day) | Mode::Test(Some(day)) => Ok(day),
+            Mode::Test(None) => Err(fail("no-date", "this test reaches `today()` or a dated law; add `at date(YYYY, M, D)` to the test", span)),
+            Mode::RuleTable | Mode::ModuleAssert => Err(fail("no-date", "a build-time expression cannot depend on the date of application", span)),
+        }
     }
 
     /// Run `func` with `args` and return its value and the trace of this call.
@@ -506,7 +520,7 @@ impl<'p> Evaluator<'p> {
             }
             Stmt::Rules(group) => Ok(Flow::Return(self.eval_group(group, frame)?)),
             Stmt::Assert { cond, message, span } => {
-                if self.in_test {
+                if matches!(self.mode, Mode::Test(_) | Mode::ModuleAssert) {
                     match &cond.kind {
                         ExprKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge), lhs, rhs } => {
                             let l = self.eval(lhs, frame)?;
@@ -722,7 +736,7 @@ impl<'p> Evaluator<'p> {
             },
             ExprKind::Local(id) => match frame.locals.get(id.0 as usize) {
                 Some(Some(v)) => Ok(v.clone()),
-                _ if self.comptime => Err(fail("rule", "a citation must be constant Text, not a local or parameter", span)),
+                _ if self.mode == Mode::RuleTable => Err(fail("rule", "a citation must be constant Text, not a local or parameter", span)),
                 _ => Err(internal(format!("local {} read before it was bound", id.0), span)),
             },
             ExprKind::Const(id) => self.const_value(*id, span),
@@ -731,7 +745,7 @@ impl<'p> Evaluator<'p> {
                 other => Err(internal(format!("field {index} of {other:?}"), span)),
             },
             ExprKind::Call { func, args } => {
-                if self.comptime {
+                if self.mode == Mode::RuleTable {
                     return Err(fail("rule", "rule tables and citations cannot call user functions", span));
                 }
                 let args = args.iter().map(|a| self.eval(a, frame)).collect::<R<Vec<_>>>()?;

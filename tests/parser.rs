@@ -400,7 +400,7 @@ def after() -> Int:
     ! 15:11 syntax: a class can only inherit from `Enum` "Base"
     ! 20:1 syntax: unindent does not match any outer indentation level "    "
     ! 20:14 syntax: tuples are not supported ","
-    ! 22:1 syntax: expected `from`, `class`, `def`, `test`, a decorator or `NAME = value`, found `return` "return"
+    ! 22:1 syntax: expected `from`, `class`, `def`, `test`, `assert`, a decorator or `NAME = value`, found `return` "return"
     ! 23:5 syntax: this bracket is never closed "["
     ! 23:10 syntax: expected `,` or `]`, found end of line "\n"
     "#);

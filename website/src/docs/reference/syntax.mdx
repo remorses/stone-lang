@@ -75,6 +75,12 @@ Item order inside a module does not matter. Names must be unique per module, **e
 | Expected finding   | `@expect("gap", "reason")` above `def`, a constant or a `rule` | Accepts one kind of `stone check` finding on that item, with the reason        |
 | Test               | `test "name" [at date(...)]:`                | Concrete case run by `stone test`                                                                       |
 
+### Module assertions
+
+At the top level, **`assert condition[, message]`** takes a `Bool` and an optional `Text` message. Stone evaluates the condition at compile time, including in imported modules. Only a false condition evaluates the message. A failure stops `run`, `check` and `test`.
+
+You can use aggregates and call functions with concrete arguments. Neither expression can depend on `today()` or a dated law. See [checking fixed totals](../guides/checks.mdx#check-fixed-totals-at-compile-time).
+
 ## Statements
 
 | Statement                                 | Behavior                                                                                                                                                                                   |

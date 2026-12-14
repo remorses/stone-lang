@@ -36,6 +36,13 @@ def rate_is_bounded(c: Company):
     assert ires_rate(c) <= 27.5%
 ```
 
+For **fixed amounts**, write `assert` at module level. Stone checks the sum at compile time, before it runs a case or starts Z3. Italy's [2026 budget](laws/it-tax/l199_2025/quadro.stone) gives the spending figures in art. 19 and the total in art. 18:
+
+```python
+SPESE_2026 = [€791_228_666_115, €131_888_018_466, €330_044_779_108]
+assert sum(x for x in SPESE_2026) == €1_253_161_463_689, "Art. 18: competenza 2026"
+```
+
 ## What it catches
 
 Every problem below was found by `stone check` on the statutes, example contracts and system models in this repository. Conflicts, gaps and cycles need no extra code, a property is one `assert`, and nobody wrote a proof. Each finding comes with a **witness**: concrete facts that show the problem.

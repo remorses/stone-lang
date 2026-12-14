@@ -6,7 +6,8 @@ description: "Write @check properties with assume and assert to verify monotonic
 icon: "lucide:check-circle"
 prompt: |
   Write the Properties with @check guide from @/docs/spec.md sections 2, 4, and 9,
-  and @/website/snippets/checks/brackets.stone. Explain @check, assume, assert,
+  and @/website/snippets/checks/brackets.stone. Use @/website/snippets/checks/budget.stone
+  for module assertions. Explain @check, assume, assert,
   how Z3 searches for counterexamples, and how to read proved vs check-failed outputs.
 ---
 
@@ -63,6 +64,17 @@ Need to discover the minimum or maximum of a function rather than test a fixed b
 A `@check` function may have **zero parameters** — for instance, checking that a constant bracket table has no gaps between consecutive rows (see `examples/us/usc/t20/s6335.stone`).
 </Info>
 </Aside>
+
+## Check fixed totals at compile time
+
+When both sides are known, put **`assert` at module level**. Italy's 2026 budget lists current spending, capital spending and debt repayments in the summary table under art. 19. Compare their sum with the total that art. 18 authorizes for 2026 on a commitment basis.
+
+```stone title="budget.stone"
+SPESE_2026 = [€791_228_666_115, €131_888_018_466, €330_044_779_108]
+assert sum(x for x in SPESE_2026) == €1_253_161_463_689, "Art. 18: competenza 2026"
+```
+
+Change a line by **one cent** and the module no longer compiles. This check needs no solver. For a table that must cover every integer from 0 through 10, use `assert all(n in TABLE for n in range(0, 11))` on a dictionary. For rules, use `assume 0 <= n <= 10` in the function and let `stone check` find an uncovered input.
 
 ## High-value properties to write
 

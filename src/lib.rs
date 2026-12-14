@@ -48,6 +48,9 @@ fn finish(modules: Vec<ast::Module>, sources: SourceMap, mut diagnostics: Vec<Di
     if diagnostics.iter().all(|d| !d.is_error()) {
         diagnostics.extend(analysis::call_graph(&program).diagnostics);
     }
+    if !program.assertions.is_empty() && diagnostics.iter().all(|d| !d.is_error()) {
+        diagnostics.extend(eval::module_assertions(&program));
+    }
     Compiled { program, sources, diagnostics }
 }
 

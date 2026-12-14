@@ -53,7 +53,7 @@ When `stone check` runs on a `@check` function:
 2. Every `assume` statement restricts the search space to inputs where the condition is true. A runtime error while evaluating an `assume` also fails the check.
 3. Z3 asks: *"Is there any input satisfying all `assume`s that makes any `assert` false **or causes a reachable runtime error** (such as a callee conflict, gap, precondition, or invariant failure)?"*
    - **`unsat`** — No counterexample exists; the property is printed under `proved: <name>`.
-   - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness.
+   - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness and the evaluated comparison, sub-values, and winning rule cites/quotes that caused the failure.
    - **`unknown`** — The solver timed out or hit a symbolic bound (such as lists longer than 3 items).
 
 Need to discover the minimum or maximum of a function rather than test a fixed bound? Use [`@explore`](./explore.mdx).

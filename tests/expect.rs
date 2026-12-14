@@ -65,9 +65,11 @@ fn expected_unexpected_and_unused() {
         │            ──────┬──────  
         │                  ╰──────── here
         │ 
-        │ Note: witness: total = $0, parts = 0
+        │ Note 1: division: total / parts -> $0 / 0 (parts = 0)
+        │ 
+        │ Note 2: witness: total = $0, parts = 0
     ────╯
-    [unknown] Error: could not decide division (division) in `share`
+    [unknown] Error: could not decide division in `share`
         ╭─[ law.stone:39:12 ]
         │
      39 │     return 1 / (count(x for x in xs + [1] if x > 0) - 5)

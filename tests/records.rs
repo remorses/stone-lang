@@ -186,6 +186,9 @@ fn invariants_run() {
      7 │     assume rent > $0
        │     ────────┬───────  
        │             ╰───────── invariant of `Lease`
+       │ 
+       │ Note: record: Lease(rent=$0, deposit=$0, start=2025-01-01, end=None)
+       │         failed: rent > $0 -> $0 > $0 is False
     ───╯
     ");
     let nested = json!({"t": {"leases": [lease_ok, {"rent": 10, "deposit": 50, "start": "2025-01-01", "end": null}], "main": null}});
@@ -196,6 +199,9 @@ fn invariants_run() {
      8 │     assume $0 <= deposit <= rent * 3
        │     ────────────────┬───────────────  
        │                     ╰───────────────── invariant of `Lease`
+       │ 
+       │ Note: record: Lease(rent=$10, deposit=$50, start=2025-01-01, end=None)
+       │         failed: deposit <= rent * 3 -> $50 <= $30 is False
     ───╯
     ");
     let optional = json!({"t": {"leases": [], "main": {"rent": 10, "deposit": 0, "start": "2025-01-01", "end": "2024-01-01"}}});
@@ -206,6 +212,11 @@ fn invariants_run() {
      10 │     assume end is None or start < end <= start + 36_500
         │     ─────────────────────────┬─────────────────────────  
         │                              ╰─────────────────────────── invariant of `Lease`
+        │ 
+        │ Note: record: Lease(rent=$10, deposit=$0, start=2025-01-01, end=2024-01-01)
+        │         failed:
+        │           end == None -> 2024-01-01 == None is False
+        │           start < end -> 2025-01-01 < 2024-01-01 is False
     ────╯
     ");
     insta::assert_snapshot!(run(LEASE, "make", json!({"rent": 0})), @"
@@ -219,6 +230,9 @@ fn invariants_run() {
       7 │     assume rent > $0
         │     ────────┬───────  
         │             ╰───────── invariant of `Lease`
+        │ 
+        │ Note: record: Lease(rent=$0, deposit=$0, start=2025-01-01, end=None)
+        │         failed: rent > $0 -> $0 > $0 is False
     ────╯
     ");
     insta::assert_snapshot!(run(LEASE, "raise_rent", json!({"l": {"rent": 100, "deposit": 300, "start": "2025-01-01", "end": null}, "by": -50})), @"
@@ -232,6 +246,9 @@ fn invariants_run() {
       8 │     assume $0 <= deposit <= rent * 3
         │     ────────────────┬───────────────  
         │                     ╰───────────────── invariant of `Lease`
+        │ 
+        │ Note: record: Lease(rent=$50, deposit=$300, start=2025-01-01, end=None)
+        │         failed: deposit <= rent * 3 -> $300 <= $150 is False
     ────╯
     ");
     insta::assert_snapshot!(run(LEASE, "raise_rent", json!({"l": {"rent": 100, "deposit": 300, "start": "2025-01-01", "end": null}, "by": 50})), @r#"{"deposit":"300","end":null,"rent":"150","start":"2025-01-01"}"#);
@@ -265,7 +282,10 @@ fn invariants_check() {
         │     ────────┬───────  
         │             ╰───────── invariant of `Lease`
         │ 
-        │ Note: witness: rent = $0
+        │ Note 1: record: Lease(rent=$0, deposit=$0, start=2025-01-01, end=None)
+        │           failed: rent > $0 -> $0 > $0 is False
+        │ 
+        │ Note 2: witness: rent = $0
     ────╯
     [invariant] Error: `raise_rent` can build a `Lease` that breaks its invariant
         ╭─[ law.stone:33:12 ]
@@ -280,7 +300,10 @@ fn invariants_check() {
         │     ────────┬───────  
         │             ╰───────── invariant of `Lease`
         │ 
-        │ Note: witness: l = Lease(rent=$0.01, deposit=$0, start=1900-01-01, end=None), by = -$0.01
+        │ Note 1: record: Lease(rent=$0, deposit=$0, start=1900-01-01, end=None)
+        │           failed: rent > $0 -> $0 > $0 is False
+        │ 
+        │ Note 2: witness: l = Lease(rent=$0.01, deposit=$0, start=1900-01-01, end=None), by = -$0.01
     ────╯
     [invariant] Error: `raise_rent` can build a `Lease` that breaks its invariant
         ╭─[ law.stone:33:12 ]
@@ -295,7 +318,11 @@ fn invariants_check() {
         │     ────────────────┬───────────────  
         │                     ╰───────────────── invariant of `Lease`
         │ 
-        │ Note: witness: l = Lease(rent=$0.04, deposit=$0.04, start=1900-01-01, end=None), by = -$0.03
+        │ Note 1: record: Lease(rent=$0.01, deposit=$0.04, start=1900-01-01, end=None)
+        │           failed: deposit <= rent * 3 -> $0.04 <= $0.03 is False
+        │             rent = $0.01
+        │ 
+        │ Note 2: witness: l = Lease(rent=$0.04, deposit=$0.04, start=1900-01-01, end=None), by = -$0.03
     ────╯
     ");
 }
@@ -809,7 +836,10 @@ fn merged_features() {
         │     ────────┬───────  
         │             ╰───────── invariant of `Lease`
         │ 
-        │ Note: witness: r = $0
+        │ Note 1: record: Lease(rent=$0)
+        │           failed: rent > $0 -> $0 > $0 is False
+        │ 
+        │ Note 2: witness: r = $0
     ────╯
     [check-failed] Error: check `made` fails
         ╭─[ law.stone:38:1 ]
@@ -822,7 +852,10 @@ fn merged_features() {
         │     ────────┬───────  
         │             ╰───────── invariant fails here
         │ 
-        │ Note: witness: r = $0
+        │ Note 1: record: Lease(rent=$0)
+        │           failed: rent > $0 -> $0 > $0 is False
+        │ 
+        │ Note 2: witness: r = $0
     ────╯
     "#);
 }

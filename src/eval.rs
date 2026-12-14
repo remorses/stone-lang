@@ -159,11 +159,13 @@ pub fn run_test(program: &Program, test: &crate::ir::Test) -> Result<(), EvalErr
         depth: 0,
         group_depth: 0,
         comptime: false,
-        in_test: true,
         today: test.at,
+        capture_next: false,
+        last_capture: None,
     };
     ev.on_big_stack(|ev| {
-        let mut frame = Frame::new(None, test.locals.len());
+        let cur = program.currency(test.file);
+        let mut frame = Frame::new(None, &test.locals, cur);
         ev.exec_block(&test.body, &mut frame)?;
         Ok(())
     })
@@ -173,7 +175,8 @@ pub fn run_test(program: &Program, test: &crate::ir::Test) -> Result<(), EvalErr
 pub(crate) fn comptime(program: &Program, expr: &Expr) -> R<Value> {
     let mut ev = Evaluator::new(program);
     ev.comptime = true;
-    ev.on_big_stack(|ev| ev.eval(expr, &mut Frame::new(None, 0)))
+    let cur = program.currency(expr.span.file);
+    ev.on_big_stack(|ev| ev.eval(expr, &mut Frame::new(None, &[], cur)))
 }
 
 #[derive(Clone)]
@@ -181,6 +184,13 @@ enum ConstState {
     Todo,
     Running,
     Done(Value),
+}
+
+#[derive(Default)]
+struct EvalCapture {
+    winners: Vec<(String, Option<String>)>,
+    subs: Vec<(String, String)>,
+    cond_brief: Option<String>,
 }
 
 /// Runs functions of one program. Constants are computed on first use and kept across calls.
@@ -193,26 +203,39 @@ pub struct Evaluator<'p> {
     /// Rule groups being evaluated: the trace depth of the next group.
     group_depth: usize,
     comptime: bool,
-    /// True while running a `test` block: adds comparison values to failed `assert`s.
-    in_test: bool,
     /// The date of application: `today()`, and which versions are in force.
     /// `None` in a `test` block without `at`: reaching `today()` or a dated law is an error.
     today: Option<i64>,
+    /// Set only on the error path to capture 1-level callee values/rules for failure notes.
+    capture_next: bool,
+    last_capture: Option<Box<EvalCapture>>,
 }
 
-struct Frame {
-    /// `None` while evaluating a constant.
+struct Frame<'p> {
+    /// `None` while evaluating a constant, test, or record invariant.
     func: Option<FuncId>,
+    local_defs: &'p [crate::ir::Local],
+    currency: char,
     locals: Vec<Option<Value>>,
     /// Index of the rule currently being evaluated in `func`'s rule group (for `prior`).
     rule_index: Option<usize>,
     /// Memoized `prior` results per amending origin within one rule-group evaluation.
     prior_cache: HashMap<String, R<Value>>,
+    /// Populated only while capturing a 1-level callee explanation on an error path.
+    capture: Option<Box<EvalCapture>>,
 }
 
-impl Frame {
-    fn new(func: Option<FuncId>, local_count: usize) -> Frame {
-        Frame { func, locals: vec![None; local_count], rule_index: None, prior_cache: HashMap::new() }
+impl<'p> Frame<'p> {
+    fn new(func: Option<FuncId>, local_defs: &'p [crate::ir::Local], currency: char) -> Frame<'p> {
+        Frame {
+            func,
+            local_defs,
+            currency,
+            locals: vec![None; local_defs.len()],
+            rule_index: None,
+            prior_cache: HashMap::new(),
+            capture: None,
+        }
     }
 
     fn set(&mut self, id: LocalId, value: Value) {
@@ -245,8 +268,9 @@ impl<'p> Evaluator<'p> {
             depth: 0,
             group_depth: 0,
             comptime: false,
-            in_test: false,
             today: Some(today),
+            capture_next: false,
+            last_capture: None,
         }
     }
 
@@ -314,7 +338,8 @@ impl<'p> Evaluator<'p> {
         }
         self.consts[id.0 as usize] = ConstState::Running;
         let info = self.program.const_(id);
-        let mut frame = Frame::new(None, 0);
+        let cur = self.program.currency(info.span.file);
+        let mut frame = Frame::new(None, &[], cur);
         let result = self.eval(&info.value, &mut frame);
         self.consts[id.0 as usize] = match &result {
             Ok(v) => ConstState::Done(v.clone()),
@@ -328,7 +353,7 @@ impl<'p> Evaluator<'p> {
         match (ty, v) {
             (Type::Record(id), Value::Record(_, fields)) => {
                 let info = self.program.record(*id);
-                if let Some((inv, msg)) = self.broken_invariant(*id, fields)? {
+                if let Some((inv, msg, note)) = self.broken_invariant(*id, fields)? {
                     let detail = match msg {
                         Some(m) => format!("{m} (`{}`)", inv.text),
                         None => format!("`{}`", inv.text),
@@ -336,6 +361,9 @@ impl<'p> Evaluator<'p> {
                     let message = format!("the input `{path}` breaks an invariant of `{}`: {detail}", info.name);
                     let mut d = Diagnostic::error("invariant", message, inv.span);
                     d.labels[0].1 = format!("invariant of `{}`", info.name);
+                    if let Some(n) = note {
+                        d = d.with_note(n);
+                    }
                     return Err(EvalError::Failed(d));
                 }
                 for ((name, fty), fv) in info.fields.iter().zip(fields) {
@@ -359,15 +387,18 @@ impl<'p> Evaluator<'p> {
         Ok(())
     }
 
-    /// The first invariant of `record` that `fields` break, with its optional evaluated message.
-    fn broken_invariant(&mut self, record: RecordId, fields: &[Value]) -> R<Option<(&'p Invariant, Option<String>)>> {
+    /// The first invariant of `record` that `fields` break, with its optional evaluated message
+    /// and a formatted note showing the record values and failing comparison.
+    fn broken_invariant(&mut self, record: RecordId, fields: &[Value]) -> R<Option<(&'p Invariant, Option<String>, Option<String>)>> {
         let program = self.program;
-        for inv in &program.record(record).invariants {
+        let rec_info = program.record(record);
+        for inv in &rec_info.invariants {
             if self.depth >= MAX_DEPTH {
-                let name = &program.record(record).name;
+                let name = &rec_info.name;
                 return Err(fail("recursion", format!("invariants nested deeper than {MAX_DEPTH} (in `{name}`)"), inv.span));
             }
-            let mut frame = Frame::new(None, inv.locals.len());
+            let cur = program.currency(inv.span.file);
+            let mut frame = Frame::new(None, &inv.locals, cur);
             for (i, v) in fields.iter().enumerate() {
                 frame.set(LocalId(i as u32), v.clone());
             }
@@ -382,8 +413,24 @@ impl<'p> Evaluator<'p> {
             };
             if !holds {
                 let msg = self.eval_message(inv.message.as_ref(), &mut frame);
+                let rendered_fields: Vec<String> = rec_info
+                    .fields
+                    .iter()
+                    .zip(fields)
+                    .map(|((n, fty), v)| {
+                        format!("{n}={}", crate::ir::truncate_text(&value::format_value_with_currency(program, fty, v, Some(cur)), 80))
+                    })
+                    .collect();
+                let cond_note = self.explain_false_cond(&inv.cond, &mut frame);
+                let note = match cond_note {
+                    Some(why) => {
+                        let indented = why.replace('\n', "\n  ");
+                        Some(format!("record: {}({})\n  {indented}", rec_info.name, rendered_fields.join(", ")))
+                    }
+                    None => Some(format!("record: {}({})", rec_info.name, rendered_fields.join(", "))),
+                };
                 self.depth -= 1;
-                return Ok(Some((inv, msg?)));
+                return Ok(Some((inv, msg?, note)));
             }
             self.depth -= 1;
         }
@@ -392,33 +439,44 @@ impl<'p> Evaluator<'p> {
 
     /// A record built in code: it must satisfy its invariants.
     fn construct(&mut self, record: RecordId, fields: Vec<Value>, span: Span) -> R<Value> {
-        if let Some((inv, msg)) = self.broken_invariant(record, &fields)? {
+        if let Some((inv, msg, note)) = self.broken_invariant(record, &fields)? {
             let name = &self.program.record(record).name;
             let detail = match msg {
                 Some(m) => format!(": {m}"),
                 None => String::new(),
             };
-            let d = Diagnostic::error("invariant", format!("this `{name}` breaks its invariant `{}`{detail}", inv.text), span)
+            let mut d = Diagnostic::error("invariant", format!("this `{name}` breaks its invariant `{}`{detail}", inv.text), span)
                 .with_label(inv.span, format!("invariant of `{name}`"));
+            if let Some(n) = note {
+                d = d.with_note(n);
+            }
             return Err(EvalError::Failed(d));
         }
         Ok(Value::Record(record, fields))
     }
 
     fn invoke(&mut self, id: FuncId, args: Vec<Value>, span: Span) -> R<Value> {
+        let capture = std::mem::take(&mut self.capture_next);
         if self.depth >= MAX_DEPTH {
             let name = &self.program.func(id).qualified;
             return Err(fail("recursion", format!("recursion deeper than {MAX_DEPTH} calls (in `{name}`)"), span));
         }
         let id = self.version_in_force(id, span)?;
         let f = self.program.func(id);
-        let mut frame = Frame::new(Some(id), f.locals.len());
+        let cur = self.program.currency(f.span.file);
+        let mut frame = Frame::new(Some(id), &f.locals, cur);
+        if capture {
+            frame.capture = Some(Box::new(EvalCapture::default()));
+        }
         for (param, arg) in f.params.iter().zip(args) {
             frame.set(*param, arg);
         }
         self.depth += 1;
         let flow = self.exec_block(&f.body, &mut frame);
         self.depth -= 1;
+        if capture {
+            self.last_capture = frame.capture.take();
+        }
         match flow? {
             Flow::Return(v) => Ok(v),
             Flow::Next if f.ret == Type::Unit => Ok(Value::Unit),
@@ -460,7 +518,7 @@ impl<'p> Evaluator<'p> {
         Err(EvalError::Failed(d.with_note("set the date of application with `--at YYYY-MM-DD`")))
     }
 
-    fn exec_block(&mut self, block: &Block, frame: &mut Frame) -> R<Flow> {
+    fn exec_block(&mut self, block: &Block, frame: &mut Frame<'p>) -> R<Flow> {
         for stmt in block {
             if let Flow::Return(v) = self.exec(stmt, frame)? {
                 return Ok(Flow::Return(v));
@@ -469,14 +527,23 @@ impl<'p> Evaluator<'p> {
         Ok(Flow::Next)
     }
 
-    fn exec(&mut self, stmt: &Stmt, frame: &mut Frame) -> R<Flow> {
+    fn exec(&mut self, stmt: &Stmt, frame: &mut Frame<'p>) -> R<Flow> {
         match stmt {
             Stmt::Let { local, value } => {
                 let v = self.eval(value, frame)?;
+                if frame.capture.is_some() {
+                    self.capture_let(*local, &value.ty, &v, frame);
+                }
                 frame.set(*local, v);
                 Ok(Flow::Next)
             }
-            Stmt::Return(e) => Ok(Flow::Return(self.eval(e, frame)?)),
+            Stmt::Return(e) => {
+                let v = self.eval(e, frame)?;
+                if frame.capture.is_some() {
+                    self.capture_return(e, &v, frame);
+                }
+                Ok(Flow::Return(v))
+            }
             Stmt::If { cond, then, else_ } => {
                 if self.eval_bool(cond, frame)? {
                     self.exec_block(then, frame)
@@ -505,74 +572,14 @@ impl<'p> Evaluator<'p> {
                 Err(internal("no case of the match applies", *span))
             }
             Stmt::Rules(group) => Ok(Flow::Return(self.eval_group(group, frame)?)),
-            Stmt::Assert { cond, message, span } => {
-                if self.in_test {
-                    match &cond.kind {
-                        ExprKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge), lhs, rhs } => {
-                            let l = self.eval(lhs, frame)?;
-                            let r = self.eval(rhs, frame)?;
-                            let holds = match binary(*op, l.clone(), r.clone(), cond.span)? {
-                                Value::Bool(b) => b,
-                                other => return Err(internal(format!("expected a Bool, found {other:?}"), cond.span)),
-                            };
-                            if holds {
-                                return Ok(Flow::Next);
-                            }
-                            let msg = match self.eval_message(message.as_ref(), frame)? {
-                                Some(m) => format!("assertion failed: {m}"),
-                                None => "assertion failed".into(),
-                            };
-                            let cur = Some(self.program.currency(span.file));
-                            let ls = value::format_value_with_currency(self.program, &lhs.ty, &l, cur);
-                            let rs = value::format_value_with_currency(self.program, &rhs.ty, &r, cur);
-                            let d = Diagnostic::error("assert", msg, *span).with_note(format!("left: {ls}, right: {rs}"));
-                            return Err(EvalError::Failed(d));
-                        }
-                        ExprKind::Fails { expr, kind } => {
-                            let (ok, detail) = self.eval_fails(expr, kind.as_deref(), *span, frame)?;
-                            if ok {
-                                return Ok(Flow::Next);
-                            }
-                            let msg = match self.eval_message(message.as_ref(), frame)? {
-                                Some(m) => format!("assertion failed: {m}"),
-                                None => "assertion failed".into(),
-                            };
-                            let mut d = Diagnostic::error("assert", msg, *span);
-                            if let Some(note) = detail {
-                                d = d.with_note(note);
-                            }
-                            return Err(EvalError::Failed(d));
-                        }
-                        _ => {}
-                    }
-                }
-                if self.eval_bool(cond, frame)? {
-                    Ok(Flow::Next)
-                } else {
-                    let msg = match self.eval_message(message.as_ref(), frame)? {
-                        Some(m) => format!("assertion failed: {m}"),
-                        None => "assertion failed".into(),
-                    };
-                    Err(fail("assert", msg, *span))
-                }
-            }
-            Stmt::Assume { cond, message, span } => {
-                if self.eval_bool(cond, frame)? {
-                    Ok(Flow::Next)
-                } else {
-                    let msg = match self.eval_message(message.as_ref(), frame)? {
-                        Some(m) => format!("assumption violated: {m}"),
-                        None => "assumption violated".into(),
-                    };
-                    Err(fail("assume", msg, *span))
-                }
-            }
+            Stmt::Assert { cond, message, span } => self.exec_assert(cond, message.as_ref(), *span, frame),
+            Stmt::Assume { cond, message, span } => self.exec_assume(cond, message.as_ref(), *span, frame),
         }
     }
 
     /// docs/spec.md section 5: applicable rules, minus beaten ones, `else` as fallback, then all
     /// remaining bodies must agree.
-    fn eval_group(&mut self, group: &RuleGroup, frame: &mut Frame) -> R<Value> {
+    fn eval_group(&mut self, group: &RuleGroup, frame: &mut Frame<'p>) -> R<Value> {
         let Some(func_id) = frame.func else {
             return Err(internal("rule group outside a function", group.span));
         };
@@ -600,22 +607,25 @@ impl<'p> Evaluator<'p> {
         let decided = self.decide(group, frame, func_id);
         self.group_depth -= 1;
         let (applicable, candidates, value) = decided?;
+        let winners: Vec<(String, Option<String>)> = candidates.iter().map(|&i| (rules[i].cite.clone(), rules[i].quote.clone())).collect();
+        if let Some(cap) = frame.capture.as_mut() {
+            cap.winners = winners.clone();
+        }
         let entry = &mut self.trace.groups[slot];
         entry.applicable = applicable.iter().map(|&i| rules[i].cite.clone()).collect();
-        entry.winners = candidates.iter().map(|&i| (rules[i].cite.clone(), rules[i].quote.clone())).collect();
+        entry.winners = winners;
         entry.value = value.clone();
         Ok(value)
     }
 
     /// Applicable rules, the rules left after `beats`, and the value they agree on.
-    fn decide(&mut self, group: &RuleGroup, frame: &mut Frame, func_id: FuncId) -> R<(Vec<usize>, Vec<usize>, Value)> {
+    fn decide(&mut self, group: &RuleGroup, frame: &mut Frame<'p>, func_id: FuncId) -> R<(Vec<usize>, Vec<usize>, Value)> {
         let all: Vec<usize> = (0..group.rules.len()).collect();
         self.decide_subset(group, &all, frame, func_id)
     }
 
     /// Evaluate a subset of rules of `group` (all rules normally, or `prior_rule_indices` for `prior`).
-    fn decide_subset(&mut self, group: &RuleGroup, subset: &[usize], frame: &mut Frame, func_id: FuncId) -> R<(Vec<usize>, Vec<usize>, Value)> {
-        let func = self.program.func(func_id);
+    fn decide_subset(&mut self, group: &RuleGroup, subset: &[usize], frame: &mut Frame<'p>, func_id: FuncId) -> R<(Vec<usize>, Vec<usize>, Value)> {
         let rules = &group.rules;
         let prev_rule = frame.rule_index;
         let mut applicable = Vec::new();
@@ -642,21 +652,7 @@ impl<'p> Evaluator<'p> {
         };
 
         if candidates.is_empty() {
-            let mut cites: Vec<String> = Vec::new();
-            for &i in subset {
-                let cite = format!("{:?}", rules[i].cite);
-                if !cites.contains(&cite) {
-                    cites.push(cite);
-                }
-            }
-            let message = if applicable.is_empty() {
-                format!("no rule of `{}` applies", func.name)
-            } else {
-                format!("every applicable rule of `{}` is beaten by another", func.name)
-            };
-            let code = if applicable.is_empty() { "gap" } else { "conflict" };
-            let diag = Diagnostic::error(code, message, group.span).with_note(format!("rules considered: {}", cites.join(", ")));
-            return Err(EvalError::Failed(diag));
+            return Err(self.no_candidate_err(group, subset, &applicable, frame, func_id, prev_rule));
         }
 
         let mut results: Vec<(usize, Value)> = Vec::new();
@@ -671,18 +667,108 @@ impl<'p> Evaluator<'p> {
         }
         let value = results[0].1.clone();
         if results.iter().any(|(_, v)| *v != value) {
-            let show = |v: &Value| value::format_value(self.program, &func.ret, v);
-            let listed: Vec<String> = results.iter().map(|(i, v)| format!("{:?} gives {}", rules[*i].cite, show(v))).collect();
-            let mut diag = Diagnostic::error("conflict", format!("rules of `{}` give different values: {}", func.name, listed.join(", ")), group.span);
-            for (i, v) in &results {
-                diag = diag.with_label(rules[*i].span, format!("{:?} gives {}", rules[*i].cite, show(v)));
-            }
-            return Err(EvalError::Failed(diag));
+            return Err(self.conflict_values_err(group, &results, frame, func_id));
         }
         Ok((applicable, candidates, value))
     }
 
-    fn eval_message(&mut self, msg: Option<&Expr>, frame: &mut Frame) -> R<Option<String>> {
+    #[inline(never)]
+    fn no_candidate_err(&mut self, group: &RuleGroup, subset: &[usize], applicable: &[usize], frame: &mut Frame<'p>, func_id: FuncId, prev_rule: Option<usize>) -> EvalError {
+        let func = self.program.func(func_id);
+        let rules = &group.rules;
+        let args_note = self.format_frame_args(func, frame);
+        if applicable.is_empty() {
+            const MAX_SHOWN: usize = 8;
+            let mut diag = Diagnostic::error("gap", format!("no rule of `{}` applies", func.name), group.span);
+            let non_else: Vec<usize> = subset.iter().copied().filter(|&i| !rules[i].is_else).collect();
+            if !non_else.is_empty() {
+                let mut lines = vec!["rules did not apply:".to_string()];
+                for &i in non_else.iter().take(MAX_SHOWN) {
+                    let r = &rules[i];
+                    frame.rule_index = Some(i);
+                    let why = r.cond.as_ref().and_then(|c| self.explain_false_brief(c, frame));
+                    frame.rule_index = prev_rule;
+                    match why {
+                        Some(w) => lines.push(format!("  {:?}: {w}", r.cite)),
+                        None => lines.push(format!("  {:?}", r.cite)),
+                    }
+                }
+                if non_else.len() > MAX_SHOWN {
+                    lines.push(format!("  ... and {} more rules", non_else.len() - MAX_SHOWN));
+                }
+                diag = diag.with_note(lines.join("\n"));
+            }
+            if let Some(a) = args_note {
+                diag = diag.with_note(a);
+            }
+            EvalError::Failed(diag)
+        } else {
+            let mut diag = Diagnostic::error("conflict", format!("every applicable rule of `{}` is beaten by another", func.name), group.span);
+            for &i in applicable {
+                diag = diag.with_label(rules[i].span, format!("{:?} applies and is beaten", rules[i].cite));
+            }
+            let mut edges = Vec::new();
+            for &j in applicable {
+                for &i in applicable {
+                    if j != i && rules[j].beats.contains(&i) {
+                        edges.push(format!("{:?} beats {:?}", rules[j].cite, rules[i].cite));
+                    }
+                }
+            }
+            if !edges.is_empty() {
+                diag = diag.with_note(format!("beating cycle: {}", edges.join(", ")));
+            }
+            if let Some(a) = args_note {
+                diag = diag.with_note(a);
+            }
+            EvalError::Failed(diag)
+        }
+    }
+
+    #[inline(never)]
+    fn conflict_values_err(&self, group: &RuleGroup, results: &[(usize, Value)], frame: &Frame<'p>, func_id: FuncId) -> EvalError {
+        let func = self.program.func(func_id);
+        let rules = &group.rules;
+        let show = |v: &Value| value::format_value_with_currency(self.program, &func.ret, v, Some(frame.currency));
+        let listed: Vec<String> = results.iter().map(|(i, v)| format!("{:?} gives {}", rules[*i].cite, show(v))).collect();
+        let mut diag = Diagnostic::error("conflict", format!("rules of `{}` give different values: {}", func.name, listed.join(", ")), group.span);
+        for (i, v) in results {
+            diag = diag.with_label(rules[*i].span, format!("{:?} gives {}", rules[*i].cite, show(v)));
+        }
+        let quotes: Vec<String> = results
+            .iter()
+            .filter_map(|(i, _)| {
+                let q = rules[*i].quote.as_deref()?;
+                Some(format!("  {:?}: {:?}", rules[*i].cite, crate::ir::truncate_text(q, 100)))
+            })
+            .collect();
+        if !quotes.is_empty() {
+            diag = diag.with_note(format!("quotes:\n{}", quotes.join("\n")));
+        }
+        if let Some(a) = self.format_frame_args(func, frame) {
+            diag = diag.with_note(a);
+        }
+        EvalError::Failed(diag)
+    }
+
+    fn format_frame_args(&self, func: &crate::ir::Func, frame: &Frame<'p>) -> Option<String> {
+        if func.params.is_empty() {
+            return None;
+        }
+        let parts: Vec<String> = func
+            .params
+            .iter()
+            .filter_map(|p| {
+                let local = func.local(*p);
+                let v = frame.locals.get(p.0 as usize).and_then(|x| x.as_ref())?;
+                let shown = crate::ir::truncate_text(&value::format_value_with_currency(self.program, &local.ty, v, Some(frame.currency)), 80);
+                Some(format!("{} = {shown}", local.name))
+            })
+            .collect();
+        if parts.is_empty() { None } else { Some(format!("arguments: {}", parts.join(", "))) }
+    }
+
+    fn eval_message(&mut self, msg: Option<&Expr>, frame: &mut Frame<'p>) -> R<Option<String>> {
         let Some(e) = msg else { return Ok(None) };
         match self.eval(e, frame)? {
             Value::Text(s) => Ok(Some(s)),
@@ -690,21 +776,21 @@ impl<'p> Evaluator<'p> {
         }
     }
 
-    fn eval_bool(&mut self, e: &Expr, frame: &mut Frame) -> R<bool> {
+    fn eval_bool(&mut self, e: &Expr, frame: &mut Frame<'p>) -> R<bool> {
         match self.eval(e, frame)? {
             Value::Bool(b) => Ok(b),
             other => Err(internal(format!("expected a Bool, found {other:?}"), e.span)),
         }
     }
 
-    fn eval_int(&mut self, e: &Expr, frame: &mut Frame) -> R<BigInt> {
+    fn eval_int(&mut self, e: &Expr, frame: &mut Frame<'p>) -> R<BigInt> {
         match self.eval(e, frame)? {
             Value::Int(i) => Ok(i),
             other => Err(internal(format!("expected an Int, found {other:?}"), e.span)),
         }
     }
 
-    fn eval(&mut self, e: &Expr, frame: &mut Frame) -> R<Value> {
+    fn eval(&mut self, e: &Expr, frame: &mut Frame<'p>) -> R<Value> {
         let span = e.span;
         match &e.kind {
             ExprKind::Lit(lit) => Ok(match lit {
@@ -749,7 +835,10 @@ impl<'p> Evaluator<'p> {
             ExprKind::Binary { op, lhs, rhs } => {
                 let l = self.eval(lhs, frame)?;
                 let r = self.eval(rhs, frame)?;
-                binary(*op, l, r, span)
+                match binary(*op, l.clone(), r.clone(), span) {
+                    Ok(v) => Ok(v),
+                    Err(e) => Err(self.enrich_binary_err(e, *op, lhs, rhs, &l, &r, frame)),
+                }
             }
             ExprKind::If { cond, then, else_ } => {
                 if self.eval_bool(cond, frame)? {
@@ -780,12 +869,9 @@ impl<'p> Evaluator<'p> {
                             None => Err(fail("missing-key", format!("index {i} is out of range for a list of length {}", items.len()), span)),
                         }
                     }
-                    Value::Dict(pairs) => match pairs.into_iter().find(|(key, _)| *key == k) {
-                        Some((_, v)) => Ok(v),
-                        None => {
-                            let key = value::format_value(self.program, &index.ty, &k);
-                            Err(fail("missing-key", format!("key {key} is missing"), span))
-                        }
+                    Value::Dict(pairs) => match pairs.iter().find(|(key, _)| *key == k) {
+                        Some((_, v)) => Ok(v.clone()),
+                        None => Err(self.missing_key_err(&index.ty, &k, &pairs, span, frame)),
                     },
                     other => Err(internal(format!("indexing {other:?}"), span)),
                 }
@@ -803,7 +889,7 @@ impl<'p> Evaluator<'p> {
         }
     }
 
-    fn builtin(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span, frame: &mut Frame) -> R<Value> {
+    fn builtin(&mut self, op: Builtin, args: &[Expr], ty: &Type, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let arg = |i: usize| args.get(i).ok_or_else(|| internal(format!("{op:?} is missing argument {i}"), span));
         match op {
             Builtin::Min | Builtin::Max => {
@@ -822,11 +908,11 @@ impl<'p> Evaluator<'p> {
             },
             Builtin::Floor | Builtin::Ceil | Builtin::Round => {
                 let x = as_rational(self.eval(arg(0)?, frame)?, span)?;
-                let digits = args.get(1).map(|d| self.eval_int(d, frame)).transpose()?.unwrap_or_default();
+                let raw_digits = args.get(1).map(|d| self.eval_int(d, frame)).transpose()?.unwrap_or_default();
                 let max = value::MAX_ROUND_DIGITS;
-                let digits = digits.to_i64().filter(|d| d.unsigned_abs() <= max);
+                let digits = raw_digits.to_i64().filter(|d| d.unsigned_abs() <= max);
                 let Some(digits) = digits else {
-                    return Err(fail("range", format!("rounding accepts at most {max} digits"), span));
+                    return Err(fail("range", format!("rounding accepts at most {max} digits (got {raw_digits})"), span));
                 };
                 let scale = value::decimal_scale(digits, *ty == Type::Percent);
                 let x = x * &scale;
@@ -874,7 +960,10 @@ impl<'p> Evaluator<'p> {
                 let Some(n) = n.to_i64().filter(|n| (-value::MAX_MONTH_SHIFT..=value::MAX_MONTH_SHIFT).contains(n)) else {
                     return Err(fail("range", format!("add_months by {n} months is out of range"), span));
                 };
-                checked_date(Some(value::add_months(d, n)), span)
+                checked_date(Some(value::add_months(d, n)), span).map_err(|EvalError::Failed(mut diag)| {
+                    diag = diag.with_note(format!("add_months({}, {n}) leaves years -9999..=9999", value::format_date(d)));
+                    EvalError::Failed(diag)
+                })
             }
             Builtin::MonthsBetween => {
                 let (Value::Date(a), Value::Date(b)) = (self.eval(arg(0)?, frame)?, self.eval(arg(1)?, frame)?) else {
@@ -996,7 +1085,7 @@ impl<'p> Evaluator<'p> {
     // The helpers below are apart from `eval` and `builtin` so their locals do not grow the
     // stack frame of every recursive call (debug builds do not share frame slots between arms).
 
-    fn eval_seq(&mut self, iter: &Expr, span: Span, frame: &mut Frame) -> R<Vec<Value>> {
+    fn eval_seq(&mut self, iter: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Vec<Value>> {
         match self.eval(iter, frame)? {
             Value::List(items) => Ok(items),
             Value::Dict(pairs) => Ok(pairs.into_iter().map(|(k, _)| k).collect()),
@@ -1004,7 +1093,7 @@ impl<'p> Evaluator<'p> {
         }
     }
 
-    fn eval_iter_bindings(&mut self, iter: &Iter, span: Span, frame: &mut Frame) -> R<Vec<Vec<(LocalId, Value)>>> {
+    fn eval_iter_bindings(&mut self, iter: &Iter, span: Span, frame: &mut Frame<'p>) -> R<Vec<Vec<(LocalId, Value)>>> {
         match iter {
             Iter::Single { var, iter } => {
                 let items = self.eval_seq(iter, span, frame)?;
@@ -1034,8 +1123,9 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn eval_aggregate(&mut self, agg: Agg, iter: &Iter, cond: Option<&Expr>, elem: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+    fn eval_aggregate(&mut self, agg: Agg, iter: &Iter, cond: Option<&Expr>, elem: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let rows = self.eval_iter_bindings(iter, span, frame)?;
+        let total = rows.len();
         let mut acc: Option<Value> = match agg {
             Agg::Collect => Some(Value::List(vec![])),
             Agg::Sum => Some(zero_of(&elem.ty)),
@@ -1072,12 +1162,20 @@ impl<'p> Evaluator<'p> {
                 (_, _) => v,
             });
         }
-        acc.ok_or_else(|| fail("empty", format!("{} of an empty sequence", if agg == Agg::Min { "min" } else { "max" }), span))
+        acc.ok_or_else(|| {
+            let op = if agg == Agg::Min { "min" } else { "max" };
+            let mut d = Diagnostic::error("empty", format!("{op} of an empty sequence"), span);
+            if cond.is_some() && total > 0 {
+                d = d.with_note(format!("0 of {total} items matched the filter"));
+            }
+            EvalError::Failed(d)
+        })
     }
 
     #[inline(never)]
-    fn eval_next(&mut self, iter: &Iter, cond: Option<&Expr>, elem: &Expr, default: Option<&Expr>, span: Span, frame: &mut Frame) -> R<Value> {
+    fn eval_next(&mut self, iter: &Iter, cond: Option<&Expr>, elem: &Expr, default: Option<&Expr>, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let rows = self.eval_iter_bindings(iter, span, frame)?;
+        let total = rows.len();
         let def = default.map(|d| self.eval(d, frame)).transpose()?;
         for row in rows {
             for (l, v) in row {
@@ -1090,11 +1188,17 @@ impl<'p> Evaluator<'p> {
             }
             return self.eval(elem, frame);
         }
-        def.ok_or_else(|| fail("empty", "next of an empty sequence", span))
+        def.ok_or_else(|| {
+            let mut d = Diagnostic::error("empty", "next of an empty sequence", span);
+            if cond.is_some() && total > 0 {
+                d = d.with_note(format!("0 of {total} items matched the filter"));
+            }
+            EvalError::Failed(d)
+        })
     }
 
     #[inline(never)]
-    fn eval_arg_extreme(&mut self, is_max: bool, var: LocalId, iter: &Expr, key: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+    fn eval_arg_extreme(&mut self, is_max: bool, var: LocalId, iter: &Expr, key: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let items = self.eval_seq(iter, span, frame)?;
         let want = if is_max { Ordering::Greater } else { Ordering::Less };
         let mut best: Option<(Value, Value)> = None;
@@ -1116,7 +1220,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn eval_sorted(&mut self, var: LocalId, iter: &Expr, key: &Expr, reverse: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+    fn eval_sorted(&mut self, var: LocalId, iter: &Expr, key: &Expr, reverse: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let items = self.eval_seq(iter, span, frame)?;
         let rev = self.eval_bool(reverse, frame)?;
         let mut keyed: Vec<(Value, Value)> = Vec::with_capacity(items.len());
@@ -1152,7 +1256,7 @@ impl<'p> Evaluator<'p> {
 
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
-    fn eval_reduce(&mut self, acc: LocalId, var: LocalId, iter: &Expr, init: &Expr, body: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+    fn eval_reduce(&mut self, acc: LocalId, var: LocalId, iter: &Expr, init: &Expr, body: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let items = self.eval_seq(iter, span, frame)?;
         let mut val = self.eval(init, frame)?;
         for item in items {
@@ -1164,7 +1268,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn eval_prior(&mut self, span: Span, frame: &mut Frame) -> R<Value> {
+    fn eval_prior(&mut self, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let (Some(func_id), Some(rule_index)) = (frame.func, frame.rule_index) else {
             return Err(internal("`prior` evaluated outside an amendment rule", span));
         };
@@ -1182,7 +1286,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn eval_fails(&mut self, expr: &Expr, kind: Option<&str>, span: Span, frame: &mut Frame) -> R<(bool, Option<String>)> {
+    fn eval_fails(&mut self, expr: &Expr, kind: Option<&str>, span: Span, frame: &mut Frame<'p>) -> R<(bool, Option<String>)> {
         let saved_depth = self.depth;
         let saved_group_depth = self.group_depth;
         let res = self.eval(expr, frame);
@@ -1213,7 +1317,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn replace(&mut self, base: &Expr, fields: &[(u32, Expr)], span: Span, frame: &mut Frame) -> R<Value> {
+    fn replace(&mut self, base: &Expr, fields: &[(u32, Expr)], span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let Value::Record(record, mut values) = self.eval(base, frame)? else {
             return Err(internal("replace of a value that is not a record", span));
         };
@@ -1228,7 +1332,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn unwrap(&mut self, x: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+    fn unwrap(&mut self, x: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         match self.eval(x, frame)? {
             Value::Opt(Some(v)) => Ok(*v),
             other => Err(internal(format!("narrowed optional is {other:?}"), span)),
@@ -1236,7 +1340,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn dict(&mut self, pairs: &[(Expr, Expr)], frame: &mut Frame) -> R<Value> {
+    fn dict(&mut self, pairs: &[(Expr, Expr)], frame: &mut Frame<'p>) -> R<Value> {
         let mut out: Vec<(Value, Value)> = Vec::with_capacity(pairs.len());
         for (k, v) in pairs {
             let k = self.eval(k, frame)?;
@@ -1250,7 +1354,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn membership(&mut self, x: &Expr, xs: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+    fn membership(&mut self, x: &Expr, xs: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let x = self.eval(x, frame)?;
         match self.eval(xs, frame)? {
             Value::List(items) => Ok(Value::Bool(items.contains(&x))),
@@ -1260,7 +1364,7 @@ impl<'p> Evaluator<'p> {
     }
 
     #[inline(never)]
-    fn power(&mut self, x: &Expr, n: &Expr, span: Span, frame: &mut Frame) -> R<Value> {
+    fn power(&mut self, x: &Expr, n: &Expr, span: Span, frame: &mut Frame<'p>) -> R<Value> {
         let x = self.eval(x, frame)?;
         let Some(n) = self.eval_int(n, frame)?.to_usize() else {
             return Err(internal("negative exponent", span));
@@ -1270,6 +1374,474 @@ impl<'p> Evaluator<'p> {
             Value::Num(r) => Ok(Value::Num(num_traits::pow(r, n))),
             other => Err(internal(format!("power of {other:?}"), span)),
         }
+    }
+
+    // ---- out-of-line helpers so recursive frames stay small in debug builds ----
+
+    #[inline(never)]
+    fn capture_let(&self, local: LocalId, ty: &Type, v: &Value, frame: &mut Frame<'p>) {
+        if let Some(cap) = frame.capture.as_mut()
+            && let Some(def) = frame.local_defs.get(local.0 as usize)
+        {
+            let shown = crate::ir::truncate_text(&value::format_value_with_currency(self.program, ty, v, Some(frame.currency)), 60);
+            cap.subs.push((def.name.clone(), shown));
+        }
+    }
+
+    #[inline(never)]
+    fn capture_return(&mut self, e: &Expr, v: &Value, frame: &mut Frame<'p>) {
+        if e.ty == Type::Bool && *v == Value::Bool(false) {
+            let brief = self.explain_false_brief(e, frame);
+            if let Some(cap) = frame.capture.as_mut() {
+                cap.cond_brief = brief;
+            }
+        } else if frame.capture.as_ref().is_some_and(|c| c.subs.is_empty())
+            && let ExprKind::Binary { op: BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div, lhs, rhs } = &e.kind
+        {
+            let mut subs = Vec::new();
+            for side in [lhs.as_ref(), rhs.as_ref()] {
+                if !crate::ir::is_literal_expr(side)
+                    && let Ok(sv) = self.eval(side, frame)
+                {
+                    let name = crate::ir::format_expr(self.program, frame.local_defs, frame.currency, side);
+                    let shown = crate::ir::truncate_text(&value::format_value_with_currency(self.program, &side.ty, &sv, Some(frame.currency)), 60);
+                    subs.push((name, shown));
+                }
+            }
+            if let Some(cap) = frame.capture.as_mut() {
+                cap.subs.extend(subs);
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn exec_assert(&mut self, cond: &Expr, message: Option<&Expr>, span: Span, frame: &mut Frame<'p>) -> R<Flow> {
+        if let ExprKind::Fails { expr, kind } = &cond.kind {
+            let (ok, detail) = self.eval_fails(expr, kind.as_deref(), span, frame)?;
+            if ok {
+                return Ok(Flow::Next);
+            }
+            let msg = match self.eval_message(message, frame)? {
+                Some(m) => format!("assertion failed: {m}"),
+                None => "assertion failed".into(),
+            };
+            let mut d = Diagnostic::error("assert", msg, span);
+            if let Some(note) = detail {
+                d = d.with_note(note);
+            }
+            return Err(EvalError::Failed(d));
+        }
+        if self.eval_bool(cond, frame)? {
+            Ok(Flow::Next)
+        } else {
+            let msg = match self.eval_message(message, frame)? {
+                Some(m) => format!("assertion failed: {m}"),
+                None => "assertion failed".into(),
+            };
+            let mut d = Diagnostic::error("assert", msg, span);
+            if let Some(note) = self.explain_false_cond(cond, frame) {
+                d = d.with_note(note);
+            }
+            Err(EvalError::Failed(d))
+        }
+    }
+
+    #[inline(never)]
+    fn exec_assume(&mut self, cond: &Expr, message: Option<&Expr>, span: Span, frame: &mut Frame<'p>) -> R<Flow> {
+        if self.eval_bool(cond, frame)? {
+            Ok(Flow::Next)
+        } else {
+            let msg = match self.eval_message(message, frame)? {
+                Some(m) => format!("assumption violated: {m}"),
+                None => "assumption violated".into(),
+            };
+            let mut d = Diagnostic::error("assume", msg, span);
+            if let Some(note) = self.explain_false_cond(cond, frame) {
+                d = d.with_note(note);
+            }
+            Err(EvalError::Failed(d))
+        }
+    }
+
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn enrich_binary_err(&self, err: EvalError, op: BinOp, lhs: &Expr, rhs: &Expr, l: &Value, r: &Value, frame: &Frame<'p>) -> EvalError {
+        let EvalError::Failed(mut d) = err;
+        if d.code == "division" {
+            let expr_text = crate::ir::format_binary(self.program, frame.local_defs, frame.currency, op, lhs, rhs);
+            let rhs_text = crate::ir::format_expr(self.program, frame.local_defs, frame.currency, rhs);
+            let lv = value::format_value_with_currency(self.program, &lhs.ty, l, Some(frame.currency));
+            let rv = value::format_value_with_currency(self.program, &rhs.ty, r, Some(frame.currency));
+            let vals = format!("{lv} / {rv}");
+            let note = if expr_text == vals {
+                format!("division: {vals}")
+            } else if rhs_text == rv {
+                format!("division: {expr_text} -> {vals}")
+            } else {
+                format!("division: {expr_text} -> {vals} ({rhs_text} = {rv})")
+            };
+            d = d.with_note(note);
+        } else if d.code == "date" {
+            let lv = value::format_value_with_currency(self.program, &lhs.ty, l, Some(frame.currency));
+            let rv = value::format_value_with_currency(self.program, &rhs.ty, r, Some(frame.currency));
+            d = d.with_note(format!("date out of range: {lv} {} {rv} days leaves years -9999..=9999", op.symbol()));
+        }
+        EvalError::Failed(d)
+    }
+
+    #[inline(never)]
+    fn missing_key_err(&self, key_ty: &Type, k: &Value, pairs: &[(Value, Value)], span: Span, frame: &Frame<'p>) -> EvalError {
+        let key = value::format_value_with_currency(self.program, key_ty, k, Some(frame.currency));
+        let mut d = Diagnostic::error("missing-key", format!("key {key} is missing"), span);
+        if pairs.is_empty() {
+            d = d.with_note("dict is empty");
+        } else {
+            let shown: Vec<String> = pairs
+                .iter()
+                .take(6)
+                .map(|(pk, _)| value::format_value_with_currency(self.program, key_ty, pk, Some(frame.currency)))
+                .collect();
+            let more = if pairs.len() > 6 { format!(", ... ({} more)", pairs.len() - 6) } else { String::new() };
+            d = d.with_note(format!("available keys: {}{more}", shown.join(", ")));
+        }
+        EvalError::Failed(d)
+    }
+
+    // ---- failure explanation (runs only after a condition evaluated to False) ----
+
+    fn fmt_expr(&self, e: &Expr, frame: &Frame<'p>) -> String {
+        crate::ir::format_expr(self.program, frame.local_defs, frame.currency, e)
+    }
+
+    fn fmt_val(&self, ty: &Type, v: &Value, frame: &Frame<'p>) -> String {
+        value::format_value_with_currency(self.program, ty, v, Some(frame.currency))
+    }
+
+    fn format_capture(cap: &EvalCapture) -> Option<String> {
+        let mut parts = Vec::new();
+        if !cap.winners.is_empty() {
+            let ws: Vec<String> = cap
+                .winners
+                .iter()
+                .map(|(cite, quote)| match quote {
+                    Some(q) => format!("by {cite:?}: {:?}", crate::ir::truncate_text(q, 70)),
+                    None => format!("by {cite:?}"),
+                })
+                .collect();
+            parts.push(ws.join(", "));
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut subs = Vec::new();
+        for (name, val) in &cap.subs {
+            if seen.insert(name.clone()) && name != val {
+                subs.push(format!("{name} = {val}"));
+            }
+        }
+        if !subs.is_empty() {
+            parts.push(subs.join(", "));
+        }
+        if parts.is_empty() { None } else { Some(parts.join("; ")) }
+    }
+
+    fn eval_captured_call(&mut self, func: FuncId, args: &[Expr], span: Span, frame: &mut Frame<'p>) -> Option<(Value, Option<Box<EvalCapture>>)> {
+        if self.comptime {
+            return None;
+        }
+        let vals = args.iter().map(|a| self.eval(a, frame)).collect::<R<Vec<_>>>().ok()?;
+        let prev = self.capture_next;
+        let prev_last = self.last_capture.take();
+        self.capture_next = true;
+        let v = self.invoke(func, vals, span).ok();
+        self.capture_next = prev;
+        let cap = self.last_capture.take();
+        self.last_capture = prev_last;
+        v.map(|v| (v, cap))
+    }
+
+    fn collect_sub_lines(&mut self, e: &Expr, lhs_text: &str, rhs_text: &str, frame: &mut Frame<'p>, out: &mut Vec<String>, seen: &mut std::collections::HashSet<String>) {
+        match &e.kind {
+            ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unwrap(x) => {
+                self.collect_sub_lines(x, lhs_text, rhs_text, frame, out, seen);
+            }
+            ExprKind::Binary { op: BinOp::Add | BinOp::Sub, lhs, rhs } => {
+                self.collect_sub_lines(lhs, lhs_text, rhs_text, frame, out, seen);
+                self.collect_sub_lines(rhs, lhs_text, rhs_text, frame, out, seen);
+            }
+            ExprKind::Call { func, args } => {
+                if let Some((v, cap)) = self.eval_captured_call(*func, args, e.span, frame) {
+                    let text = self.fmt_expr(e, frame);
+                    let val = crate::ir::truncate_text(&self.fmt_val(&e.ty, &v, frame), 80);
+                    let extra = cap.as_deref().and_then(Self::format_capture);
+                    if extra.is_some() || (text != lhs_text && text != rhs_text && text != val) {
+                        let key = format!("{text}={val}");
+                        if seen.insert(key) {
+                            match extra {
+                                Some(ex) => out.push(format!("  {text} = {val} ({ex})")),
+                                None => out.push(format!("  {text} = {val}")),
+                            }
+                        }
+                    }
+                }
+            }
+            ExprKind::Field { base, index } if eval_expr_has_call(base) => {
+                if let Some((bv, cap)) = self.eval_field_base_captured(base, frame)
+                    && let Value::Record(_, mut fields) = bv
+                    && (*index as usize) < fields.len()
+                {
+                    let fv = fields.swap_remove(*index as usize);
+                    let text = self.fmt_expr(e, frame);
+                    let val = crate::ir::truncate_text(&self.fmt_val(&e.ty, &fv, frame), 80);
+                    let extra = cap.as_deref().and_then(Self::format_capture);
+                    if extra.is_some() || (text != lhs_text && text != rhs_text && text != val) {
+                        let key = format!("{text}={val}");
+                        if seen.insert(key) {
+                            match extra {
+                                Some(ex) => out.push(format!("  {text} = {val} ({ex})")),
+                                None => out.push(format!("  {text} = {val}")),
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {
+                if !crate::ir::is_literal_expr(e) {
+                    let text = self.fmt_expr(e, frame);
+                    if text != lhs_text && text != rhs_text
+                        && let Ok(v) = self.eval(e, frame)
+                    {
+                        let val = crate::ir::truncate_text(&self.fmt_val(&e.ty, &v, frame), 80);
+                        let key = format!("{text}={val}");
+                        if text != val && seen.insert(key) {
+                            out.push(format!("  {text} = {val}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn eval_field_base_captured(&mut self, e: &Expr, frame: &mut Frame<'p>) -> Option<(Value, Option<Box<EvalCapture>>)> {
+        match &e.kind {
+            ExprKind::Call { func, args } => self.eval_captured_call(*func, args, e.span, frame),
+            ExprKind::Field { base, index } => {
+                let (bv, cap) = self.eval_field_base_captured(base, frame)?;
+                let Value::Record(_, mut fields) = bv else { return None };
+                if (*index as usize) < fields.len() {
+                    Some((fields.swap_remove(*index as usize), cap))
+                } else {
+                    None
+                }
+            }
+            ExprKind::Unwrap(x) => {
+                let (v, cap) = self.eval_field_base_captured(x, frame)?;
+                match v {
+                    Value::Opt(Some(inner)) => Some((*inner, cap)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// One-line explanation of why `cond` evaluated to False (for gap rules, disjuncts, nested calls).
+    fn explain_false_brief(&mut self, cond: &Expr, frame: &mut Frame<'p>) -> Option<String> {
+        match &cond.kind {
+            ExprKind::Binary { op: BinOp::And, lhs, rhs } => {
+                if !self.eval_bool(lhs, frame).ok()? {
+                    self.explain_false_brief(lhs, frame)
+                } else {
+                    self.explain_false_brief(rhs, frame)
+                }
+            }
+            ExprKind::Binary { op: BinOp::Or, lhs, rhs } => {
+                let l = self.explain_false_brief(lhs, frame);
+                let r = self.explain_false_brief(rhs, frame);
+                match (l, r) {
+                    (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+                    (a, b) => a.or(b),
+                }
+            }
+            ExprKind::Unary { op: UnOp::Not, expr } => {
+                let text = self.fmt_expr(expr, frame);
+                let v = self.eval_bool(expr, frame).ok()?;
+                Some(format!("{text} = {}", if v { "True" } else { "False" }))
+            }
+            ExprKind::Binary { op, lhs, rhs } if op.is_cmp() => {
+                let l = self.eval(lhs, frame).ok()?;
+                let r = self.eval(rhs, frame).ok()?;
+                let lt = self.fmt_expr(lhs, frame);
+                let rt = self.fmt_expr(rhs, frame);
+                let lv = self.fmt_val(&lhs.ty, &l, frame);
+                let rv = self.fmt_val(&rhs.ty, &r, frame);
+                let sym = op.symbol();
+                if lt == lv && rt == rv {
+                    Some(format!("{lv} {sym} {rv} is False"))
+                } else {
+                    Some(format!("{lt} {sym} {rt} -> {lv} {sym} {rv} is False"))
+                }
+            }
+            ExprKind::Builtin { op: Builtin::In, args } if args.len() == 2 => {
+                let x = self.eval(&args[0], frame).ok()?;
+                let xs = self.eval(&args[1], frame).ok()?;
+                let xt = self.fmt_expr(&args[0], frame);
+                let xst = self.fmt_expr(&args[1], frame);
+                let xv = self.fmt_val(&args[0].ty, &x, frame);
+                let xsv = crate::ir::truncate_text(&self.fmt_val(&args[1].ty, &xs, frame), 80);
+                Some(format!("{xt} ({xv}) not in {xst} ({xsv})"))
+            }
+            _ => {
+                let text = self.fmt_expr(cond, frame);
+                let v = self.eval_bool(cond, frame).ok()?;
+                Some(format!("{text} = {}", if v { "True" } else { "False" }))
+            }
+        }
+    }
+
+    /// Rich explanation of why an `assert`, `assume`, or invariant condition evaluated to False.
+    fn explain_false_cond(&mut self, cond: &Expr, frame: &mut Frame<'p>) -> Option<String> {
+        match &cond.kind {
+            ExprKind::Binary { op: BinOp::And, lhs, rhs } => {
+                if !self.eval_bool(lhs, frame).ok()? {
+                    self.explain_false_cond(lhs, frame)
+                } else {
+                    self.explain_false_cond(rhs, frame)
+                }
+            }
+            ExprKind::Binary { op: BinOp::Or, lhs, rhs } => {
+                let mut parts = Vec::new();
+                self.collect_eval_disjuncts(lhs, frame, &mut parts);
+                self.collect_eval_disjuncts(rhs, frame, &mut parts);
+                if parts.is_empty() {
+                    None
+                } else {
+                    let mut out = String::from("failed:");
+                    for p in parts {
+                        out.push_str("\n  ");
+                        out.push_str(&p);
+                    }
+                    Some(out)
+                }
+            }
+            ExprKind::Unary { op: UnOp::Not, expr } => {
+                let text = self.fmt_expr(expr, frame);
+                match &expr.kind {
+                    ExprKind::Binary { op, lhs, rhs } if op.is_cmp() => {
+                        let l = self.eval(lhs, frame).ok()?;
+                        let r = self.eval(rhs, frame).ok()?;
+                        let lt = self.fmt_expr(lhs, frame);
+                        let rt = self.fmt_expr(rhs, frame);
+                        let lv = self.fmt_val(&lhs.ty, &l, frame);
+                        let rv = self.fmt_val(&rhs.ty, &r, frame);
+                        let sym = op.symbol();
+                        Some(format!("failed: not ({lt} {sym} {rt}) -> {lv} {sym} {rv} is True"))
+                    }
+                    ExprKind::Call { func, args } => {
+                        let extra = self.eval_captured_call(*func, args, expr.span, frame).and_then(|(_, c)| c).and_then(|c| Self::format_capture(&c));
+                        match extra {
+                            Some(ex) => Some(format!("failed: {text} = True ({ex})")),
+                            None => Some(format!("failed: {text} = True")),
+                        }
+                    }
+                    _ => Some(format!("failed: {text} = True")),
+                }
+            }
+            ExprKind::Binary { op, lhs, rhs } if op.is_cmp() => {
+                let l = self.eval(lhs, frame).ok()?;
+                let r = self.eval(rhs, frame).ok()?;
+                let lt = self.fmt_expr(lhs, frame);
+                let rt = self.fmt_expr(rhs, frame);
+                let lv = self.fmt_val(&lhs.ty, &l, frame);
+                let rv = self.fmt_val(&rhs.ty, &r, frame);
+                let sym = op.symbol();
+                let header = if lt == lv && rt == rv {
+                    format!("failed: {lv} {sym} {rv} is False")
+                } else {
+                    format!("failed: {lt} {sym} {rt} -> {lv} {sym} {rv} is False")
+                };
+                let mut lines = vec![header];
+                let mut seen = std::collections::HashSet::new();
+                self.collect_sub_lines(lhs, &lt, &rt, frame, &mut lines, &mut seen);
+                self.collect_sub_lines(rhs, &lt, &rt, frame, &mut lines, &mut seen);
+                Some(lines.join("\n"))
+            }
+            ExprKind::Builtin { op: Builtin::In, args } if args.len() == 2 => {
+                let x = self.eval(&args[0], frame).ok()?;
+                let xs = self.eval(&args[1], frame).ok()?;
+                let xt = self.fmt_expr(&args[0], frame);
+                let xst = self.fmt_expr(&args[1], frame);
+                let xv = self.fmt_val(&args[0].ty, &x, frame);
+                let xsv = crate::ir::truncate_text(&self.fmt_val(&args[1].ty, &xs, frame), 120);
+                Some(format!("failed: {xt} in {xst} -> {xv} not in {xsv}"))
+            }
+            ExprKind::Aggregate { agg: Agg::All, iter, cond: filter, elem } => {
+                let rows = self.eval_iter_bindings(iter, cond.span, frame).ok()?;
+                for row in rows {
+                    let mut bound = Vec::new();
+                    for (l, v) in &row {
+                        frame.set(*l, v.clone());
+                        if let Some(def) = frame.local_defs.get(l.0 as usize) {
+                            let shown = crate::ir::truncate_text(&self.fmt_val(&def.ty, v, frame), 80);
+                            bound.push(format!("{} = {shown}", def.name));
+                        }
+                    }
+                    if let Some(c) = filter
+                        && !self.eval_bool(c, frame).ok()?
+                    {
+                        continue;
+                    }
+                    if !self.eval_bool(elem, frame).ok()? {
+                        let inner = self.explain_false_cond(elem, frame);
+                        return Some(match inner {
+                            Some(d) => {
+                                let d = d.strip_prefix("failed: ").unwrap_or(&d);
+                                format!("failed for {}: {d}", bound.join(", "))
+                            }
+                            None => format!("failed for {}", bound.join(", ")),
+                        });
+                    }
+                }
+                None
+            }
+            ExprKind::Call { func, args } => {
+                let text = self.fmt_expr(cond, frame);
+                let mut lines = vec![format!("failed: {text} = False")];
+                if let Some((_, Some(cap))) = self.eval_captured_call(*func, args, cond.span, frame) {
+                    if let Some(ex) = Self::format_capture(&cap) {
+                        lines.push(format!("  {ex}"));
+                    }
+                    if let Some(brief) = cap.cond_brief {
+                        lines.push(format!("  {brief}"));
+                    }
+                }
+                Some(lines.join("\n"))
+            }
+            _ => {
+                let text = self.fmt_expr(cond, frame);
+                Some(format!("failed: {text} = False"))
+            }
+        }
+    }
+
+    fn collect_eval_disjuncts(&mut self, cond: &Expr, frame: &mut Frame<'p>, out: &mut Vec<String>) {
+        match &cond.kind {
+            ExprKind::Binary { op: BinOp::Or, lhs, rhs } => {
+                self.collect_eval_disjuncts(lhs, frame, out);
+                self.collect_eval_disjuncts(rhs, frame, out);
+            }
+            _ => {
+                if let Some(b) = self.explain_false_brief(cond, frame) {
+                    out.push(b);
+                }
+            }
+        }
+    }
+}
+
+fn eval_expr_has_call(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Call { .. } => true,
+        ExprKind::Field { base, .. } | ExprKind::Unwrap(base) => eval_expr_has_call(base),
+        _ => false,
     }
 }
 

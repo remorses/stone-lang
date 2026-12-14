@@ -935,7 +935,13 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
     let push = |out: &mut Analysis, kind: &'static str, subject: String, span: Span, status: Status, diag: Option<Diagnostic>| {
         let diag = match &status {
             Status::Unknown { reason } => {
-                let what = if kind == "check" { format!("check `{name}`") } else { format!("{kind} ({subject}) in `{name}`") };
+                let what = if kind == "check" {
+                    format!("check `{name}`")
+                } else if kind == subject {
+                    format!("{kind} in `{name}`")
+                } else {
+                    format!("{kind} ({subject}) in `{name}`")
+                };
                 let mut d = Diagnostic::error("unknown", format!("could not decide {what}"), span).with_note(reason.clone());
                 d.labels[0].1 = "not verified".into();
                 Some(d)
@@ -979,7 +985,13 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                             d
                         };
                         d.labels[0].1 = "these rules".into();
-                        d = d.with_note(witness_note(&witness));
+                        let notes = sym.explain_conflict(g, &mut model);
+                        for note in notes {
+                            d = d.with_note(note);
+                        }
+                        if !witness.is_empty() || d.notes.is_empty() {
+                            d = d.with_note(witness_note(&witness));
+                        }
                         (Status::Failed { witness }, Some(d))
                     }
                     other => (status_of(other), None),
@@ -990,9 +1002,16 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                 let g = &sym.groups[*group];
                 let (status, diag) = match &outcomes[*q] {
                     Outcome::Sat(model) => {
-                        let witness = sym.witness(program, &mut model.clone());
-                        let mut d = Diagnostic::error("gap", format!("no rule of `{name}` applies"), g.span).with_note(witness_note(&witness));
+                        let mut model = model.clone();
+                        let witness = sym.witness(program, &mut model);
+                        let mut d = Diagnostic::error("gap", format!("no rule of `{name}` applies"), g.span);
                         d.labels[0].1 = "no rule applies".into();
+                        if let Some(why) = sym.explain_gap(program, g, &mut model) {
+                            d = d.with_note(why);
+                        }
+                        if !witness.is_empty() || d.notes.is_empty() {
+                            d = d.with_note(witness_note(&witness));
+                        }
                         (Status::Failed { witness }, Some(d))
                     }
                     other => (status_of(other), None),
@@ -1000,11 +1019,13 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                 push(out, "gap", "rule group".into(), g.span, status, diag);
             }
             Question::Dead { group, rule, applicable, remaining } => {
-                let r = &sym.groups[*group].rules[*rule];
+                let g = &sym.groups[*group];
+                let r = &g.rules[*rule];
                 let (status, diag) = match (&outcomes[*remaining], &outcomes[*applicable]) {
                     (Outcome::Sat(_), _) => (Status::Proved, None),
                     (Outcome::Unknown(reason), _) => (Status::Unknown { reason: reason.clone() }, None),
                     (Outcome::Unsat, applicable) => {
+                        let beaten = !matches!(applicable, Outcome::Unsat);
                         let why = match applicable {
                             Outcome::Unsat if r.is_else => "another rule always applies".into(),
                             Outcome::Unsat => "its condition is never true where the group is reached".into(),
@@ -1014,6 +1035,14 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         };
                         let mut d = Diagnostic::error("dead-rule", format!("rule {:?} of `{name}` can never win", r.cite), r.span);
                         d.labels[0].1 = why;
+                        if beaten {
+                            let mut seen = HashSet::new();
+                            for (j, other) in g.rules.iter().enumerate() {
+                                if j != *rule && other.beats.contains(rule) && other.span != r.span && seen.insert(other.span) {
+                                    d = d.with_label(other.span, format!("beats {:?}", r.cite));
+                                }
+                            }
+                        }
                         (Status::Failed { witness: String::new() }, Some(d))
                     }
                 };
@@ -1024,11 +1053,12 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                     Outcome::Sat(model) => {
                         let mut model = model.clone();
                         let witness = sym.witness(program, &mut model);
-                        let msg = sites
+                        let active = sites
                             .iter()
                             .map(|&si| &sym.sites[si])
-                            .find(|s| model.bool(&sym.terms, s.guard) == Some(true))
-                            .and_then(|s| site_message(sym, s, &mut model));
+                            .find(|s| model.bool(&sym.terms, s.guard) == Some(true));
+                        let msg = active.and_then(|s| site_message(sym, s, &mut model));
+                        let explain = active.map(|s| sym.explain_site(program, s, &mut model)).unwrap_or_default();
                         let mut d = match (precondition, invariant) {
                             (Some((callee, window)), _) if *kind == ErrorKind::Repealed => {
                                 let message = format!("`{name}` can call `{}` when it is not in force", program.func(*callee).name);
@@ -1061,7 +1091,13 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         if let Some(m) = msg {
                             d = d.with_note(format!("message: {m}"));
                         }
-                        d = d.with_note(witness_note(&witness));
+                        let has_explain = !explain.is_empty();
+                        for note in explain {
+                            d = d.with_note(note);
+                        }
+                        if !witness.is_empty() || !has_explain {
+                            d = d.with_note(witness_note(&witness));
+                        }
                         (Status::Failed { witness }, Some(d))
                     }
                     other => (status_of(other), None),
@@ -1080,12 +1116,19 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                         let witness = sym.witness(program, &mut model);
                         let site = sym.sites.iter().find(|s| model.bool(&sym.terms, s.guard) == Some(true));
                         let msg = site.and_then(|s| site_message(sym, s, &mut model));
+                        let explain = site.map(|s| sym.explain_site(program, s, &mut model)).unwrap_or_default();
                         let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
                         let mut d = Diagnostic::error("check-failed", format!("check `{name}` fails"), at);
                         if let Some(m) = msg {
                             d = d.with_note(format!("message: {m}"));
                         }
-                        d = d.with_note(witness_note(&witness));
+                        let has_explain = !explain.is_empty();
+                        for note in explain {
+                            d = d.with_note(note);
+                        }
+                        if !witness.is_empty() || !has_explain {
+                            d = d.with_note(witness_note(&witness));
+                        }
                         if let Some(s) = site {
                             let span = match (s.precondition, s.invariant) {
                                 (Some((_, assume)), _) | (None, Some((_, assume))) => assume,
@@ -1291,12 +1334,18 @@ fn version_gaps(program: &Program, selected: &impl Fn(crate::diag::FileId) -> bo
             out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: f.in_force.span, status: Status::Proved, diagnostic: None }, None);
             continue;
         };
-        // The version that starts after the gap.
+        // The version that starts after the gap, and the previous version that ended before it.
+        let prev = windows.iter().find(|w| w.until == Some(from)).map(|w| w.span);
         let next = windows.iter().find(|w| w.since == Some(to)).map_or(f.in_force.span, |w| w.span);
         let (a, b) = (crate::value::format_date(from), crate::value::format_date(to - 1));
         let mut d = Diagnostic::error("version-gap", format!("no version of `{}` is in force from {a} to {b}", f.name), next)
             .with_note("a call on those days is a `repealed` error; if the law was suspended on purpose, accept it with `@expect(\"version-gap\", reason)`");
         d.labels[0].1 = "the next version starts here".into();
+        if let Some(prev) = prev
+            && prev != next
+        {
+            d = d.with_label(prev, format!("previous version ends before {a}"));
+        }
         let witness = format!("{} = {a}", smt::TODAY);
         out.add(Finding { kind: "version-gap", func: f.qualified.clone(), subject: "versions".into(), span: next, status: Status::Failed { witness }, diagnostic: None }, Some(d));
     }
@@ -1787,6 +1836,7 @@ fn report_invariant_failure(
     let witness = sym.render_trace_witness(program, &mut model).unwrap_or_else(|| sym.witness(program, &mut model));
     let site = sym.sites.iter().find(|s| model.bool(&sym.terms, s.guard) == Some(true));
     let msg = site.and_then(|s| site_message(sym, s, &mut model));
+    let explain = site.map(|s| sym.explain_site(program, s, &mut model)).unwrap_or_default();
     let at = site.filter(|s| s.report && s.kind == ErrorKind::Assert).map_or(f.span, |s| s.span);
     let title = match trace_depth {
         Some(0) => format!("invariant `{}` fails at init", f.name),
@@ -1797,6 +1847,9 @@ fn report_invariant_failure(
     let mut d = Diagnostic::error("invariant-failed", title, at);
     if let Some(m) = msg {
         d = d.with_note(format!("message: {m}"));
+    }
+    for note in explain {
+        d = d.with_note(note);
     }
     if trace_depth.is_some() {
         d = d.with_note(format!("trace:\n{witness}"));

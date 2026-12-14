@@ -70,14 +70,14 @@ test "fails mismatch shows what happened":
         let err = eval::run_test(&c.program, t).expect_err("expected failure");
         rendered.push(format!("=== {} ===\n{}", t.name, c.sources.render(std::slice::from_ref(err.diagnostic()))));
     }
-    insta::assert_snapshot!(rendered.join("\n"), @r###"
+    insta::assert_snapshot!(rendered.join("\n"), @r#"
     === wrong cap ===
     [assert] Error: assertion failed: AB 1482 cap mismatch
        ╭─[ law.stone:9:5 ]
        │
      9 │     assert cap() == $3_080, "AB 1482 cap mismatch"
        │ 
-       │ Note: left: $3,024, right: $3,080
+       │ Note: failed: cap() == $3,080 -> $3,024 == $3,080 is False
     ───╯
 
     === missing at fails clearly ===
@@ -95,7 +95,7 @@ test "fails mismatch shows what happened":
         │ 
         │ Note: expected error "conflict", but expression returned $3,024
     ────╯
-    "###);
+    "#);
 }
 
 #[test]
@@ -180,7 +180,7 @@ test "failing case":
     assert!(stdout.contains("PASS demo \"passing case\""), "{stdout}");
     assert!(stdout.contains("FAIL demo \"failing case\""), "{stdout}");
     assert!(stdout.contains("math failed"), "{stdout}");
-    assert!(stdout.contains("left: 6, right: 7"), "{stdout}");
+    assert!(stdout.contains("failed: double(3) == 7 -> 6 == 7 is False"), "{stdout}");
     assert!(stdout.contains("1 passed, 1 failed"), "{stdout}");
 
     // Filtered to passing case -> exit 0

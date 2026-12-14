@@ -317,7 +317,13 @@ fn rule_group_outcomes() {
     let out: Vec<String> = [-1, 3, 7, 20, 60, 2000].iter().map(|n| format!("x = {n}: {}", p.run(classify, serde_json::json!({ "x": n })))).collect();
     insta::assert_snapshot!(out.join("\n"), @r#"
     x = -1: error[gap]: no rule of `classify` applies
-      = rules considered: "low", "overlap", "mid", "high", "huge"
+      = rules did not apply:
+      "low": x >= 0 -> -1 >= 0 is False
+      "overlap": x >= 5 -> -1 >= 5 is False
+      "mid": x >= 10 -> -1 >= 10 is False
+      "high": x >= 50 -> -1 >= 50 is False
+      "huge": x >= 1000 -> -1 >= 1000 is False
+      = arguments: x = -1
     x = 3: 1
     test.classify(x=3) = 1
       applicable: "low"
@@ -338,6 +344,7 @@ fn rule_group_outcomes() {
     x = 2000: error[conflict]: rules of `classify` give different values: "high" gives 3, "huge" gives 4
       at 40: "high" gives 3
       at 50: "huge" gives 4
+      = arguments: x = 2000
     "#);
 }
 
@@ -373,7 +380,10 @@ fn else_rule_and_beats_cycle() {
       applicable: "default"
       by "default"
     error[conflict]: every applicable rule of `cycle` is beaten by another
-      = rules considered: "a", "b"
+      at 0: "a" applies and is beaten
+      at 0: "b" applies and is beaten
+      = beating cycle: "a" beats "b", "b" beats "a"
+      = arguments: x = 0
     "#);
 }
 
@@ -461,8 +471,11 @@ fn units_dates_and_builtins() {
     must(...) = must("seller", "deliver the goods", by=2025-06-30, else_=500)
     may(...) = may("buyer", "inspect")
     1 / 0 -> error[division]: division by zero
+      = division: 1 / 0
     $1 / 0.0 -> error[division]: division by zero
+      = division: $1 / 0
     date(9999, 12, 31) + 1 -> error[date]: date out of range (years -9999 to 9999)
+      = date out of range: 9999-12-31 + 1 days leaves years -9999..=9999
     range(0, 10**7) -> error[range]: range(0, 10000000) has more than 1000000 elements
     "#);
 }
@@ -594,10 +607,10 @@ fn index_assert_and_assume_errors() {
     "99.9"
     "5"
     error[missing-key]: index 1 is out of range for a list of length 1
-    error[missing-key]: key 2023 is missing
+    error[missing-key]: key 2023 is missing |   = available keys: 2024
     null
-    error[assert]: assertion failed
-    error[assume]: assumption violated
+    error[assert]: assertion failed |   = failed: x < 10 -> 20 < 10 is False
+    error[assume]: assumption violated |   = failed: x > 0 -> -1 > 0 is False
     "#);
     let err = eval::call(&p.0, check, vec![Value::Int(20.into())]).unwrap_err();
     assert_eq!(err.diagnostic().labels[0].0, sp(44));

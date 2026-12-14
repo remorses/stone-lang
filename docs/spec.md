@@ -385,7 +385,16 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
 7. Every `@explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
 8. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
 
-Results are `proved`, `failed` (with a witness) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
+Results are `proved`, `failed` (with a witness and failure details) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
+
+Failure diagnostics evaluate the offending expression on the witness model so you can see both *what* failed and *why* (matching what `stone run` computes on that witness):
+
+- **`assert`, `check-failed`, `invariant-failed`**: the failing comparison or boolean clause (`failed: saldo() >= €0 -> -€10 >= €0 is False`), non-literal sub-values and one level of callee locals/sub-values or winning rule cites and quotes (`saldo() = -€10 (o = €150, c = €140)`), the failing element for `all(...)`, or callee conflict/gap details.
+- **`conflict`**: surviving rules and their values, the statutory quotes when present, or the beating cycle when every applicable rule is beaten.
+- **`gap`**: the rules that did not apply and why each rule's condition evaluated to `False`.
+- **`dead-rule`**: labels pointing to the beating rules in source when a rule is always beaten.
+- **`precondition` and `invariant`**: the callee arguments or constructed record fields and why the `assume` condition failed.
+- **`missing-key`, `division`, `empty`, `date`, `range`, `repealed-reference`, `version-gap`**: the missing key (plus available keys for literal dicts) or out-of-range index and list length, dividend and zero divisor, empty-sequence filter count, invalid date or shift, offending range/digits/months value, exact repeal date or in-force window, and both surrounding versions on a version gap.
 
 ### Expected findings (`@expect`)
 
@@ -529,7 +538,7 @@ test "two rules apply with no priority":
 - **Body**: bindings (`x = ...`), `assert`, `if`, `match`, `pass`, and calls. No parameters, no `return`, no `assume`, no rules.
 - **Norms compare with `==`** inside `test` blocks only: two norms are equal when kind, `who`, action, `by`, `else_` and status are equal (`assert duty(l) == must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50)`). Laws read `n.kind`, `n.action` and `n.by`, so the checker never compares norms.
 - **`fails(expr)` and `fails(expr, "kind")`**: builtin available only inside `test` blocks. Evaluates `expr` and returns `True` when it fails with a run-time error (or specifically with error code `"kind"` when given). Valid error codes match `stone run`: `conflict`, `gap`, `missing-key`, `assert`, `assume`, `invariant`, `repealed`, `division`, `recursion`, `empty`, `date`, `range`, `cycle`. An unknown kind is a type error. Missing `at` (`no-date`) is never swallowed by `fails`.
-- **`stone test [files...] [--root dir] [--filter text]`**: compiles the requested files (default: every `.stone` file under `--root`), runs matching tests, prints one `PASS` / `FAIL` line per test with diagnostics on failure (including the assert span, message, and `left: ..., right: ...` for comparison asserts), prints `N passed, M failed`, and exits with code 1 if any test fails.
+- **`stone test [files...] [--root dir] [--filter text]`**: compiles the requested files (default: every `.stone` file under `--root`), runs matching tests, prints one `PASS` / `FAIL` line per test with diagnostics on failure (including the assert span, message, and the failing comparison, sub-values, callee breakdown, or `all(...)` failing element — the same format `stone run` and `stone check` print), prints `N passed, M failed`, and exits with code 1 if any test fails.
 - `stone run` and `stone check` type-check `test` blocks so tests never rot, but `stone check` does not analyze them symbolically.
 
 ## 12. State machines and `@invariant`

@@ -658,3 +658,254 @@ pub enum BinOp {
     Gt,
     Ge,
 }
+
+impl BinOp {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            BinOp::Add => "+",
+            BinOp::Sub => "-",
+            BinOp::Mul => "*",
+            BinOp::Div => "/",
+            BinOp::And => "and",
+            BinOp::Or => "or",
+            BinOp::Eq => "==",
+            BinOp::Ne => "!=",
+            BinOp::Lt => "<",
+            BinOp::Le => "<=",
+            BinOp::Gt => ">",
+            BinOp::Ge => ">=",
+        }
+    }
+
+    pub fn is_cmp(self) -> bool {
+        matches!(self, BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge)
+    }
+
+    fn prec(self) -> u8 {
+        match self {
+            BinOp::Or => 1,
+            BinOp::And => 2,
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => 4,
+            BinOp::Add | BinOp::Sub => 5,
+            BinOp::Mul | BinOp::Div => 6,
+        }
+    }
+}
+
+/// True for a plain literal value (not a variable, call, or compound expression).
+pub fn is_literal_expr(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Lit(_) | ExprKind::NoneLit | ExprKind::Variant { .. } => true,
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unwrap(x) => is_literal_expr(x),
+        ExprKind::Unary { op: UnOp::Neg, expr } => is_literal_expr(expr),
+        _ => false,
+    }
+}
+
+/// Truncate a quote or long value to `max_chars` characters, appending `…`.
+pub fn truncate_text(s: &str, max_chars: usize) -> String {
+    match s.char_indices().nth(max_chars) {
+        Some((end, _)) => format!("{}…", s[..end].trim_end()),
+        None => s.to_string(),
+    }
+}
+
+/// Render an IR expression back into readable Stone syntax for failure diagnostics.
+pub fn format_expr(program: &Program, locals: &[Local], currency: char, expr: &Expr) -> String {
+    fmt_expr(program, locals, currency, expr, 0)
+}
+
+/// Render a binary expression (`lhs op rhs`) with proper parentheses around operands.
+pub fn format_binary(program: &Program, locals: &[Local], currency: char, op: BinOp, lhs: &Expr, rhs: &Expr) -> String {
+    let p = op.prec();
+    let l = fmt_expr(program, locals, currency, lhs, p);
+    let r = fmt_expr(program, locals, currency, rhs, p + 1);
+    format!("{l} {} {r}", op.symbol())
+}
+
+fn fmt_expr(program: &Program, locals: &[Local], cur: char, e: &Expr, parent_prec: u8) -> String {
+    let wrap = |s: String, prec: u8| if prec < parent_prec { format!("({s})") } else { s };
+    let local_name = |id: LocalId| locals.get(id.0 as usize).map_or("?", |l| l.name.as_str());
+    match &e.kind {
+        ExprKind::Lit(lit) => match lit {
+            Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
+            Lit::Int(n) => n.to_string(),
+            Lit::Num(r) => match e.ty {
+                Type::Money => crate::value::format_money(r, Some(cur)),
+                Type::Percent => crate::value::format_percent(r),
+                _ => crate::value::format_rational(r),
+            },
+            Lit::Text(s) => format!("{s:?}"),
+            Lit::Date(d) => crate::value::format_date(*d),
+        },
+        ExprKind::NoneLit => "None".into(),
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unwrap(x) => fmt_expr(program, locals, cur, x, parent_prec),
+        ExprKind::Local(id) => local_name(*id).into(),
+        ExprKind::Const(id) => program.const_(*id).name.clone(),
+        ExprKind::Field { base, index } => {
+            let b = fmt_expr(program, locals, cur, base, 9);
+            let field = match &base.ty {
+                Type::Record(rid) => program.record(*rid).fields.get(*index as usize).map_or("?", |(n, _)| n.as_str()),
+                _ => "?",
+            };
+            format!("{b}.{field}")
+        }
+        ExprKind::Call { func, args } => {
+            let name = &program.func(*func).name;
+            let args: Vec<_> = args.iter().map(|a| fmt_expr(program, locals, cur, a, 0)).collect();
+            format!("{name}({})", args.join(", "))
+        }
+        ExprKind::Builtin { op, args } => match op {
+            Builtin::In if args.len() == 2 => {
+                let a = fmt_expr(program, locals, cur, &args[0], 4);
+                let b = fmt_expr(program, locals, cur, &args[1], 4);
+                wrap(format!("{a} in {b}"), 4)
+            }
+            Builtin::Pow if args.len() == 2 => {
+                let a = fmt_expr(program, locals, cur, &args[0], 8);
+                let b = fmt_expr(program, locals, cur, &args[1], 8);
+                wrap(format!("{a} ** {b}"), 8)
+            }
+            Builtin::NormBy if args.len() == 1 => format!("{}.by", fmt_expr(program, locals, cur, &args[0], 9)),
+            Builtin::NormAction if args.len() == 1 => format!("{}.action", fmt_expr(program, locals, cur, &args[0], 9)),
+            Builtin::NormKind if args.len() == 1 => format!("{}.kind", fmt_expr(program, locals, cur, &args[0], 9)),
+            _ => {
+                let name = match op {
+                    Builtin::Min => "min",
+                    Builtin::Max => "max",
+                    Builtin::Abs => "abs",
+                    Builtin::Floor => "floor",
+                    Builtin::Ceil => "ceil",
+                    Builtin::Round => "round",
+                    Builtin::Len => "len",
+                    Builtin::Range => "range",
+                    Builtin::Date => "date",
+                    Builtin::AddMonths => "add_months",
+                    Builtin::MonthsBetween => "months_between",
+                    Builtin::EndOfMonth => "end_of_month",
+                    Builtin::Today => "today",
+                    Builtin::Year => "year",
+                    Builtin::Month => "month",
+                    Builtin::Day => "day",
+                    Builtin::Must => "must",
+                    Builtin::May => "may",
+                    Builtin::MustNot => "must_not",
+                    Builtin::Fulfill => "fulfill",
+                    Builtin::Breach => "breach",
+                    Builtin::Excuse => "excuse",
+                    Builtin::IsPending => "is_pending",
+                    Builtin::IsFulfilled => "is_fulfilled",
+                    Builtin::IsBreached => "is_breached",
+                    Builtin::IsExcused => "is_excused",
+                    Builtin::IsOverdue => "is_overdue",
+                    Builtin::NormBy | Builtin::NormAction | Builtin::NormKind | Builtin::In | Builtin::Pow => unreachable!(),
+                };
+                let args: Vec<_> = args.iter().map(|a| fmt_expr(program, locals, cur, a, 0)).collect();
+                format!("{name}({})", args.join(", "))
+            }
+        },
+        ExprKind::Unary { op: UnOp::Neg, expr } => wrap(format!("-{}", fmt_expr(program, locals, cur, expr, 7)), 7),
+        ExprKind::Unary { op: UnOp::Not, expr } => wrap(format!("not {}", fmt_expr(program, locals, cur, expr, 3)), 3),
+        ExprKind::Binary { op, lhs, rhs } => {
+            let p = op.prec();
+            let l = fmt_expr(program, locals, cur, lhs, p);
+            let r = fmt_expr(program, locals, cur, rhs, p + 1);
+            wrap(format!("{l} {} {r}", op.symbol()), p)
+        }
+        ExprKind::If { cond, then, else_ } => {
+            let t = fmt_expr(program, locals, cur, then, 1);
+            let c = fmt_expr(program, locals, cur, cond, 1);
+            let el = fmt_expr(program, locals, cur, else_, 0);
+            wrap(format!("{t} if {c} else {el}"), 0)
+        }
+        ExprKind::Variant { enum_id, index } => {
+            let info = program.enum_(*enum_id);
+            info.variants.get(*index as usize).cloned().unwrap_or_else(|| "?".into())
+        }
+        ExprKind::Record { record, fields } => {
+            let info = program.record(*record);
+            let parts: Vec<_> = info
+                .fields
+                .iter()
+                .zip(fields)
+                .map(|((n, _), v)| format!("{n}={}", fmt_expr(program, locals, cur, v, 0)))
+                .collect();
+            format!("{}({})", info.name, parts.join(", "))
+        }
+        ExprKind::Replace { base, fields } => {
+            let b = fmt_expr(program, locals, cur, base, 0);
+            let mut parts = vec![b];
+            if let Type::Record(rid) = base.ty {
+                let info = program.record(rid);
+                for (i, v) in fields {
+                    let n = info.fields.get(*i as usize).map_or("?", |(n, _)| n.as_str());
+                    parts.push(format!("{n}={}", fmt_expr(program, locals, cur, v, 0)));
+                }
+            }
+            format!("replace({})", parts.join(", "))
+        }
+        ExprKind::List(items) => {
+            let parts: Vec<_> = items.iter().map(|x| fmt_expr(program, locals, cur, x, 0)).collect();
+            format!("[{}]", parts.join(", "))
+        }
+        ExprKind::Dict(pairs) => {
+            let parts: Vec<_> = pairs
+                .iter()
+                .map(|(k, v)| format!("{}: {}", fmt_expr(program, locals, cur, k, 0), fmt_expr(program, locals, cur, v, 0)))
+                .collect();
+            format!("{{{}}}", parts.join(", "))
+        }
+        ExprKind::Index { base, index } => {
+            format!("{}[{}]", fmt_expr(program, locals, cur, base, 9), fmt_expr(program, locals, cur, index, 0))
+        }
+        ExprKind::Aggregate { agg, iter, cond, elem } => {
+            let it = fmt_iter(program, locals, cur, iter);
+            let filter = cond.as_ref().map(|c| format!(" if {}", fmt_expr(program, locals, cur, c, 0))).unwrap_or_default();
+            let el = fmt_expr(program, locals, cur, elem, 0);
+            match agg {
+                Agg::Collect => format!("[{el} for {it}{filter}]"),
+                Agg::Sum => format!("sum({el} for {it}{filter})"),
+                Agg::Any => format!("any({el} for {it}{filter})"),
+                Agg::All => format!("all({el} for {it}{filter})"),
+                Agg::Min => format!("min({el} for {it}{filter})"),
+                Agg::Max => format!("max({el} for {it}{filter})"),
+                Agg::Count => format!("count({el} for {it}{filter})"),
+            }
+        }
+        ExprKind::Next { iter, cond, elem, default } => {
+            let it = fmt_iter(program, locals, cur, iter);
+            let filter = cond.as_ref().map(|c| format!(" if {}", fmt_expr(program, locals, cur, c, 0))).unwrap_or_default();
+            let el = fmt_expr(program, locals, cur, elem, 0);
+            match default {
+                Some(d) => format!("next(({el} for {it}{filter}), {})", fmt_expr(program, locals, cur, d, 0)),
+                None => format!("next({el} for {it}{filter})"),
+            }
+        }
+        ExprKind::ArgExtreme { is_max, iter, .. } => {
+            let op = if *is_max { "max" } else { "min" };
+            format!("{op}({}, ...)", fmt_expr(program, locals, cur, iter, 0))
+        }
+        ExprKind::Sorted { iter, .. } => format!("sorted({}, ...)", fmt_expr(program, locals, cur, iter, 0)),
+        ExprKind::Reduce { iter, .. } => format!("reduce(..., {})", fmt_expr(program, locals, cur, iter, 0)),
+        ExprKind::Fails { expr, kind } => match kind {
+            Some(k) => format!("fails({}, {k:?})", fmt_expr(program, locals, cur, expr, 0)),
+            None => format!("fails({})", fmt_expr(program, locals, cur, expr, 0)),
+        },
+        ExprKind::Prior => "prior".into(),
+    }
+}
+
+fn fmt_iter(program: &Program, locals: &[Local], cur: char, iter: &Iter) -> String {
+    let local_name = |id: LocalId| locals.get(id.0 as usize).map_or("?", |l| l.name.as_str());
+    match iter {
+        Iter::Single { var, iter } => format!("{} in {}", local_name(*var), fmt_expr(program, locals, cur, iter, 0)),
+        Iter::Zip { vars, iters } => {
+            let vs: Vec<_> = vars.iter().map(|v| local_name(*v)).collect();
+            let is: Vec<_> = iters.iter().map(|i| fmt_expr(program, locals, cur, i, 0)).collect();
+            format!("{} in zip({})", vs.join(", "), is.join(", "))
+        }
+        Iter::Enumerate { index, var, iter, .. } => {
+            format!("{}, {} in enumerate({})", local_name(*index), local_name(*var), fmt_expr(program, locals, cur, iter, 0))
+        }
+    }
+}

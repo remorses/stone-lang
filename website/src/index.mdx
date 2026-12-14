@@ -2,18 +2,26 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Python-syntax language for laws, contracts, and norms"
 sidebarTitle: Home
-description: "Write laws and contracts in Python-like syntax, run them on JSON facts with full rule traces, and check them with Z3 for conflicts and gaps."
+description: "Write laws and contracts in Python syntax, run them on JSON facts with rule traces, and let the Z3 solver find conflicts, gaps, and cliffs."
 icon: "lucide:scale"
 prompt: |
-  Write the homepage introduction from @/README.md and @/docs/spec.md.
-  Explain running a law like a judge and checking it like a drafter,
-  show a 10-line runnable example with real output, and link to quickstart,
-  guides, reference, and examples.
+  Write the homepage introduction from @/README.md, @/AGENTS.md (goal and vision),
+  @/docs/stone-vs-lean.md and @/docs/spec.md. Explain what Stone is for and why:
+  running a law like a judge and checking it like a drafter, how the SMT solver works
+  (SAT vs SMT), real findings copied from stone check runs on @/laws/us-lean-faults/,
+  @/examples/it/tuir/art84.stone, @/laws/us-tax/usc/t26/s32.stone,
+  @/laws/contracts-work/ and @/examples/systems/notifications/, a comparison with
+  Lean, TLA+ and Solidity, use cases beyond law, where Stone does not fit, and the
+  long-term goal of all law as an importable library. Show the 10-line runnable example
+  from @/website/snippets/intro/ with real output and link to quickstart, guides,
+  reference and examples.
 ---
 
-Stone is a small **Python-syntax language** for writing laws, contracts, and norms. You can run a statute on the facts of a case like a **judge**, and check it like a **careful drafter** with the Z3 solver.
+Stone is a small **Python-syntax language** for laws, contracts, and norms. You can run a statute on the facts of a case like a **judge**, and check it like a **careful drafter**: the Z3 solver searches every possible case and returns a concrete witness for each conflict, gap, or broken property.
 
-```stone
+Law written as prose is **fragile**. Two paragraphs can contradict each other, a case can fall between two rules, and an amendment can break a reference. Usually nobody notices until a court decides, years later. Stone keeps the law **written in stone**: every rule cites and quotes its text, a computer applies it the same way every time, and the solver finds the logic errors before the law is passed or the contract is signed.
+
+```stone title="tax.stone"
 class Company:
     net_income: Money
     is_bank: Bool
@@ -58,9 +66,90 @@ proved: rate_is_bounded
 5 queries: 5 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
-## Two ways to use one file
+## What Stone catches
 
-Every `.stone` file feeds both an **interpreter** and a **formal verifier** that implement the exact same semantics over exact rational numbers and calendar dates.
+Every finding below comes from `stone check` on the statutes, example contracts, and system models in the Stone repository. Conflicts, gaps, and cycles need **no extra code**; a property is one `assert`; nobody wrote a proof.
+
+| Text                                       | Problem                                                                                           | Witness                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 5 U.S.C. 5343(f), night pay                | **conflict**: (f)(1) pays 7.5% and (f)(2) pays 10%, no rule says which wins                       | a 12-hour shift from 17:59 to 05:59                              |
+| Art. 84 TUIR, Italian loss carry-forward   | **conflict**: comma 2 carries a start-up loss, comma 3 blocks it after a sale                     | a start-up loss of a company sold in the second half of the year |
+| 26 U.S.C. 32, EITC                         | **cliff**: one more cent of investment income removes the whole credit                            | $11,950 of interest plus $0.01                                   |
+| 42 U.S.C. 19502(a), landlords              | **cycle**: "eligible landlord" and "eligible rental property" define each other                   | an individual with 10 properties: neither answer is consistent   |
+| Stock grant of an offer letter             | **conflict** in a contract: the acceleration clause does not lift the one-year cliff              | fired without cause in month 10: 0 shares and some shares        |
+| Sample severance release, 29 U.S.C. 626(f) | **check-failed**: the individual form gives 21 days, a group layoff needs 45                      | `group = True`                                                   |
+| Notification queue                         | **invariant-failed**: a crash between SEND and MARK\_SENT delivers twice                          | a 5-event trace                                                  |
+| 42 U.S.C. 7541(c)(6)                       | a reported contradiction that is a **false alarm**: Stone proves a 6,000 lb truck gets one answer | none, proved                                                     |
+
+A **conflict** looks like this. Rules in a group are unordered, so two paragraphs that overlap without `beats` are an error, not a silent pick:
+
+```stone title="laws/us-lean-faults/usc/t5/s5343.stone"
+def night_differential(s: Shift) -> Percent:
+    rule "(f)(1)" if 2 * evening_minutes(s) > s.minutes:
+        "a majority of the hours of which occur between 3 p.m. and midnight"
+        return 7.5%
+    rule "(f)(2)" if 2 * night_minutes(s) > s.minutes:
+        "a majority of the hours of which occur between 11 p.m. and 8 a.m."
+        return 10%
+    rule "(f), day work" else:
+        return 0%
+```
+
+```text
+$ stone check usc/t5/s5343.stone
+expected conflict in `night_differential` (usc/t5/s5343.stone:42): 5 U.S.C. 5343(f)(1) and (f)(2) share 11 p.m. to midnight and have no priority rule: a shift can have a majority in both (lean-us-law contradiction)
+  witness: s = Shift(start=359, minutes=720)
+...
+```
+
+<Aside>
+<Info>
+`start` counts **minutes after noon**, so the witness is the shift from 17:59 to 05:59. The fault is in the statute, so the file accepts it with `@expect(kind, reason)`. Any other finding makes `stone check` exit with 1.
+</Info>
+</Aside>
+
+A **cliff** is a property that fails. The drafter asserts that one more dollar of income never costs more than 21.06 cents of credit, and the solver finds the case where one cent costs everything:
+
+```text
+$ stone check usc/t26/s32.stone
+expected check-failed in `one_more_dollar_of_interest_costs_at_most_21_06_cents` (usc/t26/s32.stone:190): 26 U.S.C. 32(i)(1) is a cliff: at $11,950 of disqualified income one more cent removes the whole credit
+  witness: w = Worker(filing=JOINT, children=3, earned_income=$0.01, agi=$53,244, disqualified_income=$11,950, ...), d = $0.01
+...
+```
+
+A **cycle** is a compile error, before anything runs:
+
+```text
+[cycle] Error: mutual recursion: `eligible_landlord` -> `eligible_rental_properties` -> `eligible_landlord`
+```
+
+## How it works: an SMT solver
+
+`stone check` turns each question about the law into a formula and asks **Z3** if some input makes it true.
+
+```diagram
+  "can 84.2 and 84.3 apply to the same loss and give different results?"
+         │
+         │  Stone compiles the rules to SMT-LIB
+         v
+  is there a company c and a loss l with
+      applies("84.2") and applies("84.3") and value("84.2") != value("84.3") ?
+         │
+         │  Z3
+         ├──> sat       a model: one company, one loss     ──> finding with a witness
+         ├──> unsat     no such input exists               ──> proved for every input
+         └──> unknown   the work limit was reached         ──> reported, never a success
+```
+
+A **SAT solver** decides formulas over true and false variables only. An **SMT solver** (satisfiability modulo theories) adds theories such as integer and real arithmetic: it searches the logical structure like a SAT solver and uses a decision procedure for the numbers. So Stone asks about money, percentages, and dates directly: amounts are exact rational numbers and dates are whole days, never floats.
+
+<Aside>
+<Info>
+Z3 is **compiled into the `stone` binary**. A deterministic work limit decides every answer, so answers are cached and a check after a small edit solves only the queries that changed.
+</Info>
+</Aside>
+
+Every `.stone` file feeds two engines with the **same semantics**: the interpreter that a judge runs and the symbolic compiler that the solver checks.
 
 ```diagram
               ┌──────────────┐       ┌───────────────────────────────┐
@@ -74,29 +163,80 @@ Every `.stone` file feeds both an **interpreter** and a **formal verifier** that
                                      └───────────────────────────────┘
 ```
 
+## Why not prose, or ordinary code
+
+**Prose** (a Word file, the official gazette) is the only source today. Readers, lawyers, and courts find its conflicts and gaps case by case. Each tax office, payroll provider, and law firm then writes its own program or spreadsheet from its own reading.
+
+**Ordinary code** hides the problems. In Python, `if evening: ... elif night: ...` picks the first branch, so the conflict between (f)(1) and (f)(2) disappears into branch order. The code does not quote the text, and tests check only the cases someone thought of.
+
+**Stone** is the readable rule, the program, and the specification in one file:
+
+- **Unordered rules**: an overlap is a reported conflict until a `beats` says who wins, like "notwithstanding" in a statute.
+- **Citations and quotes**: every result and every finding points back to the article.
+- **Every input**: the solver tries all of them, not only the tested ones.
+- **Amendments**: `@amends` changes another law from the amending law's own file; `@in_force` and `@repeals` track law in time.
+- **Units**: `Money`, `Percent`, and `Date` are types, so `€500 + 24%` is a compile error.
+
+## Compared with Lean, TLA+, and Solidity
+
+|                                 | Lean 4                             | TLA+                                                                                        | Solidity                                                                    | Stone                                                                                       |
+| ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Built for                       | math proofs                        | concurrent and distributed systems                                                          | programs that hold and move money on a blockchain                           | laws and contracts                                                                          |
+| How it finds errors             | you state a theorem, then prove it | the model checker tests the invariants you write on every reachable state of a finite model | tests, audits, the compiler's optional SMTChecker for `assert` and overflow | the solver checks every rule group for conflicts, gaps, and dead rules, plus every `@check` |
+| Legal exceptions and amendments | by hand with `if`                  | by hand                                                                                     | by hand                                                                     | `rule`, `beats`, `@amends`, `@in_force`                                                     |
+| Money, percent, dates           | by hand                            | by hand                                                                                     | integers, block timestamps                                                  | built-in types with units                                                                   |
+| Trust                           | small proof-checking kernel        | the model checker                                                                           | the deployed code is the contract                                           | Z3 plus an unverified compiler                                                              |
+
+**Lean** proves claims you already suspect; Stone finds errors you did not suspect. [lean-us-law](https://github.com/lexifina/lean-us-law) lists about 1,500 logic faults in US law. An LLM found them by reading the text, and Lean only checked the structure. Stone encoded 9 of them from the official text: the solver found 8 with a witness and proved that the ninth is a false alarm. Lean is still better at trust and at induction. See [Stone vs Lean](./docs/stone-vs-lean.mdx).
+
+**TLA+** checks systems over time, with temporal logic and fairness. Stone copies the part contracts and protocols need: `init` and `step` functions and `@invariant`, proved by induction or checked on bounded traces ([State machines](./docs/guides/state-machines.mdx)). It has no liveness ("eventually"), fairness, or untyped sets. Unlike a TLA+ spec, a Stone file also runs on real facts.
+
+**Solidity** executes a contract on a blockchain: the code moves the money, and deployed code cannot be edited. Its optional SMTChecker tries to prove `assert` lines and can find overflows, but it knows nothing about clauses and the statutes that void them. Stone executes nothing in the world. It computes what the parties owe (`must`, `may`, `must_not`, with deadlines), lets statutes override clauses, and checks the terms before anyone signs. The [escrow example](./docs/examples/escrow.mdx) follows Solidity escrow contracts and proves that the money is never both released and refunded.
+
+## Where Stone helps
+
+**Law and contracts:**
+
+- **Drafting a law or an amendment**: write the change with `@amends` in its own file and check that it does not conflict with the article it changes or leave a gap.
+- **Reviewing a contract before signing**: the [California employment example](./docs/examples/employment.mdx) checks a severance release against the ADEA and keeps Edwards (non-compete), Armendariz (arbitration), and Oubre (release) as regression tests.
+- **Tax and benefit rules as code**: a calculator runs the same file the checker proved. `@check` and [`@explore`](./docs/guides/explore.mdx) find cliffs and marriage penalties.
+- **Compliance with deadlines**: a function returns the [duties](./docs/guides/duties.mdx) that apply on a date, with deadlines and fines.
+- **Auditing existing law**: encode the text as written and let the solver list its faults.
+
+**Beyond law**, anywhere rules have exceptions, money, and dates:
+
+- **Business policies**: pricing tiers, SLA credits, refund terms, loan terms, and rate caps. Overlapping discounts are conflicts, like overlapping paragraphs.
+- **Workflows and protocols**: job queues with retries, payment and escrow flows. `@invariant` proves a property for traces of any length, or prints the shortest trace that breaks it.
+- **A reference for other software**: test your production tax or payroll code against `stone run`, with the same JSON facts in and the expected value out.
+- **Inequalities over exact numbers**: [IMO 2000 problem 2](./docs/examples/math-theorem.mdx) is proved for every input in 10 lines, where the Compfiles Lean proof uses Schur's inequality.
+
 <Aside>
-<Info>
-Stone uses **exact rational arithmetic** (`num-rational`) everywhere — never floating-point `f64` — so money and percentages never drift by a cent.
-</Info>
+<Warning>
+**Where Stone does not fit**: general programs (no I/O, no run-time loops), vague standards like "reasonable" or "good faith" (they stay facts a person decides), induction over unbounded lists or years (use Lean), liveness and fairness (use TLA+), and certified proofs (a `proved` trusts Z3 and the compiler).
+</Warning>
 </Aside>
 
-- **Run like a judge (`stone run`)** — supply JSON facts and get the exact result plus a trace listing every applicable rule, which rule won, and the quoted legal text.
-- **Check like a drafter (`stone check`)** — translate rule groups, preconditions, and `@check` assertions into Z3 queries to find **conflicts**, **gaps**, **dead rules**, **missing keys**, **cycles**, and broken properties, each with a concrete witness case.
+## Codex, the built-in law library
 
-## What makes Stone different
+Stone ships with selected laws. Run `stone codex` to list them or `stone codex codex.us.ca.lab.s515` to read the exact source in your binary. Import them from any project, offline:
 
-Laws are full of **exceptions**, **amendments**, and **units** that ordinary programming languages hide or get wrong.
+```stone title="examples/contracts/employment/manager.stone"
+from codex.us.ca.bpc.s16600 import Restraint, void
+from codex.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
+from codex.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
+```
 
-- **Unordered rule groups & rule tables** — `if`/`elif` silently picks the first matching branch. Stone `rule` groups (and compile-time `for row in TABLE` rule loops) treat overlapping cases as a **conflict** unless one rule explicitly `beats` another.
-- **Versions in time & amendments** — Statutes evolve with `@in_force(since=, until=)`, `@repeals(target)`, `today()` (`--at`), and cross-file `@amends(target)` without editing the original file.
-- **Built-in legal units & invariants** — `Money` (exact rationals with whole-cent inputs), `Percent`, and `Date` are checked at compile time, and `assume` lines inside a `class` enforce record invariants automatically.
-- **First-class duties & exploration** — `must`, `may`, and `must_not` return structured norms, `@check` proves properties across all inputs, and `@explore` finds exact minimums and maximums with witnesses.
+- A **contract** is its clauses plus the statutes that override them, checked before anyone signs.
+- A **new law** is checked against the laws it amends and imports: no new conflicts, gaps, cycles, or dead rules.
+- **Trust** (planned, not started): a Lean model of Stone's core semantics, like AWS Cedar's, to prove that the solver encoding matches it. Drafters never see Lean. See the [roadmap](./docs/roadmap.mdx).
+
+Today there are 8 law packs: Italian tax, civil, and penal and administrative law; US tax, labor and benefits, and US Code faults; work and commercial contracts.
 
 ## Where to go next
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="lucide:terminal" href="./docs/quickstart.mdx">
-    Install Stone and Z3, write your first ordinance, run JSON facts with `--trace`, and inspect a Z3 witness.
+    Install Stone, write your first ordinance, run JSON facts with `--trace`, and inspect a Z3 witness.
   </Card>
   <Card title="Language guides" icon="lucide:compass" href="./docs/guides/writing-a-law.mdx">
     Learn how to turn real articles into rules, units, records, amendments, duties, and contracts.

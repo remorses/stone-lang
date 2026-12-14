@@ -1,0 +1,15 @@
+"""Legge 15 febbraio 1996, n. 66, art. 1:
+abrogazione del capo I del titolo IX del libro II del codice penale (incluso l'art. 525 c.p.).
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-02-15;66~art1!vig=2026-12-14
+In force since 1996-03-06.
+"""
+from std.law.it.cp.art525 import spontaneous_return_mitigation
+
+
+@repeals(spontaneous_return_mitigation)
+def repeal_cp_art525() -> Date:
+    rule "L. 66/1996, art. 1":
+        "Il capo I del titolo IX del libro secondo e gli articoli 530, 539, 541, 542 e 543 del codice penale sono abrogati."
+        return date(1996, 3, 6)

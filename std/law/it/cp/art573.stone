@@ -1,0 +1,98 @@
+"""Codice penale, artt. 573 e 574 (R.D. 19 ottobre 1930, n. 1398):
+Sottrazione consensuale di minorenni e sottrazione di persone incapaci.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 573 (in force since 2014-02-07): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art573!vig=2026-12-14
+- Art. 574 (in force since 2014-02-07): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art574!vig=2026-12-14
+
+Both final paragraphs retain references to repealed provisions. These functions test
+textual resolution, not current entitlement to mitigation or extinction of the offense.
+Scope: minors without mental infirmity, assuming removal from custody or wrongful retention.
+None means neither article covers the case, not impunity. Art. 605 separately requires
+deprivation of personal liberty. Art. 573 c. 2 adjustments are outside the base penalty.
+"""
+from std.law.it.cp.art525 import spontaneous_return_mitigation
+from std.law.it.cp.art544 import extinguished_by_marriage
+
+
+class Purpose(Enum):
+    OTHER
+    MARRIAGE
+    LUST
+
+
+class MinorAbduction:
+    age: Int
+    minor_consents: Bool
+    purpose: Purpose
+    married_victim: Bool
+    qualifying_return: Bool
+    assume 0 <= age < 18, "victim is a minor"
+
+
+def abduction_max_months(a: MinorAbduction) -> Optional[Int]:
+    """Base maximum imprisonment (months) under arts. 573 and 574 c.p."""
+    rule "art. 574 c. 1" if a.age < 14:
+        "Chiunque sottrae un minore degli anni quattordici [...] è punito, a querela del genitore esercente la responsabilità genitoriale, del tutore o del curatore, con la reclusione da uno a tre anni."
+        return 36
+    rule "art. 573 c. 1" if a.age >= 14 and a.minor_consents:
+        "Chiunque sottrae un minore, che abbia compiuto gli anni quattordici, col consenso di esso [...] è punito, a querela di questo, con la reclusione fino a due anni."
+        return 24
+    rule "art. 574 c. 2" if a.age >= 14 and not a.minor_consents and a.purpose == Purpose.OTHER:
+        "Alla stessa pena soggiace, a querela delle stesse persone, chi sottrae o ritiene un minore che abbia compiuto gli anni quattordici, senza il consenso di esso, per fine diverso da quello di libidine o di matrimonio."
+        return 36
+    rule "outside arts. 573 and 574" else:
+        return None
+
+
+@expect("repealed-reference", "Art. 573 c. 3 and art. 574 c. 3 c.p. still state 'Si applicano le disposizioni degli articoli 525 e 544', citing the abolished matrimonio riparatore (art. 544 c.p., repealed on 1981-08-25 by L. 442/1981).")
+@in_force(since=date(1931, 7, 1))
+def extinguished_under_573_c3(a: MinorAbduction) -> Bool:
+    """Whether the crime is extinguished under art. 573 c. 3 / art. 574 c. 3 via art. 544 c.p."""
+    rule "artt. 573 c. 3, 574 c. 3 (rinvio art. 544)":
+        "Si applicano le disposizioni degli articoli 525 e 544."
+        return extinguished_by_marriage(a.married_victim)
+
+
+@expect("repealed-reference", "Art. 573 c. 3 and art. 574 c. 3 c.p. still cite art. 525 c.p., repealed on 1996-03-06 by L. 66/1996.")
+@in_force(since=date(1931, 7, 1))
+def mitigated_under_573_c3(a: MinorAbduction) -> Bool:
+    """Whether spontaneous return mitigates the sentence under art. 573 c. 3 / art. 574 c. 3 via art. 525 c.p."""
+    rule "artt. 573 c. 3, 574 c. 3 (rinvio art. 525)":
+        "Si applicano le disposizioni degli articoli 525 e 544."
+        return spontaneous_return_mitigation(a.qualifying_return)
+
+
+test "non-consensual abduction of 15-year-old for lust is outside arts. 573 and 574":
+    a = MinorAbduction(
+        age=15,
+        minor_consents=False,
+        purpose=Purpose.LUST,
+        married_victim=False,
+        qualifying_return=False,
+    )
+    assert abduction_max_months(a) is None
+    assert abduction_max_months(replace(a, purpose=Purpose.OTHER)) == 36
+    assert abduction_max_months(replace(a, minor_consents=True)) == 24
+
+
+test "art. 573 c. 3 reference to art. 544 fails with repealed on 1981-08-25" at date(1981, 8, 25):
+    a = MinorAbduction(
+        age=15,
+        minor_consents=True,
+        purpose=Purpose.MARRIAGE,
+        married_victim=True,
+        qualifying_return=False,
+    )
+    assert fails(extinguished_under_573_c3(a), "repealed")
+
+
+test "art. 573 c. 3 reference to art. 525 fails with repealed on 1996-03-06" at date(1996, 3, 6):
+    a = MinorAbduction(
+        age=15,
+        minor_consents=True,
+        purpose=Purpose.OTHER,
+        married_victim=False,
+        qualifying_return=True,
+    )
+    assert fails(mitigated_under_573_c3(a), "repealed")

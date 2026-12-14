@@ -1,0 +1,122 @@
+"""Codice penale, art. 649 (R.D. 19 ottobre 1930, n. 1398):
+Non punibilità e querela della persona offesa, per fatti commessi a danno di congiunti.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 649 (in force since 2017-02-11, as amended by D.Lgs. 19 gennaio 2017, n. 6):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art649!vig=2026-12-14
+
+D.Lgs. 6/2017 art. 1 c. 1 lett. c-d added both clauses together. Read c. 2 as the
+specific exception to c. 1 n. 1-bis (art. 15 c.p.), not a competing general rule.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2017-01-19;6~art1!vig=2026-12-14
+"""
+
+
+class VictimRelation(Enum):
+    STRANGER
+    SPOUSE
+    CIVIL_UNION_PARTNER
+    LINEAL_RELATIVE_OR_ADOPTIVE
+    SIBLING
+    AUNT_UNCLE_NEPHEW_NIECE_OR_INLAW_2ND
+
+
+class FamilyPropertyFact:
+    relation: VictimRelation
+    legally_separated: Bool
+    dissolution_declared_pending: Bool
+    cohabiting: Bool
+    robbery_extortion_kidnapping_or_violence: Bool
+
+
+class Art649Effect(Enum):
+    NOT_PUNISHABLE
+    ON_COMPLAINT_BY_ART649
+    NO_FAMILY_EXCEPTION
+
+
+def family_regime(f: FamilyPropertyFact) -> Art649Effect:
+    """Effect of art. 649 c.p. on a Title XIII property offense."""
+    rule "art. 649 c. 3" if f.robbery_extortion_kidnapping_or_violence, beats "art. 649 c. 1 n. 1", "art. 649 c. 1 n. 1-bis", "art. 649 c. 1 n. 2", "art. 649 c. 1 n. 3", "art. 649 c. 2 (spouse)", "art. 649 c. 2 (civil union)", "art. 649 c. 2 (non-cohabiting sibling)", "art. 649 c. 2 (cohabiting 2nd-degree)":
+        "Le disposizioni di questo articolo non si applicano ai delitti preveduti dagli articoli 628, 629 e 630 e ad ogni altro delitto contro il patrimonio che sia commesso con violenza alle persone."
+        return Art649Effect.NO_FAMILY_EXCEPTION
+
+    rule "art. 649 c. 1 n. 1" if f.relation == VictimRelation.SPOUSE and not f.legally_separated:
+        "Non è punibile chi ha commesso alcuno dei fatti preveduti da questo titolo in danno: 1° del coniuge non legalmente separato;"
+        return Art649Effect.NOT_PUNISHABLE
+
+    rule "art. 649 c. 1 n. 1-bis" if f.relation == VictimRelation.CIVIL_UNION_PARTNER:
+        "1-bis. della parte dell'unione civile tra persone dello stesso sesso;"
+        return Art649Effect.NOT_PUNISHABLE
+
+    rule "art. 649 c. 1 n. 2" if f.relation == VictimRelation.LINEAL_RELATIVE_OR_ADOPTIVE:
+        "2° di un ascendente o discendente o di un affine in linea retta, ovvero dell'adottante o dell'adottato;"
+        return Art649Effect.NOT_PUNISHABLE
+
+    rule "art. 649 c. 1 n. 3" if f.relation == VictimRelation.SIBLING and f.cohabiting:
+        "3° di un fratello o di una sorella che con lui convivano."
+        return Art649Effect.NOT_PUNISHABLE
+
+    rule "art. 649 c. 2 (spouse)" if f.relation == VictimRelation.SPOUSE and f.legally_separated:
+        "I fatti preveduti da questo titolo sono punibili a querela della persona offesa, se commessi a danno del coniuge legalmente separato"
+        return Art649Effect.ON_COMPLAINT_BY_ART649
+
+    rule "art. 649 c. 2 (civil union)" if f.relation == VictimRelation.CIVIL_UNION_PARTNER and f.dissolution_declared_pending, beats "art. 649 c. 1 n. 1-bis":
+        "o della parte dell'unione civile tra persone dello stesso sesso, nel caso in cui sia stata manifestata la volontà di scioglimento dinanzi all'ufficiale dello stato civile e non sia intervenuto lo scioglimento della stessa"
+        return Art649Effect.ON_COMPLAINT_BY_ART649
+
+    rule "art. 649 c. 2 (non-cohabiting sibling)" if f.relation == VictimRelation.SIBLING and not f.cohabiting:
+        "ovvero del fratello o della sorella che non convivano coll'autore del fatto"
+        return Art649Effect.ON_COMPLAINT_BY_ART649
+
+    rule "art. 649 c. 2 (cohabiting 2nd-degree)" if f.relation == VictimRelation.AUNT_UNCLE_NEPHEW_NIECE_OR_INLAW_2ND and f.cohabiting:
+        "ovvero dello zio o del nipote o dell'affine in secondo grado con lui conviventi."
+        return Art649Effect.ON_COMPLAINT_BY_ART649
+
+    rule "art. 649 (outside scope)" else:
+        return Art649Effect.NO_FAMILY_EXCEPTION
+
+
+test "non-separated spouse is immune from non-violent property crime":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.SPOUSE,
+        legally_separated=False,
+        dissolution_declared_pending=False,
+        cohabiting=True,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    assert family_regime(f) == Art649Effect.NOT_PUNISHABLE
+
+
+test "legally separated spouse is punishable on complaint":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.SPOUSE,
+        legally_separated=True,
+        dissolution_declared_pending=False,
+        cohabiting=False,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    assert family_regime(f) == Art649Effect.ON_COMPLAINT_BY_ART649
+
+
+test "civil union partner requires a complaint only after notice and before dissolution":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.CIVIL_UNION_PARTNER,
+        legally_separated=False,
+        dissolution_declared_pending=True,
+        cohabiting=False,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    assert family_regime(f) == Art649Effect.ON_COMPLAINT_BY_ART649
+    assert family_regime(replace(f, dissolution_declared_pending=False)) == Art649Effect.NOT_PUNISHABLE
+    assert family_regime(replace(f, robbery_extortion_kidnapping_or_violence=True)) == Art649Effect.NO_FAMILY_EXCEPTION
+
+
+test "violent property offense overrides family immunity":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.SPOUSE,
+        legally_separated=False,
+        dissolution_declared_pending=False,
+        cohabiting=True,
+        robbery_extortion_kidnapping_or_violence=True,
+    )
+    assert family_regime(f) == Art649Effect.NO_FAMILY_EXCEPTION

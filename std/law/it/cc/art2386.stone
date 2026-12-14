@@ -1,0 +1,47 @@
+"""Codice civile, art. 2386 (R.D. 16 marzo 1942, n. 262):
+Sostituzione degli amministratori (abrogato dal D.Lgs. 27 marzo 2026, n. 47).
+
+Official text read on 2026-12-14 from Normattiva:
+- Pre-repeal version (!vig=2026-01-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-01-01:2~art2386
+- Current status (!vig=2026-12-14): ARTICOLO ABROGATO DAL D.LGS. 27 MARZO 2026, N. 47 (effective 2026-04-29).
+"""
+
+
+class BoardVacancy:
+    """All remaining directors were assembly-appointed. No charter referral from c. 4 to c. 5."""
+    board_size: Int
+    remaining_shareholder_appointed: Int
+    simul_stabunt_clause: Bool
+    assume board_size >= 1
+    assume 0 <= remaining_shareholder_appointed < board_size
+
+
+class ReplacementMode(Enum):
+    BOARD_COOPTATION
+    SHAREHOLDERS_MEETING_BY_BOARD
+    SHAREHOLDERS_MEETING_BY_AUDITORS
+
+
+@in_force(since=date(2004, 1, 1))
+def replace_director(v: BoardVacancy) -> ReplacementMode:
+    """How a vacant S.p.A. director seat is filled under art. 2386 c.c. (before its repeal
+    on 2026-04-29 by D.Lgs. 47/2026 art. 9 c. 1 lett. h).
+    """
+    majority_remains = v.remaining_shareholder_appointed * 2 > v.board_size
+    rule "art. 2386 c. 5" if v.remaining_shareholder_appointed == 0, beats "art. 2386 c. 2", "art. 2386 c. 4":
+        "Se vengono a cessare l'amministratore unico o tutti gli amministratori, l'assemblea per la nomina dell'amministratore o dell'intero consiglio deve essere convocata d'urgenza dal collegio sindacale, il quale può compiere nel frattempo gli atti di ordinaria amministrazione."
+        return ReplacementMode.SHAREHOLDERS_MEETING_BY_AUDITORS
+    rule "art. 2386 c. 4" if v.simul_stabunt_clause, beats "art. 2386 c. 1", "art. 2386 c. 2":
+        "Se particolari disposizioni dello statuto prevedono che a seguito della cessazione di taluni amministratori cessi l'intero consiglio, l'assemblea per la nomina del nuovo consiglio è convocata d'urgenza dagli amministratori rimasti in carica"
+        return ReplacementMode.SHAREHOLDERS_MEETING_BY_BOARD
+    rule "art. 2386 c. 1" if majority_remains:
+        "Se nel corso dell'esercizio vengono a mancare uno o più amministratori, gli altri provvedono a sostituirli con deliberazione approvata dal collegio sindacale, purché la maggioranza sia sempre costituita da amministratori nominati dall'assemblea."
+        return ReplacementMode.BOARD_COOPTATION
+    rule "art. 2386 c. 2" if not majority_remains:
+        "Se viene meno la maggioranza degli amministratori nominati dall'assemblea, quelli rimasti in carica devono convocare l'assemblea perché provveda alla sostituzione dei mancanti."
+        return ReplacementMode.SHAREHOLDERS_MEETING_BY_BOARD
+
+
+test "cooptation when majority remains before repeal" at date(2026, 4, 28):
+    v = BoardVacancy(board_size=5, remaining_shareholder_appointed=3, simul_stabunt_clause=False)
+    assert replace_director(v) == ReplacementMode.BOARD_COOPTATION

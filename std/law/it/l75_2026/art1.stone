@@ -1,0 +1,15 @@
+"""Legge 21 aprile 2026, n. 75, art. 1 c. 1 lett. b):
+abrogazione degli articoli 516 e 517-bis del codice penale.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2026-04-21;75~art1!vig=2026-12-14
+In force since 2026-05-29.
+"""
+from std.law.it.cp.art517bis import establishment_closure_or_revocation
+
+
+@repeals(establishment_closure_or_revocation)
+def repeal_cp_art517bis() -> Date:
+    rule "L. 75/2026, art. 1 c. 1 lett. b)":
+        "b) al capo II, gli articoli 516 e 517-bis sono abrogati;"
+        return date(2026, 5, 29)

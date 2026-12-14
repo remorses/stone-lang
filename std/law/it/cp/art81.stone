@@ -1,0 +1,91 @@
+"""Codice penale, artt. 81, 78, 99 c. 4 (R.D. 19 ottobre 1930, n. 1398):
+concorso formale e reato continuato con recidiva reiterata.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 81 (in force since 2005-12-08, L. 251/2005): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art81!vig=2026-12-14
+- Art. 78 (in force since 2001-04-04): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art78!vig=2026-12-14
+- Art. 99 (in force since 2015-07-30): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art99!vig=2026-12-14
+
+L. 251/2005 art. 5 expressly preserves c. 3. Recidiva means art. 99 c. 4 was applied.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2005-12-05;251~art5!vig=2026-12-14
+These are continuous bounds, not a sentencing calculator. The ordinary lower endpoint is
+exclusive unless capped. Exclude life imprisonment under art. 73 c. 2 and special regimes.
+
+Scope: imprisonment (reclusione) in months for a gravest offense (`base_months`) plus one or more
+satellite offenses whose separate penalties sum to `satellite_months` (art. 73 cumulo materiale,
+capped by art. 78 c. 1 n. 1 at 5x gravest and 30 years = 360 months).
+"""
+
+
+class Continuazione:
+    base_months: Number
+    satellite_months: Number
+    recidiva_reiterata: Bool
+    assume base_months > 0 and base_months <= 360, "base reclusione within art. 78 ceiling (30 years)"
+    assume satellite_months > 0 and satellite_months <= 360, "positive satellite penalty"
+
+
+class PenaltyRange:
+    min_months: Number
+    max_months: Number
+
+
+def cumulative_ceiling_months(c: Continuazione) -> Number:
+    """Maximum sentence under art. 73 and art. 78 c. 1 n. 1 (cumulo materiale, capped at
+    quintuplo of the gravest offense and 30 years = 360 months for reclusione).
+    """
+    rule "art. 78 c. 1 n. 1":
+        "Nel caso di concorso di reati preveduto dall'articolo 73, la pena da applicare a norma dello stesso articolo non può essere superiore al quintuplo della più grave fra le pene concorrenti, né comunque eccedere: 1) trenta anni per la reclusione"
+        return min(c.base_months + c.satellite_months, c.base_months * 5, 360)
+
+
+def max_continuazione_months(c: Continuazione) -> Number:
+    """Upper bound under art. 81 c. 1 (up to triple the gravest offense) and art. 81 c. 3
+    (never exceeding the cumulative ceiling of arts. 73 and 78).
+    """
+    rule "art. 81 cc. 1, 3":
+        "È punito con la pena che dovrebbe infliggersi per la violazione più grave aumentata sino al triplo [...] Nei casi preveduti da quest'articolo, la pena non può essere superiore a quella che sarebbe applicabile a norma degli articoli precedenti."
+        return min(c.base_months * 3, cumulative_ceiling_months(c))
+
+
+def lower_bound_months(c: Continuazione) -> Number:
+    rule "art. 81 c. 4 (recidiva reiterata)" if c.recidiva_reiterata, beats "art. 81 c. 1 (ordinary floor)":
+        "Fermi restando i limiti indicati al terzo comma, se i reati in concorso formale o in continuazione con quello più grave sono commessi da soggetti ai quali sia stata applicata la recidiva prevista dall'articolo 99, quarto comma, l'aumento della quantità di pena non può essere comunque inferiore ad un terzo della pena stabilita per il reato più grave."
+        return min(c.base_months + c.base_months / 3, cumulative_ceiling_months(c))
+    rule "art. 81 c. 1 (ordinary floor)":
+        "È punito con la pena che dovrebbe infliggersi per la violazione più grave aumentata sino al triplo"
+        return c.base_months
+
+
+def continuazione_range(c: Continuazione) -> PenaltyRange:
+    return PenaltyRange(
+        min_months=lower_bound_months(c),
+        max_months=max_continuazione_months(c),
+    )
+
+
+@check
+def continuazione_range_is_nonempty(c: Continuazione):
+    r = continuazione_range(c)
+    assert r.min_months <= r.max_months
+
+
+test "recidivo reiterato with 36-month base and 6-month satellite: c. 3 limits the total to 42":
+    c = Continuazione(base_months=36, satellite_months=6, recidiva_reiterata=True)
+    r = continuazione_range(c)
+    assert r.min_months == 42
+    assert r.max_months == 42
+
+
+test "recidivo reiterato with 288-month (24y) base and 120-month (10y) satellite: art. 78 limits the total to 360":
+    c = Continuazione(base_months=288, satellite_months=120, recidiva_reiterata=True)
+    r = continuazione_range(c)
+    assert r.min_months == 360
+    assert r.max_months == 360
+
+
+test "ordinary offender with 24-month base and 6-month satellite: bounds 24 and 30":
+    c = Continuazione(base_months=24, satellite_months=6, recidiva_reiterata=False)
+    r = continuazione_range(c)
+    assert r.min_months == 24
+    assert r.max_months == 30

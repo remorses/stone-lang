@@ -1,0 +1,15 @@
+"""Legge 5 marzo 2024, n. 21 (Legge Capitali), art. 4 c. 1 lett. d):
+abrogazione dell'articolo 116 del TUF (D.Lgs. 24 febbraio 1998, n. 58).
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2024-03-05;21!vig=2026-12-14~art4
+Published G.U. n. 60 of 2024-03-12; entered into force 2024-03-27.
+"""
+from std.law.it.tuf.art116 import is_widely_distributed
+
+
+@repeals(is_widely_distributed)
+def repeal_tuf_art116() -> Date:
+    rule "L. 21/2024, art. 4 c. 1 lett. d)":
+        "d) l'articolo 116 è abrogato;"
+        return date(2024, 3, 27)

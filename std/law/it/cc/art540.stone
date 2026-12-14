@@ -1,0 +1,204 @@
+"""Codice civile, artt. 540, 542, 544, 581, 582, 583 (R.D. 16 marzo 1942, n. 262):
+diritti di abitazione e uso del coniuge superstite nella successione necessaria e legittima.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 540 (in force since 1975-09-20): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art540
+- Art. 542 (in force since 2014-02-07): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art542
+- Art. 544 (in force since 2014-02-07): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art544
+- Art. 581 (in force since 2014-02-07): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art581
+- Art. 582 (in force since 2014-02-07): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art582
+
+- Art. 583: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art583
+- Art. 556: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art556
+
+Corte di cassazione, Sezioni Unite, 27 febbraio 2013, n. 4847 (habitation and
+use rights under art. 540 c. 2 apply in intestate succession like a prelegato, deducted from
+the estate before dividing the residue under artt. 581-582).
+
+Scope: estates with a surviving spouse (not separated with addebito, art. 548 c. 2 / art. 585).
+No lifetime gifts, representation or creditor shortfall. Input the capital value of qualifying
+rights on the family home and furnishings owned by the deceased or common to the spouses.
+"""
+
+
+class SpouseEstate:
+    net_estate: Money
+    home_rights: Money
+    children: Int
+    ascendants: Int
+    siblings: Int
+    assume net_estate >= €0, "solvent net estate"
+    assume €0 <= home_rights <= net_estate, "rights fit the estate after debts"
+    assume children >= 0 and ascendants >= 0 and siblings >= 0
+
+
+class ReserveAllocation:
+    home_rights: Money
+    unassigned_charge: Money
+    spouse_residual: Money
+    children_residual: Money
+    ascendants_residual: Money
+    disponibile_residual: Money
+
+
+class IntestateAllocation:
+    home_rights: Money
+    spouse_share: Money
+    others_share: Money
+
+
+def spouse_reserve_ratio(e: SpouseEstate) -> Number:
+    """Statutory reserve ratio for the surviving spouse before art. 540 c. 2 absorption."""
+    rule "art. 542 c. 1" if e.children == 1:
+        "Se chi muore lascia, oltre al coniuge, un solo figlio, a quest'ultimo è riservato un terzo del patrimonio ed un altro terzo spetta al coniuge."
+        return 1 / 3
+    rule "art. 542 c. 2" if e.children >= 2:
+        "Quando i figli sono più di uno, ad essi è complessivamente riservata la metà del patrimonio e al coniuge spetta un quarto del patrimonio del defunto."
+        return 1 / 4
+    rule "art. 544 c. 1" if e.children == 0 and e.ascendants > 0:
+        "Quando chi muore non lascia figli, ma ascendenti e il coniuge, a quest'ultimo è riservata la metà del patrimonio, ed agli ascendenti un quarto."
+        return 1 / 2
+    rule "art. 540 c. 1" if e.children == 0 and e.ascendants == 0:
+        "A favore del coniuge è riservata la metà del patrimonio dell'altro coniuge, salve le disposizioni dell'articolo 542 per il caso di concorso con i figli."
+        return 1 / 2
+
+
+def children_reserve_ratio(e: SpouseEstate) -> Number:
+    """Statutory reserve ratio for all children combined."""
+    rule "art. 542 c. 1" if e.children == 1:
+        "Se chi muore lascia, oltre al coniuge, un solo figlio, a quest'ultimo è riservato un terzo del patrimonio ed un altro terzo spetta al coniuge."
+        return 1 / 3
+    rule "art. 542 c. 2" if e.children >= 2:
+        "Quando i figli sono più di uno, ad essi è complessivamente riservata la metà del patrimonio e al coniuge spetta un quarto del patrimonio del defunto."
+        return 1 / 2
+    rule "art. 542 (no children)" if e.children == 0:
+        return 0
+
+
+def ascendants_reserve_ratio(e: SpouseEstate) -> Number:
+    """Statutory reserve ratio for ascendants when competing with a spouse (no children)."""
+    rule "art. 544 c. 1" if e.children == 0 and e.ascendants > 0:
+        "Quando chi muore non lascia figli, ma ascendenti e il coniuge, a quest'ultimo è riservata la metà del patrimonio, ed agli ascendenti un quarto."
+        return 1 / 4
+    rule "art. 544 (excluded)" else:
+        return 0
+
+
+def reserve_allocation_literal(e: SpouseEstate) -> ReserveAllocation:
+    """Literal waterfall of art. 540 c. 2, second sentence:
+    1. porzione disponibile
+    2. quota di riserva del coniuge
+    3. quota riservata ai figli
+    Notice the text omits ascendants (art. 544) from step 3.
+    """
+    spouse_base = e.net_estate * spouse_reserve_ratio(e)
+    children_base = e.net_estate * children_reserve_ratio(e)
+    ascendants_base = e.net_estate * ascendants_reserve_ratio(e)
+    disp_base = e.net_estate - spouse_base - children_base - ascendants_base
+
+    from_disp = min(e.home_rights, disp_base)
+    rem1 = e.home_rights - from_disp
+    from_spouse = min(rem1, spouse_base)
+    rem2 = rem1 - from_spouse
+    from_children = min(rem2, children_base)
+
+    rule "art. 540 c. 2 (literal waterfall)":
+        "Tali diritti gravano sulla porzione disponibile e, qualora questa non sia sufficiente, per il rimanente sulla quota di riserva del coniuge ed eventualmente sulla quota riservata ai figli."
+        return ReserveAllocation(
+            home_rights=from_disp + from_spouse + from_children,
+            unassigned_charge=rem2 - from_children,
+            spouse_residual=spouse_base - from_spouse,
+            children_residual=children_base - from_children,
+            ascendants_residual=ascendants_base,
+            disponibile_residual=disp_base - from_disp,
+        )
+
+
+def total_reserved_allocated(a: ReserveAllocation) -> Money:
+    return (
+        a.home_rights
+        + a.spouse_residual
+        + a.children_residual
+        + a.ascendants_residual
+        + a.disponibile_residual
+    )
+
+
+def intestate_spouse_ratio(e: SpouseEstate) -> Number:
+    """Intestate share ratio of the surviving spouse under artt. 581, 582, 583."""
+    rule "art. 581 (one child)" if e.children == 1:
+        "Quando con il coniuge concorrono figli, il coniuge ha diritto alla metà dell'eredità, se alla successione concorre un solo figlio, e ad un terzo negli altri casi."
+        return 1 / 2
+    rule "art. 581 (multiple children)" if e.children >= 2:
+        "Quando con il coniuge concorrono figli, il coniuge ha diritto alla metà dell'eredità, se alla successione concorre un solo figlio, e ad un terzo negli altri casi."
+        return 1 / 3
+    rule "art. 582" if e.children == 0 and (e.ascendants > 0 or e.siblings > 0):
+        "Al coniuge sono devoluti i due terzi dell'eredità se egli concorre con ascendenti o con fratelli e sorelle anche se unilaterali, ovvero con gli uni e con gli altri."
+        return 2 / 3
+    rule "art. 583" if e.children == 0 and e.ascendants == 0 and e.siblings == 0:
+        "In mancanza di figli, di ascendenti, di fratelli o sorelle, al coniuge si devolve tutta l'eredità."
+        return 1
+
+
+def intestate_cass_su_4847_2013(e: SpouseEstate) -> IntestateAllocation:
+    """Cass. SU 4847/2013: art. 540 c. 2 rights operate like a prelegato deducted from
+    the estate before splitting the residue under artt. 581-583.
+    """
+    r = intestate_spouse_ratio(e)
+    residue = e.net_estate - e.home_rights
+    rule "Cass. SU 4847/2013 (prelegato)":
+        return IntestateAllocation(
+            home_rights=e.home_rights,
+            spouse_share=residue * r,
+            others_share=residue * (1 - r),
+        )
+
+
+@expect("check-failed", "Art. 540 c. 2 names no charge against ascendants. With art. 544 and no children, the named shares cover only three quarters of the estate.")
+@check
+def named_shares_cover_home_rights(e: SpouseEstate):
+    a = reserve_allocation_literal(e)
+    assert a.unassigned_charge == €0
+
+
+@check
+def reserve_accounting_balances(e: SpouseEstate):
+    a = reserve_allocation_literal(e)
+    assert total_reserved_allocated(a) == e.net_estate
+    assert a.home_rights + a.unassigned_charge == e.home_rights
+    assert a.unassigned_charge == max(€0, e.home_rights + a.ascendants_residual - e.net_estate)
+
+
+@check
+def su_4847_2013_balances_when_rights_fit_estate(e: SpouseEstate):
+    """Under Cass. SU 4847/2013, allocated value equals the estate whenever home_rights <= net_estate."""
+    a = intestate_cass_su_4847_2013(e)
+    assert a.home_rights + a.spouse_share + a.others_share == e.net_estate
+
+
+test "spouse + 1 child: home rights absorbed within disponibile and spouse reserve":
+    e = SpouseEstate(net_estate=€300_000, home_rights=€120_000, children=1, ascendants=0, siblings=0)
+    a = reserve_allocation_literal(e)
+    assert a.disponibile_residual == €0
+    assert a.spouse_residual == €80_000
+    assert a.children_residual == €100_000
+    assert total_reserved_allocated(a) == €300_000
+
+
+test "spouse + ascendants: art. 540 c. 2 does not name a source for the last €10,000":
+    e = SpouseEstate(net_estate=€200_000, home_rights=€160_000, children=0, ascendants=2, siblings=0)
+    a = reserve_allocation_literal(e)
+    assert a.disponibile_residual == €0
+    assert a.spouse_residual == €0
+    assert a.ascendants_residual == €50_000
+    assert a.unassigned_charge == €10_000
+    assert total_reserved_allocated(a) == €200_000
+
+
+test "Cass. SU 4847/2013: spouse + 2 children intestate split after prelegato deduction":
+    e = SpouseEstate(net_estate=€300_000, home_rights=€60_000, children=2, ascendants=0, siblings=0)
+    a = intestate_cass_su_4847_2013(e)
+    assert a.home_rights == €60_000
+    assert a.spouse_share == €80_000
+    assert a.others_share == €160_000
+    assert a.home_rights + a.spouse_share + a.others_share == €300_000

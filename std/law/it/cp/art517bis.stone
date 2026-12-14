@@ -1,0 +1,29 @@
+"""Codice penale, art. 517-bis c. 2 (R.D. 19 ottobre 1930, n. 1398):
+chiusura dello stabilimento o revoca della licenza (abrogato dalla L. 21 aprile 2026, n. 75).
+
+Official text read on 2026-12-14 from Normattiva:
+- Pre-repeal version (!vig=2026-01-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art517bis!vig=2026-01-01
+- Current status (!vig=2026-12-14): ARTICOLO ABROGATO DALLA L. 21 APRILE 2026, N. 75 (effective 2026-05-29).
+"""
+
+
+class EstablishmentSanction(Enum):
+    NONE
+    CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION
+
+
+@in_force(since=date(2000, 1, 15))
+def establishment_closure_or_revocation(
+    particular_gravity: Bool,
+    specific_recidivism: Bool,
+) -> EstablishmentSanction:
+    """Art. 517-bis c. 2 c.p. (repealed on 2026-05-29 by L. 75/2026 art. 1 c. 1 lett. b)."""
+    rule "art. 517-bis c. 2" if particular_gravity or specific_recidivism:
+        "il giudice, nel pronunciare condanna, può disporre, se il fatto è di particolare gravità o in caso di recidiva specifica, la chiusura dello stabilimento o dell'esercizio in cui il fatto è stato commesso da un minimo di cinque giorni ad un massimo di tre mesi, ovvero la revoca della licenza"
+        return EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION
+    rule "art. 517-bis c. 2 (ordinary)" else:
+        return EstablishmentSanction.NONE
+
+
+test "art. 517-bis c. 2 authorized plant closure before 2026-05-29 repeal" at date(2026, 5, 28):
+    assert establishment_closure_or_revocation(True, False) == EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION

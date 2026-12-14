@@ -1,0 +1,15 @@
+"""Decreto legislativo 1 settembre 2011, n. 150, art. 34 c. 1 lett. b):
+abrogazione dei commi dal secondo al settimo dell'articolo 22 della legge 24 novembre 1981, n. 689.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2011-09-01;150!vig=2026-12-14~art34
+In force since 2011-10-06.
+"""
+from std.law.it.l689_1981.art22 import opposition_deadline_abroad_days
+
+
+@repeals(opposition_deadline_abroad_days)
+def repeal_l689_art22_c2() -> Date:
+    rule "D.Lgs. 150/2011, art. 34 c. 1 lett. b)":
+        "b) all'articolo 22, i commi dal secondo al settimo sono abrogati;"
+        return date(2011, 10, 6)

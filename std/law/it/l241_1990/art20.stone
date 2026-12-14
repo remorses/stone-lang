@@ -1,0 +1,135 @@
+"""Legge 7 agosto 1990, n. 241, artt. 2, 10-bis, 20:
+termini del procedimento amministrativo, preavviso di rigetto e silenzio assenso.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 2 (in force since 2021-06-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1990-08-07;241!vig=2026-12-14~art2
+- Art. 10-bis (in force since 2020-07-17, D.L. 76/2020): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1990-08-07;241!vig=2026-12-14~art10bis
+- Art. 20 (in force since 2026-04-21): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1990-08-07;241!vig=2026-12-14~art20
+
+Scope: applications received by the competent office with the essential elements,
+no art. 19 procedure, conference under art. 20 c. 2 or art. 2 c. 7 suspension.
+Count nominal days from receipt, with same-day delivery of any art. 10-bis notice.
+Reading: art. 2 c. 4 expressly calls the longer decrees "i decreti di cui al comma 3".
+Treat them as such for art. 20 c. 1, not as a separate uncovered class.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2009-06-18;69!vig=2026-12-14~art7
+"""
+
+
+class DeadlineBasis(Enum):
+    DEFAULT_ART2_C2
+    DPCM_UP_TO_90_ART2_C3
+    COMPLEX_UP_TO_180_ART2_C4
+
+
+class PermitProcedure:
+    filed_on: Date
+    basis: DeadlineBasis
+    decree_days: Int
+    excluded_matter_art20_c4: Bool
+    preavviso_sent: Bool
+    observations_submitted_on_day: Optional[Int]  # 1..10 days after receiving preavviso
+    assume decree_days > 0
+    assume basis != DeadlineBasis.DEFAULT_ART2_C2 or decree_days == 30
+    assume basis != DeadlineBasis.DPCM_UP_TO_90_ART2_C3 or decree_days <= 90
+    assume basis != DeadlineBasis.COMPLEX_UP_TO_180_ART2_C4 or (90 < decree_days <= 180)
+    assume observations_submitted_on_day is None or (1 <= observations_submitted_on_day <= 10)
+    assume preavviso_sent or observations_submitted_on_day is None
+
+
+def art10bis_suspension_days(p: PermitProcedure) -> Int:
+    """Extra days added to the decision deadline by an art. 10-bis preavviso di rigetto."""
+    rule "art. 10-bis (no notice)" if not p.preavviso_sent:
+        return 0
+    rule "art. 10-bis (with observations)" if p.preavviso_sent and p.observations_submitted_on_day is not None:
+        "La comunicazione di cui al primo periodo sospende i termini di conclusione dei procedimenti, che ricominciano a decorrere dieci giorni dopo la presentazione delle osservazioni"
+        return p.observations_submitted_on_day + 10
+    rule "art. 10-bis (no observations)" if p.preavviso_sent and p.observations_submitted_on_day is None:
+        "o, in mancanza delle stesse, dalla scadenza del termine di cui al secondo periodo."
+        return 10
+
+
+def base_deadline_days(p: PermitProcedure) -> Int:
+    """Base procedural deadline under art. 2 cc. 2, 3, 4."""
+    rule "art. 2 c. 2" if p.basis == DeadlineBasis.DEFAULT_ART2_C2:
+        "i procedimenti amministrativi di competenza delle amministrazioni statali e degli enti pubblici nazionali devono concludersi entro il termine di trenta giorni."
+        return 30
+    rule "art. 2 c. 3" if p.basis == DeadlineBasis.DPCM_UP_TO_90_ART2_C3:
+        "sono individuati i termini non superiori a novanta giorni entro i quali devono concludersi i procedimenti di competenza delle amministrazioni statali."
+        return p.decree_days
+    rule "art. 2 c. 4" if p.basis == DeadlineBasis.COMPLEX_UP_TO_180_ART2_C4:
+        "I termini ivi previsti non possono comunque superare i centottanta giorni, con la sola esclusione dei procedimenti di acquisto della cittadinanza italiana e di quelli riguardanti l'immigrazione."
+        return p.decree_days
+
+
+def decision_deadline(p: PermitProcedure) -> Date:
+    """Final date by which the agency must issue its decision (art. 2 + art. 10-bis)."""
+    return p.filed_on + base_deadline_days(p) + art10bis_suspension_days(p)
+
+
+def silence_is_approval(p: PermitProcedure, decision_communicated_on: Optional[Date]) -> Bool:
+    """Whether approval arose by silence rather than an express decision."""
+    rule "art. 20 c. 4 (excluded matters)" if p.excluded_matter_art20_c4:
+        "Le disposizioni del presente articolo non si applicano agli atti e procedimenti riguardanti il patrimonio culturale e paesaggistico, l'ambiente"
+        return False
+    rule "art. 20 c. 1 (art. 2 cc. 2-3)" else:
+        "il silenzio dell'amministrazione competente equivale a provvedimento di accoglimento della domanda [...] se la medesima amministrazione non comunica all'interessato, nel termine di cui all'articolo 2, commi 2 o 3, il provvedimento di diniego"
+        return decision_communicated_on is None or decision_communicated_on > decision_deadline(p)
+
+
+@check
+def observations_extend_suspension_by_response_time(p: PermitProcedure):
+    assume p.preavviso_sent and p.observations_submitted_on_day is not None
+    silent = replace(p, observations_submitted_on_day=None)
+    assert decision_deadline(p) == decision_deadline(silent) + p.observations_submitted_on_day
+
+
+test "default 30-day permit without preavviso: silence grants approval":
+    p = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.DEFAULT_ART2_C2,
+        decree_days=30,
+        excluded_matter_art20_c4=False,
+        preavviso_sent=False,
+        observations_submitted_on_day=None,
+    )
+    assert decision_deadline(p) == date(2026, 7, 1)
+    assert silence_is_approval(p, None) == True
+
+
+test "excluded environmental permit: silence never grants approval":
+    p = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.DPCM_UP_TO_90_ART2_C3,
+        decree_days=60,
+        excluded_matter_art20_c4=True,
+        preavviso_sent=False,
+        observations_submitted_on_day=None,
+    )
+    assert silence_is_approval(p, None) == False
+
+
+test "preavviso di rigetto: replying on day 1 extends deadline by 11 days vs 10 days for silence":
+    p_reply = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.DEFAULT_ART2_C2,
+        decree_days=30,
+        excluded_matter_art20_c4=False,
+        preavviso_sent=True,
+        observations_submitted_on_day=1,
+    )
+    p_silent = replace(p_reply, observations_submitted_on_day=None)
+    assert decision_deadline(p_reply) == date(2026, 7, 12)
+    assert decision_deadline(p_silent) == date(2026, 7, 11)
+
+
+test "art. 2 c. 4 decree: use the actual 120-day term, not the 90-day ordinary ceiling":
+    p = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.COMPLEX_UP_TO_180_ART2_C4,
+        decree_days=120,
+        excluded_matter_art20_c4=False,
+        preavviso_sent=False,
+        observations_submitted_on_day=None,
+    )
+    assert not silence_is_approval(p, p.filed_on + 120)
+    assert silence_is_approval(p, p.filed_on + 121)

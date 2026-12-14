@@ -1,0 +1,31 @@
+"""Testo Unico della Finanza (D.Lgs. 24 febbraio 1998, n. 58), art. 116:
+Strumenti finanziari diffusi tra il pubblico.
+
+Official text read on 2026-12-14 from Normattiva:
+- Pre-repeal version (!vig=2024-01-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1998-02-24;58!vig=2024-01-01~art116
+- Repeal: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1998-02-24;58!vig=2026-12-14~art116
+
+L. 21/2024 art. 4 c. 3 introduced separate civil criteria, not an express criminal cross-reference:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art2325ter
+"""
+
+
+class Issuer:
+    """EU listing for the criminal provisions. The Consob fact includes absence of Italian listing."""
+    listed_regulated_market: Bool
+    meets_consob_widely_distributed_criteria: Bool
+
+
+@in_force(since=date(1998, 7, 1))
+def is_widely_distributed(i: Issuer) -> Bool:
+    """Whether an unlisted issuer has financial instruments widely distributed among the public
+    under TUF art. 116 c. 1 (repealed on 2024-03-27 by L. 21/2024 art. 4 c. 1 lett. d).
+    """
+    rule "TUF art. 116 c. 1":
+        "La Consob stabilisce con regolamento i criteri per l'individuazione degli emittenti strumenti finanziari che, ancorché non quotati in mercati regolamentati italiani, siano diffusi tra il pubblico in misura rilevante."
+        return i.meets_consob_widely_distributed_criteria
+
+
+test "widely distributed issuer recognized before repeal" at date(2024, 3, 26):
+    i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=True)
+    assert is_widely_distributed(i) == True

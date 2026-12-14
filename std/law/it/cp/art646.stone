@@ -1,0 +1,117 @@
+"""Codice penale, artt. 646 e 649-bis (R.D. 19 ottobre 1930, n. 1398):
+appropriazione indebita e casi di procedibilità d'ufficio.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 646 (in force since 2024-03-28, following Corte cost. 22 marzo 2024, n. 46):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art646!vig=2026-12-14
+- Art. 649-bis (in force since 2022-12-30, D.Lgs. 150/2022):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art649bis!vig=2026-12-14
+
+Notes:
+- Art. 646 c. 3 (former ex officio clause for deposito necessario and art. 61 n. 11) was repealed
+  by D.Lgs. 10 aprile 2018, n. 36 art. 10.
+- L. 9 gennaio 2019, n. 3 raised the base imprisonment range to 24-60 months (in force 2019-01-31);
+  Corte costituzionale 21 febbraio - 22 marzo 2024, n. 46 (G.U. 2024-03-27, effective 2024-03-28)
+  struck down the 2-year minimum, restoring "fino a cinque anni" (art. 23 c.p. general minimum:
+  15 days). None means no offense-specific minimum in months.
+- L. 3/2019 art. 1 c. 1 lett. v added incapacity to the conditions, not to the list of offenses.
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-01-09;3~art1!vig=2026-12-14
+"""
+from std.law.it.cp.art649 import FamilyPropertyFact, Art649Effect, VictimRelation, family_regime
+
+
+class Misappropriation:
+    deposito_necessario: Bool
+    abuse_of_trust_art61_n11: Bool
+    special_aggravating_not_recidiva: Bool
+    victim_incapable: Bool
+    family: FamilyPropertyFact
+
+
+class MisappropriationFrame:
+    specific_min_months: Optional[Int]
+    max_months: Int
+    min_fine: Money
+    max_fine: Money
+
+
+@in_force(since=date(2019, 1, 31), until=date(2024, 3, 28))
+def base_frame() -> MisappropriationFrame:
+    """Art. 646 c. 1 as amended by L. 3/2019 before Corte cost. 46/2024."""
+    rule "art. 646 c. 1 (L. 3/2019)":
+        "con la reclusione da due a cinque anni e con la multa da euro 1.000 a euro 3.000"
+        return MisappropriationFrame(specific_min_months=24, max_months=60, min_fine=€1_000, max_fine=€3_000)
+
+
+@in_force(since=date(2024, 3, 28))
+def base_frame() -> MisappropriationFrame:
+    """Art. 646 c. 1 after Corte cost. 46/2024 struck down the 2-year minimum."""
+    rule "art. 646 c. 1 (Corte cost. 46/2024)":
+        "con la reclusione fino a cinque anni e con la multa da euro 1.000 a euro 3.000"
+        return MisappropriationFrame(specific_min_months=None, max_months=60, min_fine=€1_000, max_fine=€3_000)
+
+
+def ex_officio_art646(m: Misappropriation) -> Bool:
+    """Whether art. 646 misappropriation is prosecuted ex officio under art. 646 c. 1 and
+    art. 649-bis c.p. (ignoring art. 649 family immunity/complaint override).
+    """
+    in_649bis_trigger = m.deposito_necessario or m.abuse_of_trust_art61_n11
+    in_649bis_condition = m.special_aggravating_not_recidiva or m.victim_incapable
+    rule "art. 649-bis" if in_649bis_trigger and in_649bis_condition, beats "art. 646 c. 1":
+        "Per i fatti perseguibili a querela preveduti dagli articoli 640, terzo comma, 640-ter, quarto comma, e per i fatti di cui all'articolo 646, secondo comma, o aggravati dalle circostanze di cui all'articolo 61, primo comma, numero 11, si procede d'ufficio qualora ricorrano circostanze aggravanti ad effetto speciale, diverse dalla recidiva, ovvero se la persona offesa è incapace per età o per infermità."
+        return True
+    rule "art. 646 c. 1":
+        "è punito, a querela della persona offesa"
+        return False
+
+
+@check
+def deposito_necessario_with_incapable_victim_is_ex_officio(m: Misappropriation):
+    assume m.deposito_necessario and m.victim_incapable
+    assert ex_officio_art646(m)
+
+
+test "art. 646 had a specific two-year minimum before Corte cost. 46/2024" at date(2024, 3, 27):
+    assert base_frame().specific_min_months == 24
+
+
+test "art. 646 post-Corte cost. 46/2024 has no 2-year minimum" at date(2024, 3, 28):
+    assert base_frame().specific_min_months is None
+    assert base_frame().max_months == 60
+
+
+test "simple misappropriation against incapable victim stays on complaint":
+    fam = FamilyPropertyFact(
+        relation=VictimRelation.STRANGER,
+        legally_separated=False,
+        dissolution_declared_pending=False,
+        cohabiting=False,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    m = Misappropriation(
+        deposito_necessario=False,
+        abuse_of_trust_art61_n11=False,
+        special_aggravating_not_recidiva=False,
+        victim_incapable=True,
+        family=fam,
+    )
+    assert ex_officio_art646(m) == False
+    assert family_regime(m.family) == Art649Effect.NO_FAMILY_EXCEPTION
+
+
+test "misappropriation with art. 61 n. 11 against incapable victim is ex officio":
+    fam = FamilyPropertyFact(
+        relation=VictimRelation.STRANGER,
+        legally_separated=False,
+        dissolution_declared_pending=False,
+        cohabiting=False,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    m = Misappropriation(
+        deposito_necessario=False,
+        abuse_of_trust_art61_n11=True,
+        special_aggravating_not_recidiva=False,
+        victim_incapable=True,
+        family=fam,
+    )
+    assert ex_officio_art646(m) == True

@@ -1,0 +1,133 @@
+"""Codice della strada (D.Lgs. 30 aprile 1992, n. 285), artt. 186 e 186-bis:
+guida sotto l'influenza dell'alcool (regime ordinario e categorie a tolleranza zero).
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 186 (in force since 2024-12-14, L. 177/2024):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285!vig=2026-12-14~art186
+- Art. 186-bis (in force since 2021-01-15):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285!vig=2026-12-14~art186bis
+- Art. 195 c. 2-bis (night surcharge list omits art. 186):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285!vig=2026-12-14~art195
+
+Scope: blood alcohol concentration (`bac_centi` in hundredths of g/l, e.g. 50 = 0.50 g/l,
+80 = 0.80 g/l, 150 = 1.50 g/l), pecuniary fine range, criminal classification, night enhancement
+(art. 186 c. 2-sexies, after 22:00 and before 07:00), accident doubling (art. 186 c. 2-bis and
+art. 186-bis c. 2). Exact statutory multipliers before sentencing or rounding, not the
+amount payable. No alcolock aggravation (art. 186 cc. 9-ter and 9-quater). Licence
+revocation is outside scope: a prior positive reading alone does not establish recidiva.
+Note: art. 186 c. 2-sexies increases ONLY "l'ammenda" when "il reato" is committed at night
+(bands b and c, > 0.80 g/l), while art. 195 c. 2-bis does not include art. 186 among
+administrative fines increased at night.
+"""
+
+
+class DriverCategory(Enum):
+    ORDINARY
+    UNDER_21_OR_NEW_DRIVER
+    PROFESSIONAL_TRANSPORT
+    HEAVY_OR_BUS
+
+
+class DuiFact:
+    category: DriverCategory
+    bac_centi: Int  # g/l * 100 (e.g. 50 = 0.50 g/l, 80 = 0.80 g/l, 150 = 1.50 g/l)
+    caused_accident: Bool
+    at_night: Bool  # after 22:00 and before 07:00
+    assume 0 <= bac_centi <= 500, "plausible blood alcohol concentration (0.00 to 5.00 g/l)"
+
+
+class FineRange:
+    min_fine: Money
+    max_fine: Money
+    is_criminal: Bool
+
+
+def is_zero_tolerance(cat: DriverCategory) -> Bool:
+    return cat != DriverCategory.ORDINARY
+
+
+def base_fine(d: DuiFact) -> FineRange:
+    """Base fine range under art. 186 c. 2 and art. 186-bis c. 2 before enhancements."""
+    zt = is_zero_tolerance(d.category)
+    rule "art. 186 (no violation)" if d.bac_centi == 0 or (not zt and d.bac_centi <= 50):
+        return FineRange(min_fine=€0, max_fine=€0, is_criminal=False)
+    rule "art. 186-bis c. 2" if zt and 0 < d.bac_centi <= 50:
+        "sono puniti con la sanzione amministrativa del pagamento di una somma da € 168 a € 672, qualora sia stato accertato un valore corrispondente ad un tasso alcolemico superiore a 0 (zero) e non superiore a 0,5 grammi per litro (g/l)."
+        return FineRange(min_fine=€168, max_fine=€672, is_criminal=False)
+    rule "art. 186 c. 2 lett. a)" if 50 < d.bac_centi <= 80:
+        "con la sanzione amministrativa del pagamento di una somma da € 543 a € 2.170, qualora sia stato accertato un valore corrispondente ad un tasso alcolemico superiore a 0,5 e non superiore a 0,8 grammi per litro (g/l)."
+        return FineRange(min_fine=€543, max_fine=€2_170, is_criminal=False)
+    rule "art. 186 c. 2 lett. b)" if 80 < d.bac_centi <= 150:
+        "con l'ammenda da euro 800 a euro 3.200 e l'arresto fino a sei mesi, qualora sia stato accertato un valore corrispondente ad un tasso alcolemico superiore a 0,8 e non superiore a 1,5 grammi per litro (g/l)."
+        return FineRange(min_fine=€800, max_fine=€3_200, is_criminal=True)
+    rule "art. 186 c. 2 lett. c)" if d.bac_centi > 150:
+        "con l'ammenda da euro 1.500 a euro 6.000, l'arresto da sei mesi ad un anno, qualora sia stato accertato un valore corrispondente ad un tasso alcolemico superiore a 1,5 grammi per litro (g/l)."
+        return FineRange(min_fine=€1_500, max_fine=€6_000, is_criminal=True)
+
+
+def enhanced_fine(d: DuiFact) -> FineRange:
+    """Fine range after art. 186-bis c. 3 (driver category), art. 186 c. 2-bis / 186-bis c. 2
+    (accident doubling), and art. 186 c. 2-sexies (nighttime +1/3 to +1/2 on criminal ammenda only).
+    """
+    b = base_fine(d)
+    zt = is_zero_tolerance(d.category)
+    # Art. 186-bis c. 3 category multiplier (on bands a, b, c)
+    cat_min = b.min_fine * 4 / 3 if (zt and d.bac_centi > 50) else b.min_fine
+    cat_max = (
+        b.max_fine * 4 / 3
+        if (zt and 50 < d.bac_centi <= 80)
+        else (b.max_fine * 3 / 2 if (zt and d.bac_centi > 80) else b.max_fine)
+    )
+    # Accident doubling: art. 186 c. 2-bis (bands a, b, c and 186-bis c. 3) & art. 186-bis c. 2
+    acc_min = cat_min * 2 if d.caused_accident else cat_min
+    acc_max = cat_max * 2 if d.caused_accident else cat_max
+    # Art. 186 c. 2-sexies: applies ONLY to "l'ammenda" when "il reato" is committed at night
+    rule "art. 186 c. 2-sexies (night criminal)" if d.at_night and b.is_criminal:
+        "L'ammenda prevista dal comma 2 è aumentata da un terzo alla metà quando il reato è commesso dopo le ore 22 e prima delle ore 7."
+        return FineRange(min_fine=acc_min * 4 / 3, max_fine=acc_max * 3 / 2, is_criminal=True)
+    rule "art. 186 / 186-bis (no night ammenda surcharge)" else:
+        return FineRange(min_fine=acc_min, max_fine=acc_max, is_criminal=b.is_criminal)
+
+
+@check
+def higher_bac_never_lowers_fine(a: DuiFact, b: DuiFact):
+    assume a.category == b.category
+    assume a.caused_accident == b.caused_accident
+    assume a.at_night == b.at_night
+    assume a.bac_centi <= b.bac_centi
+    assert enhanced_fine(a).min_fine <= enhanced_fine(b).min_fine
+    assert enhanced_fine(a).max_fine <= enhanced_fine(b).max_fine
+
+
+@check
+def night_increase_starts_above_080(d: DuiFact):
+    assume d.category == DriverCategory.ORDINARY and not d.caused_accident
+    day = enhanced_fine(replace(d, at_night=False))
+    night = enhanced_fine(replace(d, at_night=True))
+    assert (night.min_fine > day.min_fine) == (d.bac_centi > 80)
+
+
+test "exact boundary 0.50 g/l is lawful for ordinary driver, administrative fine for new driver":
+    ord_50 = DuiFact(
+        category=DriverCategory.ORDINARY,
+        bac_centi=50,
+        caused_accident=False,
+        at_night=False,
+    )
+    new_50 = replace(ord_50, category=DriverCategory.UNDER_21_OR_NEW_DRIVER)
+    assert enhanced_fine(ord_50).min_fine == €0
+    assert enhanced_fine(new_50).min_fine == €168
+    assert enhanced_fine(new_50).max_fine == €672
+
+
+test "night cliff at 0.80 vs 0.81 g/l for ordinary driver: €543 jumps to €3200/3 before rounding":
+    d80 = DuiFact(
+        category=DriverCategory.ORDINARY,
+        bac_centi=80,
+        caused_accident=False,
+        at_night=True,
+    )
+    d81 = replace(d80, bac_centi=81)
+    assert enhanced_fine(d80).min_fine == €543
+    assert enhanced_fine(d81).min_fine == €800 * 4 / 3
+    assert enhanced_fine(d81).max_fine == €4_800

@@ -1,0 +1,15 @@
+"""Legge 5 agosto 1981, n. 442, art. 1:
+abrogazione della rilevanza penale della causa d'onore e del matrimonio riparatore (art. 544 c.p.).
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-08-05;442~art1!vig=2026-12-14
+In force since 1981-08-25.
+"""
+from std.law.it.cp.art544 import extinguished_by_marriage
+
+
+@repeals(extinguished_by_marriage)
+def repeal_cp_art544() -> Date:
+    rule "L. 442/1981, art. 1":
+        "Gli articoli 544, 587 e 592 del codice penale sono abrogati."
+        return date(1981, 8, 25)

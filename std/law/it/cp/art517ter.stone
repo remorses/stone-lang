@@ -1,0 +1,36 @@
+"""Codice penale, art. 517-ter (R.D. 19 ottobre 1930, n. 1398):
+Fabbricazione e commercio di beni realizzati usurpando titoli di proprietà industriale.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art517ter!vig=2026-12-14
+In force since 2009-08-15.
+
+Textual reference only. Whether incorporation preserves the old wording is not modeled.
+Stale cross-reference introduced on 2026-05-29: L. 21 aprile 2026, n. 75 (art. 1 c. 1 lett. b)
+repealed art. 517-bis c.p. while reorganizing food-fraud offenses and inserted a replacement
+closure penalty in art. 517-octies scoped ONLY to food-fraud offenses (arts. 517-sexies and
+517-septies). It updated arts. 517-quater, 517-quinquies and 518, but left art. 517-ter c. 3
+untouched: "Si applicano le disposizioni di cui agli articoli 474-bis, 474-ter, secondo comma,
+e 517-bis, secondo comma."
+"""
+from std.law.it.cp.art517bis import EstablishmentSanction, establishment_closure_or_revocation
+
+
+@expect("repealed-reference", "Art. 517-ter c. 3 c.p. still cites the optional closure or licence revocation in art. 517-bis c. 2 c.p., which L. 75/2026 art. 1 c. 1 lett. b repealed on 2026-05-29 without updating art. 517-ter.")
+@in_force(since=date(2009, 8, 15))
+def industrial_counterfeiting_accessory_sanction(
+    particular_gravity: Bool,
+    specific_recidivism: Bool,
+) -> EstablishmentSanction:
+    """Accessory closure/revocation sanction for art. 517-ter c.p. via its c. 3 reference to art. 517-bis c. 2."""
+    rule "art. 517-ter c. 3":
+        "Si applicano le disposizioni di cui agli articoli 474-bis, 474-ter, secondo comma, e 517-bis, secondo comma."
+        return establishment_closure_or_revocation(particular_gravity, specific_recidivism)
+
+
+test "art. 517-ter c. 3 closure sanction worked before L. 75/2026" at date(2026, 5, 28):
+    assert industrial_counterfeiting_accessory_sanction(True, False) == EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION
+
+
+test "art. 517-ter c. 3 hits repealed art. 517-bis on 2026-05-29" at date(2026, 5, 29):
+    assert fails(industrial_counterfeiting_accessory_sanction(True, False), "repealed")

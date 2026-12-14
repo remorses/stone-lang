@@ -1,0 +1,22 @@
+"""Codice penale, art. 525 (R.D. 19 ottobre 1930, n. 1398):
+Circostanze attenuanti per la restituzione spontanea della persona rapita, abrogato dalla
+Legge 15 febbraio 1996, n. 66.
+
+Official text read on 2026-12-14 from Normattiva:
+- Pre-repeal version (!vig=1980-01-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art525!vig=1980-01-01
+- Current status (!vig=2026-12-14): ARTICOLO ABROGATO DALLA L. 15 FEBBRAIO 1996, N. 66 (effective 1996-03-06).
+"""
+
+
+@in_force(since=date(1931, 7, 1))
+def spontaneous_return_mitigation(qualifying_return: Bool) -> Bool:
+    """Art. 525 c.p. (repealed on 1996-03-06 by L. 66/1996 art. 1): penalty reduction when the
+    abductor met all the return conditions below.
+    """
+    rule "art. 525 c.p.":
+        "Le pene stabilite nei tre articoli precedenti sono diminuite se il colpevole, prima della condanna, senza aver commesso alcun atto di libidine in danno della persona rapita, la restituisce spontaneamente in libertà, riconducendola alla casa donde la tolse o a quella della famiglia di lei, o collocandola in un altro luogo sicuro, a disposizione della famiglia stessa."
+        return qualifying_return
+
+
+test "art. 525 operated before its 1996 repeal" at date(1996, 3, 5):
+    assert spontaneous_return_mitigation(True) == True

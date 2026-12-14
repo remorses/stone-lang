@@ -1,0 +1,98 @@
+"""Legge 24 novembre 1981, n. 689, artt. 14, 16, 28:
+notificazione, pagamento in misura ridotta e prescrizione delle sanzioni amministrative.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- Art. 14 (in force since 2004-01-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-11-24;689!vig=2026-12-14~art14
+- Art. 16 (in force since 2018-09-19): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-11-24;689!vig=2026-12-14~art16
+- Art. 28 (in force since 1981-12-15): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-11-24;689!vig=2026-12-14~art28
+
+The literal cross-reference is stale, not the right of opposition. For new proceedings,
+art. 22 c. 1 points to D.Lgs. 150/2011 art. 6 c. 6 (60 days from notice of the order
+for a resident abroad). Art. 36 preserves pending cases. The literal model audits the
+citation, not the calendar date by which to pay. Art. 16 excludes costs here and assumes
+no special rule or local derogation under c. 2.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2011-09-01;150!vig=2026-12-14~art6
+"""
+from std.law.it.l689_1981.art22 import opposition_deadline_abroad_days
+
+
+class AdminFine:
+    min_fine: Optional[Money]
+    max_fine: Money
+    assume max_fine > €0
+    assume min_fine is None or (€0 < min_fine <= max_fine)
+
+
+def notification_deadline_days(resides_abroad: Bool) -> Int:
+    """Notification deadline when immediate contestation did not occur (art. 14 c. 2)."""
+    rule "L. 689/1981, art. 14 c. 2 (Italy)" if not resides_abroad:
+        "gli estremi della violazione debbono essere notificati agli interessati residenti nel territorio della Repubblica entro il termine di novanta giorni"
+        return 90
+    rule "L. 689/1981, art. 14 c. 2 (abroad)" if resides_abroad:
+        "e a quelli residenti all'estero entro il termine di trecentosessanta giorni dall'accertamento."
+        return 360
+
+
+@expect("repealed-reference", "Art. 14 c. 5 still cites art. 22 c. 2, repealed by D.Lgs. 150/2011 art. 34 c. 1(b). Current art. 22 c. 1 points to art. 6 of that decree; c. 6 retains 60 days from notice of the order for residents abroad.")
+@in_force(since=date(1981, 12, 15))
+def literal_reduced_payment_deadline_days(resides_abroad: Bool, address_known: Bool) -> Int:
+    """Window (days) for reduced payment under art. 16 c. 1 and art. 14 c. 5."""
+    rule "L. 689/1981, art. 14 c. 5 (abroad, unknown address)" if resides_abroad and not address_known, beats "L. 689/1981, art. 16 c. 1":
+        "Per i residenti all'estero, qualora la residenza, la dimora o il domicilio non siano noti, la notifica non è obbligatoria e resta salva la facoltà del pagamento in misura ridotta sino alla scadenza del termine previsto nel secondo comma dell'articolo 22 per il giudizio di opposizione."
+        return opposition_deadline_abroad_days()
+    rule "L. 689/1981, art. 16 c. 1":
+        "entro il termine di sessanta giorni dalla contestazione immediata o, se questa non vi è stata, dalla notificazione degli estremi della violazione."
+        return 60
+
+
+def reduced_payment(f: AdminFine) -> Money:
+    """Reduced payment under L. 689/1981 art. 16 c. 1: 1/3 of max, or 2x min if lower and min is set."""
+    third_max = f.max_fine / 3
+    rule "L. 689/1981, art. 16 c. 1 (with minimum)" if f.min_fine is not None:
+        "pari alla terza parte del massimo della sanzione prevista per la violazione commessa o, se più favorevole e qualora sia stabilito il minimo della sanzione edittale, pari al doppio del relativo importo"
+        return min(third_max, f.min_fine * 2)
+    rule "L. 689/1981, art. 16 c. 1 (max only)" if f.min_fine is None:
+        "pari alla terza parte del massimo della sanzione prevista per la violazione commessa"
+        return third_max
+
+
+def collection_expires_on(violation_date: Date) -> Date:
+    """Five-year limitation period for collecting administrative fines (art. 28 c. 1)."""
+    rule "L. 689/1981, art. 28 c. 1":
+        "Il diritto a riscuotere le somme dovute per le violazioni indicate dalla presente legge si prescrive nel termine di cinque anni dal giorno in cui è stata commessa la violazione."
+        return add_months(violation_date, 60)
+
+
+@check
+def reduced_payment_never_exceeds_maximum(f: AdminFine):
+    assert reduced_payment(f) <= f.max_fine
+
+
+@check
+def reduced_payment_below_minimum_exactly_for_narrow_bands(f: AdminFine):
+    assume f.min_fine is not None
+    assert (reduced_payment(f) < f.min_fine) == (f.max_fine < 3 * f.min_fine)
+
+
+test "standard 1:4 band (€100-€400): 1/3 of max (€400/3) beats 2x min (€200)":
+    f = AdminFine(min_fine=€100, max_fine=€400)
+    assert reduced_payment(f) == €400 / 3
+
+
+test "wide 1:10 band (€100-€1000): 2x min (€200) beats 1/3 of max (€1000/3)":
+    f = AdminFine(min_fine=€100, max_fine=€1_000)
+    assert reduced_payment(f) == €200
+
+
+test "narrow 1:2 band (€100-€200): reduced payment (€200/3 = €66.67) falls below minimum (€100)":
+    f = AdminFine(min_fine=€100, max_fine=€200)
+    assert reduced_payment(f) == €200 / 3
+    assert reduced_payment(f) < €100
+
+
+test "abroad resident with unknown address hits repealed art. 22 c. 2 after 2011-10-06" at date(2011, 10, 6):
+    assert fails(literal_reduced_payment_deadline_days(True, False), "repealed")
+
+
+test "five-year collection limitation (art. 28)":
+    assert collection_expires_on(date(2025, 3, 15)) == date(2030, 3, 15)

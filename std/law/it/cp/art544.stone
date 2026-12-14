@@ -1,0 +1,22 @@
+"""Codice penale, art. 544 (R.D. 19 ottobre 1930, n. 1398):
+Causa speciale di estinzione del reato (c.d. matrimonio riparatore), abrogato dalla
+Legge 5 agosto 1981, n. 442.
+
+Official text read on 2026-12-14 from Normattiva:
+- Pre-repeal version (!vig=1980-01-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art544!vig=1980-01-01
+- Current status (!vig=2026-12-14): ARTICOLO ABROGATO DALLA L. 5 AGOSTO 1981, N. 442 (effective 1981-08-25).
+"""
+
+
+@in_force(since=date(1931, 7, 1))
+def extinguished_by_marriage(married_victim: Bool) -> Bool:
+    """Art. 544 c.p. (repealed on 1981-08-25 by L. 442/1981 art. 1): marriage between the
+    offender and the victim extinguished the crime.
+    """
+    rule "art. 544 c.p.":
+        "Per i delitti preveduti dal capo primo e dall'articolo 530, il matrimonio, che l'autore del reato contragga con la persona offesa, estingue il reato, anche riguardo a coloro che sono concorsi nel reato medesimo; e, se vi è stata condanna, ne cessano l'esecuzione e gli effetti penali."
+        return married_victim
+
+
+test "art. 544 operated before its 1981 repeal" at date(1981, 8, 24):
+    assert extinguished_by_marriage(True) == True

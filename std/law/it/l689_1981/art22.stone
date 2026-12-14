@@ -1,0 +1,23 @@
+"""Legge 24 novembre 1981, n. 689, art. 22 c. 2 (Opposizione all'ordinanza-ingiunzione):
+termine di sessanta giorni per i residenti all'estero (abrogato dal D.Lgs. 1 settembre 2011, n. 150).
+
+Official text read on 2026-12-14 from Normattiva:
+- Pre-repeal version (!vig=2011-01-01): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-11-24;689!vig=2011-01-01~art22
+- Current status (!vig=2026-12-14): commi 2-7 ABROGATI DAL D.LGS. 1 SETTEMBRE 2011, N. 150 (effective 2011-10-06).
+  The opposition procedure moved to D.Lgs. 150/2011 art. 6, but L. 689/1981 art. 14 c. 5 still
+  cites "il termine previsto nel secondo comma dell'articolo 22".
+"""
+
+
+@in_force(since=date(1981, 12, 15))
+def opposition_deadline_abroad_days() -> Int:
+    """Art. 22 c. 2 L. 689/1981 (repealed on 2011-10-06 by D.Lgs. 150/2011 art. 34 c. 1 lett. b):
+    60-day opposition deadline for persons residing abroad.
+    """
+    rule "L. 689/1981, art. 22 c. 2":
+        "Il termine è di sessanta giorni se l'interessato risiede all'estero."
+        return 60
+
+
+test "art. 22 c. 2 gives 60 days before D.Lgs. 150/2011 repeal" at date(2011, 10, 5):
+    assert opposition_deadline_abroad_days() == 60

@@ -1,0 +1,16 @@
+"""Decreto legislativo 27 marzo 2026, n. 47, art. 9 c. 1 lett. h):
+abrogazione dell'articolo 2386 del codice civile.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- D.Lgs. 47/2026 art. 9: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-03-27;47!vig=2026-12-14~art9
+- Art. 11 c. 1: the exceptions do not defer art. 9. https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-03-27;47!vig=2026-12-14~art11
+- CC art. 2386 status: ARTICOLO ABROGATO DAL D.LGS. 27 MARZO 2026, N. 47 (effective 2026-04-29).
+"""
+from std.law.it.cc.art2386 import replace_director
+
+
+@repeals(replace_director)
+def repeal_cc_art2386() -> Date:
+    rule "D.Lgs. 47/2026, art. 9 c. 1 lett. h)":
+        "h) l'articolo 2386 è abrogato;"
+        return date(2026, 4, 29)

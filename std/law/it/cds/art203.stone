@@ -1,0 +1,117 @@
+"""Codice della strada (D.Lgs. 30 aprile 1992, n. 285), artt. 200, 201, 203, 204-bis
+e D.Lgs. 1 settembre 2011, n. 150, art. 7: notificazione, pagamento e ricorsi.
+
+Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
+- CdS art. 200 (in force since 2010-08-13): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285!vig=2026-12-14~art200
+- CdS art. 201 (in force since 2025-08-09): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285!vig=2026-12-14~art201
+- CdS art. 203 (in force since 2022-08-06): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285!vig=2026-12-14~art203
+- CdS art. 204-bis (in force since 2011-10-06): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285!vig=2026-12-14~art204bis
+- D.Lgs. 150/2011 art. 7 (in force since 2011-10-06): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2011-09-01;150!vig=2026-12-14~art7
+
+Scope: direct challenges to the same ticket, not opposition to a subsequent order.
+Compare nominal periods without court recess, holidays or other deadline adjustments.
+The two routes are alternatives, as the Prefettura di Milano explains:
+https://prefettura.interno.gov.it/it/prefetture/milano/ricorsi
+"""
+
+
+class TrafficTicket:
+    resides_abroad: Bool
+    days_to_notify: Int
+    days_since_service: Int
+    already_paid_reduced: Bool
+    prior_prefetto_appeal: Bool
+    prior_gdp_appeal: Bool
+    assume days_to_notify >= 0
+    assume days_since_service >= 0
+
+
+def notification_timely(t: TrafficTicket) -> Bool:
+    """Whether deferred notification met art. 201 c. 1 deadlines (90 days domestic, 360 abroad)."""
+    rule "CdS art. 201 c. 1 (Italy)" if not t.resides_abroad:
+        "deve, entro novanta giorni dall'accertamento, essere notificato all'effettivo trasgressore"
+        return t.days_to_notify <= 90
+    rule "CdS art. 201 c. 1 (abroad)" if t.resides_abroad:
+        "Per i residenti all'estero la notifica deve essere effettuata entro trecentosessanta giorni dall'accertamento."
+        return t.days_to_notify <= 360
+
+
+def gdp_appeal_admissible(t: TrafficTicket) -> Bool:
+    """Whether an appeal to the Giudice di Pace is admissible under CdS art. 204-bis and
+    D.Lgs. 150/2011 art. 7 c. 3.
+    """
+    deadline = 60 if t.resides_abroad else 30
+    rule "CdS art. 204-bis (already paid)" if t.already_paid_reduced, beats "D.Lgs. 150/2011 art. 7 c. 3":
+        "qualora non sia stato effettuato il pagamento in misura ridotta nei casi in cui è consentito, possono proporre opposizione davanti all'autorità giudiziaria ordinaria."
+        return False
+    rule "D.Lgs. 150/2011 art. 7 c. 3 (prior Prefetto)" if t.prior_prefetto_appeal, beats "D.Lgs. 150/2011 art. 7 c. 3":
+        "Il ricorso è altresì inammissibile se è stato previamente presentato ricorso ai sensi dell'articolo 203 del decreto legislativo 30 aprile 1992, n. 285."
+        return False
+    rule "D.Lgs. 150/2011 art. 7 c. 3":
+        "Il ricorso è proposto, a pena di inammissibilità, entro trenta giorni dalla data di contestazione della violazione o di notificazione del verbale di accertamento, ovvero entro sessanta giorni se il ricorrente risiede all'estero"
+        return t.days_since_service <= deadline
+
+
+def prefetto_appeal_admissible(t: TrafficTicket) -> Bool:
+    """Combined reading of CdS art. 203 c. 1 and art. 204-bis c. 1 ('Alternativamente')."""
+    rule "CdS art. 204-bis c. 1 (alternativity)" if t.prior_gdp_appeal, beats "CdS art. 203 c. 1":
+        "Alternativamente alla proposizione del ricorso di cui all'articolo 203"
+        return False
+    rule "CdS art. 203 c. 1 (already paid)" if t.already_paid_reduced, beats "CdS art. 203 c. 1":
+        return False
+    rule "CdS art. 203 c. 1":
+        return t.days_since_service <= 60
+
+
+@check
+def prior_filing_bars_other_route(t: TrafficTicket):
+    assert not t.prior_gdp_appeal or not prefetto_appeal_admissible(t)
+    assert not t.prior_prefetto_appeal or not gdp_appeal_admissible(t)
+
+
+@check
+def foreign_resident_remedies_share_60_day_window(t: TrafficTicket):
+    assume t.resides_abroad
+    assume not t.already_paid_reduced and not t.prior_prefetto_appeal and not t.prior_gdp_appeal
+    assert gdp_appeal_admissible(t) == (t.days_since_service <= 60)
+    assert prefetto_appeal_admissible(t) == (t.days_since_service <= 60)
+
+
+test "domestic resident on day 45: Prefetto open, Giudice di Pace closed":
+    t = TrafficTicket(
+        resides_abroad=False,
+        days_to_notify=60,
+        days_since_service=45,
+        already_paid_reduced=False,
+        prior_prefetto_appeal=False,
+        prior_gdp_appeal=False,
+    )
+    assert notification_timely(t) == True
+    assert prefetto_appeal_admissible(t) == True
+    assert gdp_appeal_admissible(t) == False
+
+
+test "foreign resident notified on day 300, appeals on day 45: both remedies open":
+    t = TrafficTicket(
+        resides_abroad=True,
+        days_to_notify=300,
+        days_since_service=45,
+        already_paid_reduced=False,
+        prior_prefetto_appeal=False,
+        prior_gdp_appeal=False,
+    )
+    assert notification_timely(t) == True
+    assert gdp_appeal_admissible(t) == True
+    assert prefetto_appeal_admissible(t) == True
+
+
+test "incompatible remedies: prior Prefetto appeal bars Giudice di Pace":
+    t = TrafficTicket(
+        resides_abroad=False,
+        days_to_notify=30,
+        days_since_service=15,
+        already_paid_reduced=False,
+        prior_prefetto_appeal=True,
+        prior_gdp_appeal=False,
+    )
+    assert gdp_appeal_admissible(t) == False

@@ -1,0 +1,133 @@
+"""Codice penale, art. 131-bis (R.D. 19 ottobre 1930, n. 1398):
+Esclusione della punibilità per particolare tenuità del fatto (prima e dopo il D.Lgs. 150/2022).
+
+Official text read on 2026-12-14 from Normattiva:
+- Pre-Cartabia version (!vig=2022-01-01, in force 2020-12-20 to 2022-12-29):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art131bis!vig=2022-01-01
+- Post-Cartabia version (!vig=2026-12-14, D.Lgs. 10 ottobre 2022, n. 150 art. 1, effective 2022-12-30;
+  list of excluded crimes updated through 2026-04-02):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art131bis!vig=2026-12-14
+
+Scope: statutory eligibility gates (penalty thresholds, sports-event exclusion of c. 3 n. 1,
+categorical exclusion flag for c. 3 nn. 2-4-ter, and c. 2 disqualifiers such as minorata difesa).
+Zero denotes no express minimum (Corte cost. 156/2020). Supply the effective excluded list
+for the date, including Corte cost. 172/2025, 5/2026 and 44/2026.
+The merits assessment (tenuità of the offense and non-habituality) is supplied as input facts.
+"""
+
+
+class OffenseForTenuita:
+    min_imprisonment_months: Int
+    max_imprisonment_months: Int
+    fine_only: Bool
+    abject_cruel_minorata_difesa_or_death: Bool
+    sports_event_offense: Bool
+    on_excluded_list: Bool
+    tenuous_and_non_habitual: Bool
+    assume min_imprisonment_months >= 0
+    assume max_imprisonment_months >= min_imprisonment_months
+    assume not fine_only or (min_imprisonment_months == 0 and max_imprisonment_months == 0)
+
+
+@in_force(since=date(2020, 12, 20), until=date(2022, 12, 30))
+def eligible_for_131bis(o: OffenseForTenuita) -> Bool:
+    """Pre-Cartabia art. 131-bis c.p.: maximum <= 5 years or no express minimum."""
+    rule "art. 131-bis c. 2 (disqualifiers)" if o.abject_cruel_minorata_difesa_or_death, beats "art. 131-bis c. 1 (pre-2022)":
+        "L'offesa non può essere ritenuta di particolare tenuità, ai sensi del primo comma, quando l'autore ha agito per motivi abietti o futili, o con crudeltà [...] o ha profittato delle condizioni di minorata difesa della vittima [...] ovvero quando la condotta ha cagionato [...] la morte o le lesioni gravissime di una persona."
+        return False
+    rule "art. 131-bis c. 3 (sports > 2y6m)" if o.sports_event_offense and o.max_imprisonment_months > 30, beats "art. 131-bis c. 1 (pre-2022)":
+        "L'offesa non può altresì essere ritenuta di particolare tenuità quando si procede per delitti, puniti con una pena superiore nel massimo a due anni e sei mesi di reclusione, commessi in occasione o a causa di manifestazioni sportive"
+        return False
+    rule "art. 131-bis c. 3 (excluded list)" if o.on_excluded_list, beats "art. 131-bis c. 1 (pre-2022)":
+        "ovvero nei casi di cui agli articoli 336, 337 e 341-bis [...] e nell'ipotesi di cui all'articolo 343."
+        return False
+    # Corte cost. 156/2020 extends the rule to offenses with no express minimum.
+    rule "art. 131-bis c. 1 (pre-2022)" if o.tenuous_and_non_habitual and (o.fine_only or o.min_imprisonment_months == 0 or o.max_imprisonment_months <= 60):
+        "Nei reati per i quali è prevista la pena detentiva non superiore nel massimo a cinque anni, ovvero la pena pecuniaria, sola o congiunta alla predetta pena, la punibilità è esclusa"
+        return True
+    rule "art. 131-bis (ineligible)" else:
+        return False
+
+
+@in_force(since=date(2022, 12, 30))
+def eligible_for_131bis(o: OffenseForTenuita) -> Bool:
+    """Post-Cartabia art. 131-bis c.p. (D.Lgs. 150/2022 art. 1): threshold switched to statutory
+    minimum <= 2 years (24 months), while c. 3 n. 1 kept a maximum-penalty cutoff (> 30 months).
+    """
+    rule "art. 131-bis c. 2 (disqualifiers)" if o.abject_cruel_minorata_difesa_or_death, beats "art. 131-bis c. 1 (post-2022)":
+        "L'offesa non può essere ritenuta di particolare tenuità, ai sensi del primo comma, quando l'autore ha agito per motivi abietti o futili, o con crudeltà [...] o ha profittato delle condizioni di minorata difesa della vittima [...] ovvero quando la condotta ha cagionato [...] la morte o le lesioni gravissime di una persona."
+        return False
+    rule "art. 131-bis c. 3 n. 1 (sports > 2y6m)" if o.sports_event_offense and o.max_imprisonment_months > 30, beats "art. 131-bis c. 1 (post-2022)":
+        "1) per delitti, puniti con una pena superiore nel massimo a due anni e sei mesi di reclusione, commessi in occasione o a causa di manifestazioni sportive;"
+        return False
+    rule "art. 131-bis c. 3 nn. 2-4-ter" if o.on_excluded_list, beats "art. 131-bis c. 1 (post-2022)":
+        "L'offesa non può altresì essere ritenuta di particolare tenuità quando si procede [...] per i delitti previsti dagli articoli..."
+        return False
+    rule "art. 131-bis c. 1 (post-2022)" if o.tenuous_and_non_habitual and (o.fine_only or o.min_imprisonment_months <= 24):
+        "Nei reati per i quali è prevista la pena detentiva non superiore nel minimo a due anni, ovvero la pena pecuniaria, sola o congiunta alla predetta pena, la punibilità è esclusa"
+        return True
+    rule "art. 131-bis (ineligible)" else:
+        return False
+
+
+@check
+def post_cartabia_monotonic_in_minimum(a: OffenseForTenuita, b: OffenseForTenuita):
+    assume today() >= date(2022, 12, 30)
+    assume not a.fine_only and not b.fine_only
+    assume not a.sports_event_offense and not b.sports_event_offense
+    assume not a.on_excluded_list and not b.on_excluded_list
+    assume not a.abject_cruel_minorata_difesa_or_death and not b.abject_cruel_minorata_difesa_or_death
+    assume a.tenuous_and_non_habitual and b.tenuous_and_non_habitual
+    assume a.min_imprisonment_months >= b.min_imprisonment_months
+    assert not (eligible_for_131bis(a) and not eligible_for_131bis(b))
+
+
+test "simple fraud (art. 640 c. 1: 6-36 months) before Cartabia" at date(2022, 6, 1):
+    fraud = OffenseForTenuita(
+        min_imprisonment_months=6,
+        max_imprisonment_months=36,
+        fine_only=False,
+        abject_cruel_minorata_difesa_or_death=False,
+        sports_event_offense=False,
+        on_excluded_list=False,
+        tenuous_and_non_habitual=True,
+    )
+    assert eligible_for_131bis(fraud) == True
+    assert eligible_for_131bis(replace(fraud, max_imprisonment_months=72)) == False
+    assert eligible_for_131bis(replace(fraud, min_imprisonment_months=0, max_imprisonment_months=72)) == True
+
+
+test "post-Cartabia hypothetical ranges: 2-10 year crime eligible while 25-36 month crime is barred" at date(2025, 1, 1):
+    heavy_max = OffenseForTenuita(
+        min_imprisonment_months=24,
+        max_imprisonment_months=120,
+        fine_only=False,
+        abject_cruel_minorata_difesa_or_death=False,
+        sports_event_offense=False,
+        on_excluded_list=False,
+        tenuous_and_non_habitual=True,
+    )
+    mild_max = OffenseForTenuita(
+        min_imprisonment_months=25,
+        max_imprisonment_months=36,
+        fine_only=False,
+        abject_cruel_minorata_difesa_or_death=False,
+        sports_event_offense=False,
+        on_excluded_list=False,
+        tenuous_and_non_habitual=True,
+    )
+    assert eligible_for_131bis(heavy_max) == True
+    assert eligible_for_131bis(mild_max) == False
+
+
+test "art. 640 c. 3 fraud (24-72 months, minorata difesa): barred by c. 2 despite meeting c. 1 min <= 24" at date(2025, 6, 1):
+    fraud_c3 = OffenseForTenuita(
+        min_imprisonment_months=24,
+        max_imprisonment_months=72,
+        fine_only=False,
+        abject_cruel_minorata_difesa_or_death=True,
+        sports_event_offense=False,
+        on_excluded_list=False,
+        tenuous_and_non_habitual=True,
+    )
+    assert eligible_for_131bis(fraud_c3) == False

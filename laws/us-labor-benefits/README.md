@@ -8,12 +8,14 @@ stone run usc/t29/tests.stone codex.us.usc.t29.s207.wages_due --input usc/t29/s2
 stone check ../../library/codex/us/usc/t29/s2611.stone --root ../../library
 ```
 
-Title 29 modules now ship in [Codex](../../library/README.md). Their tests and example facts live here with the Social Security pack.
+Title 29 and the Title 42 civil rights modules ship in [Codex](../../library/README.md). Their tests and example facts live here with the Social Security pack.
 
 ## Coverage
 
 | File | Law | What is encoded |
 | --- | --- | --- |
+| [s2000e](../../library/codex/us/usc/t42/s2000e.stone) and [s2000e_2](../../library/codex/us/usc/t42/s2000e_2.stone) | 42 USC §§2000e(b), 2000e-2(a)(1), (e)(1), (m) | employer coverage, refusal to hire on one proven ground, occupational qualification exception |
+| [s1981a](../../library/codex/us/usc/t42/s1981a.stone) | 42 USC §1981a(a), (b)(1)-(3) | intentional discrimination, accommodation defense, punitive damages and the combined cap per complaining party for a single workforce band |
 | [usc/t29/s206.stone](../../library/codex/us/usc/t29/s206.stone) | 29 U.S.C. 206(a)(1), (g); 216(b) | minimum wage by date ($5.15 from 1997, $5.85, $6.55, $7.25 from 24 July 2009), youth wage $4.25, the pay duty with liquidated damages |
 | [usc/t29/s207.stone](../../library/codex/us/usc/t29/s207.stone) | 29 U.S.C. 207(a)(1), (e); 29 CFR 778.107, 778.109, 778.110 | regular rate, half-time premium after 40 hours, minimum wage floor, 213(a)(1) exemption |
 | [Codex: 29 CFR 541](../../library/codex/us/cfr/t29/p541.stone) | 29 CFR 541.600, 541.601, 541.602(a)(3) | salary level $684 ($455 territories, $380 American Samoa), HCE $107,432, 10% bonus credit, computer employees $27.63/h, licensed professionals |

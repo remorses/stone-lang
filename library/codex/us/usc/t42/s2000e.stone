@@ -1,0 +1,20 @@
+"""42 USC §2000e(b): Title VII employer coverage after the 1972 transition year.
+
+https://uscode.house.gov/us/usc/t42/s2000e/
+For an agent, supply the principal's facts. Each count includes only calendar weeks
+with at least 15 employees on every working day. Do not pool weeks across years.
+The caller decides employee status under (f) and commerce under (g)-(h).
+"""
+
+class Employer:
+    affects_commerce: Bool
+    excluded: Bool  # (b)(1) listed public bodies or tribe, (b)(2) qualifying private club
+    weeks_current: Int
+    weeks_previous: Int
+    assume weeks_current >= 0 and weeks_previous >= 0
+
+
+def covered(e: Employer) -> Bool:
+    rule "42 USC 2000e(b)":
+        "fifteen or more employees for each working day in each of twenty or more calendar weeks in the current or preceding calendar year"
+        return e.affects_commerce and not e.excluded and max(e.weeks_current, e.weeks_previous) >= 20

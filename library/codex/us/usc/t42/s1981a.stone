@@ -1,0 +1,116 @@
+"""42 USC §1981a(a), (b)(1)-(3): screen a proposed award for one complaining party.
+https://uscode.house.gov/us/usc/t42/s1981a/
+
+Assume a proper party and action under §706 or §717 as specified in (a) and (d).
+Practice is a finding under Title VII §§703, 704 or 717, ADA §102 or 29 USC §791.
+Use ACCOMMODATION_VIOLATION for the accommodation cases in (a)(3). The defense
+requires demonstrated good faith efforts in consultation after notice, for an
+equally effective opportunity without undue hardship, not just good intentions.
+
+Supply a representative headcount and weeks in that band for each year. Do not
+pool years. No competing qualifying bands modeled. None means no cap identified,
+not zero or unlimited damages. Past pecuniary losses outside §706(g) are not
+listed in (b)(3). Screen only this section's award, not separate §706(g) relief.
+"""
+
+
+class Practice(Enum):
+    TITLE_VII_INTENTIONAL
+    DISABILITY_INTENTIONAL
+    ACCOMMODATION_VIOLATION
+    IMPACT_ONLY
+
+
+class Claim:
+    practice: Practice
+    can_recover_1981: Bool
+    good_faith_defense: Bool
+    government: Bool  # includes government agencies and political subdivisions
+    malice: Bool
+    reckless_indifference: Bool  # to the individual's federally protected rights
+
+
+class Workforce:
+    employees: Int
+    weeks_current: Int
+    weeks_previous: Int
+    assume employees >= 0 and weeks_current >= 0 and weeks_previous >= 0
+
+
+class Award:
+    past_pecuniary: Money
+    future_pecuniary: Money
+    nonpecuniary: Money
+    punitive: Money
+    includes_706g_relief: Bool  # including backpay or interest on backpay
+    assume past_pecuniary >= $0 and future_pecuniary >= $0 and nonpecuniary >= $0 and punitive >= $0
+
+
+def damages_allowed(c: Claim) -> Bool:
+    rule "42 USC §1981a(a)(1)" if c.practice == TITLE_VII_INTENTIONAL:
+        "unlawful intentional discrimination [...] and provided that the complaining party cannot recover under section 1981 of this title"
+        return not c.can_recover_1981
+    rule "42 USC §1981a(a)(2)" if c.practice in [DISABILITY_INTENTIONAL, ACCOMMODATION_VIOLATION]:
+        "unlawful intentional discrimination [...] or committed a violation of section 102(b)(5) of the Act"
+        return True
+    rule "42 USC §1981a(a)(3)" if c.practice == ACCOMMODATION_VIOLATION and c.good_faith_defense, beats "42 USC §1981a(a)(2)":
+        "damages may not be awarded under this section where the covered entity demonstrates good faith efforts"
+        return False
+    rule "42 USC §1981a(a)(1)-(2)" if c.practice == IMPACT_ONLY:
+        "not an employment practice that is unlawful because of its disparate impact"
+        return False
+
+
+def punitive_allowed(c: Claim) -> Bool:
+    rule "42 USC §1981a(b)(1)":
+        "other than a government, government agency or political subdivision [...] with malice or with reckless indifference to the federally protected rights of an aggrieved individual"
+        return damages_allowed(c) and not c.government and (c.malice or c.reckless_indifference)
+
+
+def cap(w: Workforce) -> Optional[Money]:
+    qualifies = max(w.weeks_current, w.weeks_previous) >= 20
+    rule "42 USC §1981a(b)(3)(A)" if qualifies and 14 < w.employees < 101:
+        "more than 14 and fewer than 101 employees in each of 20 or more calendar weeks in the current or preceding calendar year, $50,000"
+        return $50_000
+    rule "42 USC §1981a(b)(3)(B)" if qualifies and 100 < w.employees < 201:
+        "more than 100 and fewer than 201 employees in each of 20 or more calendar weeks in the current or preceding calendar year, $100,000"
+        return $100_000
+    rule "42 USC §1981a(b)(3)(C)" if qualifies and 200 < w.employees < 501:
+        "more than 200 and fewer than 501 employees in each of 20 or more calendar weeks in the current or preceding calendar year, $200,000"
+        return $200_000
+    rule "42 USC §1981a(b)(3)(D)" if qualifies and w.employees > 500:
+        "more than 500 employees in each of 20 or more calendar weeks in the current or preceding calendar year, $300,000"
+        return $300_000
+    rule "42 USC §1981a(b)(3)" else:
+        return None
+
+
+def passes_screen(c: Claim, w: Workforce, a: Award) -> Optional[Bool]:
+    rule "42 USC §1981a(b)(2)" if a.includes_706g_relief:
+        "shall not include backpay, interest on backpay, or any other type of relief authorized under section 706(g)"
+        return False
+    rule "42 USC §1981a(b)(3)" if not a.includes_706g_relief:
+        "The sum of the amount of compensatory damages awarded under this section for future pecuniary losses [...] and other nonpecuniary losses, and the amount of punitive damages awarded under this section, shall not exceed, for each complaining party"
+        if not damages_allowed(c) or (a.punitive > $0 and not punitive_allowed(c)):
+            return False
+        limit = cap(w)
+        if limit is None:
+            return None
+        return a.future_pecuniary + a.nonpecuniary + a.punitive <= limit
+
+
+@check
+def no_public_punitive_award(c: Claim, w: Workforce, a: Award):
+    assume c.government and a.punitive > $0
+    assert passes_screen(c, w, a) == False
+
+
+@check
+def no_combined_award_above_ceiling(c: Claim, w: Workforce, a: Award):
+    assume passes_screen(c, w, a) == True
+    assert a.future_pecuniary + a.nonpecuniary + a.punitive <= $300_000
+
+
+@check
+def every_qualifying_band_has_a_cap(w: Workforce):
+    assert (cap(w) != None) == (w.employees >= 15 and (w.weeks_current >= 20 or w.weeks_previous >= 20))

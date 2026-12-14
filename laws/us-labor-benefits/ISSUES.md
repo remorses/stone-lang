@@ -218,6 +218,17 @@ def duty(x: Int) -> Norm:
 
 A rule with no condition and no competitor is never dead; no solver call is needed.
 
+## 17. Title VII and damages: recurring patterns
+
+Counts below use `rg` on `*.stone` in `laws/` and `std/` on 2026-12-14. They measure code shapes, not compiler errors.
+
+- **Optional results:** 15 matches on calls (`rg '^\s*match .*\('`). In `freelance.stone`, `match accepted_on(a, m, on):` nests `match seen(m.invoice_received, on):`. A repeated call does not inherit narrowing. In `s1981a.stone`, `limit = cap(w)` lets `if limit is None: return None` narrow the local. Guards would not remove either missing-value decision.
+- **Repeated outcomes:** three functions needed grouped enum rows. `bfoq_available` in `s2000e_2.stone` needed five cases for two answers. It now says `case RACE | COLOR: return False`. The other two are `prova_massima` and `per_gruppo` in `rapporto.stone`. Listing all grounds keeps the missing-variant check.
+- **Integer rows:** one uncited `if` ladder in `s32.stone`, `completed_phaseout_amount`, now matches `w.children` with `case 0:`, `case 1:`, `case 2:` and `case _:`. Keep separate `rule` citations for statutory rows such as §1981a(b)(3)(A)-(D).
+- **Early returns before rules:** one new function, `passes_screen`, needs `if not damages_allowed(c) or (a.punitive > $0 and not punitive_allowed(c)): return False`. Stone rejects an `if` before a rule group. The check sits inside the (b)(3) rule, after (b)(2) rejects excluded relief.
+
+The [Lean employer summary](https://github.com/lexifina/lean-us-law/blob/main/UsLaw/Rules/Usc/T42/N9.lean) lists 15 employees. Its [damages rows](https://github.com/lexifina/lean-us-law/blob/main/UsLaw/Rules/Usc/T42/N8.lean) list the four bands. Both omit the 20-week test in the extracted conditions. The House text requires one qualifying year. `weeks_current=19, weeks_previous=1` fails both screens. Only §2000e(b) specifies every working day.
+
 ## Workarounds used
 
 | Workaround | Where | Issue |

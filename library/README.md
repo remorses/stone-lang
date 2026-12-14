@@ -21,6 +21,7 @@ stone codex codex.us.ca.lab.s515  # print the source in your binary
 
 - [California](codex/us/ca/): final pay, vacation, salary thresholds, worker classification, layoffs, arbitration and restraints on work.
 - [US Code, title 29](codex/us/usc/t29/) and [federal regulations](codex/us/cfr/t29/): wages, overtime, FMLA leave, WARN and ADEA releases.
+- [US Code, title 42](codex/us/usc/t42/): Title VII employer coverage, refusal to hire and discrimination damages.
 - [Italian Civil Code](codex/it/cc/art2125.stone): post-employment restraints.
 - [Employment example](../examples/contracts/employment/README.md): one agreement imports both jurisdictions.
 

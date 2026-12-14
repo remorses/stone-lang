@@ -1,0 +1,43 @@
+"""42 USC §2000e-2(a)(1), (e)(1), (m): Title VII refusal to hire, one protected basis.
+
+https://uscode.house.gov/us/usc/t42/s2000e-2/
+Domestic hiring only. Supply a proven motivating factor, even if other motives
+also existed. The caller assesses reasonable necessity for this business. Assume
+no other exceptions (including religious schools), no disparate impact claim.
+False means this screen does not establish a violation, not that hiring was lawful.
+"""
+
+from codex.us.usc.t42.s2000e import Employer, covered
+
+
+class Basis(Enum):
+    RACE
+    COLOR
+    RELIGION
+    SEX
+    NATIONAL_ORIGIN
+
+
+def bfoq_available(basis: Basis) -> Bool:
+    match basis:
+        case RACE | COLOR: return False
+        case RELIGION | SEX | NATIONAL_ORIGIN: return True
+
+
+def unlawful_refusal(e: Employer, basis: Basis, motivating_factor: Bool, necessary_qualification: Bool) -> Bool:
+    applies = covered(e) and motivating_factor
+    rule "42 USC 2000e-2(a)(1), (m)" if applies:
+        "to fail or refuse to hire [...] because of such individual's race, color, religion, sex, or national origin"
+        return True
+    rule "42 USC 2000e-2(e)(1)" if applies and bfoq_available(basis) and necessary_qualification, beats "42 USC 2000e-2(a)(1), (m)":
+        "religion, sex, or national origin is a bona fide occupational qualification reasonably necessary to the normal operation of that particular business or enterprise"
+        return False
+    rule "42 USC 2000e-2(a)(1), (m): employer or motivating factor not established" else:
+        "for an employer [...] to fail or refuse to hire [...] because of such individual's race, color, religion, sex, or national origin"
+        return False
+
+
+@check
+def race_and_color_have_no_exception(e: Employer, basis: Basis):
+    assume covered(e) and basis in [RACE, COLOR]
+    assert unlawful_refusal(e, basis, True, True)

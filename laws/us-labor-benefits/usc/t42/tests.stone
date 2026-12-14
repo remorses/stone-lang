@@ -3,6 +3,65 @@
 from usc.t42.s402 import Claimant, drc_rate, monthly_benefit
 from usc.t42.s415 import bend_points, pia
 from usc.t42.s416 import Person, retirement_age
+from codex.us.usc.t42.s1981a import Claim, Workforce, Award, damages_allowed, punitive_allowed, cap, passes_screen
+from codex.us.usc.t42.s2000e import Employer, covered
+from codex.us.usc.t42.s2000e_2 import unlawful_refusal
+
+
+test "Title VII counts 20 qualifying weeks in either year, not across years":
+    e = Employer(affects_commerce=True, excluded=False, weeks_current=19, weeks_previous=1)
+    assert not covered(e)
+    assert covered(replace(e, weeks_previous=20))
+    assert not covered(replace(e, weeks_current=20, excluded=True))
+
+
+test "Title VII refusal to hire: the qualification exception is limited to three grounds":
+    e = Employer(affects_commerce=True, excluded=False, weeks_current=20, weeks_previous=0)
+    assert unlawful_refusal(e, COLOR, True, True)
+    assert not unlawful_refusal(e, NATIONAL_ORIGIN, True, True)
+    assert unlawful_refusal(e, RELIGION, True, False)
+    assert not unlawful_refusal(e, SEX, False, False)
+
+
+test "s1981a.b3 employee and calendar-week boundaries":
+    w = Workforce(employees=15, weeks_current=20, weeks_previous=0)
+    assert cap(replace(w, employees=14)) is None
+    assert cap(w) == $50_000
+    assert cap(replace(w, employees=100)) == $50_000
+    assert cap(replace(w, employees=101)) == $100_000
+    assert cap(replace(w, employees=200)) == $100_000
+    assert cap(replace(w, employees=201)) == $200_000
+    assert cap(replace(w, employees=500)) == $200_000
+    assert cap(replace(w, employees=501)) == $300_000
+    assert cap(Workforce(employees=501, weeks_current=19, weeks_previous=19)) is None
+    assert cap(Workforce(employees=501, weeks_current=0, weeks_previous=20)) == $300_000
+
+
+test "s1981a.a routes and accommodation defense":
+    c = Claim(practice=TITLE_VII_INTENTIONAL, can_recover_1981=True, good_faith_defense=False,
+              government=False, malice=True, reckless_indifference=False)
+    assert not damages_allowed(c)
+    assert not damages_allowed(replace(c, practice=IMPACT_ONLY, can_recover_1981=False))
+    assert damages_allowed(replace(c, practice=DISABILITY_INTENTIONAL))
+    accommodation = replace(c, practice=ACCOMMODATION_VIOLATION)
+    assert punitive_allowed(accommodation)
+    assert not damages_allowed(replace(accommodation, good_faith_defense=True))
+
+
+test "s1981a.b one cap per party, not per loss":
+    c = Claim(practice=TITLE_VII_INTENTIONAL, can_recover_1981=False, good_faith_defense=False,
+              government=False, malice=False, reckless_indifference=True)
+    w = Workforce(employees=100, weeks_current=20, weeks_previous=0)
+    a = Award(past_pecuniary=$7_000, future_pecuniary=$20_000, nonpecuniary=$15_000,
+              punitive=$15_000, includes_706g_relief=False)
+    assert passes_screen(c, w, a) == True
+    assert passes_screen(c, w, replace(a, punitive=$15_000.01)) == False
+    assert passes_screen(c, w, replace(a, includes_706g_relief=True)) == False
+    assert passes_screen(replace(c, reckless_indifference=False), w, a) == False
+    public = replace(c, government=True)
+    assert passes_screen(public, w, a) == False
+    assert passes_screen(public, w, replace(a, punitive=$0)) == True
+    assert passes_screen(c, replace(w, weeks_current=19), a) is None
 
 
 test "s415.first-bend-2025 pia":

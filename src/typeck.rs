@@ -166,11 +166,13 @@ impl Body {
 enum Cover {
     All,
     Slot(usize),
+    Int(BigInt),
     /// The pattern had an error; skip coverage checks to avoid cascades.
     Error,
 }
 
 enum MatchKind {
+    Int,
     Enum(EnumId),
     Opt(Type),
     Error,
@@ -1462,21 +1464,23 @@ impl<'a> Checker<'a> {
         let mut scr = self.infer(b, scrutinee);
         // A narrowed optional matched with `case None:` is matched as the optional.
         if let K::Unwrap(inner) = &scr.kind
-            && cases.iter().any(|c| matches!(c.pattern, ast::Pattern::None(_)))
+            && cases.iter().flat_map(|c| &c.patterns).any(|p| matches!(p, ast::Pattern::None(_)))
         {
             scr = (**inner).clone();
         }
         let kind = match &scr.ty {
+            Type::Int => MatchKind::Int,
             Type::Enum(e) => MatchKind::Enum(*e),
             Type::Optional(t) => MatchKind::Opt((**t).clone()),
             Type::Error => MatchKind::Error,
             other => {
-                let msg = format!("cannot `match` on `{}`; only enums and optionals", self.ty_name(other));
+                let msg = format!("cannot `match` on `{}`; expected an enum, Int or Optional", self.ty_name(other));
                 self.err("match", msg, scrutinee.span);
                 MatchKind::Error
             }
         };
         let slots: Vec<String> = match &kind {
+            MatchKind::Int => vec!["all other integers".into()],
             MatchKind::Enum(e) => {
                 let info = self.p.enum_(*e);
                 info.variants.iter().map(|v| format!("`{}.{v}`", info.name)).collect()
@@ -1485,6 +1489,7 @@ impl<'a> Checker<'a> {
             MatchKind::Error => vec![],
         };
         let mut covered = vec![false; slots.len()];
+        let mut integers = std::collections::HashSet::new();
         let mut wildcard = false;
         let mut broken = matches!(kind, MatchKind::Error);
         let mut done = !cases.is_empty();
@@ -1492,21 +1497,36 @@ impl<'a> Checker<'a> {
         for c in cases {
             let mark = b.narrow.len();
             b.scopes.push(HashMap::new());
-            let (pat, cover) = self.lower_pattern(b, &kind, &c.pattern);
-            let unreachable = wildcard || matches!(cover, Cover::Slot(i) if covered[i]);
-            if unreachable && !broken {
-                self.err("match", "unreachable case: earlier cases already cover it", pattern_span(&c.pattern));
-            }
-            match cover {
-                Cover::All => wildcard = true,
-                Cover::Slot(i) => covered[i] = true,
-                Cover::Error => broken = true,
+            let mut patterns = Vec::new();
+            for p in &c.patterns {
+                if c.patterns.len() > 1 && (matches!(kind, MatchKind::Opt(_)) || matches!(p, ast::Pattern::Wildcard(_))) {
+                    self.err("match", "use `|` only between enum variants or integers; a wildcard or optional pattern must stand alone", pattern_span(p));
+                    broken = true;
+                    break;
+                }
+                let (pat, cover) = self.lower_pattern(b, &kind, p);
+                let unreachable = wildcard || match cover {
+                    Cover::All => {
+                        wildcard = true;
+                        covered.iter().all(|c| *c)
+                    }
+                    Cover::Slot(i) => std::mem::replace(&mut covered[i], true),
+                    Cover::Int(n) => !integers.insert(n),
+                    Cover::Error => {
+                        broken = true;
+                        false
+                    }
+                };
+                if unreachable && !broken {
+                    self.err("match", "unreachable case: earlier cases already cover it", pattern_span(p));
+                }
+                patterns.push(pat);
             }
             let (body, d) = self.lower_stmts(b, &c.body);
             b.scopes.pop();
             b.narrow.truncate(mark);
             done &= d;
-            arms.push(ir::Arm { pat, body, span: c.span });
+            arms.push(ir::Arm { patterns, body, span: c.span });
         }
         let exhaustive = wildcard || broken || covered.iter().all(|c| *c);
         done &= exhaustive;
@@ -1530,6 +1550,21 @@ impl<'a> Checker<'a> {
                 (ir::Pat::Some(l), Cover::Error)
             }
             (MatchKind::Error, _) => (ir::Pat::Wildcard, Cover::Error),
+            (MatchKind::Int, ast::Pattern::Int(s, span)) => match s.parse::<BigInt>() {
+                Ok(n) => (ir::Pat::Int(n.clone()), Cover::Int(n)),
+                Err(_) => {
+                    self.err("match", "invalid integer pattern", *span);
+                    (ir::Pat::Wildcard, Cover::Error)
+                }
+            },
+            (MatchKind::Int, _) => {
+                self.err("match", "match an Int with integer literals and `case _:`", pattern_span(pat));
+                (ir::Pat::Wildcard, Cover::Error)
+            }
+            (_, ast::Pattern::Int(_, span)) => {
+                self.err("match", "an integer pattern requires an Int", *span);
+                (ir::Pat::Wildcard, Cover::Error)
+            }
             (MatchKind::Enum(e), ast::Pattern::Name(id)) => match self.variant_index(*e, &id.name) {
                 Some(i) => (ir::Pat::Variant(*e, i), Cover::Slot(i as usize)),
                 None => {
@@ -3637,6 +3672,7 @@ fn head(s: &ast::Stmt) -> Span {
 
 fn pattern_span(p: &ast::Pattern) -> Span {
     match p {
+        ast::Pattern::Int(_, span) => *span,
         ast::Pattern::Wildcard(span) | ast::Pattern::None(span) => *span,
         ast::Pattern::Name(id) => id.span,
         ast::Pattern::Path(ids) => idents_span(ids, Span::default()),
@@ -3919,7 +3955,7 @@ fn remap_block(block: &mut ir::Block, map: &[LocalId]) {
             ir::Stmt::Match { scrutinee, arms, .. } => {
                 remap_expr(scrutinee, map);
                 for arm in arms {
-                    if let ir::Pat::Some(l) = &mut arm.pat {
+                    if let [ir::Pat::Some(l)] = arm.patterns.as_mut_slice() {
                         *l = map[l.0 as usize];
                     }
                     remap_block(&mut arm.body, map);
@@ -4145,7 +4181,8 @@ impl Dump<'_> {
                 ir::Stmt::Match { scrutinee, arms, .. } => {
                     writeln!(out, "{pad}match {}:", self.expr(scrutinee)).ok();
                     for arm in arms {
-                        let pat = match &arm.pat {
+                        let pat = arm.patterns.iter().map(|p| match p {
+                            ir::Pat::Int(n) => n.to_string(),
                             ir::Pat::Variant(e, i) => {
                                 let info = self.p.enum_(*e);
                                 format!("{}.{}", info.name, info.variants[*i as usize])
@@ -4153,7 +4190,7 @@ impl Dump<'_> {
                             ir::Pat::None => "None".into(),
                             ir::Pat::Some(l) => format!("some({})", self.local(*l).0),
                             ir::Pat::Wildcard => "_".into(),
-                        };
+                        }).collect::<Vec<_>>().join(" | ");
                         writeln!(out, "{pad}  case {pat}:").ok();
                         self.block(out, &arm.body, depth + 2);
                     }

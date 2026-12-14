@@ -487,7 +487,8 @@ impl<'p> Evaluator<'p> {
             Stmt::Match { scrutinee, arms, span } => {
                 let v = self.eval(scrutinee, frame)?;
                 for arm in arms {
-                    let hit = match (&arm.pat, &v) {
+                    let hit = arm.patterns.iter().any(|pat| match (pat, &v) {
+                        (Pat::Int(i), Value::Int(n)) => i == n,
                         (Pat::Variant(e, i), Value::Enum(e2, i2)) => e == e2 && i == i2,
                         (Pat::None, Value::Opt(inner)) => inner.is_none(),
                         (Pat::Some(local), Value::Opt(Some(inner))) => {
@@ -496,7 +497,7 @@ impl<'p> Evaluator<'p> {
                         }
                         (Pat::Wildcard, _) => true,
                         _ => false,
-                    };
+                    });
                     if hit {
                         return self.exec_block(&arm.body, frame);
                     }

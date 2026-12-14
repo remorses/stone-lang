@@ -236,11 +236,11 @@ def g(xs: list[Int]) -> Int:
 
 This gives 10 of the unknowns of `it/ccnl_terziario/malattia.stone`. **Proposal**: prove a precondition first without unfolding when the caller assumes the same predicate on the same arguments; take the list bound from constants in conditions (`n >= 5` needs 5 items).
 
-## 10. Tables: no or-patterns, no literal patterns, no dict literals
+## 10. Tables: grouped levels and literal patterns
 
-CCNL tables group levels ("Quadri e I", "II e III") and seniority bands. `case Q | I:` is a syntax error ("unexpected character `|`"), `case 1:` is a syntax error ("expected a pattern"). The pack uses a helper with 8 cases (`per_gruppo` in `rapporto.stone`) and an enum for the 3 bands (`Fascia`). Pay tables are `match` statements inside a rule (8 levels x 3 tables).
+**Fixed:** `per_gruppo` in `rapporto.stone` now has four rows instead of eight, e.g. `case QUADRO | I: return q_i`. `prova_massima` lists every level in three rows. Stone also accepts integer patterns and dict literals.
 
-**Proposal**: or-patterns and `Int`/`Text` literal patterns; enum-keyed table constants checked for completeness (`PAGA_BASE: dict[Level, Money] = {QUADRO: €2122.33, ...}`).
+**Open:** `Text` patterns and a completeness check for enum-keyed table constants.
 
 ## 11. Small gaps
 

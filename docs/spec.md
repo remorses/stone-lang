@@ -193,7 +193,7 @@ The range is the domain of the inputs, like a parameter type. A function's own a
 | `x = expr` | bind a local; each name is bound once per function |
 | `return expr` | result of the function |
 | `if c:` / `elif c:` / `else:` | ordered choice, as in Python |
-| `match e:` / `case P:` | exhaustive choice; patterns: an enum variant (`JOINT` or `Filing.JOINT`), `None`, a name (binds the value of a non-`None` optional), `_` |
+| `match e:` / `case P:` | exhaustive choice over an enum, `Int` or `Optional[T]` |
 | `rule "cite" if c:` | a legal case (see 5) |
 | `rule "cite" if c, beats "c1", "c2":` | a case that wins over the rules cited `c1`, `c2` |
 | `rule "cite":` | a case that always applies |
@@ -203,6 +203,12 @@ The range is the domain of the inputs, like a parameter type. A function's own a
 | `pass` | nothing |
 
 Every path of a function with a return type must end in `return` (or in a rule group). A string literal as the first statement of a function is its docstring; as the first statement of a `rule` block it is the **quote** of the law's words.
+
+### Match patterns
+
+`match` evaluates its subject once. Each `case` has one body. Use `|` between variants of the same enum (`case SINGLE | Filing.SEPARATE:`) or between integer literals (`case -1 | 0:`). For an optional, `case None:` handles absence and `case x:` binds the inner value. Optional patterns and `_` must stand alone.
+
+The compiler rejects repeated alternatives within or across cases, even if only part of a group overlaps. A final `case _:` covers all remaining values. It is required for `Int`, even with an `assume` bound, and unreachable if earlier cases already cover every value.
 
 ## 5. Rules: the legal core
 

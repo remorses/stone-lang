@@ -150,14 +150,11 @@ def completed_phaseout_amount(w: Worker) -> Money:
     """Rev. Proc. 2024-40 section 3.06(1): "the amount of adjusted gross income (or, if greater,
     earned income) at or above which no credit is allowed"."""
     joint = w.filing == JOINT
-    if w.children == 0:
-        return $26_214 if joint else $19_104
-    elif w.children == 1:
-        return $57_554 if joint else $50_434
-    elif w.children == 2:
-        return $64_430 if joint else $57_310
-    else:
-        return $68_675 if joint else $61_555
+    match w.children:
+        case 0: return $26_214 if joint else $19_104
+        case 1: return $57_554 if joint else $50_434
+        case 2: return $64_430 if joint else $57_310
+        case _: return $68_675 if joint else $61_555
 
 
 def earn_more(w: Worker, earned: Money, investment: Money) -> Worker:

@@ -161,13 +161,14 @@ impl Stmt {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Case {
-    pub pattern: Pattern,
+    pub patterns: Vec<Pattern>,
     pub body: Vec<Stmt>,
     pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pattern {
+    Int(String, Span),
     /// `_`
     Wildcard(Span),
     /// `None`

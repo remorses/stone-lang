@@ -126,7 +126,7 @@
     },
     "operators": {
       "name": "keyword.operator.stone",
-      "match": "->|\\*\\*|==|!=|<=|>=|[+\\-*/=<>]"
+      "match": "->|\\*\\*|==|!=|<=|>=|[+\\-*/=<>|]"
     },
     "punctuation": {
       "name": "punctuation.separator.stone",

@@ -18,7 +18,7 @@ def standard_deduction(f: Filing) -> Money:
             return $30_000
         case HEAD_OF_HOUSEHOLD:
             return $22_500
-        case _:
+        case SINGLE | MARRIED_SEPARATE:
             return $15_000
 
 def household_income(r: Return) -> Money:

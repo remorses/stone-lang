@@ -2,12 +2,12 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Exhaustive pattern matching with match"
 sidebarTitle: Pattern matching
-description: "Branch exhaustively over enums and Optional values in Stone with match and case so missing variants are caught at compile time."
+description: "Group enum variants and integer literals with case alternatives, unwrap optional values and catch missing or overlapping cases at compile time."
 icon: "lucide:git-branch"
 prompt: |
   Write the Pattern matching guide from @/docs/spec.md section 4, @/src/typeck.rs,
   and @/website/snippets/match_expr/filing.stone. Explain exhaustive match on enums
-  and Optional values, binding unwrapped values, wildcards, and compile-time coverage errors.
+  and Optional values, integer tables, alternatives, wildcards, and compile-time coverage errors.
 ---
 
 Stone's **`match` statement** forces every enum variant and every `Optional[T]` case to be handled at **compile time**. If you add a new variant to an enum later, every incomplete `match` fails to compile with a `[match]` error naming the missing cases.
@@ -33,7 +33,7 @@ def standard_deduction(f: Filing) -> Money:
             return $30_000
         case HEAD_OF_HOUSEHOLD:
             return $22_500
-        case _:
+        case SINGLE | MARRIED_SEPARATE:
             return $15_000
 
 def household_income(r: Return) -> Money:
@@ -67,7 +67,7 @@ stone run filing.stone taxable_income --input filing.single.json
 
 ## Matching on enums
 
-Match an enum value against **bare variant names** (`case JOINT:`), **qualified names** (`case Filing.JOINT:`), or the **wildcard** (`case _:`).
+Use **`|`** when variants share a result. `case SINGLE | MARRIED_SEPARATE:` gives both filing statuses the same deduction. If a later case lists `Filing.SINGLE` again, Stone rejects the overlap even if the case also lists a new variant.
 
 - One simple statement may appear on the same line after `:`: `case _: return $15_000`.
 - When two enums in scope share a variant name, qualify it (`case Filing.JOINT:`) to remove ambiguity.
@@ -78,6 +78,22 @@ Match an enum value against **bare variant names** (`case JOINT:`), **qualified 
 When writing a statute with a small enum, list **every variant explicitly** instead of using `case _:`. If an amendment adds a new enum variant later, the compiler shows every function that needs review.
 </Tip>
 </Aside>
+
+## Integer tables
+
+Match **integer literals** when the table has a row for each count. Here are the 2025 EITC phaseout thresholds for a single filer:
+
+```stone
+def phaseout_end(children: Int) -> Money:
+    assume children >= 0
+    match children:
+        case 0: return $19_104
+        case 1: return $50_434
+        case 2: return $57_310
+        case _: return $61_555
+```
+
+An `Int` match always needs a **final wildcard**, even with an `assume` bound. You can group integers (`case 1 | 2:`) or use negative values (`case -1:`).
 
 ## Unwrapping `Optional[T]`
 
@@ -98,6 +114,9 @@ Inside `case s:`, `s` has type `Spouse` (not `Optional[Spouse]`), so `s.income` 
 | Scrutinee type | Allowed `case` patterns               |
 | -------------- | ------------------------------------- |
 | `Enum`         | `VARIANT`, `EnumName.VARIANT`, `_`    |
+| `Int`          | Integer literals, then `_`            |
 | `Optional[T]`  | `None`, `name` (binds inner `T`), `_` |
+
+Use **`|`** only between enum variants or between integers. Keep `_`, `None` and optional bindings in separate cases.
 
 `match` and `case` are **soft keywords**: you can still name a parameter `case: Case` or `match: Bool` without a syntax error.

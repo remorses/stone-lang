@@ -476,16 +476,16 @@ fn match_optional_and_enum() {
         scrutinee: local(0, opt(Type::Int)),
         span: Span::default(),
         arms: vec![
-            Arm { pat: Pat::None, body: vec![ret(int(0))], span: Span::default() },
+            Arm { patterns: vec![Pat::None], body: vec![ret(int(0))], span: Span::default() },
             Arm {
-                pat: Pat::Some(LocalId(2)),
+                patterns: vec![Pat::Some(LocalId(2))],
                 span: Span::default(),
                 body: vec![Stmt::Match {
                     scrutinee: local(1, Type::Enum(filing)),
                     span: Span::default(),
                     arms: vec![
-                        Arm { pat: Pat::Variant(filing, 0), body: vec![ret(bin(Mul, local(2, Type::Int), int(2)))], span: Span::default() },
-                        Arm { pat: Pat::Wildcard, body: vec![ret(local(2, Type::Int))], span: Span::default() },
+                        Arm { patterns: vec![Pat::Variant(filing, 0)], body: vec![ret(bin(Mul, local(2, Type::Int), int(2)))], span: Span::default() },
+                        Arm { patterns: vec![Pat::Wildcard], body: vec![ret(local(2, Type::Int))], span: Span::default() },
                     ],
                 }],
             },

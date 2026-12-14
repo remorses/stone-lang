@@ -17,6 +17,8 @@ Guided by comparing Stone v0.2 with Catala (`clerk test`, error messages on asse
 
 ## Next (v0.3+ / v0.4)
 
+**Done: `match` alternatives and integer literals.** Group enum variants in Title VII and CCNL tables. Match child counts in the EITC table. Check every alternative for overlap and require a fallback for `Int`.
+
 **Done: [Codex](../library/README.md).** Ship reusable law modules in the binary, with offline imports, source inspection and suggestions for misspelled paths.
 
 6. **Duration and Period types with ambiguous-date findings.** First-class `Duration` / `Period` units (calendar days, months, work days) and calendar-ambiguity findings when month-end clamping (`add_months(jan_31, 1)`) affects a legal deadline.

@@ -21,11 +21,9 @@ def prova_massima(l: Level) -> Durata:
     rule "art. 121":
         "Il periodo indicato per Quadri e Primo livello deve essere computato in giorni di calendario. I giorni indicati per i restanti livelli devono intendersi di lavoro effettivo."
         match l:
-            case QUADRO: return Durata(amount=6, unit=CALENDAR_MONTHS)
-            case I: return Durata(amount=6, unit=CALENDAR_MONTHS)
-            case VI: return Durata(amount=45, unit=WORK_DAYS)
-            case VII: return Durata(amount=45, unit=WORK_DAYS)
-            case _: return Durata(amount=60, unit=WORK_DAYS)
+            case QUADRO | I: return Durata(amount=6, unit=CALENDAR_MONTHS)
+            case VI | VII: return Durata(amount=45, unit=WORK_DAYS)
+            case II | III | IV | V: return Durata(amount=60, unit=WORK_DAYS)
 
 
 class Fascia(Enum):
@@ -48,14 +46,10 @@ def fascia(hire: Date, on: Date) -> Fascia:
 
 def per_gruppo(l: Level, q_i: Int, ii_iii: Int, iv_v: Int, vi_vii: Int) -> Int:
     match l:
-        case QUADRO: return q_i
-        case I: return q_i
-        case II: return ii_iii
-        case III: return ii_iii
-        case IV: return iv_v
-        case V: return iv_v
-        case VI: return vi_vii
-        case VII: return vi_vii
+        case QUADRO | I: return q_i
+        case II | III: return ii_iii
+        case IV | V: return iv_v
+        case VI | VII: return vi_vii
 
 
 def preavviso_licenziamento(l: Level, f: Fascia) -> Int:

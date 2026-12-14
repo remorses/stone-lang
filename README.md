@@ -272,7 +272,7 @@ Today there are 8 packs: Italian tax, civil, and penal and administrative law; U
 | Facts | `class Taxpayer:` with typed fields |
 | Law | `def salt_cap(t: Taxpayer, year: Int) -> Money:` |
 | Legal case | `rule "(7)(A)(iii)" if 2026 < year < 2030, beats "(7)(A)(iv)":` |
-| Exhaustive choice | `match c.sale: case None: ... case s: ...` |
+| Exhaustive choice | `match` on enums, `Int` or `Optional`. Group alternatives with `case RACE \| COLOR:` |
 | Duty | `return must(c, "notify the authority", by=deadline, else_=fine)` |
 | Property | `@check def name(a: Taxpayer): assume ...; assert ...` |
 | State machine | `@invariant(init=init, step=step) def name(s: State): assert ...` |

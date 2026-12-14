@@ -35,6 +35,41 @@ fn check(src: &str) -> String {
     format!("{}\n{}", render_findings(&a.findings), c.sources.render(&a.diagnostics))
 }
 
+#[test]
+fn match_alternatives_and_integer_tables() {
+    let src = r#"
+class Filing(Enum):
+    SINGLE
+    SEPARATE
+    JOINT
+
+def rate(f: Filing, children: Int) -> Int:
+    match f:
+        case SINGLE | Filing.SEPARATE:
+            match children:
+                case -1 | 0: return 10
+                case _: return 20
+        case JOINT: return 30
+
+@check
+def table(f: Filing, n: Int):
+    assert rate(f, n) == (30 if f == JOINT else (10 if -1 <= n <= 0 else 20))
+"#;
+    assert_eq!(run(src, "rate", json!({"f":"SEPARATE","children":0})), "10");
+    insta::assert_snapshot!(check(src), @"check law.table check: proved");
+    for (before, after, error) in [
+        ("case JOINT:", "case SEPARATE | JOINT:", "unreachable case"),
+        (" | Filing.SEPARATE", "", "does not cover `Filing.SEPARATE`"),
+        ("-1 | 0", "0 | -0", "unreachable case"),
+        ("case _: return 20", "case 1: return 20", "case _:"),
+        ("SINGLE | Filing.SEPARATE", "SINGLE | _", "wildcard"),
+        ("-1 | 0", "SINGLE", "integer"),
+    ] {
+        let report = ir(&src.replace(before, after));
+        assert!(report.contains(error), "{report}");
+    }
+}
+
 // ------------------------------------------------------------------------------ syntax
 
 #[test]

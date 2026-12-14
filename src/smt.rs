@@ -2073,7 +2073,8 @@ impl<'p> Ctx<'p> {
                 let mut branches = Vec::new();
                 for arm in arms {
                     self.frame().env = env0.clone();
-                    let hit = self.pattern(&arm.pat, &v);
+                    let hits: Vec<_> = arm.patterns.iter().map(|pat| self.pattern(pat, &v)).collect();
+                    let hit = self.t.or(hits);
                     let not_taken = self.t.not(taken);
                     let g = self.t.and([not_taken, hit]);
                     self.path = self.t.and([p, g]);
@@ -2158,6 +2159,10 @@ impl<'p> Ctx<'p> {
     fn pattern(&mut self, pat: &Pat, v: &Val) -> TermId {
         match (pat, v) {
             (Pat::Wildcard, _) => self.tt(),
+            (Pat::Int(n), Val::Prim(t)) => {
+                let i = self.t.int(n.clone());
+                self.t.eq(*t, i)
+            }
             (Pat::Variant(_, i), Val::Prim(t)) => {
                 let i = self.t.int(*i);
                 self.t.eq(*t, i)

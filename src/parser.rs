@@ -604,10 +604,13 @@ impl Parser<'_> {
         if self.open_block() {
             self.block_lines(|p| {
                 let case = p.expect(T::Case, "`case`")?;
-                let pattern = p.pattern()?;
+                let mut patterns = vec![p.pattern()?];
+                while p.eat(T::Pipe) {
+                    patterns.push(p.pattern()?);
+                }
                 p.expect(T::Colon, "`:`")?;
                 let body = p.block()?;
-                cases.push(Case { pattern, body, span: p.span_from(case) });
+                cases.push(Case { patterns, body, span: p.span_from(case) });
                 Ok(())
             });
         }
@@ -616,6 +619,12 @@ impl Parser<'_> {
 
     fn pattern(&mut self) -> PResult<Pattern> {
         match self.kind() {
+            T::Minus | T::Int => {
+                let start = self.tok().span;
+                let sign = if self.eat(T::Minus) { "-" } else { "" };
+                let digits = self.expect(T::Int, "an integer")?;
+                Ok(Pattern::Int(format!("{sign}{}", self.text(digits).replace('_', "")), self.span_from(start)))
+            }
             T::None => Ok(Pattern::None(self.bump().span)),
             _ if self.at_name() => {
                 let first = self.ident("a pattern")?;
@@ -628,7 +637,7 @@ impl Parser<'_> {
                 }
                 Ok(Pattern::Path(path))
             }
-            _ => Err(self.expected("a pattern (`_`, `None`, a name or `Enum.VARIANT`)")),
+            _ => Err(self.expected("a pattern (`_`, `None`, an integer, a name or `Enum.VARIANT`)")),
         }
     }
 
@@ -1077,7 +1086,7 @@ fn dump_stmts(out: &mut String, depth: usize, stmts: &[Stmt]) {
             Stmt::Match { scrutinee, cases, .. } => {
                 line(out, depth, format!("match {}", expr(scrutinee)));
                 for c in cases {
-                    line(out, depth + 1, format!("case {}", pattern(&c.pattern)));
+                    line(out, depth + 1, format!("case {}", c.patterns.iter().map(pattern).collect::<Vec<_>>().join(" | ")));
                     dump_stmts(out, depth + 2, &c.body);
                 }
             }
@@ -1132,6 +1141,7 @@ fn ty(t: &TypeExpr) -> String {
 
 fn pattern(p: &Pattern) -> String {
     match p {
+        Pattern::Int(n, _) => n.clone(),
         Pattern::Wildcard(_) => "_".into(),
         Pattern::None(_) => "None".into(),
         Pattern::Name(i) => i.name.clone(),

@@ -300,13 +300,14 @@ pub enum Stmt {
 
 #[derive(Debug, Clone)]
 pub struct Arm {
-    pub pat: Pat,
+    pub patterns: Vec<Pat>,
     pub body: Block,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pat {
+    Int(BigInt),
     Variant(EnumId, u32),
     None,
     /// Matches a non-`None` optional and binds its inner value.

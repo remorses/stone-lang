@@ -20,6 +20,8 @@ pub fn parse(src: &str, file: FileId) -> (Module, Vec<Diagnostic>) {
 
 /// Deeper nesting of blocks, expressions or types is a syntax error (keeps recursion off the stack limit).
 const MAX_DEPTH: u32 = 64;
+/// Maximum left-associative binary, postfix or `elif` chain length (each builds a linked spine in AST/IR).
+const MAX_CHAIN: u32 = 256;
 
 /// The error is already in `Parser::diags` (or in the lexer's diagnostics for `Unknown` tokens).
 struct Failed;
@@ -581,6 +583,9 @@ impl Parser<'_> {
         let start = self.bump().span;
         let mut branches = Vec::new();
         loop {
+            if branches.len() as u32 >= MAX_CHAIN {
+                return Err(self.error_here("too deeply nested"));
+            }
             let cond = self.expr()?;
             self.expect(T::Colon, "`:`")?;
             branches.push((cond, self.block()?));
@@ -708,6 +713,7 @@ impl Parser<'_> {
                 return p.lambda_expr();
             }
             let mut lhs = p.prefix()?;
+            let mut chain = 0u32;
             loop {
                 let prec = match p.kind() {
                     T::If => Prec::IfElse,
@@ -722,6 +728,10 @@ impl Parser<'_> {
                 };
                 if prec <= min {
                     break;
+                }
+                chain += 1;
+                if chain > MAX_CHAIN {
+                    return Err(p.error_here("too deeply nested"));
                 }
                 if let Some(op) = p.cmp_op() {
                     // `a < b <= c` is one chain, not nested comparisons.
@@ -793,18 +803,31 @@ impl Parser<'_> {
     }
 
     fn postfix(&mut self, mut expr: Expr) -> PResult<Expr> {
+        let mut chain = 0u32;
         loop {
             let start = expr.span;
             let kind = match self.kind() {
                 T::LParen => {
+                    chain += 1;
+                    if chain > MAX_CHAIN {
+                        return Err(self.error_here("too deeply nested"));
+                    }
                     self.bump();
                     ExprKind::Call { func: Box::new(expr), args: self.call_args()? }
                 }
                 T::Dot => {
+                    chain += 1;
+                    if chain > MAX_CHAIN {
+                        return Err(self.error_here("too deeply nested"));
+                    }
                     self.bump();
                     ExprKind::Attr { base: Box::new(expr), attr: self.ident("an attribute name")? }
                 }
                 T::LBracket => {
+                    chain += 1;
+                    if chain > MAX_CHAIN {
+                        return Err(self.error_here("too deeply nested"));
+                    }
                     self.bump();
                     let index = self.expr()?;
                     self.expect(T::RBracket, "`]`")?;

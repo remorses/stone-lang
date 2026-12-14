@@ -88,7 +88,18 @@ pub fn module_path(root: &Path, file: &Path) -> String {
     match rel {
         Some(rel) => {
             let rel = rel.with_extension("");
-            rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join(".")
+            let mut parts: Vec<String> = Vec::new();
+            for c in rel.components() {
+                match c {
+                    std::path::Component::CurDir => {}
+                    std::path::Component::ParentDir => {
+                        parts.pop();
+                    }
+                    std::path::Component::Normal(s) => parts.push(s.to_string_lossy().into_owned()),
+                    std::path::Component::RootDir | std::path::Component::Prefix(_) => {}
+                }
+            }
+            parts.join(".")
         }
         None => file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     }
@@ -249,14 +260,20 @@ fn amendment_targets(module: &ast::Module) -> Vec<(String, Span)> {
     targets
 }
 
-fn dotted(e: &ast::Expr) -> Option<Vec<String>> {
-    match &e.kind {
-        ast::ExprKind::Name(id) => Some(vec![id.name.clone()]),
-        ast::ExprKind::Attr { base, attr } => {
-            let mut parts = dotted(base)?;
-            parts.push(attr.name.clone());
-            Some(parts)
+fn dotted(mut e: &ast::Expr) -> Option<Vec<String>> {
+    let mut parts = Vec::new();
+    loop {
+        match &e.kind {
+            ast::ExprKind::Name(id) => {
+                parts.push(id.name.clone());
+                parts.reverse();
+                return Some(parts);
+            }
+            ast::ExprKind::Attr { base, attr } => {
+                parts.push(attr.name.clone());
+                e = base;
+            }
+            _ => return None,
         }
-        _ => None,
     }
 }

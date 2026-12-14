@@ -814,7 +814,9 @@ impl Solver<'_> {
             span.record("source", "z3");
             let started = std::time::Instant::now();
             let output = smt::run_script(script, options.rlimit, options.solver_exe.as_deref());
-            let timed_out = options.timeout_ms > 0 && started.elapsed() >= std::time::Duration::from_millis(options.timeout_ms as u64);
+            let wall_timed_out = options.timeout_ms > 0 && started.elapsed() >= std::time::Duration::from_millis(options.timeout_ms as u64);
+            let solver_timed_out = output.as_deref().is_ok_and(|s| s.contains("timeout"));
+            let timed_out = wall_timed_out || solver_timed_out;
             let rlimit = output.as_deref().ok().and_then(smt::rlimit_used).unwrap_or(options.rlimit as u64);
             let record = Record { key, output, timed_out, rlimit };
             if let Some(dir) = &options.cache
@@ -837,7 +839,9 @@ fn read_cached(dir: &std::path::Path, key: &str) -> Option<Record> {
 
 /// Write to a temporary file, then rename: parallel runs never read half a record.
 fn write_cached(dir: &std::path::Path, record: &Record) {
-    let tmp = dir.join(format!("{}.{}.tmp", record.key, std::process::id()));
+    static NEXT_TMP: AtomicUsize = AtomicUsize::new(0);
+    let seq = NEXT_TMP.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!("{}.{}.{seq}.tmp", record.key, std::process::id()));
     let written = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&tmp, record.to_json().to_string()));
     if written.is_ok() {
         let _ = std::fs::rename(&tmp, dir.join(format!("{}.json", record.key)));

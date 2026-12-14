@@ -27,7 +27,7 @@ pub(crate) fn decimal_scale(digits: i64, percent: bool) -> BigRational {
     if digits < 0 { scale.recip() } else { scale }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug)]
 pub enum Value {
     Bool(bool),
     Int(BigInt),
@@ -41,10 +41,71 @@ pub enum Value {
     /// `Optional[T]`: `Opt(None)` is `None`.
     Opt(Option<Box<Value>>),
     List(Vec<Value>),
-    /// Insertion order kept; keys are unique.
+    /// Insertion order kept; keys are unique. Equality is order-independent.
     Dict(Vec<(Value, Value)>),
     Norm(Box<NormValue>),
     Unit,
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::Num(a), Value::Num(b)) => a == b,
+            (Value::Text(a), Value::Text(b)) => a == b,
+            (Value::Date(a), Value::Date(b)) => a == b,
+            (Value::Enum(i1, v1), Value::Enum(i2, v2)) => i1 == i2 && v1 == v2,
+            (Value::Record(i1, f1), Value::Record(i2, f2)) => i1 == i2 && f1 == f2,
+            (Value::Opt(a), Value::Opt(b)) => a == b,
+            (Value::List(a), Value::List(b)) => a == b,
+            (Value::Dict(a), Value::Dict(b)) => {
+                a.len() == b.len() && a.iter().all(|(k, v)| b.iter().any(|(k2, v2)| k == k2 && v == v2))
+            }
+            (Value::Norm(a), Value::Norm(b)) => a == b,
+            (Value::Unit, Value::Unit) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Value {}
+
+impl std::hash::Hash for Value {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        use std::hash::Hasher;
+        std::mem::discriminant(self).hash(state);
+        match self {
+            Value::Bool(b) => b.hash(state),
+            Value::Int(n) => n.hash(state),
+            Value::Num(r) => r.hash(state),
+            Value::Text(s) => s.hash(state),
+            Value::Date(d) => d.hash(state),
+            Value::Enum(id, v) => {
+                id.hash(state);
+                v.hash(state);
+            }
+            Value::Record(id, fields) => {
+                id.hash(state);
+                fields.hash(state);
+            }
+            Value::Opt(o) => o.hash(state),
+            Value::List(xs) => xs.hash(state),
+            Value::Dict(pairs) => {
+                pairs.len().hash(state);
+                // Order-independent hash matching order-independent `PartialEq`.
+                let mut acc = 0u64;
+                for pair in pairs {
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    pair.hash(&mut h);
+                    acc = acc.wrapping_add(h.finish());
+                }
+                acc.hash(state);
+            }
+            Value::Norm(n) => n.hash(state),
+            Value::Unit => {}
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

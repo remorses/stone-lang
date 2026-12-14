@@ -1340,9 +1340,18 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
             }
             MVal::Num(num(0)? / d)
         }
-        Op::IntDiv => MVal::Num((num(0)? / num(1)?).floor()),
+        Op::IntDiv => {
+            let d = num(1)?;
+            if d.is_zero() {
+                return None;
+            }
+            MVal::Num((num(0)? / d).floor())
+        }
         Op::Mod => {
             let (a, d) = (num(0)?, num(1)?);
+            if d.is_zero() {
+                return None;
+            }
             MVal::Num(&a - (&a / &d).floor() * d)
         }
         Op::Lt => MVal::Bool(num(0)? < num(1)?),
@@ -1360,13 +1369,23 @@ fn apply(op: Op, vals: &[Option<MVal>]) -> Option<MVal> {
 // Symbolic values
 // ---------------------------------------------------------------------------------------------
 
+/// Symbolic representation of `NormValue.who` or `NormValue.consequence`, which may hold any Stone type.
+#[derive(Clone, Debug)]
+pub enum SymNormField {
+    Absent,
+    Known(Type, Val),
+    Unknown,
+}
+
 #[derive(Clone, Debug)]
 pub struct SymNorm {
     /// 0 = must, 1 = may, 2 = must_not
     pub kind: TermId,
+    pub who: SymNormField,
     pub action: TermId,
     pub by_some: TermId,
     pub by_val: TermId,
+    pub consequence: SymNormField,
     /// 0 = pending, 1 = fulfilled, 2 = breached, 3 = excused
     pub status: TermId,
 }
@@ -1933,7 +1952,9 @@ pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -
         let no_saved_err = cx.t.not(saved_err);
         let hyp_path = cx.t.and([saved_path, no_saved_err]);
         cx.scoped(hyp_path, &Type::Unit, |cx| cx.block(&inv.body));
-        let hyp_failed = cx.t.or(cx.sites[sites_len..].iter().map(|s| s.guard));
+        // Use `cx.err` (not un-weakened `cx.sites`) so tentative errors inside `!exact`
+        // aggregates stay weakened with `maybe` and never exclude valid pre-states.
+        let hyp_failed = cx.err;
         cx.sites.truncate(sites_len);
         cx.groups.truncate(groups_len);
         cx.path = saved_path;
@@ -2114,9 +2135,14 @@ impl<'p> Ctx<'p> {
         self.t.bool(false)
     }
 
-    /// Sites and groups are recorded only for the analyzed function's own body.
+    /// Number of inlined callee function frames above the root frame (record invariant frames do not add a call level).
+    fn call_depth(&self) -> usize {
+        self.frames.iter().skip(1).filter(|f| f.func.is_some()).count()
+    }
+
+    /// Sites and groups are recorded only for the analyzed function's own body (and record invariants checked directly inside it).
     fn root(&self) -> bool {
-        self.frames.len() == 1 && self.in_const == 0
+        self.call_depth() == 0 && self.in_const == 0
     }
 
     fn checking(&self) -> bool {
@@ -2171,8 +2197,12 @@ impl<'p> Ctx<'p> {
     }
 
     fn fresh(&mut self, ty: &Type) -> Val {
+        let present = self.live();
+        self.fresh_under(present, ty)
+    }
+
+    fn fresh_under(&mut self, present: TermId, ty: &Type) -> Val {
         self.fresh += 1;
-        let present = self.tt();
         Val::Input(Arc::new(Input { name: format!("!{}", self.fresh), args: vec![], ty: ty.clone(), present }))
     }
 
@@ -2386,8 +2416,9 @@ impl<'p> Ctx<'p> {
             Stmt::Assume { cond, message, span } => {
                 let before = self.err;
                 let is_guard = self.frames.last().is_some_and(|f| f.assume_as_guard);
+                let depth = self.call_depth();
                 let record_pre = !is_guard
-                    && (self.frames.len() == 2 || (self.frames.len() > 2 && self.checking()))
+                    && (depth == 1 || (depth > 1 && self.checking()))
                     && self.in_const == 0
                     && self.frames.last().and_then(|f| f.func).is_some();
                 let (c, cond_ex) = if record_pre {
@@ -2438,7 +2469,7 @@ impl<'p> Ctx<'p> {
                             invariant: None,
                             message: msg,
                             guard: failed,
-                            report: self.frames.len() == 2,
+                            report: depth == 1,
                             detail,
                         });
                     }
@@ -3049,9 +3080,10 @@ impl<'p> Ctx<'p> {
         if !self.consts_running.insert(id) {
             return self.unknown(ty, "a constant that depends on itself");
         }
-        let (path, err) = (self.path, self.err);
+        let (path, err, tentative) = (self.path, self.err, self.tentative);
         self.path = self.tt();
         self.err = self.ff();
+        self.tentative = 0;
         // Constant comprehensions number locals from zero, independently of the caller.
         let env = std::mem::take(&mut self.frame().env);
         self.in_const += 1;
@@ -3062,8 +3094,7 @@ impl<'p> Ctx<'p> {
         let e = self.err;
         self.in_const -= 1;
         self.frame().env = env;
-        self.path = path;
-        self.err = err;
+        (self.path, self.err, self.tentative) = (path, err, tentative);
         self.consts_running.remove(&id);
         self.consts.insert(id, (v.clone(), e));
         self.constant_error(id, e);
@@ -3141,6 +3172,8 @@ impl<'p> Ctx<'p> {
             return;
         }
         let saved = (self.path, self.err, self.tentative);
+        let sites_len = self.sites.len();
+        let groups_len = self.groups.len();
         self.path = self.tt();
         self.err = self.ff();
         self.tentative = 0;
@@ -3151,6 +3184,8 @@ impl<'p> Ctx<'p> {
         holds.push(self.t.not(self.err));
         self.scopes.pop();
         self.invariant_depth -= 1;
+        self.sites.truncate(sites_len);
+        self.groups.truncate(groups_len);
         (self.path, self.err, self.tentative) = saved;
         // Only where the input exists: no record may satisfy the invariant (`d > today()` on the
         // last day of the range), yet an absent optional or an empty list is still a valid fact.
@@ -3452,7 +3487,8 @@ impl<'p> Ctx<'p> {
                         rhs_ty: rhs.ty.clone(),
                     },
                 );
-                self.t.div(a, b)
+                let q = self.t.div(a, b);
+                self.t.ite(is_zero, zero, q)
             }
             _ => {
                 let r = match op {
@@ -3499,8 +3535,10 @@ impl<'p> Ctx<'p> {
                 let beyond = self.t.lt(k, n);
                 self.approx(beyond, &format!("lists longer than {cap} items"));
                 if let Type::List(elem) = ty {
+                    let live = self.live();
+                    let present = self.t.and([live, beyond]);
                     for slot in &mut items[cap..] {
-                        let u = self.fresh(elem);
+                        let u = self.fresh_under(present, elem);
                         *slot = self.merge(beyond, u, slot.clone());
                     }
                 }
@@ -3556,7 +3594,9 @@ impl<'p> Ctx<'p> {
                     let beyond = self.t.le(k, i);
                     let reason = format!("lists longer than {} items", self.cfg.list_items);
                     self.approx(beyond, &reason);
-                    let u = self.fresh(ty);
+                    let live = self.live();
+                    let present = self.t.and([live, beyond]);
+                    let u = self.fresh_under(present, ty);
                     v = self.merge(beyond, u, v);
                 }
                 v
@@ -3601,6 +3641,12 @@ impl<'p> Ctx<'p> {
                     // An input dict has only fact dates as keys; `key` itself may be computed.
                     let fact = self.days_between(key, value::FACT_MIN_DATE, value::FACT_MAX_DATE);
                     has = self.t.and([has, fact]);
+                } else if *kty == Type::Money && !name.starts_with('!') {
+                    // An input dict has only whole-cent Money keys; `key` itself may be computed.
+                    let hundred = self.t.real(BigRational::from_integer(value::CENTS.into()));
+                    let scaled = self.t.mul(key, hundred);
+                    let whole_cent = self.t.is_whole(scaled);
+                    has = self.t.and([has, whole_cent]);
                 }
                 self.lookups.push(Lookup { dict: name.clone(), args: args.clone(), key, has });
                 let present = self.t.and([*present, has]);
@@ -3633,8 +3679,37 @@ impl<'p> Ctx<'p> {
                 let len = self.t.int(keys.len());
                 (len, Arc::new(keys.into_iter().map(Val::Prim).collect()), true)
             }
+            (Val::Dict(d), None) if matches!(&*d, Dict::Entries(es) if es.len() == 1) => {
+                let Dict::Entries(es) = &*d else { unreachable!() };
+                (self.t.int(1), Arc::new(vec![Val::Prim(es[0].0)]), true)
+            }
+            (Val::Dict(d), None) => {
+                let len = self.fresh_prim(&Type::Int);
+                if let Dict::Entries(es) = &*d
+                    && !es.is_empty()
+                {
+                    let one = self.t.int(1);
+                    let hi = self.t.int(es.len());
+                    let lo_ax = self.t.le(one, len);
+                    let hi_ax = self.t.le(len, hi);
+                    let ax = self.t.and([lo_ax, hi_ax]);
+                    self.axioms.push(ax);
+                } else {
+                    let zero = self.t.int(0);
+                    let nonneg = self.t.le(zero, len);
+                    self.axioms.push(nonneg);
+                }
+                let tt = self.tt();
+                self.approx(tt, &past_reason);
+                (len, Arc::new(vec![]), false)
+            }
             _ => {
                 let len = self.fresh_prim(&Type::Int);
+                let zero = self.t.int(0);
+                let nonneg = self.t.le(zero, len);
+                self.axioms.push(nonneg);
+                let tt = self.tt();
+                self.approx(tt, &past_reason);
                 (len, Arc::new(vec![]), false)
             }
         };
@@ -3854,8 +3929,10 @@ impl<'p> Ctx<'p> {
             if agg == Agg::Collect {
                 let u = self.fresh_prim(&Type::Int);
                 acc = self.t.ite(reached, u, acc);
+                let live = self.live();
+                let present = self.t.and([live, reached]);
                 for slot in &mut collected {
-                    let u = self.fresh(&elem.ty);
+                    let u = self.fresh_under(present, &elem.ty);
                     *slot = self.merge(reached, u, slot.clone());
                 }
             } else {
@@ -3928,7 +4005,9 @@ impl<'p> Ctx<'p> {
             }
             self.tentative -= 1;
             self.path = p;
-            let u = self.fresh(ty);
+            let live = self.live();
+            let present = self.t.and([live, reached]);
+            let u = self.fresh_under(present, ty);
             result = self.merge(reached, u, result);
         }
         if default.is_none() {
@@ -3978,7 +4057,9 @@ impl<'p> Ctx<'p> {
             let op = if is_max { "max" } else { "min" };
             self.fail_detail(ErrorKind::Empty, span, maybe_empty, SiteDetail::Empty { op, filtered: false, source_len: Some(len) });
             self.tentative -= 1;
-            let u = self.fresh(ty);
+            let live = self.live();
+            let present = self.t.and([live, beyond]);
+            let u = self.fresh_under(present, ty);
             best_val = self.merge(beyond, u, best_val);
         }
         let nf = self.t.not(found);
@@ -4055,8 +4136,10 @@ impl<'p> Ctx<'p> {
         }
         let mut out_items: Vec<Val> = slots.into_iter().map(|(_, _, x)| x).collect();
         if !exact {
+            let live = self.live();
+            let present = self.t.and([live, beyond]);
             for slot in &mut out_items {
-                let u = self.fresh(&elem_ty);
+                let u = self.fresh_under(present, &elem_ty);
                 *slot = self.merge(beyond, u, slot.clone());
             }
         }
@@ -4090,7 +4173,9 @@ impl<'p> Ctx<'p> {
             self.expr(body);
             self.tentative -= 1;
             self.path = p;
-            let u = self.fresh(ty);
+            let live = self.live();
+            let present = self.t.and([live, beyond]);
+            let u = self.fresh_under(present, ty);
             val = self.merge(beyond, u, val);
         }
         val
@@ -4201,10 +4286,10 @@ impl<'p> Ctx<'p> {
                 }
             }
             Builtin::Must | Builtin::May | Builtin::MustNot => {
-                // Evaluate `who` and `else_` so any errors inside them are still checked.
-                if let Some(who) = args.first() {
-                    self.expr(who);
-                }
+                let who = match args.first() {
+                    Some(w) => SymNormField::Known(w.ty.clone(), self.expr(w)),
+                    None => SymNormField::Absent,
+                };
                 let action = match args.get(1) {
                     Some(a) => self.prim(a),
                     None => self.t.str(""),
@@ -4226,16 +4311,17 @@ impl<'p> Ctx<'p> {
                     }
                     None => (self.ff(), self.t.int(0)),
                 };
-                if let Some(else_) = args.get(3) {
-                    self.expr(else_);
-                }
+                let consequence = match args.get(3) {
+                    Some(e) => SymNormField::Known(e.ty.clone(), self.expr(e)),
+                    None => SymNormField::Absent,
+                };
                 let kind = self.t.int(match op {
                     Builtin::Must => 0,
                     Builtin::May => 1,
                     _ => 2,
                 });
                 let status = self.t.int(0);
-                return Val::Norm(Arc::new(SymNorm { kind, action, by_some, by_val, status }));
+                return Val::Norm(Arc::new(SymNorm { kind, who, action, by_some, by_val, consequence, status }));
             }
             Builtin::Fulfill | Builtin::Breach | Builtin::Excuse => {
                 let n = self.norm_of(args.first());
@@ -4672,7 +4758,15 @@ impl<'p> Ctx<'p> {
                 let s_hi = self.t.lt(status, four);
                 let s_ax = self.t.and([s_lo, s_hi]);
                 self.axioms.push(s_ax);
-                Val::Norm(Arc::new(SymNorm { kind, action, by_some, by_val, status }))
+                Val::Norm(Arc::new(SymNorm {
+                    kind,
+                    who: SymNormField::Unknown,
+                    action,
+                    by_some,
+                    by_val,
+                    consequence: SymNormField::Unknown,
+                    status,
+                }))
             }
             _ => Val::Prim(self.leaf(name, args, ty)),
         }
@@ -4729,13 +4823,26 @@ impl<'p> Ctx<'p> {
                 Val::List { len, items: Arc::new(items), exact }
             }
             (Val::Dict(x), Val::Dict(y)) => Val::Dict(Arc::new(Dict::Ite(c, x, y))),
-            (Val::Norm(x), Val::Norm(y)) => Val::Norm(Arc::new(SymNorm {
-                kind: self.t.ite(c, x.kind, y.kind),
-                action: self.t.ite(c, x.action, y.action),
-                by_some: self.t.ite(c, x.by_some, y.by_some),
-                by_val: self.t.ite(c, x.by_val, y.by_val),
-                status: self.t.ite(c, x.status, y.status),
-            })),
+            (Val::Norm(x), Val::Norm(y)) => {
+                let merge_field = |cx: &mut Self, a: &SymNormField, b: &SymNormField| match (a, b) {
+                    (SymNormField::Absent, SymNormField::Absent) => SymNormField::Absent,
+                    (SymNormField::Known(t1, v1), SymNormField::Known(t2, v2)) if t1 == t2 => {
+                        SymNormField::Known(t1.clone(), cx.merge(c, v1.clone(), v2.clone()))
+                    }
+                    _ => SymNormField::Unknown,
+                };
+                let who = merge_field(self, &x.who, &y.who);
+                let consequence = merge_field(self, &x.consequence, &y.consequence);
+                Val::Norm(Arc::new(SymNorm {
+                    kind: self.t.ite(c, x.kind, y.kind),
+                    who,
+                    action: self.t.ite(c, x.action, y.action),
+                    by_some: self.t.ite(c, x.by_some, y.by_some),
+                    by_val: self.t.ite(c, x.by_val, y.by_val),
+                    consequence,
+                    status: self.t.ite(c, x.status, y.status),
+                }))
+            }
             // Unit, or shapes the type checker rules out.
             (a, _) => a,
         }
@@ -4823,10 +4930,40 @@ impl<'p> Ctx<'p> {
                 self.t.and(eqs)
             }
             (Val::Unit, Val::Unit) => self.tt(),
-            (Val::Norm(_), Val::Norm(_)) => {
-                let tt = self.tt();
-                self.approx(tt, "comparing Norm values");
-                self.fresh_prim(&Type::Bool)
+            (Val::Norm(x), Val::Norm(y)) => {
+                let k_eq = self.t.eq(x.kind, y.kind);
+                let a_eq = self.t.eq(x.action, y.action);
+                let bs_eq = self.t.eq(x.by_some, y.by_some);
+                let no_by = self.t.not(x.by_some);
+                let bv_eq = self.t.eq(x.by_val, y.by_val);
+                let by_eq = self.t.or([no_by, bv_eq]);
+                let s_eq = self.t.eq(x.status, y.status);
+                let mut eqs = vec![k_eq, a_eq, bs_eq, by_eq, s_eq];
+                let mut need_approx = false;
+                for (f1, f2) in [(&x.who, &y.who), (&x.consequence, &y.consequence)] {
+                    match (f1, f2) {
+                        (SymNormField::Absent, SymNormField::Absent) => {}
+                        (SymNormField::Absent, SymNormField::Known(..)) | (SymNormField::Known(..), SymNormField::Absent) => {
+                            eqs.push(self.ff());
+                        }
+                        (SymNormField::Known(t1, v1), SymNormField::Known(t2, v2)) => {
+                            if t1 != t2 {
+                                eqs.push(self.ff());
+                            } else {
+                                eqs.push(self.val_eq(v1, v2, depth + 1));
+                            }
+                        }
+                        _ => need_approx = true,
+                    }
+                }
+                let known = self.t.and(eqs);
+                if need_approx {
+                    self.approx(known, "comparing Norm values");
+                    let u = self.fresh_prim(&Type::Bool);
+                    self.t.and([known, u])
+                } else {
+                    known
+                }
             }
             _ => {
                 let tt = self.tt();
@@ -4837,13 +4974,22 @@ impl<'p> Ctx<'p> {
     }
 
     fn norm_of(&mut self, expr: Option<&Expr>) -> SymNorm {
+        let fallback = |t: &mut Terms| SymNorm {
+            kind: t.int(0),
+            who: SymNormField::Unknown,
+            action: t.str(""),
+            by_some: t.bool(false),
+            by_val: t.int(0),
+            consequence: SymNormField::Unknown,
+            status: t.int(0),
+        };
         let Some(e) = expr else {
-            return SymNorm { kind: self.t.int(0), action: self.t.str(""), by_some: self.ff(), by_val: self.t.int(0), status: self.t.int(0) };
+            return fallback(&mut self.t);
         };
         let v = self.expr(e);
         match self.force(&v) {
             Val::Norm(n) => (*n).clone(),
-            _ => SymNorm { kind: self.t.int(0), action: self.t.str(""), by_some: self.ff(), by_val: self.t.int(0), status: self.t.int(0) },
+            _ => fallback(&mut self.t),
         }
     }
 
@@ -4859,9 +5005,11 @@ impl<'p> Ctx<'p> {
             Type::Unit | Type::Error => Val::Unit,
             Type::Norm => Val::Norm(Arc::new(SymNorm {
                 kind: self.t.int(0),
+                who: SymNormField::Unknown,
                 action: self.t.str(""),
                 by_some: self.ff(),
                 by_val: self.t.int(0),
+                consequence: SymNormField::Unknown,
                 status: self.t.int(0),
             })),
             _ => {
@@ -4961,7 +5109,7 @@ fn same(a: &Val, b: &Val) -> bool {
         (Val::Dict(x), Val::Dict(y)) => Arc::ptr_eq(x, y),
         (Val::Input(x), Val::Input(y)) => Arc::ptr_eq(x, y) || (x.name == y.name && x.args == y.args),
         (Val::Ite(c1, a1, b1), Val::Ite(c2, a2, b2)) => c1 == c2 && Arc::ptr_eq(a1, a2) && Arc::ptr_eq(b1, b2),
-        (Val::Norm(x), Val::Norm(y)) => Arc::ptr_eq(x, y) || (x.kind == y.kind && x.action == y.action && x.by_some == y.by_some && x.by_val == y.by_val && x.status == y.status),
+        (Val::Norm(x), Val::Norm(y)) => Arc::ptr_eq(x, y),
         (Val::Unit, Val::Unit) => true,
         _ => false,
     }

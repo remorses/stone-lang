@@ -151,14 +151,25 @@ impl SourceMap {
 impl SourceMap {
     fn first_line(&self, span: Span) -> std::ops::Range<usize> {
         let text = &self.get(span.file).text;
-        let end = (span.end as usize).min(text.len());
+        let mut end = (span.end as usize).min(text.len());
+        while end > 0 && !text.is_char_boundary(end) {
+            end -= 1;
+        }
         let mut start = (span.start as usize).min(end);
+        while start > 0 && !text.is_char_boundary(start) {
+            start -= 1;
+        }
         // Skip leading blank space so a span that starts on the previous line break still points at its code.
         while start < end && text.as_bytes()[start].is_ascii_whitespace() {
             start += 1;
         }
         let end = text[start..end].find('\n').map(|i| start + i).unwrap_or(end);
-        start..end.max(start + 1).min(text.len().max(start))
+        let end = if end > start {
+            end
+        } else {
+            text[start..].chars().next().map_or(start, |c| start + c.len_utf8())
+        };
+        start..end.min(text.len())
     }
 }
 

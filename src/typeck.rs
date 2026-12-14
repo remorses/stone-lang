@@ -386,8 +386,8 @@ impl<'a> Checker<'a> {
             invariant = None;
         }
         if let Some(span) = explore {
-            if is_prop || !amends.is_empty() {
-                self.err("type", "`@explore` cannot be combined with `@check`, `@invariant` or `@amends`", span);
+            if is_prop || !amends.is_empty() || repeals.is_some() {
+                self.err("type", "`@explore` cannot be combined with `@check`, `@invariant`, `@amends` or `@repeals`", span);
             } else {
                 self.p.explores.insert(id);
             }
@@ -522,6 +522,11 @@ impl<'a> Checker<'a> {
             "dict" => {
                 let k = self.resolve_type(mi, &t.args[0]);
                 let v = self.resolve_type(mi, &t.args[1]);
+                if !has_error(&k) && !is_dict_key(&k) {
+                    let msg = format!("`{}` cannot be a dict key; use Int, Number, Money, Percent, Bool, Text, Date or an Enum", self.ty_name(&k));
+                    self.err("type", msg, t.args[0].span);
+                    return Type::Error;
+                }
                 Type::Dict(Box::new(k), Box::new(v))
             }
             _ => {
@@ -686,7 +691,15 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn is_inferred_explore(&self, fi: usize) -> bool {
+        self.p.explores.contains(&self.p.funcs[fi].id) && self.funcs[fi].def.ret.is_none()
+    }
+
     fn check_amendment(&mut self, fi: usize, t: FuncId) {
+        if self.is_inferred_explore(t.0 as usize) {
+            self.err("amend", format!("`{}` is `@explore` without a return type; add `-> Type` to amend it", self.p.funcs[t.0 as usize].name), self.funcs[fi].def.name.span);
+            return;
+        }
         let (a, tf) = (&self.p.funcs[fi], &self.p.funcs[t.0 as usize]);
         let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
         let (a_sig, t_sig) = (sig(a), sig(tf));
@@ -859,6 +872,12 @@ impl<'a> Checker<'a> {
                 return;
             }
         }
+        for &fi in group {
+            if self.is_inferred_explore(fi) {
+                self.err("version", format!("versioned `@explore` function `{name}` needs an explicit return type: `-> Type`"), self.funcs[fi].def.name.span);
+                ok = false;
+            }
+        }
         let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
         let first_sig = sig(&self.p.funcs[first]);
         for &fi in &group[1..] {
@@ -959,6 +978,14 @@ impl<'a> Checker<'a> {
             let (Some(init), Some(step)) = (init_id, step_id) else { continue };
             if init.0 as usize == fi || step.0 as usize == fi {
                 self.err("invariant", "an `@invariant` function cannot be its own `init` or `step`", d.span);
+                continue;
+            }
+            if self.is_inferred_explore(init.0 as usize) {
+                self.err("invariant", format!("`init` function `{}` needs an explicit return type: `-> Type`", self.p.func(init).name), d.span);
+                continue;
+            }
+            if self.is_inferred_explore(step.0 as usize) {
+                self.err("invariant", format!("`step` function `{}` needs an explicit return type: `-> Type`", self.p.func(step).name), d.span);
                 continue;
             }
             let sig = |f: &ir::Func| -> (Vec<Type>, Type) {
@@ -1762,46 +1789,92 @@ impl<'a> Checker<'a> {
     }
 
     /// Constants and module assertions cannot reach `today()` or a function with a window,
-    /// versions or repeals, also through helper functions. Runs after amendments are merged.
+    /// versions or repeals, also through helper functions or record invariants. Runs after amendments are merged.
     fn check_timeless_items(&mut self) {
         let funcs = &self.p.funcs;
+        let records = &self.p.records;
         let mut timed: Vec<bool> = funcs.iter().map(|f| !f.in_force.always() || !f.versions.is_empty()).collect();
         let mut calls: Vec<Vec<usize>> = vec![vec![]; funcs.len()];
+        let mut func_recs: Vec<Vec<usize>> = vec![vec![]; funcs.len()];
         for (i, f) in funcs.iter().enumerate() {
             each_expr(&f.body, &mut |e| match &e.kind {
                 K::Builtin { op: Builtin::Today, .. } => timed[i] = true,
                 K::Call { func, .. } => calls[i].push(func.0 as usize),
+                K::Record { record, .. } => func_recs[i].push(record.0 as usize),
+                K::Replace { .. } => {
+                    if let Type::Record(record) = e.ty {
+                        func_recs[i].push(record.0 as usize);
+                    }
+                }
                 _ => {}
             });
+        }
+        let mut rec_timed: Vec<bool> = vec![false; records.len()];
+        let mut rec_calls: Vec<Vec<usize>> = vec![vec![]; records.len()];
+        let mut rec_recs: Vec<Vec<usize>> = vec![vec![]; records.len()];
+        for (ri, r) in records.iter().enumerate() {
+            for inv in &r.invariants {
+                let mut scan = |e: &ir::Expr| match &e.kind {
+                    K::Builtin { op: Builtin::Today, .. } => rec_timed[ri] = true,
+                    K::Call { func, .. } => rec_calls[ri].push(func.0 as usize),
+                    K::Record { record, .. } => rec_recs[ri].push(record.0 as usize),
+                    K::Replace { .. } => {
+                        if let Type::Record(record) = e.ty {
+                            rec_recs[ri].push(record.0 as usize);
+                        }
+                    }
+                    _ => {}
+                };
+                each_sub(&inv.cond, &mut scan);
+                if let Some(m) = &inv.message {
+                    each_sub(m, &mut scan);
+                }
+            }
         }
         let mut changed = true;
         while changed {
             changed = false;
             for i in 0..funcs.len() {
-                if !timed[i] && calls[i].iter().any(|&c| timed[c]) {
+                if !timed[i] && (calls[i].iter().any(|&c| timed[c]) || func_recs[i].iter().any(|&r| rec_timed[r])) {
                     timed[i] = true;
                     changed = true;
                 }
             }
-        }
-        let mut bad: Vec<Span> = Vec::new();
-        for c in &self.p.consts {
-            each_sub(&c.value, &mut |e| {
-                if let K::Call { func, .. } = &e.kind
-                    && timed[func.0 as usize]
-                {
-                    bad.push(e.span);
+            for ri in 0..records.len() {
+                if !rec_timed[ri] && (rec_calls[ri].iter().any(|&c| timed[c]) || rec_recs[ri].iter().any(|&r| rec_timed[r])) {
+                    rec_timed[ri] = true;
+                    changed = true;
                 }
+            }
+        }
+        let mut bad: Vec<(Span, &'static str)> = Vec::new();
+        for c in &self.p.consts {
+            each_sub(&c.value, &mut |e| match &e.kind {
+                K::Call { func, .. } if timed[func.0 as usize] => bad.push((e.span, "this call")),
+                K::Record { record, .. } if rec_timed[record.0 as usize] => bad.push((e.span, "this record invariant")),
+                K::Replace { .. } => {
+                    if let Type::Record(record) = e.ty
+                        && rec_timed[record.0 as usize]
+                    {
+                        bad.push((e.span, "this record invariant"));
+                    }
+                }
+                _ => {}
             });
         }
-        for span in bad {
-            self.err("type", "a constant cannot depend on the date of application; this call uses `today()` or a law in force only part of the time", span);
+        for (span, what) in bad {
+            self.err("type", format!("a constant cannot depend on the date of application; {what} uses `today()` or a law in force only part of the time"), span);
         }
         for assertion in &self.p.assertions {
             each_expr(&assertion.body, &mut |e| {
-                if matches!(e.kind, K::Builtin { op: Builtin::Today, .. })
-                    || matches!(e.kind, K::Call { func, .. } if timed[func.0 as usize])
-                {
+                let is_timed = match &e.kind {
+                    K::Builtin { op: Builtin::Today, .. } => true,
+                    K::Call { func, .. } => timed[func.0 as usize],
+                    K::Record { record, .. } => rec_timed[record.0 as usize],
+                    K::Replace { .. } => matches!(e.ty, Type::Record(record) if rec_timed[record.0 as usize]),
+                    _ => false,
+                };
+                if is_timed {
                     self.diags.push(Diagnostic::error("type", "a module assertion cannot depend on the date of application", e.span));
                 }
             });
@@ -2196,13 +2269,13 @@ impl<'a> Checker<'a> {
         Some((out, ty))
     }
 
-    /// A dict literal of type `ty`: keys must be comparable, and a literal key must not repeat.
+    /// A dict literal of type `ty`: keys must be primitive equatable types, and a literal key must not repeat.
     fn dict(&mut self, pairs: Vec<(ir::Expr, ir::Expr)>, ty: Type, span: Span) -> ir::Expr {
         if let Type::Dict(k, _) = &ty
             && !has_error(k)
-            && !equatable(k)
+            && !is_dict_key(k)
         {
-            let msg = format!("`{}` cannot be a dict key; keys are compared with `==`", self.ty_name(k));
+            let msg = format!("`{}` cannot be a dict key; use Int, Number, Money, Percent, Bool, Text, Date or an Enum", self.ty_name(k));
             self.err("type", msg, span);
             return error_expr(span);
         }
@@ -3775,6 +3848,10 @@ fn is_norm(t: &Type) -> bool {
     matches!(t, Type::Norm) || matches!(t, Type::Optional(x) if **x == Type::Norm)
 }
 
+fn is_dict_key(t: &Type) -> bool {
+    matches!(t, Type::Int | Type::Number | Type::Money | Type::Percent | Type::Bool | Type::Text | Type::Date | Type::Enum(_))
+}
+
 fn equatable(t: &Type) -> bool {
     match t {
         Type::Record(_) | Type::List(_) | Type::Dict(..) | Type::Norm | Type::Unit => false,
@@ -3801,7 +3878,12 @@ fn join(a: &Type, b: &Type) -> Option<Type> {
     match (a, b) {
         (Type::Int, Type::Number) | (Type::Number, Type::Int) => Some(Type::Number),
         (Type::Optional(x), y) | (y, Type::Optional(x)) if !matches!(y, Type::Optional(_)) => {
-            join(x, y).map(|t| Type::Optional(Box::new(t)))
+            // Only join when `y` can convert into `x`, since `Optional[Int]` does not convert to `Optional[Number]`.
+            if **x == *y || (**x == Type::Number && *y == Type::Int) {
+                Some(Type::Optional(x.clone()))
+            } else {
+                None
+            }
         }
         _ => None,
     }

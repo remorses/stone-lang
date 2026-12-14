@@ -370,6 +370,10 @@ impl<'p> Evaluator<'p> {
         match (ty, v) {
             (Type::Record(id), Value::Record(_, fields)) => {
                 let info = self.program.record(*id);
+                // Validate nested fields before outer invariants so outer invariants can rely on inner ones.
+                for ((name, fty), fv) in info.fields.iter().zip(fields) {
+                    self.check_input(fty, fv, &format!("{path}.{name}"))?;
+                }
                 if let Some((inv, msg, note)) = self.broken_invariant(*id, fields)? {
                     let detail = match msg {
                         Some(m) => format!("{m} (`{}`)", inv.text),
@@ -383,9 +387,6 @@ impl<'p> Evaluator<'p> {
                     }
                     return Err(EvalError::Failed(d));
                 }
-                for ((name, fty), fv) in info.fields.iter().zip(fields) {
-                    self.check_input(fty, fv, &format!("{path}.{name}"))?;
-                }
             }
             (Type::Optional(t), Value::Opt(Some(x))) => self.check_input(t, x, path)?,
             (Type::List(t), Value::List(items)) => {
@@ -396,6 +397,7 @@ impl<'p> Evaluator<'p> {
             (Type::Dict(kt, vt), Value::Dict(pairs)) => {
                 for (k, x) in pairs {
                     let key = value::format_value(self.program, kt, k);
+                    self.check_input(kt, k, &format!("{path}.key({key})"))?;
                     self.check_input(vt, x, &format!("{path}[{key}]"))?;
                 }
             }

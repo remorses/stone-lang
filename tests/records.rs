@@ -265,6 +265,7 @@ fn invariants_check() {
     invariant law.raise_rent record: failed: l = Lease(rent=$0.01, deposit=$0, start=1900-01-01, end=None), by = -$0.01
     invariant law.raise_rent record: failed: l = Lease(rent=$0.04, deposit=$0.04, start=1900-01-01, end=None), by = -$0.03
     invariant law.raise_rent record: proved
+    date law.raise_rent date: proved
     invariant law.raise_rent record: proved
     check law.deposit_bounded check: proved
     check law.ends_after_start check: proved

@@ -1,0 +1,65 @@
+"""L. 30 dicembre 2024, n. 207 (legge di bilancio 2025), art. 1, commi 390-391: fringe benefits
+for 2025, 2026 and 2027.
+
+Normattiva, art. 1 (commi 301-400), and Agenzia delle Entrate, circolare 4/E, pp. 43-46:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2024-12-30;207!vig=2026-12-14~art1
+https://www.agenziaentrate.gov.it/portale/maggio-2025-circolari
+
+C. 390 raises the limit to €1,000, or €2,000 with children who meet art. 12 c. 2 TUIR, and
+adds cash for utilities, rent and mortgage interest of the main home. It derogates from
+"articolo 51, comma 3, prima parte del terzo periodo". The second part ("se il predetto
+valore è superiore al citato limite, lo stesso concorre interamente a formare il reddito")
+is read with the new limit, as the Agenzia delle Entrate does: above it the whole amount,
+goods and cash, is income. Exclude amounts already covered by the separate relocation
+relief (cc. 386-389). For 2027 read the same limits in D.Lgs. 117/2026 art. 53 c. 4.
+"""
+
+from std.law.it.tuir.art12 import dependent_child
+from std.law.it.tuir.art51 import Fringe, taxable
+
+
+def limit(f: Fringe) -> Money:
+    rule "L. 207/2024, art. 1, c. 390":
+        "entro il limite complessivo di 1.000 euro"
+        return €1_000
+    rule "L. 207/2024, art. 1, cc. 390-391" if f.children, beats "L. 207/2024, art. 1, c. 390":
+        "Il limite di cui al primo periodo è elevato a 2.000 euro per i lavoratori dipendenti con figli [...] che si trovano nelle condizioni previste dall'articolo 12, comma 2"
+        return €2_000
+
+
+def in_force(year: Int) -> Bool:
+    return 2025 <= year <= 2027
+
+
+def amount(f: Fringe) -> Money:
+    """C. 390 with art. 51 c. 3, second part: nothing up to the limit, everything above it."""
+    total = f.goods + f.money
+    if total <= limit(f):
+        return €0
+    return total
+
+
+@amends(taxable)
+def comma_390(f: Fringe) -> Money:
+    rule "L. 207/2024, art. 1, c. 390" if in_force(f.year), beats "51.3, terzo periodo, prima parte", "51.3, terzo periodo, seconda parte":
+        "Per i periodi d'imposta 2025, 2026 e 2027, in deroga a quanto previsto dall'articolo 51, comma 3, prima parte del terzo periodo [...] non concorrono a formare il reddito, entro il limite complessivo di 1.000 euro, il valore dei beni ceduti e dei servizi prestati ai lavoratori dipendenti, nonché le somme erogate o rimborsate [...] per il pagamento delle utenze domestiche [...] delle spese per la locazione dell'abitazione principale o per gli interessi sul mutuo"
+        return amount(f)
+
+
+@expect("check-failed", "Above €1,000 or €2,000, the entire annual benefit enters taxable pay, not just the excess (art. 51 c. 3, c. 390 and circolare 4/E 2025, pp. 44-45). This measures taxable income, not tax due.")
+@check
+def one_euro_more_never_taxes_more_than_one_euro(a: Fringe, b: Fringe):
+    assume in_force(a.year) and b.year == a.year and b.children == a.children and b.money == a.money
+    assume a.goods <= b.goods <= a.goods + €1
+    assert taxable(b) <= taxable(a) + €1
+
+
+@expect("check-failed", "When the only declared dependent child exceeds €2,840.51 of annual income (€4,000 through age 24), the parent's limit falls to €1,000. Benefits above €1,000 through €2,000 become taxable in full, irrespective of the child tax credit (circolare 4/E 2025, pp. 43-45).")
+@check
+def child_income_never_taxes_the_parent(goods: Money, age: Int, x: Money, y: Money):
+    """A child's raise of at most €1 never makes the parent's fringe benefits taxable."""
+    assume €0 <= goods and 0 <= age and €0 <= x < y <= x + €1
+    assume dependent_child(age, x)
+    before = Fringe(year=2026, goods=goods, money=€0, children=dependent_child(age, x))
+    after = Fringe(year=2026, goods=goods, money=€0, children=dependent_child(age, y))
+    assert taxable(after) == taxable(before)

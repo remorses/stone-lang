@@ -23,6 +23,7 @@ stone std std.law.us.ca.lab.s515  # print the source in your binary
 - [US Code, title 29](law/us/usc/t29/) and [federal regulations](law/us/cfr/t29/): wages, overtime, FMLA leave, WARN and ADEA releases.
 - [US Code, title 42](law/us/usc/t42/): Title VII employer coverage, refusal to hire and discrimination damages.
 - [Italian Civil Code](law/it/cc/art2125.stone): post-employment restraints.
+- [Italian income tax](law/it/tuir/), 2025-2026: IRPEF brackets, family, work and expense detractions, the ceiling above €75,000, fringe benefits and the municipal surcharge.
 - [Employment example](../examples/contracts/employment/README.md): one agreement imports both jurisdictions.
 
 Only the modules under `std/` ship in the binary. The [law packs](../laws/) are separate projects. Review the dates and assumptions before applying any rule.

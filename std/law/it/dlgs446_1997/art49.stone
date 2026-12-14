@@ -1,0 +1,21 @@
+"""D.Lgs. 15 dicembre 1997, n. 446, art. 49 (Detrazioni per oneri).
+
+Text read on 2026-12-14 on Normattiva, in force since 1-1-1998, no later version:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1997-12-15;446~art49!vig=2026-12-14
+
+The decree that created IRAP also cut the detraction for oneri from 22% to 19%. It fixed the
+percentage directly and did not replace the words of the TUIR, so art. 13-bis, renumbered
+art. 15 by D.Lgs. 344/2003, kept "22 per cento" until its repeal on 1-1-2027. The rule
+here beats the TUIR's own rule on every input, which `stone check` reports as a dead rule
+in `std.law.it.tuir.art15.rate`. Oneri "sostenuti dal periodo di imposta in corso alla data
+del 1 gennaio 1998" (c. 2): the library covers only later tax years.
+"""
+
+from std.law.it.tuir.art15 import rate
+
+
+@amends(rate)
+def comma_1() -> Percent:
+    rule "D.Lgs. 446/1997, art. 49, c. 1", beats "15.1":
+        "Ai fini delle imposte sui redditi, la percentuale degli oneri sostenuti ammessa in detrazione dall'imposta lorda, è fissata al 19 per cento, a condizione che gli oneri stessi non siano deducibili nella determinazione dei singoli redditi che concorrono a formare il reddito complessivo."
+        return 19%

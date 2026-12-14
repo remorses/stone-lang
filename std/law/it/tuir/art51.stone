@@ -1,0 +1,34 @@
+"""Art. 51 TUIR (D.P.R. 917/1986), Determinazione del reddito di lavoro dipendente, comma 3,
+third period: goods and services an employer gives to an employee (fringe benefits).
+
+Text read on 2026-12-14 on Normattiva, version in force in 2026:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917!vig=2026-12-14~art51
+
+The third period has two parts. The first leaves out of income goods and services worth at
+most €258.23 in the tax year. The second makes the whole value income above "il citato
+limite". For 2025-2027 L. 207/2024, art. 1, c. 390 derogates from the first part; the
+second part then refers to the new limit (`std.law.it.l207_2024.art1`).
+
+`money` is what the employer pays or refunds in cash, for example utility bills or rent.
+Under c. 1 it is income in full: c. 3 covers only goods and services.
+"""
+
+FRINGE_LIMIT = €258.23
+
+
+class Fringe:
+    year: Int
+    goods: Money                    # annual value after the applicable valuation rules
+    money: Money                    # eligible household utilities, main-home rent or mortgage interest
+    children: Bool                  # at least one art. 12 c. 2 child declared with tax ID (c. 391)
+    assume goods >= €0 and money >= €0
+
+
+def taxable(f: Fringe) -> Money:
+    """The part of the fringe benefits that enters employment income."""
+    rule "51.3, terzo periodo, prima parte" if f.goods <= FRINGE_LIMIT:
+        "Non concorre a formare il reddito il valore dei beni ceduti e dei servizi prestati se complessivamente di importo non superiore nel periodo d'imposta a euro 258,23"
+        return f.money
+    rule "51.3, terzo periodo, seconda parte" if f.goods > FRINGE_LIMIT:
+        "se il predetto valore è superiore al citato limite, lo stesso concorre interamente a formare il reddito"
+        return f.goods + f.money

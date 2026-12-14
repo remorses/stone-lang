@@ -151,3 +151,112 @@ test "art84.young deduction":
         contributions_24m=€0,
     )
     assert fails(deduction(c), "missing-key")
+
+
+# Detractions in the standard library: std.law.it.tuir.art12, art13, art15, art16ter, art51.
+
+from std.law.it.tuir.art12 import spouse, child, dependent_child
+from std.law.it.tuir.art13 import Incomes, detraction, employee, pension, self_employed
+from std.law.it.tuir.art15 import rate, medical_base, untapered_credit, taper
+from std.law.it.tuir.art16ter import Taxpayer, CutOrder, RenovationRate, best_order, detraction_by
+from std.law.it.tuir.art51 import Fringe, taxable
+
+
+test "art15 rate is 19%, not the 22% the article prints":
+    assert rate() == 19%
+
+
+test "art15 medical expenses over the €129.11 franchise":
+    assert medical_base(€1_000) == €870.89
+    assert untapered_credit(medical_base(€1_000)) == €165.4691
+
+
+test "art15 taper ends at zero":
+    assert taper(€180_000) == 0.5
+    assert taper(€240_000) == 0
+    assert taper(€300_000) == 0
+
+
+test "art16ter cliff at €75,000: €9,000 of renovation instalments, no children":
+    t = Taxpayer(year=2025, income=€75_000, dependent_children=0, disabled_child=False, medical=€0,
+                 old_interest=€0, interest=€0, ordinary=€0, renovation=€9_000, renovation_rate=FIFTY)
+    assert best_order(t) == €4_500
+    assert best_order(replace(t, income=€75_001)) == €3_500, "limit 14,000 x 0.5 = 7,000 of expenses"
+
+
+test "art16ter cliff at €100,000: one child, renovation at 36%":
+    t = Taxpayer(year=2025, income=€100_000, dependent_children=1, disabled_child=False, medical=€0,
+                 old_interest=€0, interest=€0, ordinary=€0, renovation=€9_000, renovation_rate=THIRTY_SIX)
+    assert best_order(t) == €3_240
+    assert best_order(replace(t, income=€100_001)) == €2_016, "limit 8,000 x 0.7 = 5,600 of expenses"
+
+
+test "art16ter c. 5-bis cliff at €200,000 in 2026: €4,000 of interest on a 2025 mortgage":
+    t = Taxpayer(year=2026, income=€200_000, dependent_children=0, disabled_child=False, medical=€0,
+                 old_interest=€0, interest=€4_000, ordinary=€0, renovation=€0, renovation_rate=FIFTY)
+    assert best_order(t) == €760
+    assert best_order(replace(t, income=€200_001)) == €320
+    assert best_order(replace(t, year=2025, income=€200_001)) == €760, "c. 5-bis starts in 2026"
+
+
+test "art16ter the expenses the taxpayer picks change the detraction":
+    t = Taxpayer(year=2025, income=€90_000, dependent_children=0, disabled_child=False, medical=€0,
+                 old_interest=€0, interest=€0, ordinary=€4_000, renovation=€5_000, renovation_rate=FIFTY)
+    assert detraction_by(t, HIGHEST_RATE_FIRST) == €2_880, "2,500 renovation + 19% of 2,000"
+    assert detraction_by(t, PROPORTIONAL) == €22_820 / 9, "7/9 of each: 17,500/9 + 5,320/9"
+
+
+test "art16ter c. 5-bis takes nothing back without 19% oneri":
+    t = Taxpayer(year=2026, income=€250_000, dependent_children=0, disabled_child=False, medical=€0,
+                 old_interest=€0, interest=€0, ordinary=€0, renovation=€0, renovation_rate=FIFTY)
+    assert best_order(t) == €0
+    assert best_order(replace(t, interest=€1_000, medical=€1_129.11)) == €190, "only the medical credit survives"
+
+
+test "art12 spouse detraction goes up, then down, by €10":
+    assert spouse(€35_000, €0) == €720
+    assert spouse(€35_001, €0) == €710
+    assert spouse(€35_100, €0) == €710 and spouse(€35_101, €0) == €700
+    assert spouse(€35_200, €0) == €700 and spouse(€35_201, €0) == €690
+    assert spouse(€60_000, €0) == €345
+    assert spouse(€0, €0) == €0
+    assert spouse(€20_000, €3_000) == €0, "a spouse with €3,000 of income is not dependent"
+
+
+test "art12 child detraction and the €4,000 dependency cliff":
+    assert child(€50_000, 1, 25, False, €0) == €449.92
+    assert child(€1, 1, 25, False, €0) == €949.905
+    assert child(€0, 1, 25, False, €0) == €0, "c. 4: a ratio equal to one gives nothing"
+    assert child(€50_000, 1, 24, False, €4_000) == €449.92
+    assert child(€50_000, 1, 24, False, €4_001) == €0
+    assert dependent_child(25, €2_840.51) and not dependent_child(25, €2_840.52)
+    assert child(€50_000, 1, 20, False, €0) == €0, "under 21: assegno unico instead"
+
+
+test "art13 fixed bonuses expire on top of the income taper":
+    assert employee(€35_000) == €1_367.238
+    assert employee(€35_001) == €1_302.047
+    assert pension(€29_000) == €718.15
+    assert pension(€29_001) == €668.15
+    assert self_employed(€17_000) == €923.932
+    assert self_employed(€17_001) == €873.932
+
+
+test "art13 wages and a pension for the whole year: the more favourable one":
+    i = Incomes(income=€20_000, employment=€10_000, pension=€10_000, self_employment=€0, alimony=€0)
+    assert employee(€20_000) == €2_642.207
+    assert pension(€20_000) == €1_214.801
+    assert detraction(i) == €2_642.207
+
+
+test "art13 c. 5-bis alimony gets c. 3 without the €50 of c. 3-bis":
+    i = Incomes(income=€29_000, employment=€0, pension=€0, self_employment=€0, alimony=€29_000)
+    assert detraction(i) == €668.15
+    assert pension(€29_000) == €718.15
+
+
+test "art51 c. 3 before and after L. 207/2024 c. 390":
+    assert taxable(Fringe(year=2028, goods=€258.23, money=€0, children=False)) == €0
+    assert taxable(Fringe(year=2028, goods=€300, money=€100, children=False)) == €400
+    assert taxable(Fringe(year=2026, goods=€500, money=€0, children=False)) == €0
+    assert taxable(Fringe(year=2026, goods=€200, money=€300, children=False)) == €0

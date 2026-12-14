@@ -1,0 +1,20 @@
+"""Runs of std.law.it.dlgs360_1998.art1 (municipal surcharge on IRPEF)."""
+
+from std.law.it.dlgs360_1998.art1 import MILANO_2025, ROMA_2025, REGGIO_CALABRIA_2025, surcharge, employee_net_irpef
+
+
+test "Milan: the €23,000 threshold exempts, then taxes everything":
+    assert surcharge(MILANO_2025, €23_000, €1_000) == €0
+    assert surcharge(MILANO_2025, €23_001, €1_000) == €184
+
+
+test "Rome: the €14,000 threshold":
+    assert surcharge(ROMA_2025, €14_000, €500) == €0
+    assert surcharge(ROMA_2025, €14_001, €500) == €126
+
+
+test "Reggio Calabria: 730/2026 switches on above €10 of net IRPEF":
+    assert employee_net_irpef(2025, €8_545) == €10
+    assert surcharge(REGGIO_CALABRIA_2025, €8_545, employee_net_irpef(2025, €8_545)) == €0
+    assert employee_net_irpef(2025, €8_546) == €11
+    assert surcharge(REGGIO_CALABRIA_2025, €8_546, employee_net_irpef(2025, €8_546)) == €68

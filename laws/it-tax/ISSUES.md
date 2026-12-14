@@ -253,6 +253,25 @@ Allegato 4 groups ATECO codes by prefix ("46.1", "da 46.2 a 46.9", "47.81"). `Te
 
 `l199_2025/annexes.stone` needs the same column sum in a module assertion and an expected failed check. `DOCTORS = sum(r.doctors for r in III)` reports “constants cannot use aggregates”. A zero-argument function works in both places. The tables are fixed, so this needs no symbolic input.
 
+## 15. Standard library modules clash on names, and records cannot be compared
+
+Found on 2026-12-14 while writing `std/law/it/tuir/`. Two problems:
+
+- No `import module` and no `as`. `art13.detraction(i)` and `art16ter.detraction(t, order)` cannot both be imported into `examples/it/tuir/tests.stone`; one was renamed `detraction_by`. `from std.law.it.tuir import art16ter` fails with "module `std.law.it.tuir` not found". Proposal: `from std.law.it.tuir import art16ter` binds the module, and `from m import f as g`.
+- `b == replace(a, income=b.income)` is a type error, so "same taxpayer, other income" lists all ten fields (`raise_of_one_euro` in `art16ter.stone`). Proposal: `==` on records, field by field.
+
+## 16. Record how a formula is interpreted
+
+Art. 15 c. 3-bis lett. b) gives a ratio. The 730 instructions say the credit reaches zero at €240,000. Art. 16-ter c. 5-bis reduces listed credits by €440. The model limits the reduction to the available credit. Both readings are documented in [the tax audit](../../docs/errors/it-tax.md). A trace could distinguish administrative guidance from a model assumption (issue 11).
+
+## 17. A repealed comma that is still cited needs a dummy function
+
+Art. 13 c. 5 cites commi 2 and 4, absent since 2014 and 2017. To get a `repealed-reference` finding, the module defines `comma_2` and `comma_4` with `@in_force(until=...)` and a body that returns the paragraph number. Proposal: `@repealed(since=date(2014, 1, 1), by="L. 147/2013")` on a function without a body, so a reference can point at a provision whose text is gone.
+
+## 18. A symbolic `Percent` times a symbolic `Money` makes cliff checks `unknown`
+
+`renovation_rate: Percent` (any of 30%, 36%, 50%) times the admitted amount turned `no_cliff_at_75000` and `cut_order_is_decided` into `unknown` (resource limit), even with `assume rate == 30% or rate == 36% or rate == 50%`. An enum with a `match` that returns the constant rate decides both in seconds. Proposal: the encoder could split a variable restricted to a finite set into cases.
+
 ## Workarounds used in this pack
 
 | Workaround | Where | Why |

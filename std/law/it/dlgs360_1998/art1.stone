@@ -1,0 +1,86 @@
+"""D.Lgs. 28 settembre 1998, n. 360, art. 1: the municipal surcharge on IRPEF (addizionale
+comunale), commi 3, 3-bis and 4.
+
+Text read on 2026-12-14 on Normattiva, version in force in 2026:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1998-09-28;360!vig=2026-12-14~art1
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2011-08-13;138!vig=2026-12-14~art1
+
+The municipality sets a rate (c. 3) and may set "una soglia di esenzione" (c. 3-bis). The
+surcharge applies to the whole taxable income (c. 4) and is due only if IRPEF net of the
+detractions and of the foreign tax credit is due. D.L. 138/2011 art. 1 c. 11 expressly
+requires the whole base above the threshold. Model the 2025 return, not payroll withholding:
+730/2026, Allegato C §§19.24.1 and 19.24.6, whole-euro lines and a strict €10 test.
+https://www.agenziaentrate.gov.it/portale/730-2026/specifiche-tecniche
+
+Dipartimento delle Finanze, 2025 flat rates and thresholds (municipality codes below):
+https://www1.finanze.gov.it/finanze2/dipartimentopolitichefiscali/fiscalitalocale/nuova_addcomirpef/risultato.htm?lista=1&r=2&pagina=sceltaregione.htm&pr=&cc=F205&anno=9999
+- F205 Milan: 0.8%, exemption through €23,000 (46/2020, confirmed);
+- H501 Rome: 0.9%, exemption through €14,000 (186/2024);
+- H224 Reggio Calabria: 0.8%, no exemption (130/2019, confirmed).
+
+Not encoded: advance payments, regional surcharge, progressive rates or rate-setting powers.
+"""
+
+from std.law.it.tuir.art11 import gross_tax
+from std.law.it.tuir.art13 import employee
+
+
+class Municipality:
+    name: Text
+    rate: Percent
+    exemption: Optional[Money]      # c. 3-bis: taxable incomes up to this amount pay nothing
+    assume 0% <= rate <= 1.2%
+
+
+MILANO_2025 = Municipality(name="Milano", rate=0.8%, exemption=€23_000)
+ROMA_2025 = Municipality(name="Roma", rate=0.9%, exemption=€14_000)
+REGGIO_CALABRIA_2025 = Municipality(name="Reggio Calabria", rate=0.8%, exemption=None)
+
+
+def surcharge(m: Municipality, taxable: Money, net_irpef: Money) -> Money:
+    """Whole-euro inputs: line 71 base and §19.24.1 IRPEF after credits, before withholding."""
+    assume taxable >= €0 and net_irpef >= €0
+    rule "1 c. 4; 730/2026 §19.24.1" if net_irpef > €10:
+        "L'addizionale è determinata applicando al reddito complessivo determinato ai fini dell'imposta sul reddito delle persone fisiche, al netto degli oneri deducibili [...] l'aliquota stabilita ai sensi dei commi 2 e 3 ed è dovuta se per lo stesso anno risulta dovuta l'imposta sul reddito delle persone fisiche, al netto delle detrazioni per essa riconosciute e del credito di cui all'articolo 165 del testo unico"
+        return round(m.rate * taxable, 0)
+    rule "1 c. 4; 730/2026 §19.24.1" else:
+        return €0
+    rule "1 c. 3-bis" if m.exemption is not None and taxable <= m.exemption, beats "1 c. 4; 730/2026 §19.24.1":
+        "Con il medesimo regolamento di cui al comma 3 può essere stabilita una soglia di esenzione in ragione del possesso di specifici requisiti reddituali."
+        return €0
+
+
+def employee_net_irpef(year: Int, wage: Money) -> Money:
+    """IRPEF of a full-year employee with no other income: art. 11 less art. 13 c. 1 and 1.1."""
+    assume 2025 <= year <= 2026 and wage >= €0
+    return max(round(gross_tax(year, wage), 0) - round(employee(wage), 0), €0)
+
+
+@expect("check-failed", "D.L. 138/2011 art. 1 c. 11 requires the full base above the exemption. In Milan in 2025, crossing €23,000 activates 0.8% on all taxable income if net IRPEF is due.")
+@check
+def milan_threshold_has_no_cliff(euros: Int):
+    """€1 more taxable income never costs more than €1 of surcharge in Milan."""
+    assume euros >= 0
+    x = euros * €1
+    y = x + €1
+    before = surcharge(MILANO_2025, x, employee_net_irpef(2025, x))
+    after = surcharge(MILANO_2025, y, employee_net_irpef(2025, y))
+    assert after - before <= €1
+
+
+@expect("check-failed", "730/2026 §19.24.1 requires more than €10 after credits, not merely positive IRPEF. In Reggio Calabria a full-year employee crosses from €10 to €11 at €8,546 and owes €68 on the whole base.")
+@check
+def net_irpef_threshold_has_no_cliff(euros: Int):
+    """A €1 raise never costs more than €1 in municipal surcharge alone."""
+    assume 0 <= euros < 15_000
+    x = euros * €1
+    y = x + €1
+    before = surcharge(REGGIO_CALABRIA_2025, x, employee_net_irpef(2025, x))
+    after = surcharge(REGGIO_CALABRIA_2025, y, employee_net_irpef(2025, y))
+    assert after - before <= €1
+
+
+@check
+def no_surcharge_without_irpef(m: Municipality, taxable: Money):
+    assume taxable >= €0
+    assert surcharge(m, taxable, €0) == €0

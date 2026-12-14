@@ -1,0 +1,21 @@
+"""Runs of std.law.it.l207_2024.art1 (fringe benefits 2025-2027)."""
+
+from std.law.it.tuir.art51 import Fringe, taxable
+
+
+test "c. 390 the whole amount is income above €1,000":
+    f = Fringe(year=2026, goods=€1_000, money=€0, children=False)
+    assert taxable(f) == €0
+    assert taxable(replace(f, goods=€1_000.01)) == €1_000.01
+
+
+test "c. 390-391 €2,000 with children, cash for rent counts":
+    f = Fringe(year=2026, goods=€500, money=€1_000, children=True)
+    assert taxable(f) == €0
+    assert taxable(replace(f, children=False)) == €1_500, "no qualifying child declared"
+
+
+test "c. 390 goods and cash count together":
+    assert taxable(Fringe(year=2026, goods=€200, money=€900, children=False)) == €1_100
+    assert taxable(Fringe(year=2025, goods=€0.01, money=€2_000, children=True)) == €2_000.01
+    assert taxable(Fringe(year=2026, goods=€500, money=€0, children=False)) == €0

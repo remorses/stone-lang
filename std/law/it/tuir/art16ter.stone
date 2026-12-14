@@ -1,0 +1,227 @@
+"""Art. 16-ter TUIR (D.P.R. 917/1986), Riordino delle detrazioni, with comma 5-bis added by
+L. 30 dicembre 2025, n. 199, art. 1, c. 4.
+
+Text read on 2026-12-14 on Normattiva, version in force in 2026:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917!vig=2026-12-14~art16ter
+The article was added by L. 207/2024, art. 1, c. 10, for tax years from 2025. C. 5-bis:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199!vig=2026-12-14~art1
+From 1-1-2027 art. 18 of D.Lgs. 19 giugno 2026, n. 117 takes its place with the same text
+(c. 6 is the old 5-bis).
+
+Above €75,000 of income, the expenses that give a detraction count against one yearly limit:
+a base amount (€14,000, or €8,000 above €100,000) times a coefficient for the dependent
+children (0.5 to 1). Medical expenses, start-up investments, and loans, insurance and
+renovation works from before 2025 stay outside the limit. From 2026, above €200,000, c. 5-bis
+cuts €440 from the 19% detractions except medical ones.
+
+`income` is the reddito complessivo net of the main home (c. 6, and art. 15 c. 3-ter).
+The taxpayer supplies the dependent children: art. 12 c. 2 (`dependent_child`) decides who counts.
+
+Readings, not in the text:
+- when the expenses exceed the limit, the taxpayer chooses which ones to count (Agenzia
+  delle Entrate, circ. 6/E of 29 May 2025, par. 1). `CutOrder` names two choices;
+  `best_order` takes the better one, which is always the highest rate first;
+- c. 5-bis reduces the listed credits, not below zero. It imposes no separate tax;
+- c. 5-bis applies from tax year 2026, as L. 199/2025 is in force from 1-1-2026.
+
+Assume no party donations or qualifying catastrophe premiums (c. 5-bis lett. b-c).
+Their expenses would compete for the same cap. Start-up and innovative SME investments
+are outside the limit (c. 4 lett. b-c). Inputs are amounts after each provision's own limits
+("Fermi restando gli specifici limiti previsti da ciascuna norma agevolativa").
+"""
+
+from std.law.it.tuir.art15 import rate, medical_base, taper
+from std.law.it.l199_2025.art1 import saving
+
+FIRST_YEAR = 2025
+LAST_YEAR = 2026
+
+
+class RenovationRate(Enum):
+    FIFTY                           # main home, 2025-2026
+    THIRTY_SIX                      # other homes, 2025-2026
+
+
+class CutOrder(Enum):
+    HIGHEST_RATE_FIRST
+    PROPORTIONAL
+
+
+class Taxpayer:
+    year: Int
+    income: Money                   # reddito complessivo net of the main home (c. 6)
+    dependent_children: Int         # children who meet art. 12 c. 2, in the household
+    disabled_child: Bool            # one of them has a disability under art. 3 L. 104/1992
+    medical: Money                  # art. 15 c. 1 lett. c), before the franchise
+    old_interest: Money             # art. 15 c. 1 lett. b): main-home purchase mortgage through 2024
+    interest: Money                 # main-home purchase mortgage from 2025
+    ordinary: Money                 # other oneri of art. 15 c. 1, reached by the taper
+    renovation: Money               # this year's instalment of art. 16-bis expenses from 2025
+    renovation_rate: RenovationRate # L. 207/2024 c. 55, extended to 2026 by L. 199/2025 c. 22
+    assume FIRST_YEAR <= year <= LAST_YEAR
+    assume income >= €0 and dependent_children >= 0
+    assume not disabled_child or dependent_children >= 1
+    assume medical >= €0 and old_interest >= €0 and interest >= €0 and ordinary >= €0 and renovation >= €0
+    assume old_interest == €0 or interest == €0, "one main-home mortgage"
+    assume old_interest + interest <= €4_000, "art. 15 c. 1 lett. b)"
+    assume renovation <= €9_600, "one home: €96,000 of expenses in ten instalments"
+
+
+class Admitted:
+    interest: Money
+    ordinary: Money
+    renovation: Money
+
+
+def renovation_percent(r: RenovationRate) -> Percent:
+    match r:
+        case FIFTY:
+            return 50%
+        case THIRTY_SIX:
+            return 36%
+
+
+def base_amount(income: Money) -> Money:
+    """C. 2: only above €75,000; the caller checks c. 1."""
+    assume income > €75_000
+    rule "16-ter c. 2 a)" if income <= €100_000:
+        "14.000 euro, se il reddito complessivo del contribuente è superiore a 75.000 euro e non superiore a 100.000 euro"
+        return €14_000
+    rule "16-ter c. 2 b)" if income > €100_000:
+        "8.000 euro, se il reddito complessivo del contribuente è superiore a 100.000 euro"
+        return €8_000
+
+
+def coefficient(children: Int, disabled_child: Bool) -> Number:
+    """C. 3: by the number of children who meet art. 12 c. 2."""
+    assume children >= 0
+    rule "16-ter c. 3 a)" if children == 0:
+        "0,50, se nel nucleo familiare non sono presenti figli che si trovano nelle condizioni previste dall'articolo 12, comma 2"
+        return 0.5
+    rule "16-ter c. 3 b)" if children == 1:
+        "0,70, se nel nucleo familiare è presente un figlio"
+        return 0.7
+    rule "16-ter c. 3 c)" if children == 2:
+        "0,85, se nel nucleo familiare sono presenti due figli"
+        return 0.85
+    rule "16-ter c. 3 d)" if children > 2 or (children >= 1 and disabled_child), beats "16-ter c. 3 b)", "16-ter c. 3 c)":
+        "1, se nel nucleo familiare sono presenti più di due figli [...] o almeno un figlio con disabilità accertata"
+        return 1
+
+
+def limit(t: Taxpayer) -> Optional[Money]:
+    """C. 1: the yearly limit on the expenses it covers. None: no limit."""
+    rule "16-ter c. 1" if t.income > €75_000:
+        "per i soggetti con reddito complessivo superiore a 75.000 euro gli oneri e le spese [...] considerati complessivamente, sono ammessi in detrazione fino all'ammontare calcolato moltiplicando l'importo base [...] per il coefficiente"
+        return base_amount(t.income) * coefficient(t.dependent_children, t.disabled_child)
+    rule "16-ter c. 1" else:
+        return None
+
+
+def admitted(t: Taxpayer, order: CutOrder) -> Admitted:
+    """C. 1, 4, 5: the expenses inside the limit that are admitted."""
+    cap = limit(t)
+    total = t.interest + t.ordinary + t.renovation
+    if cap is None or total <= cap:
+        return Admitted(interest=t.interest, ordinary=t.ordinary, renovation=t.renovation)
+    match order:
+        case HIGHEST_RATE_FIRST:
+            renovation = min(t.renovation, cap)
+            interest = min(t.interest, cap - renovation)
+            return Admitted(interest=interest, ordinary=min(t.ordinary, cap - renovation - interest), renovation=renovation)
+        case PROPORTIONAL:
+            share = cap / total
+            return Admitted(interest=t.interest * share, ordinary=t.ordinary * share, renovation=t.renovation * share)
+
+
+def nineteen_percent(t: Taxpayer, a: Admitted) -> Money:
+    """C. 5-bis lett. a): the 19% credits except medical expenses."""
+    return rate() * (t.old_interest + a.interest) + rate() * a.ordinary * taper(t.income)
+
+
+def after_5bis(year: Int, income: Money, amount: Money) -> Money:
+    """C. 5-bis: `amount` is the total credit for the listed expenses."""
+    assume amount >= €0
+    rule "16-ter c. 5-bis" if year >= 2026 and income > €200_000:
+        "Per i contribuenti titolari di un reddito complessivo superiore a 200.000 euro è diminuito di un importo pari a 440 euro l'ammontare della detrazione dall'imposta lorda, determinato tenendo conto di quanto previsto dai commi da 1 a 5 del presente articolo e dall'articolo 15, comma 3-bis"
+        return max(amount - €440, €0)
+    rule "16-ter c. 5-bis" else:
+        return amount
+
+
+def detraction_by(t: Taxpayer, order: CutOrder) -> Money:
+    """Every detraction this module covers, after arts. 15 c. 3-bis and 16-ter."""
+    a = admitted(t, order)
+    medical = rate() * medical_base(t.medical)
+    others = after_5bis(t.year, t.income, nineteen_percent(t, a))
+    return medical + others + renovation_percent(t.renovation_rate) * a.renovation
+
+
+def best_order(t: Taxpayer) -> Money:
+    """The larger detraction of the two orders."""
+    return max(detraction_by(t, HIGHEST_RATE_FIRST), detraction_by(t, PROPORTIONAL))
+
+
+def raise_of_one_euro(a: Taxpayer, b: Taxpayer) -> Bool:
+    """Same household and expenses; b earns €1 more than a."""
+    return (a.year == b.year and a.dependent_children == b.dependent_children
+            and a.disabled_child == b.disabled_child and a.medical == b.medical
+            and a.old_interest == b.old_interest and a.interest == b.interest
+            and a.ordinary == b.ordinary and a.renovation == b.renovation
+            and a.renovation_rate == b.renovation_rate and b.income == a.income + €1)
+
+
+@expect("check-failed", "C. 1 starts the limit at €75,000 with no phase-in: the full base of €14,000 x coefficient applies from €75,000.01. A household with renovation instalments above the limit loses the excess at once.")
+@check
+def no_cliff_at_75000(a: Taxpayer, b: Taxpayer):
+    """€1 more income never costs more than €1 of detraction, around €75,000."""
+    assume raise_of_one_euro(a, b) and a.income <= €75_000 < b.income
+    assert best_order(b) >= best_order(a) - €1
+
+
+@expect("check-failed", "Above €100,000 the base drops from €14,000 to €8,000. With one dependent child and a €9,000 annual instalment at 36%, the credit falls by €1,224.")
+@check
+def no_cliff_at_100000(a: Taxpayer, b: Taxpayer):
+    assume raise_of_one_euro(a, b) and a.income <= €100_000 < b.income
+    assert best_order(b) >= best_order(a) - €1
+
+
+@expect("check-failed", "C. 5-bis takes €440 at once from €200,000.01, with no phase-in. One more euro of income costs up to €440 of detraction.")
+@check
+def no_cliff_at_200000(a: Taxpayer, b: Taxpayer):
+    assume raise_of_one_euro(a, b) and a.year == 2026 and a.income <= €200_000 < b.income
+    assert best_order(b) >= best_order(a) - €1
+
+
+@check
+def reduction_never_negative(year: Int, income: Money, amount: Money):
+    assume 2025 <= year <= 2026 and income >= €0 and amount >= €0
+    assert €0 <= after_5bis(year, income, amount) <= amount
+
+
+@expect("check-failed", "L. 199/2025 art. 1 c. 3 cuts gross tax by €440 above €50,000 taxable income. C. 4 reduces only listed credits above €200,000 of reference income. With none, the taxpayer retains the cut.")
+@check
+def rate_cut_taken_back(t: Taxpayer):
+    """Test full offset where taxable income equals reference income (no other deductions)."""
+    assume t.year == 2026 and t.income > €200_000
+    a = admitted(t, HIGHEST_RATE_FIRST)
+    before = nineteen_percent(t, a)
+    assert before - after_5bis(t.year, t.income, before) == saving(t.income)
+
+
+@check
+def limit_holds(t: Taxpayer):
+    """Whatever the order, the admitted expenses stay within the limit."""
+    cap = limit(t)
+    for_rate = admitted(t, HIGHEST_RATE_FIRST)
+    for_share = admitted(t, PROPORTIONAL)
+    if cap is not None:
+        assert for_rate.interest + for_rate.ordinary + for_rate.renovation <= cap
+        assert for_share.interest + for_share.ordinary + for_share.renovation <= cap
+
+
+@check
+def more_children_never_lower_the_limit(children: Int, disabled: Bool, income: Money):
+    assume children >= 1 and income > €75_000
+    assert coefficient(children, disabled) >= coefficient(children - 1, False)
+    assert base_amount(income) * coefficient(children, disabled) >= base_amount(income) * coefficient(children - 1, False)

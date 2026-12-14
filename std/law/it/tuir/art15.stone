@@ -1,0 +1,79 @@
+"""Art. 15 TUIR (D.P.R. 917/1986), Detrazioni per oneri: the rate of comma 1, the medical
+expenses of lett. c) and the income taper of commi 3-bis to 3-quater.
+
+Text read on 2026-12-14 on Normattiva, version in force from 1-1-2025 to 31-12-2026:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917!vig=2026-12-14~art15
+From 1-1-2027 D.Lgs. 19 giugno 2026, n. 117 repeals the article; its art. 14 takes over,
+with the same taper (cc. 8-10) and the rate written as 19%.
+
+Comma 1 reads "22 per cento" in the 2004 and 2026 texts. The rate for qualifying
+expenses not deducted from individual income comes from D.Lgs. 15 dicembre 1997, n. 446,
+art. 49, "la percentuale degli oneri sostenuti ammessa in detrazione dall'imposta lorda, è
+fissata al 19 per cento". It fixed the rate without replacing the words of the TUIR. See
+`std.law.it.dlgs446_1997.art49`, which amends `rate` here.
+
+Readings, not in the text:
+- the franchise of lett. c) is "lire 250 mila", converted at 1936,27 lire per euro and rounded
+  to the cent (€129.11, the figure of the new Testo unico, art. 14 c. 1 lett. d));
+- the ratio of c. 3-bis lett. b) is not truncated: art. 15 has no rounding rule like
+  arts. 12 c. 4 and 13 c. 6. C. 1-ter (construction mortgages) states its own 19%;
+- c. 3-bis lett. b) (L. 160/2019, art. 1 c. 629): the credit ends at €240,000.
+  Agenzia delle Entrate, 730/2026, quadro E, section I: "fino ad azzerarsi".
+  https://www.agenziaentrate.gov.it/portale/730-2026/modello-e-istruzioni
+"""
+
+LIRE_PER_EURO = 1936.27
+MEDICAL_FRANCHISE = round(€250_000 / LIRE_PER_EURO, 2)
+
+assert MEDICAL_FRANCHISE == €129.11
+
+
+def rate() -> Percent:
+    """C. 1: the percentage of the oneri detracted from the gross tax."""
+    @expect("dead-rule", "Art. 15 c. 1 prints 22%. D.Lgs. 446/1997 art. 49 sets 19% separately for qualifying expenses from 1998. The 2027 text prints 19% (art. 14 c. 1).")
+    rule "15.1":
+        "Dall'imposta lorda si detrae un importo pari al 22 per cento dei seguenti oneri sostenuti dal contribuente"
+        return 22%
+
+
+def medical_base(expenses: Money) -> Money:
+    """C. 1 lett. c): only the part of the medical expenses above the franchise counts.
+    `expenses` are those subject to the franchise: aids for disabled persons under art. 3
+    L. 104/1992 "si assumono integralmente" and are not covered here."""
+    assume expenses >= €0
+    rule "15.1.c":
+        "le spese sanitarie, per la parte che eccede lire 250 mila"
+        return max(expenses - MEDICAL_FRANCHISE, €0)
+
+
+def taper(income: Money) -> Number:
+    """C. 3-bis: the share of the credit available. `income` is the
+    reddito complessivo net of the main home (c. 3-ter)."""
+    assume income >= €0
+    rule "15.3-bis.a" if income <= €120_000:
+        "La detrazione di cui al presente articolo spetta: a) per l'intero importo qualora il reddito complessivo non ecceda 120.000 euro"
+        return 1
+    rule "15.3-bis.b" if income > €120_000:
+        "b) per la parte corrispondente al rapporto tra l'importo di 240.000 euro, diminuito del reddito complessivo, e 120.000 euro, qualora il reddito complessivo sia superiore a 120.000 euro"
+        return max(€240_000 - income, €0) / €120_000
+
+
+def ordinary_credit(expenses: Money, income: Money) -> Money:
+    """C. 1 and 3-bis: the detraction for oneri the taper reaches (not lett. a), b), c), 1-ter)."""
+    assume expenses >= €0 and income >= €0
+    return rate() * expenses * taper(income)
+
+
+def untapered_credit(expenses: Money) -> Money:
+    """C. 3-quater: interest of lett. a), b), 1-ter and medical expenses of lett. c) are detracted
+    in full, "a prescindere dall'ammontare del reddito complessivo". Medical expenses go
+    through `medical_base` first."""
+    assume expenses >= €0
+    return rate() * expenses
+
+
+@check
+def taper_falls_with_income(x: Money, y: Money):
+    assume €0 <= x <= y
+    assert taper(x) >= taper(y)
+    assert 0 <= taper(y) <= 1

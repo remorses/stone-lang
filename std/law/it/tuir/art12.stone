@@ -1,0 +1,164 @@
+"""Art. 12 TUIR (D.P.R. 917/1986), Detrazioni per carichi di famiglia, commi 1, 2, 4, 4-bis.
+
+L. 296/2006 art. 1 c. 6 lett. c), L. 205/2017 art. 1 cc. 252-253 (child limit),
+L. 207/2024 art. 1 c. 11 (ages and ascendants). Sources and 730/2026: docs/errors/it-tax.md.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917!vig=2026-12-14~art12
+From 1-1-2027 art. 12 of D.Lgs. 19 giugno 2026, n. 117 takes its place.
+
+For the claimant use reference income net of the main home (730-3 line 137 less line 12).
+For dependants use annual income under c. 2, including the specified exempt pay.
+Children under 21 get no detraction here. Assegno unico eligibility is separate.
+
+Not encoded: the split between parents, the rules for separated parents, the single parent
+who may take lett. a) for the first child, c. 2-bis (family members abroad), c. 3 (months).
+Every amount is for one full year and one person.
+
+730/2026, Allegato C, §§19.6-19.7:
+- c. 4 "si assume nelle prime quattro cifre decimali" means truncation, as in art. 13 c. 6;
+- "più figli che danno diritto alla detrazione" counts only children who meet lett. c) and
+  c. 2, so a child under 21 does not raise the €95,000.
+"""
+
+DEPENDENT_LIMIT = €2_840.51
+YOUNG_CHILD_LIMIT = €4_000
+
+
+def four_decimals(ratio: Number) -> Number:
+    """C. 4, last period: the ratio is truncated to four decimals."""
+    return floor(ratio, 4)
+
+
+def dependent(income: Money) -> Bool:
+    """C. 2: the family member's own reddito complessivo, before oneri deducibili."""
+    assume income >= €0
+    return income <= DEPENDENT_LIMIT
+
+
+def dependent_child(age: Int, income: Money) -> Bool:
+    """C. 2, second period: the limit is €4,000 for a child of at most 24 years."""
+    assume age >= 0 and income >= €0
+    rule "12.2":
+        "non superiore a 2.840,51 euro, al lordo degli oneri deducibili"
+        return income <= DEPENDENT_LIMIT
+    rule "12.2, secondo periodo" if age <= 24, beats "12.2":
+        "Per i figli di età non superiore a ventiquattro anni il limite di reddito complessivo di cui al primo periodo è elevato a 4.000 euro."
+        return income <= YOUNG_CHILD_LIMIT
+
+
+def spouse_base(income: Money, spouse_income: Money) -> Money:
+    """C. 1 lett. a) with c. 2 and 4: the spouse who is not legally separated."""
+    assume income >= €0 and spouse_income >= €0
+    rule "12.2" if not dependent(spouse_income), beats "12.1.a.1", "12.1.a.2", "12.1.a.3", "12.4":
+        "Le detrazioni di cui al comma 1 spettano a condizione che le persone alle quali si riferiscono possiedano un reddito complessivo [...] non superiore a 2.840,51 euro"
+        return €0
+    rule "12.1.a.1" if income <= €15_000:
+        "800 euro, diminuiti del prodotto tra 110 euro e l'importo corrispondente al rapporto fra reddito complessivo e 15.000 euro, se il reddito complessivo non supera 15.000 euro"
+        return €800 - €110 * four_decimals(income / €15_000)
+    rule "12.4" if income == €0, beats "12.1.a.1":
+        "Se i rapporti di cui al comma 1, lettera a), numeri 1) e 3), sono uguali a zero, la detrazione non compete."
+        return €0
+    rule "12.1.a.2" if €15_000 < income <= €40_000:
+        "690 euro, se il reddito complessivo è superiore a 15.000 euro ma non a 40.000 euro"
+        return €690
+    rule "12.1.a.3" if €40_000 < income <= €80_000:
+        "690 euro [...] La detrazione spetta per la parte corrispondente al rapporto tra l'importo di 80.000 euro, diminuito del reddito complessivo, e 40.000 euro"
+        return €690 * four_decimals((€80_000 - income) / €40_000)
+    rule "12.1.a" else:
+        return €0
+
+
+def spouse_bonus(income: Money) -> Money:
+    """C. 1 lett. b): five bands between €29,000 and €35,200 that go up, then down."""
+    assume income >= €0
+    rule "12.1.b.1" if €29_000 < income <= €29_200:
+        "10 euro, se il reddito complessivo è superiore a 29.000 euro ma non a 29.200 euro"
+        return €10
+    rule "12.1.b.2" if €29_200 < income <= €34_700:
+        "20 euro, se il reddito complessivo è superiore a 29.200 euro ma non a 34.700 euro"
+        return €20
+    rule "12.1.b.3" if €34_700 < income <= €35_000:
+        "30 euro, se il reddito complessivo è superiore a 34.700 euro ma non a 35.000 euro"
+        return €30
+    rule "12.1.b.4" if €35_000 < income <= €35_100:
+        "20 euro, se il reddito complessivo è superiore a 35.000 euro ma non a 35.100 euro"
+        return €20
+    rule "12.1.b.5" if €35_100 < income <= €35_200:
+        "10 euro, se il reddito complessivo è superiore a 35.100 euro ma non a 35.200 euro"
+        return €10
+    rule "12.1.b" else:
+        return €0
+
+
+def spouse(income: Money, spouse_income: Money) -> Money:
+    """C. 1 lett. a) and b): "la detrazione spettante ai sensi della lettera a) è aumentata"."""
+    assume income >= €0 and spouse_income >= €0
+    base = spouse_base(income, spouse_income)
+    if base > €0:
+        return base + spouse_bonus(income)
+    return €0
+
+
+def child_ratio(income: Money, children: Int) -> Number:
+    """C. 1 lett. c): (95,000 + 15,000 per further child - income) / the same amount."""
+    assume income >= €0 and children >= 1
+    top = €95_000 + €15_000 * (children - 1)
+    return (top - income) / top
+
+
+def child(income: Money, children: Int, age: Int, disabled: Bool, child_income: Money) -> Money:
+    """C. 1 lett. c) and c. 4: the detraction for one child, in full (before any split).
+    `children` is the number of children who give right to the detraction."""
+    assume income >= €0 and children >= 1 and age >= 0 and child_income >= €0
+    ratio = child_ratio(income, children)
+    rule "12.1.c" if (21 <= age < 30 or (age >= 30 and disabled)) and dependent_child(age, child_income):
+        "950 euro per ciascun figlio [...] di età pari o superiore a 21 anni ma inferiore a 30 anni, nonché per ciascun figlio di età pari o superiore a 30 anni con disabilità accertata"
+        return €950 * four_decimals(ratio)
+    rule "12.4" if ratio <= 0 or ratio == 1, beats "12.1.c":
+        "Se i rapporti di cui al comma 1, lettere c) e d), sono pari a zero, minori di zero o uguali a uno, le detrazioni non competono."
+        return €0
+    rule "12.1.c" else:
+        return €0
+
+
+def ascendant(income: Money, ascendant_income: Money) -> Money:
+    """C. 1 lett. d) and c. 4: one ascendant who lives with the taxpayer, in full."""
+    assume income >= €0 and ascendant_income >= €0
+    ratio = (€80_000 - income) / €80_000
+    rule "12.1.d" if dependent(ascendant_income):
+        "750 euro [...] per ciascun ascendente che conviva con il contribuente. La detrazione spetta per la parte corrispondente al rapporto tra l'importo di 80.000 euro, diminuito del reddito complessivo, e 80.000 euro."
+        return €750 * four_decimals(ratio)
+    rule "12.4" if ratio <= 0 or ratio == 1, beats "12.1.d":
+        "Se i rapporti di cui al comma 1, lettere c) e d), sono pari a zero, minori di zero o uguali a uno, le detrazioni non competono."
+        return €0
+    rule "12.1.d" else:
+        return €0
+
+
+@expect("check-failed", "Lett. b) adds €10, €20, €30, then €20 and €10 again between €29,000 and €35,200. Above €35,000, €35,100 and €35,200 one more euro of income costs €10 of detraction. The new Testo unico (art. 12 c. 1 lett. b)) keeps the same bands.")
+@check
+def spouse_never_falls_more_than_income(x: Money, y: Money):
+    """A raise of at most €1 never costs more than €1 of spouse detraction."""
+    assume €0 < x < y <= x + €1
+    assert spouse(y, €0) >= spouse(x, €0) - €1
+
+
+@check
+def child_falls_with_income(x: Money, y: Money, children: Int):
+    """The taper starts above zero. At zero c. 4 denies the credit and there is no gross tax."""
+    assume €0 < x <= y <= x + €1 and 1 <= children <= 10
+    assert child(y, children, 25, False, €0) <= child(x, children, 25, False, €0)
+
+
+@expect("check-failed", "Above €4,000 through age 24 or €2,840.51 thereafter, c. 2 removes the entire annual credit. At €50,000 a parent entitled to the full share loses €449.92 before return rounding.")
+@check
+def child_income_never_costs_parent_more_than_it_earns(income: Money, age: Int, x: Money, y: Money):
+    """A child's raise of at most €1 never costs the parent more than €1 of detraction."""
+    assume €0 <= income <= €50_000 and 21 <= age < 30
+    assume €0 <= x < y <= x + €1
+    assert child(income, 1, age, False, y) >= child(income, 1, age, False, x) - €1
+
+
+@check
+def ascendant_falls_with_income(x: Money, y: Money):
+    assume €0 < x <= y
+    assert ascendant(y, €0) <= ascendant(x, €0)

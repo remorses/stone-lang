@@ -1,0 +1,57 @@
+"""WARN §3(d), US Code 2024 and 20 CFR as of April 1, 2025.
+https://www.govinfo.gov/content/pkg/USCODE-2024-title29/html/USCODE-2024-title29-chap23-sec2101.htm
+https://www.govinfo.gov/content/pkg/USCODE-2024-title29/html/USCODE-2024-title29-chap23-sec2102.htm
+https://www.govinfo.gov/content/pkg/CFR-2025-title20-vol3/xml/CFR-2025-title20-vol3-sec639-5.xml
+
+Two groups of qualifying losses, neither sufficient alone. Same facts as
+s2101, with a representative pre-loss snapshot of 100 to 150 at one site.
+Thus 50 always satisfies the 33% test. Elapsed days, not inclusive day
+numbers. The defense requires proof of both distinct actions and causes
+and no evasion. Compare coverage triggers, not damages or notice exceptions.
+"""
+
+from std.law.us.usc.t29.s2101 import federal_mass_layoff
+
+
+class Triggers:
+    statute: Bool
+    regulation: Bool
+
+
+def two_groups(site: Int, first: Int, second: Int, days_apart: Int, distinct: Bool, no_evasion: Bool) -> Triggers:
+    assume 100 <= site <= 150
+    assume 1 <= first < 50 and 1 <= second < 50
+    assume days_apart >= 0
+    total = first + second
+    ordinary = days_apart < 30 and federal_mass_layoff(site, site, total)
+    aggregate = days_apart < 90 and not (distinct and no_evasion)
+    rule "29 USC §2102(d) / 20 CFR §639.5(a)(1)(ii)":
+        "in the aggregate exceed that minimum number [...] within any 90-day period / in the aggregate for any 90-day period, reach the minimum numbers"
+        return Triggers(statute=ordinary or (aggregate and total > 50), regulation=ordinary or (aggregate and total >= 50))
+
+
+@expect("check-failed", "§2102(d) says exceed. Under §639.5(a)(1)(ii) employers should check whether losses reach the minimum. Exactly 50 over 31 to 90 days separates these readings.")
+@check
+def same_trigger(first: Int, second: Int, days_apart: Int):
+    assume 1 <= first < 50 and 1 <= second < 50
+    assume days_apart >= 0
+    result = two_groups(100, first, second, days_apart, False, True)
+    assert result.statute == result.regulation
+
+
+test "ordinary 30 days, then aggregation through day 90 inclusive":
+    ordinary = two_groups(100, 25, 25, 29, True, True)
+    assert ordinary.statute and ordinary.regulation
+    disputed = two_groups(100, 25, 25, 30, False, True)
+    assert not disputed.statute and disputed.regulation
+    last = two_groups(100, 25, 26, 89, False, True)
+    assert last.statute and last.regulation
+    outside = two_groups(100, 25, 26, 90, False, True)
+    assert not outside.statute and not outside.regulation
+
+
+test "distinct causes without proof of non-evasion do not suffice":
+    incomplete = two_groups(150, 25, 26, 60, True, False)
+    assert incomplete.statute and incomplete.regulation
+    defense = two_groups(150, 25, 26, 60, True, True)
+    assert not defense.statute and not defense.regulation

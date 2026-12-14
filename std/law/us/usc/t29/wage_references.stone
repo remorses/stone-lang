@@ -1,0 +1,119 @@
+"""FLSA §6(a) before and after Pub. L. 110-28 §8103(c)(1)(B), (2), effective July 24, 2007.
+https://www.govinfo.gov/content/pkg/USCODE-2006-title29/html/USCODE-2006-title29-chap8-sec206.htm
+https://www.govinfo.gov/content/pkg/PLAW-110publ28/html/PLAW-110publ28.htm
+https://uscode.house.gov/us/usc/t29/s206/
+
+Audit the printed destinations, not whether an old provision survives by
+incorporation. The 2024 Code flags all five sites in References in Text.
+They remain through Pub. L. 119-154. See docs/errors/us.md for the texts
+and DOL practice. The farm calculations assume ordinary mainland rates.
+"""
+
+from std.law.us.usc.t29.s206 import standard_rate
+
+
+class Subject(Enum):
+    SAMOA
+    SEAMEN
+    AGRICULTURE
+    ABSENT
+
+
+def wage_subject(on: Date, paragraph: Int) -> Subject:
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    assume 3 <= paragraph <= 5
+    rule "29 USC §206(a)(3)-(5), 2006" if on < date(2007, 7, 24):
+        "if such employee is employed in American Samoa [...] as a seaman on an American vessel [...] in agriculture"
+        if paragraph == 3:
+            return Subject.SAMOA
+        return Subject.SEAMEN if paragraph == 4 else Subject.AGRICULTURE
+    rule "Pub. L. 110-28 §8103(c)" else:
+        "striking paragraph (3) and redesignating paragraphs (4) and (5) as paragraphs (3) and (4), respectively."
+        if paragraph == 5:
+            return Subject.ABSENT
+        return Subject.SEAMEN if paragraph == 3 else Subject.AGRICULTURE
+
+
+@expect("check-failed", "§206(b) still excludes employees under (a)(5). Agriculture moved to (a)(4); both rates have tracked (a)(1) since 1978.")
+@check
+def extended_coverage_exclusion(on: Date):
+    """§206(b): "other than an employee to whom subsection (a)(5) applies"."""
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    assert wage_subject(on, 5) == Subject.AGRICULTURE
+
+
+def small_farm_exception(age: Int, peak_quarter_days: Int, consent: Bool) -> Bool:
+    """§213(c)(1)(A)(ii) only. Nonparent employer, nonhazardous work outside
+    school hours. One employer, all employees in agriculture. Count that
+    employer's statutory man-days in the busiest quarter of the preceding
+    calendar year. False does not decide other exceptions.
+    """
+    assume age >= 0 and peak_quarter_days >= 0
+    rule "§213(c)(1)(A)(ii), (a)(6)(A)":
+        "is less than twelve years of age [...] with the consent of his parent or person standing in the place of his parent, on a farm, none of the employees of which are (because of subsection (a)(6)(A)) required to be paid at the wage rate prescribed by section 206(a)(5) of this title"
+        return age < 12 and consent and peak_quarter_days <= 500
+
+
+@expect("check-failed", "§213(c)(1)(A)(ii) tests a farm wage under §206(a)(5), now absent.")
+@check
+def small_farm_wage_reference(age: Int, peak_quarter_days: Int):
+    assume 10 <= age <= 13 and 500 <= peak_quarter_days <= 501
+    if small_farm_exception(age, peak_quarter_days, True):
+        assert wage_subject(date(2024, 1, 1), 5) == Subject.AGRICULTURE
+
+
+def certified_student_floor(on: Date) -> Money:
+    """Full-time student with valid agricultural certificate. Exact statutory
+    formula before rounding or additional certificate terms. No youth rate.
+    """
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    rule "§214(b)(2), following agriculture to §206(a)(4)":
+        "not less than 85 per centum of the wage rate in effect under section 206(a)(5) of this title or not less than $1.30 an hour, whichever is the higher"
+        return max(85% * standard_rate(on), $1.30)
+
+
+@expect("check-failed", "§214(b)(2) still cites §206(a)(5), redesignated (a)(4). 29 CFR §519.6(b) uses 85% of the applicable §6 minimum.")
+@check
+def certificate_base_exists(on: Date):
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    if certified_student_floor(on) > $1.30:
+        assert wage_subject(on, 5) != Subject.ABSENT
+
+
+@expect("check-failed", "Both §213(e) references now point to seamen. Congress removed the American Samoa committee mechanism, not just its number.")
+@check
+def overtime_delegation(on: Date):
+    """§213(e): "authorized to establish minimum wage rates as provided in
+    section 206(a)(3)" and "the factors set forth in section 206(a)(3)".
+    Check the subject only, not whether the old text listed those factors.
+    """
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    assert wage_subject(on, 3) == Subject.SAMOA
+
+
+@expect("check-failed", "§216(d)(3) names a historical rate-setting regime. Today's §206(a)(3) names no possession. This does not establish a defense for any work.")
+@check
+def historical_possession(lookup: Date):
+    """§216(d)(3): "work performed in a possession named in section 206(a)(3)
+    [...] prior to the establishment by the Secretary, as provided therein,
+    of a minimum wage rate applicable to such work". No work date inferred.
+    """
+    assume date(2006, 1, 1) <= lookup <= date(2024, 12, 31)
+    assert wage_subject(lookup, 3) == wage_subject(date(2006, 1, 1), 3)
+
+
+test "the same amendment removes one target and silently repurposes another":
+    before = date(2007, 7, 23)
+    after = date(2007, 7, 24)
+    assert wage_subject(before, 3) == Subject.SAMOA
+    assert wage_subject(after, 3) == Subject.SEAMEN
+    assert wage_subject(before, 5) == wage_subject(after, 4)
+    assert wage_subject(after, 5) == Subject.ABSENT
+
+
+test "farm screens with the agricultural rate followed across the renumbering":
+    assert small_farm_exception(11, 500, True)
+    assert not small_farm_exception(11, 501, True)
+    assert not small_farm_exception(11, 500, False)
+    assert not small_farm_exception(12, 500, True)
+    assert 400 * certified_student_floor(date(2024, 1, 1)) == $2465

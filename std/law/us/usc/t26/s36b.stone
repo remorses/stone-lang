@@ -1,0 +1,94 @@
+"""Premium tax credit near 400% of poverty, calendar years 2025 and 2026.
+US Code 2024 and House text through Pub. L. 119-154:
+https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapA-partIV-subpartC-sec36B.htm
+https://uscode.house.gov/us/usc/t26/s36B/
+https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm
+https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm
+https://www.govinfo.gov/content/pkg/CFR-2025-title26-vol1/xml/CFR-2025-title26-vol1-sec1-36B-2.xml
+https://www.govinfo.gov/content/pkg/CFR-2025-title26-vol1/xml/CFR-2025-title26-vol1-sec1-36B-3.xml
+https://www.govinfo.gov/content/pkg/CFR-2025-title26-vol1/xml/CFR-2025-title26-vol1-sec1-36B-4.xml
+https://www.irs.gov/pub/irs-prior/i8962--2025.pdf
+https://www.irs.gov/pub/irs-dft/i8962--dft.pdf
+https://www.govinfo.gov/content/pkg/FR-2025-01-17/html/2025-01377.htm
+https://www.irs.gov/irb/2025-32_IRB
+
+Single US citizen, no dependents, contiguous states, wages only. All other
+conditions met: pays for the same $800/month Exchange benchmark silver plan
+all year, no other minimum essential coverage. Whole dollars, annual method
+(Form 8962 line 11). Use the prior year's guideline at open enrollment
+under §36B(d)(3)(B). Pub. L. 117-169 §12001 extends the temporary rates
+and eligibility through 2025 only. Pub. L. 119-21 §71305 removes repayment
+limits from 2026. The 2026 draft Worksheet 2 tests income against four
+times the guideline before dropping decimals. Line 8a rounds to dollars.
+"""
+
+
+class Settlement:
+    credit: Money
+    repayment: Money
+    additional_credit: Money
+
+
+def poverty(year: Int) -> Int:
+    assume year in [2025, 2026]
+    return 15060 if year == 2025 else 15650
+
+
+def reconcile(year: Int, income: Int, advance: Money) -> Settlement:
+    assume year in [2025, 2026]
+    assume 399 * poverty(year) <= 100 * income <= 401 * poverty(year)
+    assume $0 <= advance <= $9600
+    limit = 4 * poverty(year)
+    # Form 8962 (2025), worksheet 2 and table 2: truncate to 399 below the limit.
+    # Rev. Proc. 2025-25 §3.01: flat 9.96% from 300% through 400% in 2026.
+    rate = (8.48% if income < limit else 8.5%) if year == 2025 else 9.96%
+    contribution = round($1 * income * rate)
+    credit = $9600 - contribution if year == 2025 or income <= limit else $0
+    excess = max($0, advance - credit)
+    additional = max($0, credit - advance)
+    rule "§36B(f)(2)(B), §1.36B-4(a)(3), 2025 Form 8962 table 5" if year == 2025 and income < limit:
+        "The additional tax imposed under paragraph (a)(1) of this section on a taxpayer whose household income is less than 400 percent of the Federal poverty line is limited to the amounts provided in the table in paragraph (a)(3)(ii) of this section (or successor tables)."
+        return Settlement(credit=credit, repayment=min(excess, $1625), additional_credit=additional)
+    rule "§36B(f), §1.36B-4(a)(1)(i), Pub. L. 119-21 §71305" else:
+        "A taxpayer whose advance credit payments for the taxable year exceed the taxpayer's premium tax credit owes the excess as an additional income tax liability."
+        return Settlement(credit=credit, repayment=excess, additional_credit=additional)
+
+
+@expect("check-failed", "2025 Form 8962 table 5 stops capping repayment at 400%. Section 36B(c)(1)(E) extends eligibility, not that cap.")
+@check
+def repayment_rises_by_at_most_one_dollar_2025(income: Int):
+    assume 60090 <= income <= 60389
+    assert reconcile(2025, income + 1, $7200).repayment <= reconcile(2025, income, $7200).repayment + $1
+
+
+@expect("check-failed", "Section 36B(c)(1)(A) again caps eligibility in 2026. Draft Worksheet 2 enters 401 for any income over four times poverty, before truncation.")
+@check
+def repayment_rises_by_at_most_one_dollar_2026(income: Int):
+    assume 62444 <= income <= 62755
+    assert reconcile(2026, income + 1, $7200).repayment <= reconcile(2026, income, $7200).repayment + $1
+
+
+@check
+def full_reconciliation_2026(income: Int, advance: Money):
+    assume 62444 <= income <= 62756
+    assume $0 <= advance <= $9600
+    result = reconcile(2026, income, advance)
+    assert advance + result.additional_credit - result.repayment == result.credit
+
+
+test "2025: the repayment limit ends at 400%, not the credit":
+    below = reconcile(2025, 60239, $7200)
+    assert below.credit == $4492 and below.repayment == $1625
+    at_limit = reconcile(2025, 60240, $7200)
+    assert at_limit.credit == $4480 and at_limit.repayment == $2720
+    above = reconcile(2025, 60241, $4200)
+    assert above.additional_credit == $280 and above.repayment == $0
+
+
+test "2026: no repayment limit below 400%, no credit above it":
+    below = reconcile(2026, 62599, $7200)
+    assert below.credit == $3365 and below.repayment == $3835
+    at_limit = reconcile(2026, 62600, $7200)
+    assert at_limit.credit == $3365 and at_limit.repayment == $3835
+    above = reconcile(2026, 62601, $7200)
+    assert above.credit == $0 and above.repayment == $7200

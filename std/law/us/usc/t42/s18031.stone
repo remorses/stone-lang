@@ -1,0 +1,92 @@
+"""Exchange references in the 2024 US Code, unchanged through Pub. L. 119-154.
+The Code editors suggest targets, not statutory corrections. All four
+references appear in the enacted ACA. See docs/errors/us.md for agency rules.
+https://www.govinfo.gov/content/pkg/PLAW-111publ148/html/PLAW-111publ148.htm
+https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapA-partIV-subpartC-sec36B.htm
+
+Only the referenced clauses, not a complete certification or subsidy test.
+The premium calculations use the subject-matched provisions. Do not silently
+drop a benefit when the printed locator fails.
+"""
+
+
+# ACA §1311 = 42 USC §18031. (b)(2) is one undivided paragraph;
+# (d)(2)(B)(ii) is one sentence with no subclauses.
+OFFERINGS = {
+    "b(2)": "Merger of individual and SHOP Exchanges",
+    "d(2)(B)(i)": "In general",
+    "d(2)(B)(ii)": "Offering of stand-alone dental benefits",
+}
+
+PHSA_2705 = {
+    "d": "Prohibition on collection of genetic information",
+    "l": "Wellness program demonstration project",
+}
+
+PHSA = {
+    2715: "Development and utilization of uniform explanation of coverage documents and standardized definitions",
+    2716: "Prohibition on discrimination in favor of highly compensated individuals",
+}
+
+
+def dental_exception(offered: Bool, only_missing_benefit: Bool) -> Bool:
+    """Same Exchange. Only the missing pediatric dental benefit under
+    §18022(b)(1)(J) is at issue. The individual need not buy the dental plan.
+    """
+    rule "42 USC §18022(b)(4)(F), reading §18031(d)(2)(B)(ii)":
+        "if a plan described in section 18031(b)(2)(B)(ii) of this title [...] is offered through an Exchange, another health plan offered through such Exchange shall not fail to be treated as a qualified health plan solely because the plan does not offer coverage of benefits offered through the stand-alone plan that are otherwise required under paragraph (1)(J)"
+        return offered and only_missing_benefit
+
+
+def monthly_premium(medical: Money, enrolled: Bool, pediatric_share: Money) -> Money:
+    """Qualified plan plus the allocable pediatric portion, not adult dental."""
+    assume medical >= $0 and pediatric_share >= $0
+    rule "26 USC §36B(b)(3)(E), reading ACA §1311(d)(2)(B)(ii)":
+        "if an individual enrolls in both a qualified health plan and a plan described in section 1311(d)(2)(B)(ii)(I) [...] properly allocable to pediatric dental benefits [...] shall be treated as a premium payable for a qualified health plan"
+        return medical + pediatric_share if enrolled else medical
+
+
+@expect("check-failed", "§18022(b)(4)(F) cites §18031(b)(2)(B)(ii). The merger paragraph has no (B); the dental clause is under (d).")
+@check
+def offered_plan_resolves(offered: Bool, only_missing_benefit: Bool):
+    if dental_exception(offered, only_missing_benefit):
+        assert "b(2)(B)(ii)" in OFFERINGS
+
+
+@expect("check-failed", "§36B(b)(3)(E) appends (I) to the undivided dental clause. 26 CFR §1.36B-3(k) includes the allocable pediatric premium.")
+@check
+def purchased_plan_resolves(enrolled: Bool, pediatric_share: Money):
+    assume pediatric_share >= $0
+    if monthly_premium($400, enrolled, pediatric_share) > $400:
+        assert "d(2)(B)(ii)(I)" in OFFERINGS
+
+
+@expect("check-failed", "§36B(b)(3)(C) and 26 CFR §1.36B-3(e) cite PHSA §2705(d), on genetic information. The demonstration is in (l).")
+@check
+def wellness_discount_reference(participating_state: Bool, rebate: Money):
+    """§36B(b)(3)(C): "wellness discount demonstration project under section
+    2705(d) [...] without regard to any premium discount or rebate under such
+    project". Hypothetical participation only.
+    """
+    assume $0 <= rebate <= $400
+    if participating_state and rebate > $0:
+        assert PHSA_2705["d"] == PHSA_2705["l"]
+
+
+@expect("check-failed", "§18031(c)(5) cites PHSA §2716 on discrimination. §18031(d)(4)(E) and 45 CFR §155.205(b)(1)(ii) use §2715 for the summary.")
+@check
+def portal_has_document_source(qualified_plans: Int):
+    """§18031(c)(5): "access to the uniform outline of coverage the plan is
+    required to provide under section 2716 of the Public Health Service Act".
+    """
+    assume qualified_plans >= 0
+    if qualified_plans > 0:
+        assert PHSA[2716] == PHSA[2715]
+
+
+test "offer alone protects the medical plan; enrollment changes the premium":
+    assert dental_exception(True, True)
+    assert not dental_exception(True, False)
+    # 26 CFR §1.36B-3(k)(3): $620 in premiums, not the $605 credit.
+    assert monthly_premium($600, False, $20) == $600
+    assert monthly_premium($600, True, $20) == $620

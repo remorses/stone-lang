@@ -1,0 +1,108 @@
+"""Federal SSI in 2026. US Code 2024 checked against House text through Pub. L. 119-154.
+https://uscode.house.gov/us/usc/t42/s1382/
+https://uscode.house.gov/us/usc/t42/s1382a/
+https://uscode.house.gov/us/usc/t42/s1382b/
+https://uscode.house.gov/us/usc/t42/s411/
+https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXVI-partA-sec1382.htm
+https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXVI-partA-sec1382a.htm
+https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXVI-partA-sec1382b.htm
+https://secure.ssa.gov/poms.nsf/lnx/0502001020
+https://secure.ssa.gov/poms.nsf/lnx/0502001010
+https://secure.ssa.gov/poms.nsf/lnx/0502001005
+https://secure.ssa.gov/poms.nsf/lnx/0500820210
+https://secure.ssa.gov/poms.nsf/lnx/0500820500
+https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec416-1207.xml
+https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec416-503.xml
+https://www.govinfo.gov/content/pkg/USCODE-2006-title42/html/USCODE-2006-title42-chap7-subchapII-sec411.htm
+https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapII-sec411.htm
+https://www.govinfo.gov/content/pkg/PLAW-110publ28/html/PLAW-110publ28.htm
+
+Single aged recipient under §1382a(b)(4)(C), living independently, no
+state supplement. Regular wages only, unchanged across the eligibility
+and budget months (§1382(c)). Cash savings and the principal home are
+the only assets at the first moment of the month, not this month's pay.
+All other conditions met. Wages in cents. Keep half cents in countable
+income and round only the payment up to cents (SSA SI 02001.010).
+"""
+
+MONTHLY_RATE = $994
+
+
+def last_numbered_paragraph(year: Int) -> Int:
+    """§411(a): the unnumbered block containing the optional methods follows this paragraph."""
+    assume 2006 <= year <= 2026
+    rule "Pub. L. 110-28 §8215(b)(2), (c)":
+        "by inserting after paragraph (15) the following new paragraph [...] (16) [...] taxable years beginning after December 31, 2006"
+        return 16 if year >= 2007 else 15
+
+
+@expect("check-failed", "Neither §411(a)(11) nor the editor's (15) immediately precedes the unnumbered text since 2007. SSA SI 00820.210 still excludes the optional methods.")
+@check
+def optional_method_locator(year: Int):
+    """Structural check only, separate from the employee payment calculation."""
+    assume 2006 <= year <= 2026
+    anchor = last_numbered_paragraph(year)
+    assert anchor == 11 or anchor == 15
+
+
+def countable_wages(wages: Money) -> Money:
+    assume wages >= $0
+    rule "42 USC §1382a(b)(2)(A), (4)(C)":
+        "the first $240 per year [...] the first $780 per year (or proportionately smaller amounts for shorter periods) of earned income not excluded by the preceding paragraphs of this subsection, plus one-half of the remainder thereof"
+        return max($0, wages - $240 / 12 - $780 / 12) / 2
+
+
+def federal_rate(wages: Money, cash: Money, home: Money) -> Money:
+    assume wages >= $0 and cash >= $0 and home >= $0
+    income = countable_wages(wages)
+    rule "42 USC §1382(a)(1), (3)(B), (b)(1); §1382b(a)(1)" if cash <= $2_000 and income <= MONTHLY_RATE:
+        "resources, other than resources excluded [...] are not more than [...] $2,000 [...] the home (including the land that appertains thereto) [...] reduced by the amount of income, not excluded"
+        return MONTHLY_RATE - income
+    rule "42 USC §1382(a)(1)(A)-(B)" else:
+        "whose income [...] is at a rate of not more than [...] and [...] whose resources [...] are not more than"
+        return $0
+
+
+def payment(wages: Money, cash: Money, home: Money) -> Money:
+    assume wages >= $0 and cash >= $0 and home >= $0
+    rate = federal_rate(wages, cash, home)
+    rule "20 CFR §416.503" if $0 < rate < $1:
+        "When an SSI benefit amount of less than $1 is payable, the benefit amount will be increased to $1."
+        return $1
+    rule "SSA POMS SI 02001.010 A.1" else:
+        "If a payment includes a fraction of a cent, raise it to the next higher cent."
+        return ceil(rate, 2)
+
+
+@check
+def gradual_offset(wages: Money, extra: Money, cash: Money, home: Money):
+    assume wages >= $0 and extra >= $0 and cash >= $0 and home >= $0
+    loss = federal_rate(wages, cash, home) - federal_rate(wages + extra, cash, home)
+    assert $0 <= loss <= extra / 2
+
+
+@expect("check-failed", "SSA keeps half cents in countable wages. The $1 minimum disappears when countable income reaches the $994 federal rate.")
+@check
+def more_wages_preserve_total(wages: Money):
+    assume wages >= $0 and floor(wages, 2) == wages
+    assert payment(wages, $0, $0) <= $0.01 + payment(wages + $0.01, $0, $0)
+
+
+@expect("check-failed", "One more dollar in cash above the inclusive resource limit costs the entire monthly benefit.")
+@check
+def more_savings_preserve_total(cash: Money):
+    assume cash >= $0 and floor(cash) == cash
+    assert payment($0, cash, $0) <= $1 + payment($0, cash + $1, $0)
+
+
+test "a home does not use up the savings limit":
+    assert payment($85, $2_000, $500_000) == $994
+    assert payment($285.01, $2_000, $500_000) == $894
+    assert payment($85, $2_001, $500_000) == $0
+
+
+test "the minimum raises a positive amount, not zero":
+    assert federal_rate($2_072.99, $0, $0) == $0.01 / 2
+    assert payment($2_072.99, $0, $0) == $1
+    assert payment($2_073, $0, $0) == $0
+    assert payment($2_074, $0, $0) == $0

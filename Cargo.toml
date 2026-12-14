@@ -17,6 +17,9 @@ num-rational = "0.4"
 num-traits = "0.2"
 serde_json = { version = "1", features = ["arbitrary_precision"] }
 strsim = "0.11"
+# `--profile`: spans exported as OTLP JSON by src/otlp_json.rs (vendored from Strada).
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 z3-sys = { version = "0.14", features = ["vendored"] }
 
 [dev-dependencies]

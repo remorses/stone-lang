@@ -444,6 +444,8 @@ def cleaning_fee_kept(l: Lease) -> Money:
 
 Use `--dump-smt dir` to save the generated `.smt2` files. The files include the timeout. The embedded solver applies the work limit separately.
 
+`--profile` (on `run`, `check` and `test`) records the phases as spans and sends them to the local Strada project `local-stone` (`strada dev`); workers join the same trace through `TRACEPARENT`. It never changes an answer. See `docs/profiling.md`.
+
 ### Cache, shards and merge
 
 The work limit decides answers, so the same query gives the same answer on every machine. `stone check` uses this in two ways.

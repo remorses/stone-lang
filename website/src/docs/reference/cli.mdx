@@ -91,6 +91,7 @@ stone check --merge <result.json>... [--json file]
 | `--timings <file>`  | not set                 | A `--json` result of an earlier run: balance `--shard` by the work of each function. Ignored if the file does not exist        |
 | `--json <file>`     | not set                 | Write the result: versions, options, findings, solver answers and work per function                                            |
 | `--merge`           | off                     | The arguments are `--json` results of every shard; print the report of one unsharded run                                       |
+| `--profile`         | off                     | Record phases, files, functions and solver queries as spans in the local Strada project `local-stone`, then print the trace to open (see [Profiling](#profiling)). Also on `run` and `test` |
 
 ### Output format
 
@@ -201,6 +202,20 @@ jobs:
 ```
 
 A shard job fails when its own units have errors, so the cache and upload steps use `if: always()`. The merge job runs anyway, and its exit code is the verdict. The merged `out/timings.json` balances the next run.
+
+## Profiling
+
+`--profile` records where a run spends its time: parse per module, type check, SMT encoding per function, and every solver query with its worker process. The spans go to a local [Strada](https://strada.sh) project, so nothing leaves the machine.
+
+```bash
+strada dev                                   # once per machine
+stone check laws/us-tax --root laws/us-tax --no-cache --profile
+# profile: strada traces view 32f79ab518e14c977ea2845c5f95056b -p local-stone
+strada traces view 32f79ab518e14c977ea2845c5f95056b -p local-stone
+strada traces stats -p local-stone --root stone --since 1h
+```
+
+`STONE_PROFILE_ENDPOINT` sends the spans to another OTLP JSON receiver. Without `--profile`, no spans are recorded or sent.
 
 ## Exit codes
 

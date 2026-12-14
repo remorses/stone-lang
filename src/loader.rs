@@ -141,6 +141,7 @@ impl Loader<'_, '_> {
     }
 
     fn parse(&mut self, path: &str, file_path: String, text: String) -> (ast::Module, Vec<Diagnostic>) {
+        let _span = tracing::info_span!("parse", module = %path, bytes = text.len()).entered();
         let file = self.sources.add(file_path, text.clone());
         let (mut module, mut diags) = parser::parse(&text, file);
         if is_stdlib(path) && stdlib_source(path) != Some(text.as_str()) {

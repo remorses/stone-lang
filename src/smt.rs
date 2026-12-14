@@ -882,14 +882,13 @@ pub(crate) fn run_script(script: &str, rlimit: u32, exe: Option<&Path>) -> Resul
     use std::process::{Command, Stdio};
 
     let Some(exe) = exe else { return z3::eval(script, rlimit) };
-    let mut child = Command::new(exe)
-        .arg("__solve")
-        .arg(rlimit.to_string())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("could not start Stone solver: {e}"))?;
+    let mut command = Command::new(exe);
+    command.arg("__solve").arg(rlimit.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // `--profile`: the worker's spans join this trace under the current span.
+    if let Some(traceparent) = crate::otlp_json::current_traceparent() {
+        command.env(crate::profile::CHILD_ENV, "1").env("TRACEPARENT", traceparent);
+    }
+    let mut child = command.spawn().map_err(|e| format!("could not start Stone solver: {e}"))?;
 
     // The child reads to EOF before it evaluates the script or writes its answer.
     let written = child.stdin.take().ok_or_else(|| "Stone solver has no stdin".to_string())

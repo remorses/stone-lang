@@ -179,6 +179,7 @@ pub fn analyze(program: &Program, options: &Options) -> Analysis {
 
 /// Analyze definitions owned by selected files. Calls still see the entire program.
 pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(crate::diag::FileId) -> bool) -> Analysis {
+    let _span = tracing::info_span!("analyze", units = tracing::field::Empty, queries = tracing::field::Empty).entered();
     let mut out = call_graph(program);
     out.findings.retain(|f| f.status != Status::Proved || selected(f.span.file));
     version_gaps(program, &selected, &mut out);
@@ -196,30 +197,40 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     // Compile this run's definitions on all cores, then plan their questions in order.
     let mine: Vec<&(Def, Owner)> = defs.iter().zip(&solved).filter(|(_, s)| **s).map(|(d, _)| d).collect();
     let regular: Vec<(usize, &(Def, Owner))> = mine.iter().enumerate().filter(|(_, (d, _))| !matches!(d, Def::Invariant(_))).map(|(i, x)| (i, *x)).collect();
-    let compiled = parallel_map(&regular, |(cost_index, (def, owner))| match def {
-        Def::Const(i) => (*cost_index, owner.clone(), smt::compile_const(program, ConstId(*i as u32), &cfg)),
-        Def::Func(id) => (*cost_index, owner.clone(), smt::compile(program, *id, &cfg)),
-        Def::Invariant(_) => unreachable!(),
+    let compiled = tracing::info_span!("encode", definitions = regular.len()).in_scope(|| {
+        parallel_map(&regular, |(cost_index, (def, owner))| {
+            let _span = tracing::info_span!("encode.unit", unit = %owner.qualified).entered();
+            match def {
+                Def::Const(i) => (*cost_index, owner.clone(), smt::compile_const(program, ConstId(*i as u32), &cfg)),
+                Def::Func(id) => (*cost_index, owner.clone(), smt::compile(program, *id, &cfg)),
+                Def::Invariant(_) => unreachable!(),
+            }
+        })
     });
     let mut units = Vec::new();
     let mut queries = Vec::new();
-    for (cost_index, owner, sym) in compiled {
-        units.push(unit(cost_index, owner, sym, units.len(), &mut queries));
-    }
+    tracing::info_span!("plan").in_scope(|| {
+        for (cost_index, owner, sym) in compiled {
+            units.push(unit(cost_index, owner, sym, units.len(), &mut queries));
+        }
+    });
+    tracing::Span::current().record("units", units.len()).record("queries", queries.len());
     let solver = Solver::new(options);
-    let outcomes = solve(&mut units, &queries, &solver);
-    let extrema: Vec<_> = units.iter_mut().map(|unit| {
+    let outcomes = tracing::info_span!("solve", queries = queries.len()).in_scope(|| solve(&mut units, &queries, &solver));
+    let extrema: Vec<_> = tracing::info_span!("explore").in_scope(|| units.iter_mut().map(|unit| {
         let cost_index = unit.cost_index;
         unit.sym.objective.is_some().then(|| [false, true].map(|maximize| explore(program, unit, cost_index, maximize, &solver)))
-    }).collect();
+    }).collect());
     for (unit, extremes) in units.iter().zip(extrema) {
         report(program, unit, &outcomes, extremes, &mut out);
     }
-    for (cost_index, (def, _)) in mine.iter().enumerate() {
-        if let Def::Invariant(fid) = def {
-            analyze_invariant(program, program.func(*fid), cost_index, options, &cfg, &solver, &mut out);
+    tracing::info_span!("invariants").in_scope(|| {
+        for (cost_index, (def, _)) in mine.iter().enumerate() {
+            if let Def::Invariant(fid) = def {
+                analyze_invariant(program, program.func(*fid), cost_index, options, &cfg, &solver, &mut out);
+            }
         }
-    }
+    });
     apply_expects(program, &mine, options, &selected, &mut out);
     // Costs by unit of this run, then by plan position.
     let used = solver.used.into_inner().unwrap_or_else(|e| e.into_inner());
@@ -300,9 +311,12 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Ve
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<R>>> = Mutex::new(items.iter().map(|_| None).collect());
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(items.len()).max(1);
+    // Threads do not inherit the current span; workers enter the caller's span for `--profile`.
+    let parent = tracing::Span::current();
     std::thread::scope(|s| {
         for _ in 0..workers {
             s.spawn(|| {
+                let _enter = parent.enter();
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(item) = items.get(i) else { break };
@@ -476,15 +490,17 @@ fn solve(units: &mut [Unit], queries: &[Query], solver: &Solver) -> Vec<Outcome>
     let job_rx = Mutex::new(job_rx);
     let (done_tx, done_rx) = mpsc::channel::<(usize, Answer)>();
     let dumped = AtomicUsize::new(0);
+    let parent = tracing::Span::current();
     std::thread::scope(|s| {
         for _ in 0..workers {
             let done_tx = done_tx.clone();
-            let (job_rx, dumped, leaves) = (&job_rx, &dumped, &leaves);
+            let (job_rx, dumped, leaves, parent) = (&job_rx, &dumped, &leaves, &parent);
             s.spawn(move || {
                 loop {
                     let job = job_rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
                     let Ok((id, q, asserts)) = job else { break };
                     let unit = &units[queries[q].unit];
+                    let _span = tracing::info_span!(parent: parent, "query", unit = %unit.owner.qualified, label = %queries[q].label).entered();
                     let (terms, name, leaves) = (&unit.sym.terms, unit.owner.qualified.as_str(), &leaves[q]);
                     let script = terms.script(&asserts, leaves, options.timeout_ms);
                     if options.dump_smt.is_some() {
@@ -785,13 +801,17 @@ impl Solver<'_> {
 
     fn run(&self, unit: usize, script: &str) -> Record {
         let options = self.options;
+        let span = tracing::info_span!("solver.answer", source = tracing::field::Empty, rlimit = tracing::field::Empty, bytes = script.len()).entered();
         let key = record_key(&self.id, script);
         let record = if let Some(replay) = &options.replay {
             // Never ask z3 here: a record that is not in `replay` makes `--merge` fail.
+            span.record("source", "replay");
             replay.get(&key).cloned().unwrap_or_else(|| Record { key, output: Err("no recorded answer".into()), timed_out: false, rlimit: 0 })
         } else if let Some(record) = options.cache.as_deref().and_then(|dir| read_cached(dir, &key)) {
+            span.record("source", "cache");
             record
         } else {
+            span.record("source", "z3");
             let started = std::time::Instant::now();
             let output = smt::run_script(script, options.rlimit, options.solver_exe.as_deref());
             let timed_out = options.timeout_ms > 0 && started.elapsed() >= std::time::Duration::from_millis(options.timeout_ms as u64);
@@ -804,6 +824,7 @@ impl Solver<'_> {
             }
             record
         };
+        span.record("rlimit", record.rlimit);
         self.used.lock().unwrap_or_else(|e| e.into_inner()).push((unit, record.clone()));
         record
     }

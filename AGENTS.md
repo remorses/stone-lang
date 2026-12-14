@@ -50,7 +50,7 @@ Tommy made or approved each of these. Do not change one without asking.
 
 - **In flight (branches not merged on 2026-12-13):**
   - `embed-z3` (worktree `stone-lang-embed`): Z3 5.4.1 compiled and linked statically (`z3-sys` `vendored`), child-process workers (`stone __solve`) with 2 GB memory cap and hard kill safety net, `--rlimit` (40M default) + `--timeout` (30 s safety net). Merged with `encoder-perf` (`main`), zero proofs lost vs 4.14.
-- **Checker speed:** one long-lived solver with `push`/`pop`, better date and `floor` encodings, a `--solver` option and a z3/cvc5 portfolio.
+- **Checker speed:** one long-lived solver with `push`/`pop`, better date and `floor` encodings, a `--solver` option and a z3/cvc5 portfolio. `--profile` on `laws/us-tax` (no cache, 168 queries, 2026-12-14): a query takes 17.8 ms at the median, of which Z3 is 4.9 ms; the other 11.4 ms is starting the `stone __solve` process and piping the script. Long-lived workers would remove most of it (`docs/profiling.md`).
 - **Language, from `docs/plan-v0.2.md` and `laws/*/ISSUES.md`:**
   - `@in_force` on classes, `at(d, expr)` (most favourable version, art. 2 c. 4 c.p.), repeal of one cite or a whole module, findings `unknown-provision` and `shifted-reference`.
   - Norm lifecycle: fulfilled, breached, excused; conditional duties; daily penalties.
@@ -108,6 +108,7 @@ Tommy made or approved each of these. Do not change one without asking.
 - `analysis.rs` sends every script through one `Solver`: recorded answers (`--merge`), else the answer cache, else a z3 worker. Each answer is a `Record` (key, z3 output, work units); cache files and `--json` shard results share it. The key is the only thing that makes a cached or merged answer valid: a z3 setting that can change an answer goes in `smt::settings`, so it is part of the key. Units (one function with all its questions) are the shard granularity.
 - `stone check` starts one `stone __solve` child worker per active SMT-LIB query (one worker per core, with a 2 GB per-worker memory cap) so Z3 contexts do not share process-wide state. `smt.rs` evaluates each script with statically linked vendored Z3 (`z3-sys`) and decodes the answer. The first build compiles Z3 from source (needs CMake 3.26+, Python 3, and a C++20 compiler) and takes several minutes. Check manifest verdicts before changing solver versions or limits.
 - `value.rs`: runtime values, exact rationals (never floats), dates as days since 1970, JSON in and out.
+- `--profile`: `tracing` spans around each phase (`compile`, `load`, `parse`, `typecheck`, `analyze`, `encode.unit`, `solve`, `query`, `solver.answer`, `solver.worker`), exported by the vendored `otlp_json.rs` (from Strada's `example-rust`) to the local Strada project `local-stone`. Without the flag no subscriber is installed and spans cost nothing. Worker threads enter the caller's span; `stone __solve` workers get `TRACEPARENT`. How to read a profile: `docs/profiling.md`.
 
 ## Rules for contributors
 

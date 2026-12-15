@@ -2,6 +2,18 @@
   "$schema": "https://holocron.so/docs.json",
   "name": "Stone",
   "description": "Python-syntax language for writing, running, and formally checking laws, contracts, and norms with Z3.",
+  "logo": {
+    "light": "/logo.svg",
+    "dark": "/logo-dark.svg"
+  },
+  "favicon": {
+    "light": "/favicon.svg",
+    "dark": "/favicon-dark.svg"
+  },
+  "decorativeLines": "none",
+  "layout": {
+    "mode": "compact"
+  },
   "colors": {
     "primary": "#334155",
     "light": "#94a3b8",

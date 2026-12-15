@@ -10,11 +10,11 @@ prompt: |
   class invariants, ** power, in / not in, list/text +, optional narrowing, and recursion limit 1024.
 ---
 
-Stone v0.2 uses **Python indentation and expressions** pared down to pure, verifiable legal logic. Every file uses the `.stone` extension.
+The syntax will feel familiar: indented blocks, `def`, `class`, `if` and `match`, pared down to pure, verifiable legal logic. Every file uses the `.stone` extension.
 
 ## Lexical rules
 
-- **Indentation** — Spaces only (`INDENT` / `DEDENT` like Python). Tabs are a syntax error. Newlines inside `()`, `[]`, and `{}` are ignored.
+- **Indentation** — Spaces only; indentation opens and closes blocks. Tabs are a syntax error. Newlines inside `()`, `[]`, and `{}` are ignored.
 - **Line continuation** — A trailing `\` joins physical lines.
 - **Comments** — `#` starts a comment to the end of the line.
 - **Identifiers** — `[A-Za-z_][A-Za-z0-9_]*`.
@@ -100,7 +100,7 @@ You can use aggregates and call functions with concrete arguments. Neither expre
 
 ## Expressions and precedence
 
-Ordered from **lowest** to **highest** precedence (matching Python):
+Ordered from **lowest** to **highest** precedence:
 
 1. Conditional expression: `x if cond else y`
 2. Logical OR: `a or b` (short-circuiting, narrows right side on `not a`)

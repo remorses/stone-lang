@@ -81,7 +81,7 @@ A class invariant may call helper functions, but an invariant that recursively c
 
 ## Updating records with `replace()`
 
-Records are immutable. Instead of re-listing every field to change one value, use **`replace(record, field=value, ...)`** (like Python's `dataclasses.replace`):
+Records are immutable. Instead of re-listing every field to change one value, use **`replace(record, field=value, ...)`**:
 
 ```stone
 updated = replace(l, rent=new_rent)
@@ -91,7 +91,7 @@ Every named field is type-checked against the record definition, unknown field n
 
 ## Narrowing `Optional[T]` without `match`
 
-Whenever a condition proves that an **optional path** (a parameter, local, or chain of fields like `l.end` or `c.spouse.income`) is not `None`, Stone narrows its type from `Optional[T]` to `T` automatically — just like Python type checkers.
+Whenever a condition proves that an **optional path** (a parameter, local, or chain of fields like `l.end` or `c.spouse.income`) is not `None`, Stone narrows its type from `Optional[T]` to `T` automatically.
 
 ```stone
 # Right side of `and`

@@ -68,7 +68,7 @@ round(24.567%, 1)       # 24.6%
 ### `replace(r, field=value, ...)`
 
 - **Signature:** `replace(r: R, field1=v1, ...) -> R` for any record type `R`.
-- **Behavior:** Returns a copy of record `r` with the named fields replaced (like Python's `dataclasses.replace`). All field names and value types are checked at compile time, and all **class invariants** on `R` are re-checked (`[invariant]`).
+- **Behavior:** Returns a copy of record `r` with the named fields replaced. All field names and value types are checked at compile time, and all **class invariants** on `R` are re-checked (`[invariant]`).
 
 ```stone
 replace(lease, rent=$2_200, end=date(2027, 6, 30))
@@ -107,7 +107,7 @@ replace(lease, rent=$2_200, end=date(2027, 6, 30))
 ### `months_between(a, b)`
 
 - **Signature:** `months_between(a: Date, b: Date) -> Int`
-- **Behavior:** Whole calendar months from `a` to `b`, truncated toward zero and anchored at `a` (consistent with `add_months` and Python's `dateutil.relativedelta`):
+- **Behavior:** Whole calendar months from `a` to `b`, truncated toward zero and anchored at `a` (consistent with `add_months`):
   - If `a <= b`: largest `n >= 0` with `add_months(a, n) <= b`.
   - If `b < a`: smallest `n <= 0` with `add_months(a, n) >= b`.
 

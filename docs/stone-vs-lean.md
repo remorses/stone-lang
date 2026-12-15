@@ -9,8 +9,8 @@ description: What Stone gives a law drafter compared with plain Lean 4, shown on
 
 | | Plain Lean 4 | Stone |
 | --- | --- | --- |
-| Who reads it | mathematicians, type theorists | lawyers, drafters, Python programmers |
-| Syntax | dependent types, `fun`, `⟨⟩`, tactics | Python: `def`, `class`, `if`, `match`, one new keyword `rule` |
+| Who reads it | mathematicians, type theorists | lawyers, drafters, programmers |
+| Syntax | dependent types, `fun`, `⟨⟩`, tactics | `def`, `class`, `if`, `match`, one new keyword `rule` |
 | Legal exceptions | hand-written `if`/`else`: order silently decides conflicts | `rule ... beats "84.1"`: unordered cases, priorities explicit |
 | Finding a conflict between two paragraphs | you must suspect it and write a theorem | automatic for every rule group, with a witness |
 | Finding a gap (no paragraph applies) | you model `Option` by hand, suspect it, prove it | automatic, with a witness |
@@ -75,7 +75,7 @@ The theorem is easy **once you know the answer**. That is the problem: lean-us-l
 
 5 U.S.C. 5343(f) pays 7.5% for work mostly between 3 p.m. and midnight, and 10% for work mostly between 11 p.m. and 8 a.m. The windows overlap.
 
-In Lean (and Python, and most code) you write `if evening then 7.5 else if night then 10 else 0`. The first branch wins, and the overlap disappears from view. Stone rule groups are unordered:
+In Lean (and most code) you write `if evening then 7.5 else if night then 10 else 0`. The first branch wins, and the overlap disappears from view. Stone rule groups are unordered:
 
 ```python
 def night_differential(s: Shift) -> Percent:
@@ -92,7 +92,7 @@ def night_differential(s: Shift) -> Percent:
     witness: s = Shift(start=301, minutes=720)          (a 17:01 to 05:01 shift)
 ```
 
-The fix is one explicit, reviewable word: `beats "(f)(1)"`. Statutes work this way ("notwithstanding", "except as provided in"), so the language does too. This is Catala's default logic in Python clothes.
+The fix is one explicit, reviewable word: `beats "(f)(1)"`. Statutes work this way ("notwithstanding", "except as provided in"), so the language does too. This is Catala's default logic.
 
 ## 3. Evidence from the law packs written so far
 
@@ -118,20 +118,20 @@ In plain Lean each line of that table is a theorem someone had to think of first
 
 Like AWS Cedar (a Rust policy language with a Lean model): keep Stone for writing and finding, and later write Stone's **core semantics in Lean** (rule groups, `beats`, units), prove the checker's encoding matches it, and test the Rust interpreter against the Lean model with random programs. Drafters never see Lean; the tool earns Lean's trust.
 
-## 6. Next improvements (still few constructs, still Python)
+## 6. Next improvements (still few constructs)
 
-Ranked by how often the packs hit them. Each reuses Python syntax or an existing keyword.
+Ranked by how often the packs hit them. Each reuses an existing keyword, operator or builtin.
 
 | # | Problem in the packs | Improvement | New syntax |
 | --- | --- | --- | --- |
 | 1 | Every function needs a `year` parameter; no repeal or sunset; dvns-law's 3,000 references to repealed articles cannot be expressed | **Versions in time**: `@in_force(since=date(...), until=date(...))` on a function or class; a call from a law in force on a date to one that is not is a `repealed-reference` error; `stone run --as-of 2020-01-01` | one decorator |
 | 2 | `assume realistic(x)` repeated 20 to 27 times per pack | **Record invariants**: `assume` lines inside a `class` body hold for every value of that type | none (reuses `assume`) |
-| 3 | 13-field records rebuilt by hand to change one field | `replace(t, magi=$1)`, like Python's `dataclasses.replace` | one builtin |
+| 3 | 13-field records rebuilt by hand to change one field | `replace(t, magi=$1)` | one builtin |
 | 4 | Bracket tables written as one rule per row | **comptime rule loops**: `for b in BRACKETS: rule b.cite if b.low <= x < b.high: return b.rate` at the top of a rule group; unrolled at build time into ordinary rules, each with its own cite | none (a `for` over a constant) |
 | 5 | Witnesses like `$2708722/255`, amounts with fractions of a cent | Money inputs are whole cents; `floor(x, 2)` and `round(x, 2)` truncate to cents | none |
 | 6 | "What is the worst marginal rate?" found by editing a bound by hand | **`@explore`**: a function that returns a number; `stone check` reports its minimum and maximum with witnesses (Z3 Optimize) | one decorator |
 | 7 | A `@check` proved while a called function fails | soundness fix: errors of callees under the check's assumptions fail the check | none |
-| 8 | Missing `in` for enums and lists | `filing in [JOINT, SURVIVING]` | Python operator |
+| 8 | Missing `in` for enums and lists | `filing in [JOINT, SURVIVING]` | existing operator |
 | 9 | Witness shows `$` in euro laws, eval prints `26900` | one value formatter with the module's currency everywhere | none |
 | 10 | `stone check file` solves every file under the root | analyze only the named files and what they call | none |
 

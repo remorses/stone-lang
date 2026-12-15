@@ -7,7 +7,7 @@ description: Design for TLA+-style state machine invariants (induction and Apala
 
 Stone already checks pure decision logic (rule conflicts, gaps, dead rules, preconditions, `@check` properties). Real contracts and distributed systems also evolve over time through sequences of events: payments, deliveries, deadlines, worker retries, and crashes.
 
-This plan adds the small, high-payoff subset of TLA+ and Apalache that fits Stone's typed, Python-syntax design:
+This plan adds the small, high-payoff subset of TLA+ and Apalache that fits Stone's small, typed design:
 
 1. **Inductive state-machine invariants** (`@invariant`): prove that an invariant holds at `init` and is preserved by every `step`, covering every history and every actor interleaving.
 2. **Bounded traces** (Apalache-style BMC): check every sequence of up to `k` events from `init` (`depth=k` or `--depth k`) and report the shortest counterexample trace as a numbered list of events and states.

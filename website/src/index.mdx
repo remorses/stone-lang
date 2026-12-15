@@ -1,8 +1,8 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "Python-syntax language for laws, contracts, and norms"
+title: "A language for laws, contracts, and norms"
 sidebarTitle: Home
-description: "Write laws and contracts in Python syntax, run them on JSON facts with rule traces, and let the Z3 solver find conflicts, gaps, and cliffs."
+description: "Write laws and contracts as code, run them on JSON facts with rule traces, and let the Z3 solver find conflicts, gaps, and cliffs."
 icon: "lucide:scale"
 prompt: |
   Write the homepage introduction from @/README.md, @/AGENTS.md (goal and vision),
@@ -17,7 +17,7 @@ prompt: |
   reference and examples.
 ---
 
-Stone is a small **Python-syntax language** for laws, contracts, and norms. You can run a statute on the facts of a case like a **judge**, and check it like a **careful drafter**: the Z3 solver searches every possible case and returns a concrete witness for each conflict, gap, or broken property.
+Stone is a small **language** for laws, contracts, and norms. You can run a statute on the facts of a case like a **judge**, and check it like a **careful drafter**: the Z3 solver searches every possible case and returns a concrete witness for each conflict, gap, or broken property.
 
 Law written as prose is **fragile**. Two paragraphs can contradict each other, a case can fall between two rules, and an amendment can break a reference. Usually nobody notices until a court decides, years later. Stone keeps the law **written in stone**: every rule cites and quotes its text, a computer applies it the same way every time, and the solver finds the logic errors before the law is passed or the contract is signed.
 
@@ -167,7 +167,7 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
 
 **Prose** (a Word file, the official gazette) is the only source today. Readers, lawyers, and courts find its conflicts and gaps case by case. Each tax office, payroll provider, and law firm then writes its own program or spreadsheet from its own reading.
 
-**Ordinary code** hides the problems. In Python, `if evening: ... elif night: ...` picks the first branch, so the conflict between (f)(1) and (f)(2) disappears into branch order. The code does not quote the text, and tests check only the cases someone thought of.
+**Ordinary code** hides the problems. In most languages, `if evening: ... elif night: ...` picks the first branch, so the conflict between (f)(1) and (f)(2) disappears into branch order. The code does not quote the text, and tests check only the cases someone thought of.
 
 **Stone** is the readable rule, the program, and the specification in one file:
 

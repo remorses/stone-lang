@@ -6,7 +6,7 @@ description: Improvements collected from 9 packs of real law (laws/*/ISSUES.md, 
 # Stone v0.2 plan
 
 Sources: `examples/ISSUES.md` and `laws/*/ISSUES.md` (9 packs, ~400 runs, ~1,900 solver queries).
-Rule: keep the language small and Pythonic. Prefer a decorator, a builtin or an existing keyword over new syntax.
+Rule: keep the language small. Prefer a decorator, a builtin or an existing keyword over new syntax.
 
 ## Soundness and bugs (fix first)
 

@@ -1,11 +1,11 @@
 ---
 title: Stone language reference (v0.3)
-description: Syntax, types and semantics of Stone, a Python-syntax language for laws, contracts and norms. The contract between the frontend, type checker, interpreter and SMT checker.
+description: Syntax, types and semantics of Stone, a language for laws, contracts and norms. The contract between the frontend, type checker, interpreter and SMT checker.
 ---
 
 # Stone v0.3
 
-Stone looks like Python. A law is a set of **pure functions** over **facts** (the inputs a judge or a party supplies). Running a function is what a judge does: facts in, outcome out (a tax, a penalty, a duty), with a trace of which rules applied. Checking a program is what a careful drafter does: the checker looks for conflicting rules, gaps, cycles and failed properties, and shows a concrete case for each.
+A law is a set of **pure functions** over **facts** (the inputs a judge or a party supplies). Running a function is what a judge does: facts in, outcome out (a tax, a penalty, a duty), with a trace of which rules applied. Checking a program is what a careful drafter does: the checker looks for conflicting rules, gaps, cycles and failed properties, and shows a concrete case for each.
 
 ```python
 """Art. 77 TUIR: Determinazione dell'imposta."""
@@ -35,7 +35,7 @@ Files use the extension `.stone`. A file is a module; its dotted path is its pat
 
 ## 1. Lexical structure
 
-- **Indentation** delimits blocks exactly like Python (spaces only, tabs are an error). Newlines inside `()`, `[]`, `{}` are ignored. Comments start with `#`.
+- **Indentation** delimits blocks (spaces only, tabs are an error). Newlines inside `()`, `[]`, `{}` are ignored. Comments start with `#`.
 - **Identifiers**: `[A-Za-z_][A-Za-z0-9_]*`.
 - **Keywords**: `class def return if elif else assert assume from import and or not True False None pass for in is lambda`. **Soft keywords** `match case rule beats test` are keywords only where a statement, item or clause can start with them, so `case` or `test` can still name a parameter or field (`def limit(case: Case)`).
 - One simple statement may follow `:` on the same line (`case _: return $0`). Adjacent strings join. Trailing commas are allowed.
@@ -102,7 +102,7 @@ For a failed numeric comparison, Stone shows both values and the signed differen
 
 | Type | Values |
 | --- | --- |
-| `Bool`, `Int`, `Number`, `Text` | as in Python; `Number` is an exact rational, never a float |
+| `Bool`, `Int`, `Number`, `Text` | truth values, integers, numbers and text; `Number` is an exact rational, never a float |
 | `Money` | exact rational amount; inputs have whole cents and each module uses one currency |
 | `Percent` | exact rational fraction |
 | `Date` | a Gregorian calendar day; facts lie in 1900-01-01 to 2199-12-31 (see Dates) |
@@ -131,13 +131,13 @@ For a failed numeric comparison, Stone shows both values and the signed differen
 | `x ** n` for `x` in `Int, Number, Percent` | the type of `x`; `n` is an `Int` literal or constant from 0 to 1000 (`50% ** 2` is `25%`, `x ** 0` is 1) |
 | `Money * Money`, `Money + Percent`, `Money ** 2`, ... | type error |
 
-Comparisons `== != < <= > >=` need the same type (with `Int`/`Number` promotion); chains work like Python (`2026 < year < 2030`). Enums, `Text`, `Bool`, `Optional` support only `==` and `!=`. Any optional compares with `None`: `x == None` or `x is None`, `x != None` or `x is not None` (`is` only compares with `None`).
+Comparisons `== != < <= > >=` need the same type (with `Int`/`Number` promotion); chains work (`2026 < year < 2030` means `2026 < year and year < 2030`). Enums, `Text`, `Bool`, `Optional` support only `==` and `!=`. Any optional compares with `None`: `x == None` or `x is None`, `x != None` or `x is not None` (`is` only compares with `None`).
 
 `x in xs` and `x not in xs` are true when `x` is (not) equal to an item of the list `xs`, or to a key of the dict `xs`; the items must support `==` (`filing in [JOINT, SURVIVING]`). `in` is not chained with other comparisons.
 
 ### Optional narrowing
 
-Where a condition proves that an optional path is not `None`, the path reads as its value (`Optional[T]` becomes `T`), like Python type checkers do. A path is a parameter or local, or fields of one (`c.spouse`, `c.spouse.income`): values are immutable, so a path keeps its value.
+Where a condition proves that an optional path is not `None`, the path reads as its value (`Optional[T]` becomes `T`). A path is a parameter or local, or fields of one (`c.spouse`, `c.spouse.income`): values are immutable, so a path keeps its value.
 
 ```python
 def late(i: Invoice, on: Date) -> Bool:
@@ -201,7 +201,7 @@ The range is the domain of the inputs, like a parameter type. A function's own a
 | --- | --- |
 | `x = expr` | bind a local; each name is bound once per function |
 | `return expr` | result of the function |
-| `if c:` / `elif c:` / `else:` | ordered choice, as in Python |
+| `if c:` / `elif c:` / `else:` | ordered choice: the first true branch wins |
 | `match e:` / `case P:` | exhaustive choice over an enum, `Int` or `Optional[T]` |
 | `rule "cite" if c:` | a legal case (see 5) |
 | `rule "cite" if c, beats "c1", "c2":` | a case that wins over the rules cited `c1`, `c2` |
@@ -292,17 +292,17 @@ Precisely: when a rule written by amending function `A` reads `prior`, Stone eva
 
 ## 6. Expressions
 
-Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons (`== != < <= > >= in not in is is not`) < `+ -` < `* /` < unary `-` < `**` (right associative: `-x ** 2` is `-(x ** 2)`) < call, `.field`, `[index]`.
+Precedence, lowest to highest: `x if c else y` < `or` < `and` < `not` < comparisons (`== != < <= > >= in not in is is not`) < `+ -` < `* /` < unary `-` < `**` (right associative: `-x ** 2` is `-(x ** 2)`) < call, `.field`, `[index]`.
 
 - `f(a, b)`, `f(a, key=b)`: calls with positional and keyword arguments.
 - `Record(field=value, ...)`: builds a record (all fields required).
-- `replace(r, field=value, ...)`: a copy of the record `r` with the named fields changed, like `dataclasses.replace`; the values are type checked and the invariants checked again.
+- `replace(r, field=value, ...)`: a copy of the record `r` with the named fields changed; the values are type checked and the invariants checked again.
 - `Filing.JOINT` or `JOINT`: an enum variant (bare names work when unambiguous).
 - `xs[i]` (list, `Int` index from 0), `d[k]` (dict).
 - `[a, b, c]`: list. `{k: v, ...}`: dict; keys must support `==`, a literal key may appear once, and a later equal computed key replaces the earlier value. An empty `{}` needs a known type (`D: dict[Int, Money] = {}`).
 - `[e for x in xs if c]`: a list in input order. For each item, evaluate `c` first. Evaluate `e` only if `c` holds. The filter is optional. For example, `["pay " + p.name for p in people if p.eligible]` produces a `list[Text]`.
 - Aggregates over a generator: `sum(e for x in xs if c)`, `any(...)`, `all(...)`, `min(...)`, `max(...)`, `count(x for x in xs if c)`, and `next((e for x in xs if c)[, default])`. Each generator or comprehension has one `for` clause. Iterating a dict gives its keys.
-- Multi-list and indexed iteration inside a generator or comprehension `for` clause: `for x, y in zip(xs, ys)` (accepts two or more lists/dicts, truncating to the shortest, as in Python) and `for i, x in enumerate(xs[, start])` (default `start=0`, `i` is `Int`). `zip` and `enumerate` are only valid as the iterable of a `for` clause, not as standalone values.
+- Multi-list and indexed iteration inside a generator or comprehension `for` clause: `for x, y in zip(xs, ys)` (accepts two or more lists/dicts, truncating to the shortest) and `for i, x in enumerate(xs[, start])` (default `start=0`, `i` is `Int`). `zip` and `enumerate` are only valid as the iterable of a `for` clause, not as standalone values.
 - Restricted `lambda`: `lambda x: expr` (or `lambda acc, x: expr`) is allowed **only** as an argument to `sorted`, `min`, `max` (`key=lambda x: ...`), and `reduce` (first argument). Lambdas are not first-class values.
 
 ### Builtins
@@ -334,7 +334,7 @@ Python precedence: `x if c else y` < `or` < `and` < `not` < comparisons (`== != 
 
 Rounding defaults to zero decimal places. The magnitude of `digits` must be at most 1000. Negative digits round to the left of the decimal point. For `Percent`, digits count percentage points. For example, `floor(24.567%, 1)` gives `24.5%`.
 
-`months_between(a, b)` counts months like `add_months` and Python's `dateutil.relativedelta(b, a)` (years × 12 + months), truncated toward zero and anchored at `a`:
+`months_between(a, b)` counts months like `add_months` (years × 12 + months), truncated toward zero and anchored at `a`:
 
 - `a <= b`: the largest `n` with `add_months(a, n) <= b`.
 - `b < a`: the smallest `n` (negative) with `add_months(a, n) >= b`.

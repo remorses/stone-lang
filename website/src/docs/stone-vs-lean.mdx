@@ -16,8 +16,8 @@ For laws and contracts, **Stone finds errors** automatically; **Lean proves clai
 
 | Capability                            | Plain Lean 4                                         | Stone                                                     |
 | ------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
-| Primary audience                      | Mathematicians, type theorists                       | Lawyers, drafters, Python developers                      |
-| Syntax                                | Dependent types, `fun`, `⟨⟩`, tactics                | Python syntax (`def`, `class`, `if`, `match`) plus `rule` |
+| Primary audience                      | Mathematicians, type theorists                       | Lawyers, drafters, developers                             |
+| Syntax                                | Dependent types, `fun`, `⟨⟩`, tactics                | `def`, `class`, `if`, `match` plus `rule`                 |
 | Legal exceptions                      | Hand-written `if`/`else` where order hides conflicts | Unordered `rule ... beats "..."` with explicit priorities |
 | Finding rule conflicts                | Must suspect it and write a theorem                  | Automatic for every rule group, with a witness            |
 | Finding gaps                          | Model `Option` by hand, suspect it, prove it         | Automatic for every rule group, with a witness            |

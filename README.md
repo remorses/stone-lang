@@ -1,6 +1,6 @@
 # Stone
 
-A small language for **laws, contracts and norms** that looks like Python. You can **run** a law on the facts of a case, like a judge, and **check** it like a careful drafter: the checker finds conflicting rules, gaps, circular definitions and broken properties, and gives a concrete case for each one.
+A small language for **laws, contracts and norms**. You can **run** a law on the facts of a case, like a judge, and **check** it like a careful drafter: the checker finds conflicting rules, gaps, circular definitions and broken properties, and gives a concrete case for each one.
 
 Law written as prose is fragile. Two paragraphs can contradict each other, a case can fall between two rules, and an amendment can break a reference. Usually nobody notices until a court decides, years later. Stone keeps the law **written in stone**: every rule cites and quotes its text, a computer applies it the same way every time, and a solver searches every possible case for logic errors before the law is passed or the contract is signed.
 
@@ -126,13 +126,13 @@ A **SAT solver** decides formulas over true and false variables only. An **SMT s
                                                                 └─▶ smt       IR ─▶ SMT-LIB ─▶ embedded Z3
 ```
 
-Z3 is compiled into the `stone` binary, so there is nothing else to install. The design follows [Cedar](https://github.com/cedar-policy/cedar) (an evaluator next to a symbolic compiler) and the lexer follows [Ruff](https://github.com/astral-sh/ruff)'s Python lexer. Details: [AGENTS.md](AGENTS.md), [docs/references.md](docs/references.md).
+Z3 is compiled into the `stone` binary, so there is nothing else to install. The design follows [Cedar](https://github.com/cedar-policy/cedar) (an evaluator next to a symbolic compiler) and the lexer follows [Ruff](https://github.com/astral-sh/ruff)'s lexer. Details: [AGENTS.md](AGENTS.md), [docs/references.md](docs/references.md).
 
 ## Why not prose, or ordinary code
 
 **Prose** (a Word file, the official gazette) is the only source today. Readers, lawyers and courts find its conflicts and gaps case by case. Each tax office, payroll provider and law firm then writes its own program or spreadsheet from its own reading.
 
-**Ordinary code** hides the problems. In Python, `if evening: ... elif night: ...` picks the first branch, so the conflict between (f)(1) and (f)(2) above disappears into branch order. The code does not quote the text, and tests check only the cases someone thought of.
+**Ordinary code** hides the problems. In most languages, `if evening: ... elif night: ...` picks the first branch, so the conflict between (f)(1) and (f)(2) above disappears into branch order. The code does not quote the text, and tests check only the cases someone thought of.
 
 **Stone** is the readable rule, the program and the specification in one file:
 
@@ -147,7 +147,7 @@ Z3 is compiled into the `stone` binary, so there is nothing else to install. The
 | | Lean 4 | TLA+ | Solidity | Stone |
 | --- | --- | --- | --- | --- |
 | Built for | math proofs | concurrent and distributed systems | programs that hold and move money on a blockchain | laws and contracts |
-| Who reads it | mathematicians | systems engineers | smart contract developers | lawyers, drafters, Python programmers |
+| Who reads it | mathematicians | systems engineers | smart contract developers | lawyers, drafters, programmers |
 | How it finds errors | you state a theorem, then prove it | the model checker tests the invariants you write on every reachable state of a finite model | tests, audits, the compiler's optional SMTChecker for `assert` and overflow | the solver checks every rule group for conflicts, gaps and dead rules, plus every `@check` |
 | Legal exceptions and amendments | by hand with `if` | by hand | by hand | `rule`, `beats`, `@amends`, `@in_force` |
 | Money, percent, dates | by hand | by hand | integers, block timestamps | built-in types with units |

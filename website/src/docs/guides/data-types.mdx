@@ -77,7 +77,7 @@ An **enum** defines a closed set of legal categories, one variant per line.
 
 ## Records (`class Name`)
 
-A **record** groups typed fields like a Python `@dataclass`, with no methods and no inheritance.
+A **record** groups typed fields, with no methods and no inheritance.
 
 - **Named construction** — Construct records with keyword arguments for every field: `Claim(id="C-1", amount=$400, status=APPROVED, reviewer=None)`. Positional arguments are not allowed on record constructors.
 - **Updating fields** — Use [`replace(record, field=value)`](./invariants.mdx) to build a copy with selected fields changed.

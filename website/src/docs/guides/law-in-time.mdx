@@ -171,6 +171,6 @@ You do not need `@in_force` for a single clause that only applies after a date �
 
 Stone v0.2 adds three calendar helpers alongside `add_months`:
 
-- **`months_between(a, b)`** — whole calendar months from `a` to `b` anchored at `a` (matching `add_months` and Python `relativedelta`).
+- **`months_between(a, b)`** — whole calendar months from `a` to `b` anchored at `a` (matching `add_months`).
 - **`end_of_month(d)`** — the last calendar day of `d`'s month (`end_of_month(date(2024, 2, 10)) == date(2024, 2, 29)`).
 - **`min(d1, d2, ...)` and `max(d1, d2, ...)`** — work on `Date` values as well as numeric types (including generator forms `min(d for ...)`).

@@ -35,6 +35,8 @@ sha256() {
     sha256sum "$1" | cut -d ' ' -f 1
   elif command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" | cut -d ' ' -f 1
+  else
+    fail "install sha256sum or shasum first; cannot verify the download"
   fi
 }
 
@@ -42,7 +44,16 @@ detect_target() {
   os=$(uname -s)
   arch=$(uname -m)
   case "$os" in
-    Darwin) os=apple-darwin ;;
+    Darwin)
+      macos=$(sw_vers -productVersion)
+      major=${macos%%.*}
+      minor=${macos#*.}
+      minor=${minor%%.*}
+      if [ "$major" -lt 13 ] || { [ "$major" -eq 13 ] && [ "$minor" -lt 3 ]; }; then
+        fail "Stone needs macOS 13.3 or newer (found $macos)"
+      fi
+      os=apple-darwin
+      ;;
     Linux)
       if ldd --version 2>&1 | grep -qi musl; then
         fail "Stone needs glibc 2.28 or newer; musl systems like Alpine are not supported"
@@ -83,19 +94,21 @@ main() {
   download "$base/$asset.sha256" "$tmp/$asset.sha256"
   expected=$(cut -d ' ' -f 1 <"$tmp/$asset.sha256")
   actual=$(sha256 "$tmp/$asset")
-  if [ -z "$actual" ]; then
-    say "warning: no sha256sum or shasum found, skipping the checksum"
-  elif [ "$actual" != "$expected" ]; then
+  if [ "$actual" != "$expected" ]; then
     fail "checksum mismatch for $asset: expected $expected, got $actual"
   fi
 
   tar -xzf "$tmp/$asset" -C "$tmp"
   mkdir -p "$dir"
-  # Move into place in one step, so a running `stone` is never half overwritten.
-  mv "$tmp/stone" "$dir/stone.tmp"
-  chmod 755 "$dir/stone.tmp"
-  mv -f "$dir/stone.tmp" "$dir/stone"
-  say "installed $("$dir/stone" --version) to $dir/stone"
+  # A unique staged file makes the final rename atomic, including across filesystems.
+  staged=$(mktemp "$dir/.stone.XXXXXXXX")
+  trap 'rm -rf "$tmp"; rm -f "${staged:-}"' EXIT
+  cp "$tmp/stone" "$staged"
+  chmod 755 "$staged"
+  # Check the destination filesystem too, without replacing an existing install.
+  installed=$("$staged" --version) || fail "the downloaded binary cannot run on this system"
+  mv -f "$staged" "$dir/stone"
+  say "installed $installed to $dir/stone"
 
   case ":$PATH:" in
     *":$dir:"*) ;;

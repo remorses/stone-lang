@@ -304,7 +304,7 @@ On **Windows** (PowerShell):
 irm https://stonelang.org/install.ps1 | iex
 ```
 
-The installer downloads one binary from the [latest release](https://github.com/remorses/stone-lang/releases) to `~/.local/bin`. Z3 is linked into it, so there is nothing else to install. Binaries exist for macOS (Apple silicon and Intel), Linux x86_64 and arm64 (glibc 2.28 or newer) and Windows x86_64. Set `STONE_VERSION=v0.1.0` for a specific release or `STONE_INSTALL_DIR` for another folder.
+The installer downloads one binary from the [latest release](https://github.com/remorses/stone-lang/releases) to `~/.local/bin`. Z3 is linked into it, so there is nothing else to install. Binaries exist for macOS 13.3+ (Apple silicon and Intel), Linux x86_64 and arm64 (glibc 2.28 or newer) and Windows x86_64. Set `STONE_VERSION=v0.1.0` for a specific release or `STONE_INSTALL_DIR` for another folder.
 
 To **build from source**, install Cargo, CMake 3.26+, Python 3 and a C++20 compiler. The first build takes several minutes because Cargo compiles Z3.
 

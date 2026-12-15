@@ -32,6 +32,8 @@
     if ($actual -ne $expected) { throw "checksum mismatch for ${asset}: expected $expected, got $actual" }
 
     Expand-Archive -Path (Join-Path $tmp $asset) -DestinationPath $tmp -Force
+    $installed = & (Join-Path $tmp 'stone.exe') --version
+    if ($LASTEXITCODE -ne 0) { throw 'The downloaded Stone binary cannot run on this system' }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Move-Item -Force (Join-Path $tmp 'stone.exe') (Join-Path $dir 'stone.exe')
   } finally {
@@ -44,6 +46,5 @@
     $env:Path = "$dir;$env:Path"
     Write-Host "added $dir to your user PATH; open a new terminal to use it everywhere"
   }
-  $installed = & (Join-Path $dir 'stone.exe') --version
   Write-Host "installed $installed to $dir\stone.exe"
 }

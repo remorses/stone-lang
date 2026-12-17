@@ -6,7 +6,7 @@ description: "Install the Stone CLI, calculate overtime, run it on JSON facts wi
 icon: "lucide:terminal"
 prompt: |
   Write the Quickstart guide from @/README.md, @/src/main.rs, and @/website/snippets/quickstart/pay.stone.
-  Cover building Stone with embedded Z3, creating a first .stone file, running with JSON input and --trace,
+  Cover installing or building Stone with embedded Z3, creating a first .stone file, running with JSON input and --trace,
   and running stone check to read a witness.
 ---
 
@@ -14,17 +14,27 @@ Install the **Stone CLI**, model federal overtime, run it on concrete facts, and
 
 ## 1. Install Stone
 
-To build Stone from the repository, install **Cargo**, CMake 3.26+, Python 3, and a C++20 compiler. The first build takes several minutes because Cargo compiles Z3 and links it into Stone. You do not need to install Z3 separately.
+Install the **`stone` binary** on macOS or Linux:
 
 ```bash
-cargo install --path . --locked
+curl -fsSL https://stonelang.org/install.sh | sh
 ```
+
+On Windows, run this in PowerShell:
+
+```powershell
+irm https://stonelang.org/install.ps1 | iex
+```
+
+The installer puts one binary in `~/.local/bin`. Z3 is linked into it, so you do not need to install Z3. Binaries exist for macOS 13.3+ (Apple silicon and Intel), Linux x86_64 and arm64 (glibc 2.28 or newer) and Windows x86_64. Set `STONE_VERSION=v0.1.0` to install a specific release, or `STONE_INSTALL_DIR` to use another folder.
 
 Verify that **`stone`** is available:
 
 ```bash
-stone --help
+stone --version
 ```
+
+To **build from source**, install Cargo, CMake 3.26+, Python 3 and a C++20 compiler. Run `cargo install --path . --locked` in the repository. The first build compiles Z3.
 
 ## 2. Calculate weekly pay
 

@@ -62,6 +62,38 @@ Tommy made or approved each of these. Do not change one without asking.
 - **Trust:** the Lean model of the core semantics. Not started.
 - **Docs:** publish the Holocron grammar support, then remove the local `link:` dependency.
 
+## Publish Stone
+
+**Stay on 0.x.** Use a patch for fixes and a minor for features. Preserve compatibility.
+Any approved exception needs migration steps in the changeset and release notes.
+
+1. Follow `.changeset/readme.md`. Combine pending notes under `## X.Y.Z` in `CHANGELOG.md`,
+   remove consumed files, update `Cargo.toml`, then run `cargo check` to refresh `Cargo.lock`.
+2. Run `cargo test --locked`, `actionlint`, and `(cd website && pnpm build)`. Commit on `main`.
+3. **Tag the tested commit** from a clean checkout. Use the Cargo version:
+
+```sh
+tag=v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+git tag -a "$tag" -m "Stone $tag" && git push --atomic origin main "$tag"
+gh run list --workflow release.yml --event push --branch "$tag"
+```
+
+Wait for `gh run watch RUN_ID --exit-status`. The tag builds and tests macOS and Linux
+(arm64 and x86_64) and Windows x86_64. CI prepares a **draft** with five archives,
+five SHA-256 files and the matching changelog section. Inspect `gh release view "$tag"`.
+If a build fails, fix it before publishing. Never move a pushed tag.
+
+**Publish manually** with an authorized local GitHub CLI login:
+
+```sh
+gh release edit "$tag" --draft=false --latest
+gh run list --workflow release.yml --event release
+```
+
+Watch the new run until both installers pass on all five targets. Deploy from `website/`
+with `pnpm run deploy:preview`, check the preview, then `pnpm run deploy`. Verify the live
+`/install.sh`, `/install.ps1` and `/docs/quickstart` against `website/snippets/quickstart/`.
+
 ## Workflow for agents
 
 - **Release notes:** use the changesets skill and `.changeset/readme.md` for user-facing changes. The crate name is `stone`. Keep `CHANGELOG.md` for published versions.

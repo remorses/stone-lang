@@ -5,6 +5,7 @@
 //!               [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
 //!   stone check --merge <result.json>... [--json file]
 //!   stone test [file.stone...] [--root dir] [--filter text]   Run concrete test cases
+//!   stone --version
 
 use stone::{analysis, eval, value};
 use std::collections::HashMap;
@@ -21,6 +22,7 @@ usage:
   stone test [file.stone...] [--root dir] [--filter text]   Run concrete test cases
   (run, check and test take --profile)
   stone std [module|keyword]      List, search or read standard library modules
+  stone --version                 Print the Stone and Z3 versions
 
 --root     directory that module paths start from (default: current directory)
 --input    JSON object mapping each parameter name to its value
@@ -166,6 +168,14 @@ fn main() -> ExitCode {
     }
     if command == "std" {
         return stdlib(rest);
+    }
+    if matches!(command.as_str(), "--version" | "-V" | "version") {
+        println!("stone {} (z3 {})", env!("CARGO_PKG_VERSION"), stone::smt::z3_version());
+        return ExitCode::SUCCESS;
+    }
+    if matches!(command.as_str(), "--help" | "-h" | "help") {
+        print!("{USAGE}");
+        return ExitCode::SUCCESS;
     }
     let args = match parse_args(rest) {
         Ok(a) => a,

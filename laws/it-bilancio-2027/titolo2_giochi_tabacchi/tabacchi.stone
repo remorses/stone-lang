@@ -60,7 +60,11 @@ Legal drafting & analytical notes surfaced by formalization:
    for dual deposit+retail holders explicitly names only art. 62-quater c. 2 + c. 5-bis
    (e-liquids), omitting both art. 62-quater c. 2 + c. 5 (tobacconists) and art. 62-quater.1
    cc. 3/4-bis + c. 13 (nicotine pouches, newly barred by c. 13-quater).
-4. Non-formalizable sub-delegations: ADM directorial decrees (Art. 33 c. 1 lett. e)
+4. Art. 34 c. 1 lett. b) nn. 1 and 7.1 repeal the only "soggetto cedente" in
+   art. 62-quater.1 c. 2 (lett. c) but leave "il soggetto cedente di cui al comma 2"
+   in c. 9. Removing the representative from the subject of the sentence does not
+   remove the seller from its relative clause. This is a textual finding.
+5. Non-formalizable sub-delegations: ADM directorial decrees (Art. 33 c. 1 lett. e)
    c. 4-sexies; Art. 34 c. 8) and MEF decrees (Art. 34 cc. 2–4) are modeled via their
    statutory deadlines, minimum criteria, and sanction thresholds.
 """
@@ -324,6 +328,24 @@ def art34_c1_bc_repeal_eu_fiscal_rep(d: Date) -> Bool:
     rule "A.C. 3174-bis, art. 34, c. 1, lett. b)-c) (abrogazione rappresentante fiscale UE)" if d >= ENTRY_INTO_FORCE_2027, beats "D.Lgs. 504/1995, artt. 62-quater.1 c. 4 e 62-quater.2 c. 4":
         "il comma 4 è abrogato [...] si avvale di un soggetto autorizzato [...] titolare di un deposito situato nel territorio nazionale"
         return False
+
+
+class PouchDispatch(Enum):
+    OtherEU
+    ThirdCountry
+
+
+def art34_pouch_direct_receipt(dispatch: PouchDispatch, authorized_4bis: Bool) -> Bool:
+    """Direct delivery to the operator used under proposed c. 13-quinquies.
+    Dispatch is from the foreign supplier's country, without onward EU shipment.
+    This tests receipt by that operator, not whether all imports are possible.
+    """
+    rule "AC3174-bis.34.1.b.9.13-quinquies" if not authorized_4bis:
+        "Il soggetto che fabbrica o detiene i prodotti di cui al comma 1 in uno Stato membro dell’Unione europea ovvero in un Paese terzo e li fornisce nel territorio nazionale si avvale di un soggetto autorizzato ai sensi del comma 4-bis, titolare di un deposito situato nel territorio nazionale"
+        return False
+    rule "D.Lgs. 504/1995, art. 62-quater.1 cc. 4-bis, 9-bis" if authorized_4bis:
+        "Il soggetto di cui al comma 2, lettera c-bis), può solo ricevere i prodotti di cui al comma 1 provenienti da Stati dell'Unione europea"
+        return dispatch == PouchDispatch.OtherEU
 
 
 class NicotineProductChannel(Enum):
@@ -596,6 +618,12 @@ test art34_bans_cumulative_deposit_retail_and_eu_fiscal_rep_from_2027(d: Date):
     assume d >= date(2027, 1, 1)
     assert not eliquid_deposit_and_retail_cumulative_allowed(d)
     assert not eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(d)
+
+
+@expect("check-failed", "Art. 34 c. 1 lett. b) n. 9 requires even a third-country supplier to use a c. 4-bis operator. Under art. 62-quater.1 c. 9-bis that operator can receive only EU dispatches. This rules out direct receipt under that authorization, not the separate importer route in cc. 2(b) and 8.")
+test art34_direct_delivery_available(dispatch: PouchDispatch):
+    """Can either type of recipient take direct delivery from each foreign supplier?"""
+    assert art34_pouch_direct_receipt(dispatch, True) or art34_pouch_direct_receipt(dispatch, False)
 
 
 test art34_solid_heated_restricted_strictly_to_tobacconists(

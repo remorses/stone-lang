@@ -344,8 +344,13 @@ test "Art. 70: frontalieri 2027 fixed-fee caps and 100% unpaid-only sanction":
     assert frontaliero_monthly_cap(2027, FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND) == €150
     assert frontaliero_monthly_cap(2027, FrontalieroCategory.OLD_FRONTALIERO_OPTING_SSN) == €150
     assert frontaliero_monthly_cap(2027, FrontalieroCategory.DEPENDENT_FAMILY_MEMBER) == €50
+    assert art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €30)
+    assert not art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €29)
     assert art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €120)
     assert not art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €160)
+    # Art. 70 c. 1 lett. a) sets a €50 ceiling for comma 237 lett. c) dependents with no €30 floor
+    assert art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €0)
+    assert art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €29)
     assert art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €50)
     assert not art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €51)
     assert art70_c2_dm2025_proportional_formula_repealed(2027)

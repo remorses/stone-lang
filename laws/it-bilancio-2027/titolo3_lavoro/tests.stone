@@ -219,8 +219,16 @@ test "Art. 44 1% youth substitute tax, division-by-zero lacuna, €28k cliff, an
     assert fails(art44_normalized_prior_income_literal(€0, 0, 365), "division")
     assert art44_normalized_prior_income(€0, 0, 365) is None
 
+    # First job meets c. 1. Only the c. 2 calculation is undefined.
+    first_job = replace(w, prior_income=€0, prior_days=0)
+    assert art44_eligible(first_job)
+    assert art44_substitute_tax_base(first_job) is None
+    assert art44_substitute_tax_due(first_job) is None
+    assert art44_substitute_tax_due(replace(first_job, opted_out_to_irpef=True)) == €0
+    assert art44_substitute_tax_due(replace(w, prior_income=€28_000)) == €0
+
     # Errata Corrige 19PDL0223480 (L. 199/2025 art. 1 c. 18 excluded) & cc. 5–7, 10
-    assert not art44_other_benefit_allowed(True, Art44OtherTaxBenefit.L199_2025_ART1_C18_CCNL_RENEWAL, True)
+    assert not art44_other_benefit_allowed(True, Art44OtherTaxBenefit.L199_2025_ART1_C18_TOURISM, True)
     assert not art44_other_benefit_allowed(True, Art44OtherTaxBenefit.TUIR_ART227_TIPS, True)
     assert art44_other_benefit_allowed(True, Art44OtherTaxBenefit.DL3_2020_TRATTAMENTO_INTEGRATIVO, True)
     assert art44_other_benefit_allowed(True, Art44OtherTaxBenefit.L207_2024_C4_CUNEO_SOMMA, True)

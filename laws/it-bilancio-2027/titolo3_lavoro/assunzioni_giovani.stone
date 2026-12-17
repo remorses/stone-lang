@@ -377,7 +377,6 @@ def art44_eligible(w: Art44YouthWorker) -> Bool:
         and w.current_income <= ART44_MAX_INCOME
         and not w.opted_out_to_irpef
         and not w.uses_incompatible_c9_regime
-        and w.prior_days > 0
     )
     rule "ac3174bis.44.1.360octies.1.eligible" if qualifies:
         "I redditi di lavoro dipendente di cui all'articolo 51 del presente testo unico, con esclusione delle pensioni di cui alla lettera a) del comma 2 del medesimo articolo 51, percepiti nell'anno 2027 dai lavoratori del settore privato sono assoggettati a un'imposta sostitutiva [...] con l'aliquota dell'1 per cento al ricorrere delle seguenti condizioni: a) il lavoratore è nato successivamente al 31 dicembre 1997; b) il reddito di lavoro dipendente del lavoratore, nel periodo d'imposta, non è superiore a euro 28.000"
@@ -402,17 +401,22 @@ def art44_taxable_increment_from_normalized(
         return €0
 
 
-def art44_substitute_tax_base(w: Art44YouthWorker) -> Money:
-    """Art. 360-octies cc. 1–2: 1%-taxed portion of 2027 employment income."""
+def art44_substitute_tax_base(w: Art44YouthWorker) -> Optional[Money]:
+    """Art. 360-octies cc. 1–2: no prior days leaves the eligible worker's base undefined."""
+    if not art44_eligible(w):
+        return €0
     norm = art44_normalized_prior_income(w.prior_income, w.prior_days, w.current_days)
     if norm is None:
-        return €0
-    return art44_taxable_increment_from_normalized(art44_eligible(w), w.current_income, norm)
+        return None
+    return art44_taxable_increment_from_normalized(True, w.current_income, norm)
 
 
-def art44_substitute_tax_due(w: Art44YouthWorker) -> Money:
+def art44_substitute_tax_due(w: Art44YouthWorker) -> Optional[Money]:
     """Art. 360-octies c. 1: 1% substitute tax due on the qualifying wage increment."""
-    return ART44_SUBSTITUTE_RATE * art44_substitute_tax_base(w)
+    base = art44_substitute_tax_base(w)
+    if base is None:
+        return None
+    return ART44_SUBSTITUTE_RATE * base
 
 
 def art44_combined_gross_tax_2027(
@@ -430,7 +434,7 @@ def art44_combined_gross_tax_2027(
 
 class Art44OtherTaxBenefit(Enum):
     DL73_2024_ART7_HEALTH_OVERTIME
-    L199_2025_ART1_C18_CCNL_RENEWAL   # Errata Corrige 19PDL0223480: c. 18!
+    L199_2025_ART1_C18_TOURISM
     TUIR_ART227_TIPS
     TUIR_ART229_NURSE_OVERTIME
     TUIR_ART360_SEXIES_2027_INCREASES
@@ -446,7 +450,7 @@ def art44_other_benefit_allowed(
     """Art. 360-octies cc. 4–6 (with Errata Corrige 19PDL0223480 on L. 199/2025 c. 18)."""
     excluded_by_c4 = (
         benefit == Art44OtherTaxBenefit.DL73_2024_ART7_HEALTH_OVERTIME
-        or benefit == Art44OtherTaxBenefit.L199_2025_ART1_C18_CCNL_RENEWAL
+        or benefit == Art44OtherTaxBenefit.L199_2025_ART1_C18_TOURISM
         or benefit == Art44OtherTaxBenefit.TUIR_ART227_TIPS
         or benefit == Art44OtherTaxBenefit.TUIR_ART229_NURSE_OVERTIME
         or benefit == Art44OtherTaxBenefit.TUIR_ART360_SEXIES_2027_INCREASES
@@ -573,6 +577,13 @@ test art43_super_deduction_2027_exceeds_baseline_and_acconto(cost: Money, payrol
     assert m_ded > y_ded > s_ded
     assert m_ded > acc_m
     assert acc_m == s_ded
+
+
+test art44_first_job_tax_is_undefined(w: Art44YouthWorker):
+    assume w.prior_days == 0 and w.prior_income == €0
+    assume w.current_days > 0 and w.current_income > €0
+    assume art44_eligible(w)
+    assert art44_substitute_tax_due(w) is None
 
 
 test art44_substitute_tax_bounded_at_25_euro(inc: Money, norm: Money, elig: Bool):

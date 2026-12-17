@@ -504,3 +504,23 @@ test "Arts. 114-118: GEDISI, Art. 115 stralcio, seismic mitigation reprofiling, 
     assert fen_prior_residuals_cap(2029) == €150_000_000
     assert fen_usable_spending_capacity(2027, €200_000_000, €80_000_000) == €250_000_000
     assert fen_usable_spending_capacity(2029, €200_000_000, €120_000_000) == €320_000_000
+
+
+test "Art. 113 cc. 7 & 29: 2027-2029 fixed-term derogation window and church funding exclusion":
+    # c. 7 extends proroga/rinnovo through 31 Dec 2029 across 2027-2029 (despite singular "alla predetta annualita'")
+    assert sisma2016_fixed_term_derogation_active(date(2027, 1, 1), True)
+    assert sisma2016_fixed_term_derogation_active(date(2028, 6, 15), True)
+    assert sisma2016_fixed_term_derogation_active(date(2029, 12, 31), True)
+    assert not sisma2016_fixed_term_derogation_active(date(2030, 1, 1), True)
+    # c. 29 applies strictly to unfunded 2009 worship buildings <= EU works threshold
+    church29 = EcclesiasticalBuilding2009(
+        damaged_by_2009_earthquake=True,
+        owned_by_recognized_ecclesiastical_entity=True,
+        used_for_art16a_worship=True,
+        already_funded=False,
+        works_amount=€5_404_000,
+        eu_works_threshold=€5_404_000,
+    )
+    assert sisma2009_church_implementing_authority(church29) == ChurchImplementingAuthority.TERRITORIAL_MUNICIPALITY
+    assert sisma2009_church_implementing_authority(replace(church29, already_funded=True)) == ChurchImplementingAuthority.ORDINARY_REGIME_ABOVE_THRESHOLD_OR_OUTSIDE
+    assert sisma2009_church_implementing_authority(replace(church29, used_for_art16a_worship=False)) == ChurchImplementingAuthority.ORDINARY_REGIME_ABOVE_THRESHOLD_OR_OUTSIDE

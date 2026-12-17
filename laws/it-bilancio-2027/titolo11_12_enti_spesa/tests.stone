@@ -23,6 +23,10 @@ from vigente.enti_finanza_finanza_pubblica import (
     mef_current_fund_l199_c757,
 )
 from titolo11_12_enti_spesa.enti_territoriali import (
+    ART124_COUNCIL_RESOLUTION_DEADLINE,
+    ART124_FIRST_PAYMENT_DEADLINE_2027,
+    ART124_INSTALLMENT_SUSPENSION_END,
+    ART124_MEF_DECREE_DEADLINE,
     Art123DisbursementStatus,
     Art123LocalEntity,
     Art124DebtCancellationCase,
@@ -398,6 +402,9 @@ test "Arts. 135-137 and Allegati 5-7: spending review, FUG, legal aid, and funds
     )
     assert art135_c8_legal_aid_admitted(aid)
     assert not art135_c8_legal_aid_admitted(replace(aid, statutory_procedural_deadlines_respected=False))
+    # New art. 78 c. 2 restricts DPR 445/2000 art. 38 authentication to pro-se cases
+    assert not art135_c8_legal_aid_admitted(replace(aid, authenticated_by_counsel=False, self_representation_allowed=False, authenticated_via_dpr445_art38=True))
+    assert art135_c8_legal_aid_admitted(replace(aid, authenticated_by_counsel=False, self_representation_allowed=True, authenticated_via_dpr445_art38=True))
     assert art135_c8_lawyer_roster_training_sufficient(True, True)
     assert art135_c9_isee_table_emolument(True) == €0
 
@@ -412,3 +419,31 @@ test "Arts. 135-137 and Allegati 5-7: spending review, FUG, legal aid, and funds
     assert art137_consolidated_funds_total(2027) == €2_939_204_916
     assert art137_consolidated_funds_total(2028) == €1_263_212_572
     assert art137_consolidated_funds_total(2029) == €1_143_212_572
+
+
+test "Art. 124 cc. 2, 3, 6: deadline inversion and June 2027 suspension gap":
+    # c. 2 transmission (1 Mar 2027) < c. 6 "nelle more della trasmissione" suspension end (31 May 2027) < c. 3 MEF decree (30 Jun 2027)
+    assert ART124_COUNCIL_RESOLUTION_DEADLINE == date(2027, 3, 1)
+    assert ART124_INSTALLMENT_SUSPENSION_END == date(2027, 5, 31)
+    assert ART124_MEF_DECREE_DEADLINE == date(2027, 6, 30)
+    assert ART124_FIRST_PAYMENT_DEADLINE_2027 == date(2027, 9, 30)
+    assert ART124_COUNCIL_RESOLUTION_DEADLINE < ART124_INSTALLMENT_SUSPENSION_END < ART124_MEF_DECREE_DEADLINE < ART124_FIRST_PAYMENT_DEADLINE_2027
+
+    fal_25k = MunicipalityFalProfile(
+        population=25_000,
+        deficit_2025=€10_000_000,
+        fal_provision_2025=€4_000_000,
+        current_plus_loan_repayment_expenditure=€12_000_000,
+        applied_dl115_2022_art16=False,
+    )
+    base_124 = Art124DebtCancellationCase(
+        fal_profile=fal_25k,
+        rendiconto_2025_in_bdap_by_sep30_2026=True,
+        council_resolution_sent_date=date(2027, 3, 1),
+        letter_a_2025=€15_000_000,
+        letter_e_2025=-€2_000_000,
+        fcde_2025=€3_000_000,
+        l145_c897_limit_2025=€1_500_000,
+    )
+    assert art124_cancellation_effective(base_124)
+    assert not art124_cancellation_effective(replace(base_124, council_resolution_sent_date=date(2027, 3, 2)))

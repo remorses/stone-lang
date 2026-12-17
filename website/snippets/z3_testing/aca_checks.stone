@@ -1,0 +1,52 @@
+"""Z3 property checks for 26 U.S.C. § 36B (premium tax credit) and § 21 (dependent care credit)."""
+
+from std.law.us.usc.t26.s21 import credit
+from std.law.us.usc.t26.s36b import poverty, reconcile
+
+
+def in_window(year: Int, income: Int, advance: Money) -> Bool:
+    """Matches the model scope of std.law.us.usc.t26.s36b.reconcile."""
+    return (
+        year in [2025, 2026]
+        and 399 * poverty(year) <= 100 * income <= 401 * poverty(year)
+        and $0 <= advance <= $9600
+    )
+
+
+test repayment_capped_below_400_in_2025(income: Int, advance: Money):
+    """26 U.S.C. § 36B(f)(2)(B): repayment is capped at $1,625 below 400% of poverty in 2025."""
+    assume in_window(2025, income, advance)
+    assume income < 4 * poverty(2025)
+    assert reconcile(2025, income, advance).repayment <= $1625
+
+
+test full_reconciliation_2026(income: Int, advance: Money):
+    """Pub. L. 119-21 § 71305: from 2026, advance plus net settlement equals the credit."""
+    assume in_window(2026, income, advance)
+    s = reconcile(2026, income, advance)
+    assert advance + s.additional_credit - s.repayment == s.credit
+
+
+@expect(
+    "check-failed",
+    "26 U.S.C. § 36B(c)(1)(A) ends the credit above 400% of poverty after 2025; the drop from $62,600 to $62,601 is enacted policy, not a drafting defect.",
+)
+test credit_drop_bounded_by_raise_2026(income: Int, advance: Money):
+    """Policy check (not a statutory requirement): a $1 raise does not cut the credit by more than $1."""
+    assume in_window(2026, income, advance)
+    assume in_window(2026, income + 1, advance)
+    before = reconcile(2026, income, advance)
+    after = reconcile(2026, income + 1, advance)
+    assert after.credit >= before.credit - $1
+
+
+test care_credit_nonincreasing_2025(a: Money, b: Money):
+    """26 U.S.C. § 21(a)(2): fixing base=$6,000 keeps the 2025 phase-down check linear."""
+    assume $0 <= a <= b
+    assert credit(2025, b, $6000) <= credit(2025, a, $6000)
+
+
+test care_credit_nonincreasing_2026(a: Money, b: Money):
+    """Pub. L. 119-21 § 70405: fixing base=$6,000 keeps the 2026 two-step phase-down check linear."""
+    assume $0 <= a <= b
+    assert credit(2026, b, $6000) <= credit(2026, a, $6000)

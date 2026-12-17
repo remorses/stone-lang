@@ -77,3 +77,5 @@ Use function-level `assume` preconditions for **relationships between parameters
 
 - **Cite the legal basis** — Every real precondition should come from the law or physical reality (e.g. `year >= 2018` because 26 U.S.C. 164(b)(6) applies after December 31, 2017).
 - **Never hide real statutory faults** — Do not add `assume` just to silence a genuine `[gap]`, `[conflict]`, or `[missing-key]`. Keep the law faithful and let `stone check` surface the fault.
+
+For choosing `assume` constraints in Z3 property tests without dropping boundaries or creating empty domains, see [Z3 testing best practices](./z3-testing.mdx).

@@ -1,0 +1,249 @@
+---
+$schema: https://holocron.so/frontmatter.json
+title: "Writing fast, relevant Z3 property tests"
+sidebarTitle: Z3 testing best practices
+description: "Write fast named test properties for Z3: pick justified assume bounds, keep boundaries, catch empty domains, and handle unknown checks."
+icon: "lucide:gauge"
+prompt: |
+  Write the Z3 testing best-practices guide from @/docs/spec.md sections 3, 4, 7, 9, 10, and 11,
+  @/src/analysis.rs, @/src/smt.rs, @/std/law/us/usc/t26/s36b.stone, @/std/law/us/usc/t26/s21.stone,
+  and @/website/snippets/z3_testing/. Explain how to choose justified assume constraints for Z3
+  speed and relevance, distinguish model scope from performance, retain boundary cases, detect
+  empty or overly narrow domains, separate legal defects from policy preferences, and handle
+  slow or unknown checks.
+---
+
+A named `test` asks Z3 to search every input that satisfies its `assume` lines. Good assumptions make that search fast and focused on cases the statute actually governs. Weak assumptions let Z3 burn CPU on nonlinear combinations or impossible records, while careless assumptions silently drop real edge cases or prove `assert False` on an empty domain.
+
+## A runnable US law example
+
+This example checks two federal tax statutes bundled in Stone's standard library: [26 U.S.C. § 36B](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapA-partIV-subpartC-sec36B.htm) (the ACA premium tax credit near 400% of the federal poverty line in 2025 and 2026) and [26 U.S.C. § 21](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapA-partIV-subpartA-sec21.htm) (the dependent care credit in 2025 and 2026). Both modules ship inside the `stone` binary (`stone std std.law.us.usc.t26.s36b` and `stone std std.law.us.usc.t26.s21`).
+
+Save **`aca_checks.stone`** in an empty directory:
+
+```stone title="aca_checks.stone"
+"""Z3 property checks for 26 U.S.C. § 36B (premium tax credit) and § 21 (dependent care credit)."""
+
+from std.law.us.usc.t26.s21 import credit
+from std.law.us.usc.t26.s36b import poverty, reconcile
+
+
+def in_window(year: Int, income: Int, advance: Money) -> Bool:
+    """Matches the model scope of std.law.us.usc.t26.s36b.reconcile."""
+    return (
+        year in [2025, 2026]
+        and 399 * poverty(year) <= 100 * income <= 401 * poverty(year)
+        and $0 <= advance <= $9600
+    )
+
+
+test repayment_capped_below_400_in_2025(income: Int, advance: Money):
+    """26 U.S.C. § 36B(f)(2)(B): repayment is capped at $1,625 below 400% of poverty in 2025."""
+    assume in_window(2025, income, advance)
+    assume income < 4 * poverty(2025)
+    assert reconcile(2025, income, advance).repayment <= $1625
+
+
+test full_reconciliation_2026(income: Int, advance: Money):
+    """Pub. L. 119-21 § 71305: from 2026, advance plus net settlement equals the credit."""
+    assume in_window(2026, income, advance)
+    s = reconcile(2026, income, advance)
+    assert advance + s.additional_credit - s.repayment == s.credit
+
+
+@expect(
+    "check-failed",
+    "26 U.S.C. § 36B(c)(1)(A) ends the credit above 400% of poverty after 2025; the drop from $62,600 to $62,601 is enacted policy, not a drafting defect.",
+)
+test credit_drop_bounded_by_raise_2026(income: Int, advance: Money):
+    """Policy check (not a statutory requirement): a $1 raise does not cut the credit by more than $1."""
+    assume in_window(2026, income, advance)
+    assume in_window(2026, income + 1, advance)
+    before = reconcile(2026, income, advance)
+    after = reconcile(2026, income + 1, advance)
+    assert after.credit >= before.credit - $1
+
+
+test care_credit_nonincreasing_2025(a: Money, b: Money):
+    """26 U.S.C. § 21(a)(2): fixing base=$6,000 keeps the 2025 phase-down check linear."""
+    assume $0 <= a <= b
+    assert credit(2025, b, $6000) <= credit(2025, a, $6000)
+
+
+test care_credit_nonincreasing_2026(a: Money, b: Money):
+    """Pub. L. 119-21 § 70405: fixing base=$6,000 keeps the 2026 two-step phase-down check linear."""
+    assume $0 <= a <= b
+    assert credit(2026, b, $6000) <= credit(2026, a, $6000)
+```
+
+Save concrete boundary cases next to it in **`tests.stone`**:
+
+```stone title="tests.stone"
+"""Concrete boundary cases that confirm the assume domain is non-empty and lock in thresholds."""
+
+from aca_checks import in_window
+from std.law.us.usc.t26.s36b import reconcile
+
+
+test "2025 window covers both sides of the 400% boundary":
+    assert in_window(2025, 60239, $7200)
+    assert in_window(2025, 60240, $7200)
+    assert in_window(2025, 60241, $7200)
+    assert reconcile(2025, 60239, $7200).repayment == $1625
+    assert reconcile(2025, 60240, $7200).repayment == $2720
+
+
+test "2026 window includes both sides of the 400% cliff":
+    assert in_window(2026, 62600, $7200)
+    assert in_window(2026, 62601, $7200)
+    assert reconcile(2026, 62600, $7200).credit == $3365
+    assert reconcile(2026, 62601, $7200).credit == $0
+
+
+test "incomes outside the model window fail assume":
+    assert fails(reconcile(2026, 50000, $0), "assume")
+```
+
+Run concrete cases with `stone test` and symbolic properties with `stone check`:
+
+```bash
+stone test
+stone check aca_checks.stone
+```
+
+```text
+PASS tests "2025 window covers both sides of the 400% boundary"
+PASS tests "2026 window includes both sides of the 400% cliff"
+PASS tests "incomes outside the model window fail assume"
+3 passed, 0 failed
+expected check-failed in `credit_drop_bounded_by_raise_2026` (aca_checks.stone:40): 26 U.S.C. § 36B(c)(1)(A) ends the credit above 400% of poverty after 2025; the drop from $62,600 to $62,601 is enacted policy, not a drafting defect.
+  witness: income = 62600, advance = $0
+proved: repayment_capped_below_400_in_2025
+proved: full_reconciliation_2026
+proved: care_credit_nonincreasing_2025
+proved: care_credit_nonincreasing_2026
+17 queries: 16 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
+```
+
+## Separate model scope from solver performance
+
+Not every `assume` has the same job. Put each constraint in the place that matches why it exists:
+
+- **Record invariants (`assume` inside `class`).** Use these for facts that always hold for the type, such as `rent > $0`, `0 <= losses <= site`, or `end is None or start < end`. Both `stone check` and `stone run` enforce them everywhere, so you do not repeat domain helpers across functions. See [Invariants and records](./invariants.mdx).
+- **Function preconditions (`assume` at the top of `def`).** Use these for statutory scope and cross-parameter rules that the function itself requires, such as `assume year >= 2018` in 26 U.S.C. § 164(b)(6) or `assume 0 <= hours <= 168` in an overtime rule. Every caller must prove them under `stone check`, and `stone run` rejects inputs that break them. See [Preconditions with assume](./preconditions.mdx).
+- **Property slices (`assume` inside `test name(...):`).** Use these when you narrow inputs only to check one statutory regime or to keep a Z3 query fast, such as fixing `year == 2025`, fixing `base = $6000`, or bounding `len(xs) <= 3`.
+
+Never add a performance-only `assume` to a `def` function or `class` invariant. Doing so hides real inputs from `stone run` and hides real `[conflict]` and `[gap]` findings from `stone check`. Never add `assume` to silence a statutory omission either. Keep the function faithful to the text and record genuine findings with `@expect(kind, reason)`.
+
+## Choose justified `assume` constraints for speed
+
+Z3 spends most of its work on nonlinear arithmetic, nested calendar conversions, deep recursion, symbolic lists, and multiplied branches across two calls. Choose assumptions that remove solver work without weakening the claim you want to prove.
+
+### Keep arithmetic linear when a factor scales cleanly
+
+Multiplying or dividing two symbolic variables forces Z3 into nonlinear arithmetic. In `std.law.us.usc.t26.s21.credit(year, agi, base)`, the credit equals `base * rate(year, agi)` where `rate` uses `ceil`. Checking monotonicity across both years with a symbolic `base` works, but it combines branching with nonlinear multiplication.
+
+Run `stone check --no-cache --json out.json` and read `.units` to compare Z3 work units (deterministic across machines):
+
+| Named `test` shape | Z3 work units (`--json`) |
+| --- | --- |
+| `care_credit_nonincreasing_2025` (`year = 2025`, `base = $6000`) | `3,889` |
+| `care_credit_nonincreasing_2026` (`year = 2026`, `base = $6000`) | `17,785` |
+| Combined check (`year in [2025, 2026]` and symbolic `$0 <= base <= $6000`) | `226,925` |
+
+Splitting by tax year and fixing `base = $6000` cuts solver work by more than 10x. Because `base >= $0` is a nonnegative scalar factor, proving that `rate(year, agi)` never rises at `$6,000` proves the same monotonicity for every allowed `base`. Only fix a parameter when the formula is linear in it or when you check every distinct case separately.
+
+### Split properties by statutory regime, not arbitrarily
+
+Comparing two calls to a large function multiplies the branches of both calls. Instead of one property that mixes two distinct statutory regimes, write one named `test` per regime:
+
+- In `aca_checks.stone`, 2025 has a `$1,625` repayment cap below 400% of poverty (`repayment_capped_below_400_in_2025`) while 2026 has full reconciliation (`full_reconciliation_2026`). Checking them separately keeps each property clear and avoids mixed-regime case splits.
+- For multi-filing-status tax rules or multi-tier contracts, split by enum variant (`assume filing == SINGLE`, `assume filing == JOINT`) when a combined check gets slow, and keep a separate `test` for every variant so none is dropped.
+
+### Vary one field with `replace()` instead of two free records
+
+When testing "one more dollar" or "one more hour" properties on a large record, do not take two independent record parameters and equate ten fields by hand. Use `replace(a, ...)` on one record:
+
+```stone
+test one_more_hour_never_reduces_pay(w: Workweek, extra: Number):
+    assume 0 < w.hours and w.hours + extra <= 168 and extra > 0
+    longer = replace(w, hours=w.hours + extra)
+    assert pay(longer) >= pay(w)
+```
+
+`replace()` cuts the number of symbolic variables in half, shares subterms in Z3, and prevents a future field added to the record from silently drifting between the two inputs.
+
+### Match Stone's symbolic bounds honestly
+
+Stone has built-in bounds that keep proofs sound while preventing infinite unfolding:
+
+- **Fact dates (`1900-01-01` to `2199-12-31`).** Input dates and `today()` already sit in this range. You do not need `assume date(1900, 1, 1) <= d`. Add a tighter date `assume` only for a statute's real effective window (such as `assume today() >= date(2024, 7, 1)`), or pass `--at YYYY-MM-DD` to check one day.
+- **Calendar math inside rule groups.** Expressions such as `year(add_months(d, 744) - 1)` inside rule conditions can cause solver timeouts because `add_months` clamps month lengths across leap years. Put the rule group on an `Int` year or month count and keep the date conversion in a thin wrapper.
+- **Recursion depth (8 calls).** Direct recursion on `year - 1` or `n - 1` unrolls 8 times. If a statute's recursive step applies only to 2025 through 2029 (four steps, as in 26 U.S.C. § 164(b)(7)(A)), `assume 2025 <= year <= 2029` fits inside the unroll cap and proves cleanly, while an open upper bound hits `unknown`.
+- **Symbolic lists (3 items; 4 for `sorted`).** Aggregates and comprehensions over unbounded symbolic lists report `unknown` when a witness might need 4 or more items. Add `assume len(xs) <= 3` in a named `test` that explicitly documents the 3-item bound (and name it accordingly, such as `check_up_to_3_milestones`). Constant rule tables expand in full regardless of length.
+
+## Retain boundary cases
+
+The most valuable findings in statutes and contracts sit right on thresholds: `$60,240`, `40` hours, `18` years, July 18, 1982, or child `93,811`. Follow three habits so assumptions never mask them:
+
+1. **Use inclusive bounds around thresholds.** If a rule switches at `hours > 40`, assume `0 <= hours <= 168`, never `hours > 40` alone unless you have a matching test for `0 <= hours <= 40`. When splitting a domain into two tests (`income < 60240` and `income >= 60240`), verify that the two conditions partition the range with no missing integer or cent between them.
+2. **Test `threshold - 1`, `threshold`, and `threshold + 1` in `tests.stone`.** Every named `test` file should sit next to concrete `test "..."` cases that evaluate the exact boundary values (`60239`, `60240`, `60241` and `62600`, `62601` in `tests.stone` above). Remember that `Money` inputs are whole cents, so test `$0.01` below and above money thresholds too.
+3. **Keep zero and empty cases when legal.** Do not add `assume bonus > $0` or `assume advance > $0` out of habit if `$0` is a valid case. Notice that Z3's witness for `credit_drop_bounded_by_raise_2026` uses `advance = $0`.
+
+## Detect empty or overly narrow domains
+
+`stone check` proves a named `test` by asking Z3 whether any input satisfies every `assume` and breaks an `assert` (or triggers an unaccepted error). If your `assume` statements contradict each other, or contradict a class invariant or the fact date range, no input satisfies them. Z3 returns `unsat`, and Stone prints **`proved` vacuously**, even for `assert False`:
+
+```stone
+test vacuous_example(income: Int, advance: Money):
+    assume in_window(2026, income, advance)
+    assume income < 60_000   # contradicts 399% of $15,650 ($62,444)
+    assert False             # stone check prints: proved: vacuous_example
+```
+
+Use four checks to catch empty or overly narrow domains before trusting a `proved` result:
+
+1. **Share a domain predicate and test concrete examples with `stone test`.** Put complex domain conditions in a helper like `in_window(...)`, then assert `in_window(...)` on real boundary inputs in `tests.stone`. If the helper is impossible to satisfy, `stone test` fails immediately. For `class` invariants, constructing a concrete record in `tests.stone` verifies the invariants are satisfiable.
+2. **Run a temporary `assert False` probe while drafting.** Replace the property's `assert` with `assert False` and run `stone check` once. A non-empty domain must fail with `[check-failed]` and print a witness that passes every `assume`. If it prints `proved`, your assumptions are contradictory. Restore the real `assert` after you see the witness.
+3. **Pay attention to `[dead-rule]` and `[unused-expect]`.** Overly narrow `class` invariants or `def` preconditions make reachable rules report `[dead-rule]`. Overly narrow `test` assumptions that accidentally exclude a documented flaw trigger `[unused-expect]`.
+4. **Name narrowed tests after the slice they prove.** Call a test `full_reconciliation_2026` or `care_credit_nonincreasing_2025`, never `always_reconciles`. The name should tell a reader what the `assume` lines exclude.
+
+## Distinguish legal defects from policy preferences
+
+A failing `test` proves only that your model contradicts your assertion. It does not prove that the statute has a drafting error.
+
+Before reporting a witness as a legal defect:
+
+1. **Re-read the official text, exceptions, and amendments.** Make sure the witness is not a modeling omission (such as an unmodeled exception or a missing `beats`).
+2. **Ask whether the statute requires the property.**
+   - **Legal or textual defects** contradict the text itself or leave a required case undecided: two rules that apply with no priority (`[conflict]`, as in 5 U.S.C. § 5343(f)), an omitted date or count (`[gap]`, as in 16 U.S.C. § 5502(6) on July 18, 1982, or 20 U.S.C. § 6335(c)(1)(C) at child 93,811), a circular definition (`[cycle]`, as in 42 U.S.C. § 19502(a)), or a contract clause that violates a statute.
+   - **Policy choices and cliffs** are enacted outcomes that surprise a drafter or violate an informal rule of thumb. In `aca_checks.stone`, `credit_drop_bounded_by_raise_2026` fails at `income = 62600` because Congress let the temporary expansion expire after 2025 and restored the 400% poverty cliff in 26 U.S.C. § 36B(c)(1)(A). Similarly, in 26 U.S.C. § 164(b)(7), two married-filing-separately returns can get a larger combined SALT cap than a joint return ([US SALT cap](../examples/us-salt-cap.mdx)).
+
+<Aside>
+<Note>
+If you keep a policy-check `test` in a module to document a cliff or marriage penalty, annotate it with `@expect("check-failed", ...)` and state plainly in the reason that the outcome comes from enacted policy, not a drafting defect.
+</Note>
+</Aside>
+
+## Handle slow or unknown checks
+
+An `unknown` result is never a proof. `stone check` exits with `1` unless the item carries `@expect("unknown", reason)`. When a query runs slowly or ends as `unknown`, diagnose it in order:
+
+1. **Read the note under `[unknown]`.** Stone reports why the solver stopped:
+   - `resource limit exceeded` means Z3 hit `--rlimit` (default `40,000,000` work units, deterministic across machines and cached).
+   - `timeout` means the query hit the `--timeout` wall-clock safety net (default `30,000` ms, never cached). Re-run the single file alone before debugging a timeout, because parallel load on a busy machine can trigger wall-clock timeouts.
+   - `lists longer than 3 items` or `recursion deeper than 8 calls` means the query hit Stone's symbolic approximation bound, so raising `--rlimit` will not solve it.
+2. **Measure which unit is slow.** Run `stone check` on one file with `--no-cache --json out.json` and sort `.units` by `cost` (Z3 work units). For deeper phase and worker timings, use `--profile` with local Strada ([CLI profiling](../reference/cli.mdx#profiling)), or inspect the generated SMT-LIB scripts with `--dump-smt dir`.
+3. **Shrink the query before raising limits.**
+   - Split nonlinear or multi-regime properties into smaller named `test`s.
+   - Move heavy properties into their own `.stone` file. `stone check file.stone` analyzes only definitions in the named file (inlining callees as needed), so keeping slow properties separate keeps statute edits fast.
+   - Pass `--at YYYY-MM-DD` while iterating on a dated law, then run without `--at` to check all dates in force.
+   - Raise `--rlimit` (for example `--rlimit 100000000`) or `--timeout` only after checking that the formula is already clean.
+4. **Use the cache and sharding on large packs.** Unchanged queries load from `~/.cache/stone` automatically. For CI on large law packs, split by function with `--shard i/n --timings out/timings.json --json out/shard-i.json` and combine with `stone check --merge`. See [CLI commands](../reference/cli.mdx#sharding-across-machines).
+5. **Accept irreducible `unknown` honestly.** When a property genuinely needs lists longer than 3 items, recursion deeper than 8 calls, or induction over an unbounded parameter, keep `@expect("unknown", reason)` naming the exact limit, add a bounded named `test` for the slice Z3 can prove (such as `assume len(xs) <= 3`), and cover larger concrete inputs with `stone test`.
+
+## Next steps
+
+- Review `test` syntax and module assertions in [Properties with test](./checks.mdx).
+- Learn how `assume` works on functions and callers in [Preconditions with assume](./preconditions.mdx).
+- Read every diagnostic code and `@expect` rule in [Reading stone check](./checking.mdx) and [CLI commands](../reference/cli.mdx).

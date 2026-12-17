@@ -70,7 +70,7 @@ Tommy made or approved each of these. Do not change one without asking.
 - **Keep `eval.rs` and `smt.rs` identical in meaning.** Each feature works in both `run` and `check`, or `check` reports `unknown` with a reason. Add a test that runs both.
 - **Run `cargo test --test checks` once, at the end.** Only one full run goes at a time on this machine: the test holds `~/.cache/stone/checks.lock` and waits with a message while another worktree runs it. While you iterate, run `stone check` on the files you touched; the answer cache makes a rerun take seconds. Only answers stopped by the 30 s wall clock depend on machine load: before you debug a `timeout`, run that check again alone.
 - **Expectations live in the code.** A run is a `test` block (facts built as records, `at date(...)`, `fails(expr, "kind")` for errors) in the `tests.stone` of its folder. `stone check` is the test of a law: every `test` must be proved and every finding needs an `@expect(kind, reason)` on its function, constant or rule (dead rules), with the reason being the analysis of the text; an unused `@expect` is an error (docs/spec.md section 9). Keep JSON inputs only for `stone run --input` commands the docs show; `tests/examples.rs` runs those commands. Update tests and expects in the same change as the code.
-- **Law work.** Read the official text first. Compute every expected value by hand, then compare with `stone run`. Mark each legal reading or uncertain source in the module docstring. Write language problems to the pack's `ISSUES.md`; do not change the compiler from a pack task.
+- **Law work.** Read the official text first. Compute every expected value by hand, then compare with `stone run`. Mark each legal reading or uncertain source in the module docstring.
 - **Legal errors.** Cite and quote the applicable provisions. Show a concrete case and explain why the defect follows from the text. Check for missing exceptions, amendments and modeling mistakes first.
 - **Policy choices.** Do not seek, count or report expected policy cliffs or merely undesirable outcomes as legal errors. A failed `test` that a modeler invented, such as “earning more must never reduce take-home pay,” says nothing about whether the law is wrong unless the text requires that property.
 - **Never invent outputs or sources.** Copy every documented output from a real CLI run. A docs draft once had invented Lean proofs.
@@ -79,6 +79,13 @@ Tommy made or approved each of these. Do not change one without asking.
 - **Tommy's preferences:** short replies in lists, not tables. Use the `astra` agent, not `gpt`, for complex code tasks.
 
 - **Leftover AI allowance.** Kimaki routine 61 runs `routines/law-allowance.md` about a day before each weekly subscription reset (Claude, OpenAI, Antigravity). It starts `Law:` and `Review:` threads for the TODO boxes, sized by the allowance left, and records the cost per task in the file's ledger.
+
+### Workers formalizing laws
+
+Stone is still evolving. Record language problems in the pack's `ISSUES.md`.
+
+- **Fix compiler defects.** If Stone violates `docs/spec.md`, reproduce the defect in a failing regression test and fix the compiler. Never work around it in the law. For example, if `run` applies an amendment on its effective date but `check` applies it a day later, fix the date comparison.
+- **Propose new features.** If the law needs a capability Stone lacks, recommend it to the user at the end of your report. Show the provision and explain what the feature would simplify. For example, evaluating the same penalty at two dates would let you compare sentences without copying both versions of the rule. Wait for approval before adding the feature.
 
 ## Architecture
 

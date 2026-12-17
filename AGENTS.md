@@ -76,6 +76,8 @@ Tommy made or approved each of these. Do not change one without asking.
 - **Commits.** End the message with `Discord: https://discord.com/channels/1422625037164351591/1579971185213444170`. Push only when asked.
 - **Tommy's preferences:** short replies in lists, not tables. Use the `astra` agent, not `gpt`, for complex code tasks.
 
+- **Leftover AI allowance.** Kimaki routine 61 runs `routines/law-allowance.md` about a day before each weekly subscription reset (Claude, OpenAI, Antigravity). It starts `Law:` and `Review:` threads for the TODO boxes, sized by the allowance left, and records the cost per task in the file's ledger.
+
 ## Architecture
 
 ```

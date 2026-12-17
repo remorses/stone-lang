@@ -2,65 +2,62 @@
 
 A small language for **laws, contracts and norms**. You can **run** a law on the facts of a case, like a judge, and **check** it like a careful drafter: the checker finds conflicting rules, gaps, circular definitions and broken properties, and gives a concrete case for each one.
 
-Law written as prose is fragile. Two paragraphs can contradict each other, a case can fall between two rules, and an amendment can break a reference. Usually nobody notices until a court decides, years later. Stone keeps the law **written in stone**: every rule cites and quotes its text, a computer applies it the same way every time, and a solver searches every possible case for logic errors before the law is passed or the contract is signed.
+A **45-hour week at $20 an hour** pays at least **$950**: $800 for the first 40 hours, plus $150 for five hours at $30.
 
-```python
-# it/tuir/art77.stone
-IRES_RATE = 24%
+Under the [Fair Labor Standards Act](https://www.dol.gov/agencies/whd/flsa), the standard federal minimum is **$7.25 an hour** ([29 U.S.C. § 206](https://www.law.cornell.edu/uscode/text/29/206)). For a covered, nonexempt employee, each hour **over 40 in one workweek** pays at least 1.5 times the regular rate ([§ 207(a)(1)](https://www.law.cornell.edu/uscode/text/29/207)).
 
-class Company:
-    period: Int
-    net_income: Money
-    credit_or_financial: Bool
+Assume one adult employee with one hourly rate, no tips or bonuses, and no special rules or higher state or local minimum. The example rejects rates below $7.25. It does not determine coverage or exemptions.
 
-def ires_rate(c: Company) -> Percent:
-    rule "77.1":
-        "L'imposta è commisurata al reddito complessivo netto con l'aliquota del 24 per cento."
-        return IRES_RATE
+```stone
+def weekly_pay(hours: Number, rate: Money) -> Money:
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    rule "straight time":
+        return hours * rate
+    rule "29 USC 207(a)(1)" if hours > 40, beats "straight time":
+        "at a rate not less than one and one-half times the regular rate"
+        return 40 * rate + (hours - 40) * 150% * rate
 
-def ires(c: Company) -> Money:
-    return ires_rate(c) * max(c.net_income, €0)
+test covers_straight_time(hours: Number, rate: Money):
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    assert weekly_pay(hours, rate) >= hours * rate
 ```
 
-```python
-# it/l208_2015/art1.stone: another law changes art. 77 without touching it
-from it.tuir.art77 import Company, IRES_RATE, ires_rate
+Try [pay.stone](website/snippets/quickstart/pay.stone) from the repository root after [installation](#install):
 
-@amends(ires_rate)
-def comma_65(c: Company) -> Percent:
-    rule "L. 208/2015, art. 1, c. 65" if c.credit_or_financial and c.period >= 2017, beats "77.1":
-        return IRES_RATE + 3.5%
-
-test rate_is_bounded(c: Company):
-    assert ires_rate(c) <= 27.5%
+```bash
+cd website/snippets/quickstart
+stone run pay.stone weekly_pay --input week.json --trace
+stone check pay.stone
 ```
 
-For **fixed amounts**, write `assert` at module level. Stone checks the sum at compile time, before it runs a case or starts Z3. Italy's [2026 budget](laws/it-tax/l199_2025/quadro.stone) gives the spending figures in art. 19 and the total in art. 18:
+For **fixed amounts**, a module-level assertion checks the total at compile time:
 
-```python
-SPESE_2026 = [€791_228_666_115, €131_888_018_466, €330_044_779_108]
-assert sum(x for x in SPESE_2026) == €1_253_161_463_689, "Art. 18: competenza 2026"
+```stone
+WEEKLY_PAY = [40 * $20, 5 * $30]
+assert sum(amount for amount in WEEKLY_PAY) == $950, "45 hours at $20 with overtime"
 ```
 
 ## What it catches
 
-Every problem below was found by `stone check` on the statutes, example contracts and system models in this repository. Conflicts, gaps and cycles need no extra code, a property is one `assert`, and nobody wrote a proof. Each finding comes with a **witness**: concrete facts that show the problem.
+Stone checks the **model**. A witness shows which inputs trigger a result. Before calling it a drafting error, compare the result with the applicable text, including exceptions and amendments. A failed assertion alone shows only that the model contradicts the assertion. For example, a tax credit can end at an income limit without violating any rule.
 
 | Text | Problem | Witness |
 | --- | --- | --- |
+| [16 U.S.C. § 5502(6)](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm) | **Gap:** the definition covers vessels built before or after a date, but not on it | Built July 18, 1982 |
+| [20 U.S.C. § 6335(c)(1)(C)](https://www.govinfo.gov/content/pkg/USCODE-2024-title20/html/USCODE-2024-title20-chap70-subchapI-partA-subpart2-sec6335.htm) | **Skipped count:** one range ends at 93,810 and the next starts at 93,812 | Child 93,811 |
 | [5 U.S.C. 5343(f)](laws/us-lean-faults/usc/t5/s5343.stone), night pay | **conflict**: (f)(1) pays 7.5% and (f)(2) pays 10%, and no rule says which wins | a 12-hour shift from 17:59 to 05:59 |
 | [Art. 84 TUIR](examples/it/tuir/art84.stone), Italian loss carry-forward | **conflict**: comma 2 carries a start-up loss, comma 3 blocks it after a sale, but comma 3 names only comma 1 | a start-up loss of a company sold in the second half of the year |
-| [26 U.S.C. 32](laws/us-tax/usc/t26/s32.stone), EITC | **cliff**: one more cent of investment income removes the whole credit | $11,950 of interest plus $0.01 |
-| [26 U.S.C. 32(b)(2)(B)](laws/us-tax/usc/t26/s32.stone), EITC | **marriage penalty**: two unmarried workers lose credit when they marry and file jointly | two workers with 3 children each |
 | [42 U.S.C. 19502(a)](laws/us-lean-faults/usc/t42/s19502.stone), landlords | **cycle**: "eligible landlord" and "eligible rental property" define each other | an individual with 10 properties: neither answer is consistent |
-| [Stock grant](laws/contracts-work/us/contracts/stock_grant.stone) of an offer letter | **conflict** in a contract: the acceleration clause does not lift the one-year cliff | fired without cause in month 10: 0 shares and some shares |
+| [Stock grant](laws/contracts-work/us/contracts/stock_grant.stone) of an offer letter | **conflict** in a contract: the grant promises both early vesting and zero shares in year one | fired without cause in month 10: 0 shares and some shares |
 | [Sample separation release](examples/contracts/employment/manager.stone) under 29 U.S.C. 626(f) | **check-failed**: the individual form gives 21 days, a group layoff needs 45 | `group = True` |
 | [Notification queue](examples/systems/notifications/buggy.stone) | **invariant-failed**: a crash between SEND and MARK_SENT delivers twice | a 5-event trace |
 | [42 U.S.C. 7541(c)(6)](laws/us-lean-faults/usc/t42/s7541.stone) | a reported contradiction that is a **false alarm**: Stone **proves** a 6,000 lb truck gets one answer | none, proved |
 
-A **conflict** looks like this. The two paragraphs are rules of one group, and rules are unordered, so an overlap without `beats` is an error:
+A **conflict** looks like this. The two paragraphs are rules of one group, and rules are unordered, so overlapping rules that disagree need an explicit priority:
 
-```python
+```stone
 def night_differential(s: Shift) -> Percent:
     rule "(f)(1)" if 2 * evening_minutes(s) > s.minutes:
         "a majority of the hours of which occur between 3 p.m. and midnight"
@@ -80,17 +77,23 @@ expected conflict in `night_differential` (usc/t5/s5343.stone:42): 5 U.S.C. 5343
 ...
 ```
 
-`start` counts minutes after noon, so the witness is the shift from 17:59 to 05:59. The fault is in the statute, so the file accepts it with `@expect` (see below).
+`start` counts minutes after noon, so the witness is the shift from 17:59 to 05:59. The model keeps both readings and records the overlap with `@expect` (see below).
 
-A **cliff** is a property that fails. The drafter states that one more dollar of income never costs more than 21.06 cents of credit, and the solver finds the case where it costs everything:
+[20 U.S.C. § 6335(c)(1)(C)](https://www.govinfo.gov/content/pkg/USCODE-2024-title20/html/USCODE-2024-title20-chap70-subchapI-partA-subpart2-sec6335.htm) counts children for federal education grants. Clause (iv) ends at “93,810, inclusive” and clause (v) counts children “in excess of 93,811” starting at 93,812. **Child 93,811 falls in neither range.**
 
+```bash
+cd examples
+stone check us/usc/t20/s6335.stone
 ```
-$ cd laws/us-tax
-$ stone check usc/t26/s32.stone
-expected check-failed in `one_more_dollar_of_interest_costs_at_most_21_06_cents` (usc/t26/s32.stone:190): 26 U.S.C. 32(i)(1) is a cliff: at $11,950 of disqualified income one more cent removes the whole credit
-  witness: w = Worker(filing=JOINT, children=3, earned_income=$0.01, agi=$53,244, disqualified_income=$11,950, ...), d = $0.01
-...
+
+```text
+expected check-failed in `brackets_touch` (us/usc/t20/s6335.stone:47): Clause (iv) ends at 93,810 and clause (v) starts at 93,812, so the text leaves child 93,811 in no clause.
+expected check-failed in `every_child_counted` (us/usc/t20/s6335.stone:54): The 93,811th child is in no clause, so a county with 93,811 or more children has one child uncounted.
+  witness: children = 93811
+2 queries: 0 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
+
+The check compares **adjacent ranges**. The omission is in the wording of this formula. It does not establish a loss of funding: subparagraph (A) uses the larger of two calculations.
 
 A **cycle** is a compile error, before anything runs:
 
@@ -103,15 +106,15 @@ A **cycle** is a compile error, before anything runs:
 `stone check` turns each question about the law into a formula and asks the [Z3](https://github.com/Z3Prover/z3) solver if some input makes it true:
 
 ```
- "can 84.2 and 84.3 apply to the same loss and give different results?"
+ "Can one shift qualify for both night pay rates?"
         │
         │  Stone compiles the rules to SMT-LIB
         ▼
- is there a company c and a loss l with
-     applies("84.2") and applies("84.3") and value("84.2") != value("84.3") ?
+ is there a shift with
+     2 * evening_minutes > minutes and 2 * night_minutes > minutes ?
         │
         │  Z3
-        ├──▶ sat       a model: one company, one loss     ──▶ finding with a witness
+        ├──▶ sat       a model: one qualifying shift     ──▶ finding with a witness
         ├──▶ unsat     no such input exists               ──▶ proved for every input
         └──▶ unknown   the work limit was reached         ──▶ reported, never a success
 ```
@@ -127,11 +130,7 @@ A **SAT solver** decides formulas over true and false variables only. An **SMT s
 
 Z3 is compiled into the `stone` binary, so there is nothing else to install. The design follows [Cedar](https://github.com/cedar-policy/cedar) (an evaluator next to a symbolic compiler) and the lexer follows [Ruff](https://github.com/astral-sh/ruff)'s lexer. Details: [AGENTS.md](AGENTS.md), [docs/references.md](docs/references.md).
 
-## Why not prose, or ordinary code
-
-**Prose** (a Word file, the official gazette) is the only source today. Readers, lawyers and courts find its conflicts and gaps case by case. Each tax office, payroll provider and law firm then writes its own program or spreadsheet from its own reading.
-
-**Ordinary code** hides the problems. In most languages, `if evening: ... elif night: ...` picks the first branch, so the conflict between (f)(1) and (f)(2) above disappears into branch order. The code does not quote the text, and tests check only the cases someone thought of.
+## How Stone represents a law
 
 **Stone** is the readable rule, the program and the specification in one file:
 
@@ -139,7 +138,7 @@ Z3 is compiled into the `stone` binary, so there is nothing else to install. The
 - each rule cites and quotes its article, so a result or a finding points back to the text;
 - the solver tries every input, not only the tested ones;
 - `@amends` lets a law change another law from its own file, like real amendments;
-- money, percentages and dates are types, so `€500 + 24%` is a compile error.
+- money, percentages and dates are types, so `$20 + 50%` is a compile error.
 
 ## Stone, Lean, TLA+ and Solidity
 
@@ -152,7 +151,7 @@ Z3 is compiled into the `stone` binary, so there is nothing else to install. The
 | Money, percent, dates | by hand | by hand | integers, block timestamps | built-in types with units |
 | Trust | small proof-checking kernel | the model checker | the deployed code is the contract | Z3 plus an unverified compiler |
 
-**Lean** proves claims you already suspect. Stone finds errors you did not suspect. [lean-us-law](https://github.com/lexifina/lean-us-law) lists about 1,500 logic faults in US law. An LLM found them by reading the text; Lean only checked the structure. Stone encoded 9 of them from the official text: the solver found 8 with a witness and proved that the ninth is a false alarm ([laws/us-lean-faults](laws/us-lean-faults/README.md)). Lean is still better at trust and at induction. Full comparison: [docs/stone-vs-lean.md](docs/stone-vs-lean.md).
+Stone checked nine reports from [lean-us-law](https://github.com/lexifina/lean-us-law). Eight models produced witnesses. In the ninth, Stone proved that the modeled truck gets one answer. See [Stone vs Lean](docs/stone-vs-lean.md) for the limits of each approach.
 
 **TLA+** checks systems over time, with temporal logic and fairness. Stone copies the useful part for contracts and protocols: `init` and `step` functions and `@invariant`, proved by induction or checked on bounded traces. It has no liveness ("eventually"), fairness or untyped sets. Unlike a TLA+ spec, a Stone file also runs on real facts.
 
@@ -160,48 +159,66 @@ Z3 is compiled into the `stone` binary, so there is nothing else to install. The
 
 ## Run a law (the judge)
 
-Facts go in as JSON, the outcome and the rules that decided it come out:
+In `website/snippets/quickstart`, run `weekly_pay` with the facts in `week.json`:
 
-```
-$ cd examples
-$ stone run it/tuir/art77.stone ires --input it/tuir/art77.bank.json --trace
-it.tuir.art77.ires_rate(c=Company(name="Banca Esempio S.p.A.", period=2025, net_income=1000000, credit_or_financial=True)) = 27.5%
-  applicable: "77.1", "L. 208/2015, art. 1, c. 65"
-  by "L. 208/2015, art. 1, c. 65": "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
-"275000"
+```json
+{"hours": 45, "rate": "20.00"}
 ```
 
-`stone run` loads every `.stone` file under the root, so amendments written in other laws always apply.
+```bash
+stone run pay.stone weekly_pay --input week.json --trace
+```
 
-Cases computed by hand stay as **`test` blocks**, run by `stone test`:
+```text
+pay.weekly_pay(hours=45, rate=20) = 950
+  applicable: "straight time", "29 USC 207(a)(1)"
+  by "29 USC 207(a)(1)": "at a rate not less than one and one-half times the regular rate"
+"950"
+```
 
-```python
-test "art77.bank ires":
-    c = Company(name="Banca Esempio S.p.A.", period=2025, net_income=€1_000_000, credit_or_financial=True)
-    assert ires(c) == €275_000
+The trace shows both applicable rules. **`beats`** gives overtime priority, so the result is $950. Keep this case in `tests.stone` and run `stone test`:
+
+```stone
+from pay import weekly_pay
+
+for hours, expected in [(40, $800), (45, $950)]:
+    test "weekly pay":
+        assert weekly_pay(hours, $20) == expected
+```
+
+Check the same file for **all allowed hours and rates**:
+
+```bash
+stone check pay.stone
+```
+
+```text
+proved: covers_straight_time
+7 queries: 7 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 ## Check a law (the drafter)
 
 `stone check` turns every rule group, run-time error and `test` property into a question for Z3. Each answer is `proved`, `failed` with a concrete case, or `unknown`.
 
-```
-$ stone check us/usc/t26/s164.stone
-expected gap in `limitation_amount` (us/usc/t26/s164.stone:36): (7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
-  witness: year = 2018
-expected gap in `threshold_amount` (us/usc/t26/s164.stone:54): (7)(B)(ii) gives threshold amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
-  witness: year = 2018
-expected check-failed in `separate_never_beats_joint` (us/usc/t26/s164.stone:96): The 10,000 floor of (7)(B)(iii) and the halved threshold apply per return, so two separate returns can give a larger total cap than one joint return.
-  witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87, salt_paid=$0), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151, salt_paid=$0), year = 2029
-proved: cap_floor
-29 queries: 26 proved, 3 failed, 0 unknown; 3 expected, 0 unexpected
+[16 U.S.C. § 5502(6)](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm) defines how to measure a high seas fishing vessel. Paragraph (A) says “built after July 18, 1982” and (B) says “built before July 18, 1982.” Neither covers a vessel built **on July 18**.
+
+```bash
+cd examples
+stone check us/usc/t16/s5502.stone
 ```
 
-A law can be wrong on purpose: Stone encodes the text as written. **`@expect(kind, reason)`** accepts a finding and says why, so `stone check` works as a test: it exits with 1 on any other finding, and on an `@expect` that finds nothing.
+```text
+expected gap in `length` (us/usc/t16/s5502.stone:19): (6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.
+  witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
+4 queries: 3 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
+```
 
-```python
-@expect("gap", "(7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.")
-def limitation_amount(year: Int) -> Money:
+The measurements do not affect which rule applies. **`@expect(kind, reason)`** records the known gap without deciding the case. An unexpected finding or an unused expectation makes the check exit with status 1.
+
+```stone
+@expect("gap", "(6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.")
+def length(v: Vessel) -> Number:
     ...
 ```
 
@@ -221,7 +238,7 @@ What it finds:
 A deterministic Z3 work limit (`--rlimit`) decides every answer, so answers are **cached** (`~/.cache/stone`) and a check after a small edit solves only the queries that changed. Large packs can be **split across machines** and merged into the same report:
 
 ```bash
-stone check it/ --shard 0/4 --json out/shard-0.json       # on each of 4 machines
+stone check us/ --shard 0/4 --json out/shard-0.json       # on each of 4 machines
 stone check --merge out/*.json                           # same output and exit code as one run
 ```
 
@@ -233,9 +250,9 @@ Details and a GitHub Actions example: [CLI reference](https://stonelang.org/docs
 
 - **Drafting a law or an amendment.** Write the change with `@amends` in its own file and check that it does not conflict with the article it changes or leave a gap.
 - **Reviewing a contract before signing.** The [California manager agreement](examples/contracts/employment/README.md) checks a severance release against the ADEA and keeps Edwards (non-compete), Armendariz (arbitration) and Oubre (release) as regression tests.
-- **Tax and benefit rules as code.** A calculator runs the same file the checker proved. `test` and `explore` find cliffs and marriage penalties, like the EITC findings above.
-- **Compliance with deadlines.** A function returns the duties that apply on a date, with their deadlines and fines ([GDPR art. 33](examples/eu/gdpr/art33.stone)).
-- **Auditing existing law.** Encode the text as written and let the solver list its faults ([US Code](laws/us-lean-faults/README.md), [Italian tax](laws/it-tax/README.md)).
+- **Tax and benefit calculations:** check that every bracket starts where the previous one ends, then run the same rules on a return.
+- **Compliance with deadlines.** A function returns the duties that apply on a date, with their deadlines and fines ([California leases](examples/contracts/ca_lease/README.md)).
+- **Auditing existing law:** Check which cases a definition leaves out, such as a [vessel built on the cutoff date](examples/us/usc/t16/s5502.stone).
 
 **Beyond law**, anywhere rules have exceptions, money and dates:
 
@@ -256,7 +273,7 @@ Details and a GitHub Actions example: [CLI reference](https://stonelang.org/docs
 
 Stone ships with [the standard library](std/README.md), a selection of laws you can import offline. Run `stone std` to list them or `stone std std.law.us.ca.lab.s515` to read the exact source in your binary.
 
-```python
+```stone
 # examples/contracts/employment/manager.stone: an employment contract imports the statutes that govern it
 from std.law.us.ca.bpc.s16600 import Restraint, void
 from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
@@ -268,7 +285,7 @@ from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, pa
 - **Trust** (planned, not started): a Lean model of Stone's core semantics (rule groups, `beats`, units), like AWS Cedar's, to prove that the solver encoding matches it. Drafters never see Lean.
 - **Tooling** (planned): literate `.stone.md` files, a browser playground and editor support.
 
-Today there are 8 packs: Italian tax, civil, and penal and administrative law; US tax, labor and benefits, and the US Code faults; work and commercial contracts. Each has `test` blocks and an `@expect` with a reason on every accepted finding.
+The packs cover US tax, labor, benefits and US Code faults, work and commercial contracts, and Italian tax, civil, penal and administrative law. Each has `test` blocks and an `@expect` with a reason on every accepted finding.
 
 ## The language in one table
 
@@ -282,12 +299,13 @@ Today there are 8 packs: Italian tax, civil, and penal and administrative law; U
 | Duty | `return must(c, "notify the authority", by=deadline, else_=fine)` |
 | Property | `test name(a: Taxpayer): assume ...; assert ...` |
 | State machine | `@invariant(init=init, step=step) def name(s: State): assert ...` |
-| Accepted finding | `@expect("gap", "the text leaves 2018 to 2024 open")` above a `def` or `rule` |
+| Accepted finding | `@expect("gap", "neither rule covers July 18, 1982")` above a `def` or `rule` |
+| Find bounds | `explore amounts(hours: Number): return weekly_pay(hours, $20)` |
 | Test case | `test "name" at date(2025, 4, 15): assert f(x) == $10` |
-| Change by another law | `@amends(ires_rate)` |
-| Units | `$40_000`, `€500`, `24%`, `date(2025, 4, 15)`, `add_months(d, 3)` |
+| Change by another law | `@amends(debt_limit)` |
+| Units | `$40_000`, `$7.25`, `150%`, `date(2025, 4, 15)`, `add_months(d, 3)` |
 
-Full reference: [docs/spec.md](docs/spec.md). Examples (Italian corporate tax and theft sentencing, US SALT cap and three US Code faults, GDPR breach notification, a lease, an escrow contract, a notification queue, two math proofs): [examples/](examples/). Docs: https://stonelang.org.
+Full reference: [docs/spec.md](docs/spec.md). Examples (US SALT cap and three US Code faults, Italian corporate tax and theft sentencing, GDPR breach notification, a lease, an escrow contract, a notification queue, two math proofs): [examples/](examples/). Docs: https://stonelang.org.
 
 ## Install
 

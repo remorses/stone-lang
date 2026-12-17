@@ -1,17 +1,12 @@
-"""A program that calls the flawed law and still checks cleanly."""
+from law.shift import Shift, premium, base_rate
 
-from law.tax import Loss, carried, rate
+test night_gets_ten(s: Shift):
+    assume s.mostly_night
+    assert premium(s) == 10%
 
-
-test sold_losses_are_blocked(l: Loss):
-    assume l.sold
-    assert not carried(l)
-
-
-@expect("gap", "this program files only 2025 returns and later")
+@expect("gap", "the sample contract starts in 2025")
 test rate_is_positive(year: Int):
-    assert rate(year) > 0%
+    assert base_rate(year) > $0
 
-
-test "the law gives no answer for a sold start-up loss":
-    assert fails(carried(Loss(startup=True, sold=True)), "conflict")
+test "both windows apply":
+    assert fails(premium(Shift(mostly_evening=True, mostly_night=True)), "conflict")

@@ -1,0 +1,13 @@
+def weekly_pay(hours: Number, rate: Money) -> Money:
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    rule "straight time":
+        return hours * rate
+    rule "29 USC 207(a)(1)" if hours > 40, beats "straight time":
+        "at a rate not less than one and one-half times the regular rate"
+        return 40 * rate + (hours - 40) * 150% * rate
+
+test covers_straight_time(hours: Number, rate: Money):
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    assert weekly_pay(hours, rate) >= hours * rate

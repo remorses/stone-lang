@@ -4,8 +4,8 @@ from discount import apply_discount
 
 
 test "discount.invalid apply_discount":
-    assert fails(apply_discount(-€50, 15%), "assume")
+    assert fails(apply_discount(-$50, 15%), "assume")
 
 
 test "discount.valid apply_discount":
-    assert apply_discount(€200, 15%) == €170
+    assert apply_discount($200, 15%) == $170

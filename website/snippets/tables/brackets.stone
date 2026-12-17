@@ -1,8 +1,3 @@
-class Filing(Enum):
-    SINGLE
-    JOINT
-    SURVIVING
-
 class Bracket:
     cite: Text
     low: Money
@@ -10,29 +5,25 @@ class Bracket:
     rate: Percent
 
 BRACKETS = [
-    Bracket(cite="art. 11(a)", low=$0, high=$28_000, rate=23%),
-    Bracket(cite="art. 11(b)", low=$28_000, high=$50_000, rate=35%),
+    Bracket(cite="Single 1", low=$0, high=$11_925, rate=10%),
+    Bracket(cite="Single 2", low=$11_925, high=$48_475, rate=12%),
+    Bracket(cite="Single 3", low=$48_475, high=$103_350, rate=22%),
 ]
 
-SURCHARGE_BY_FILING = {
-    SINGLE: 0%,
-    JOINT: 0%,
-    SURVIVING: 0%,
-}
-
-def marginal_rate(income: Money, filing: Filing) -> Percent:
-    assume income > $0
+def marginal_rate(income: Money) -> Percent:
+    assume $0 < income <= $103_350
     for b in BRACKETS:
         rule b.cite if b.low < income <= b.high:
-            return b.rate + SURCHARGE_BY_FILING[filing]
-    rule "art. 11(c)" else:
-        return 43%
-
-def qualifies_for_joint(f: Filing) -> Bool:
-    return f in [JOINT, SURVIVING]
+            return b.rate
 
 def labels_above(threshold: Money) -> list[Text]:
-    return ["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["top"]
+    return ["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["end"]
 
 def compound(rate: Percent) -> Percent:
     return (100% + rate) ** 2 - 100%
+
+RATE_BY_LABEL = {
+    "Single 1": 10%,
+    "Single 2": 12%,
+    "Single 3": 22%,
+}

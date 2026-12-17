@@ -10,7 +10,7 @@ prompt: |
   and how two rules agreeing on the same value do not conflict.
 ---
 
-Ordinary programming languages use `if` / `elif` / `else`, where **line order silently resolves overlaps**. Laws do not work that way: statutes declare general rules and then carve out exceptions ("notwithstanding paragraph (1)..."). Stone's **`rule` groups** evaluate cases without order and flag every unresolved overlap or gap.
+Stone evaluates **rules without regard to line order**. Use `beats` when an exception takes priority and `else` for cases no other rule covers.
 
 ## How a rule group is evaluated
 
@@ -45,7 +45,7 @@ A function body may end with a **rule group**: one or more consecutive `rule` st
 
 ## Catching a conflict before it ships
 
-Consider **5 U.S.C. 5343(f)**, which pays 7.5% for shifts mostly in the evening and 10% for shifts mostly at night. Without a priority between the two rules, a long shift overlapping both windows causes a **conflict**:
+For covered federal prevailing-rate employees, [5 U.S.C. § 5343(f)](https://www.law.cornell.edu/uscode/text/5/5343) sets premiums for scheduled nonovertime work. The example paraphrases the statute and takes the minutes in each window as inputs. It pays 7.5% for shifts mostly in the evening and 10% for shifts mostly at night. Without a priority between the two rules, a long shift overlapping both windows causes a **conflict**:
 
 ```stone title="shift.stone (conflict)"
 class Shift:

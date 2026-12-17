@@ -1,6 +1,6 @@
 class Bill:
     subtotal: Money
-    vat_rate: Percent
+    sales_tax_rate: Percent
     issued_on: Date
     term_months: Int
     paid_on: Date
@@ -12,7 +12,7 @@ def days_between(b: Bill) -> Int:
     return b.paid_on - due_on(b)
 
 def total_due(b: Bill) -> Money:
-    tax = b.subtotal * b.vat_rate
+    tax = b.subtotal * b.sales_tax_rate
     return round(b.subtotal + tax, 2)
 
 def share_of_year(days: Int) -> Number:

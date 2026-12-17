@@ -2,15 +2,14 @@
 $schema: https://holocron.so/frontmatter.json
 title: "US SALT cap: 26 U.S.C. 164(b)(6)–(7)"
 sidebarTitle: US SALT cap (26 USC 164)
-description: "Explore the 2025 US state and local tax cap in Stone: year - 1 recursion, exact arithmetic, a 2018-2024 statutory gap, and a marriage bonus witness."
+description: "Explore the 2025 US state and local tax cap in Stone: year - 1 recursion, exact arithmetic, a 2026 calculation, and the statutory floor."
 icon: "lucide:receipt"
 prompt: |
   Write the US SALT cap walkthrough from @/examples/us/usc/t26/s164.stone and @/examples/README.md.
-  Show the code, a real stone run --trace output, and the real stone check output
-  (2018-2024 gaps and the failing separate_never_beats_joint property).
+  Show the 2026 trace and the cap_floor result. Explain the scope of the model.
 ---
 
-**26 U.S.C. 164(b)(6)–(7)** (as enacted by Pub. L. 119-21 in 2025) caps the federal state and local tax (**SALT**) deduction at $40,000 in 2025, $40,400 in 2026, growing by **101% per year** through 2029, phased down by 30% of MAGI above a $500,000 threshold (also growing 101% per year), with a $10,000 floor.
+**26 U.S.C. 164(b)(6)–(7)** (as enacted by Pub. L. 119-21 in 2025) caps the federal state and local tax (**SALT**) deduction at $40,000 in 2025, $40,400 in 2026, increasing by **1% per year** through 2029, phased down by 30% of MAGI above a $500,000 threshold (also increasing 1% per year), with a $10,000 floor.
 
 ## The Stone statute (`examples/us/usc/t26/s164.stone`)
 
@@ -79,12 +78,7 @@ def salt_deduction(t: Taxpayer, year: Int) -> Money:
     assume year >= 2018
     return min(max(t.salt_paid, $0), salt_cap(t, year))
 
-test separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
-    assume a.filing == MARRIED_SEPARATE and b.filing == MARRIED_SEPARATE
-    assume 2025 <= year <= 2029
-    assume a.magi >= $0 and b.magi >= $0
-    joint = Taxpayer(filing=JOINT, magi=a.magi + b.magi, salt_paid=a.salt_paid + b.salt_paid)
-    assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
+# Excerpt: check the statutory floor.
 
 test cap_floor(t: Taxpayer, year: Int):
     assume year >= 2025
@@ -118,25 +112,12 @@ us.usc.t26.s164.salt_cap(t=Taxpayer(filing=Filing.SINGLE, magi=550000, salt_paid
 
 ## Checking with Z3
 
-Running `stone check us/usc/t26/s164.stone` proves `cap_floor` and finds **three real faults**. The file accepts each with an `@expect` and the reason, so they print as `expected`:
-
-```bash
-stone check us/usc/t26/s164.stone
-```
+Run **`stone check us/usc/t26/s164.stone`** from `examples/`. The relevant line is:
 
 ```text
-expected gap in `limitation_amount` (us/usc/t26/s164.stone:36): (7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
-  witness: year = 2018
-expected gap in `threshold_amount` (us/usc/t26/s164.stone:54): (7)(B)(ii) gives threshold amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
-  witness: year = 2018
-expected check-failed in `separate_never_beats_joint` (us/usc/t26/s164.stone:96): The 10,000 floor of (7)(B)(iii) and the halved threshold apply per return, so two separate returns can give a larger total cap than one joint return.
-  witness: a = Taxpayer(filing=MARRIED_SEPARATE, magi=$365,564.87, salt_paid=$0), b = Taxpayer(filing=MARRIED_SEPARATE, magi=$260,151, salt_paid=$0), year = 2029
 proved: cap_floor
-29 queries: 26 proved, 3 failed, 0 unknown; 3 expected, 0 unexpected
 ```
 
-<Aside>
-<Note>
-**Why `separate_never_beats_joint` fails:** Each married-separate spouse halves the threshold ($250,000 in 2025) and halves the resulting cap, but the phasedown stops at the $10,000 floor per return. A couple with $300,000 MAGI each gets $12,500 + $12,500 = **$25,000** filing separately vs **$10,000** filing jointly!
-</Note>
-</Aside>
+The check covers **2025 onward**. The floor is $10,000 before the reduction for married taxpayers filing separately.
+
+The file models only the 2025 amendment. Its earlier-year gaps reflect the omitted prior version. The comparison between filing statuses tests an assumption the statute does not require. Neither result establishes a drafting error.

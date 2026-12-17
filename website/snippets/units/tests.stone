@@ -10,9 +10,9 @@ test "invoice.split split_three":
 test "invoice.standard total_due":
     b = Bill(
         subtotal=$1_250.50,
-        vat_rate=22%,
+        sales_tax_rate=8%,
         issued_on=date(2026, 1, 31),
         term_months=1,
         paid_on=date(2026, 3, 10),
     )
-    assert total_due(b) == $1_525.61
+    assert total_due(b) == $1_350.54

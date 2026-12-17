@@ -1,7 +1,7 @@
 {
   "b": {
     "subtotal": "1250.50",
-    "vat_rate": "22%",
+    "sales_tax_rate": "8%",
     "issued_on": "2026-01-31",
     "term_months": 1,
     "paid_on": "2026-03-10"

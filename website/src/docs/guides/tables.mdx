@@ -10,14 +10,9 @@ prompt: |
   list comprehensions, dict literals, in / not in, list/text +, and ** power.
 ---
 
-Tax schedules, penalty grids, and collective-bargaining wage tables have dozens of rows with identical structure. Stone v0.2 lets you store tables as **constant lists** and expand them into ordinary rules at **compile time**, alongside **list comprehensions**, **dict literals**, **`in`**, **`+`** on lists/text, and **`**`**.
+Use the first three [IRS brackets for a single filer in 2025](https://www.irs.gov/filing/federal-income-tax-rates-and-brackets). The input is **taxable income**, up to $103,350. The result is the rate on the last dollar, not the tax on the entire income. The row labels are local names.
 
 ```stone title="brackets.stone"
-class Filing(Enum):
-    SINGLE
-    JOINT
-    SURVIVING
-
 class Bracket:
     cite: Text
     low: Money
@@ -25,29 +20,19 @@ class Bracket:
     rate: Percent
 
 BRACKETS = [
-    Bracket(cite="art. 11(a)", low=$0, high=$28_000, rate=23%),
-    Bracket(cite="art. 11(b)", low=$28_000, high=$50_000, rate=35%),
+    Bracket(cite="Single 1", low=$0, high=$11_925, rate=10%),
+    Bracket(cite="Single 2", low=$11_925, high=$48_475, rate=12%),
+    Bracket(cite="Single 3", low=$48_475, high=$103_350, rate=22%),
 ]
 
-SURCHARGE_BY_FILING = {
-    SINGLE: 0%,
-    JOINT: 0%,
-    SURVIVING: 0%,
-}
-
-def marginal_rate(income: Money, filing: Filing) -> Percent:
-    assume income > $0
+def marginal_rate(income: Money) -> Percent:
+    assume $0 < income <= $103_350
     for b in BRACKETS:
         rule b.cite if b.low < income <= b.high:
-            return b.rate + SURCHARGE_BY_FILING[filing]
-    rule "art. 11(c)" else:
-        return 43%
-
-def qualifies_for_joint(f: Filing) -> Bool:
-    return f in [JOINT, SURVIVING]
+            return b.rate
 
 def labels_above(threshold: Money) -> list[Text]:
-    return ["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["top"]
+    return ["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["end"]
 
 def compound(rate: Percent) -> Percent:
     return (100% + rate) ** 2 - 100%
@@ -57,27 +42,29 @@ def compound(rate: Percent) -> Percent:
 
 Inside a rule group, a **`for` loop over a nonempty module constant `list[T]`** expands into one ordinary `rule` per row at build time. A loop can appear before, between, or after hand-written rules.
 
+Save `{"income": 40000}` as **`brackets.mid.json`**.
+
 ```bash
 stone run brackets.stone marginal_rate --input brackets.mid.json --trace
 ```
 
 ```text
-brackets.marginal_rate(income=40000, filing=Filing.SINGLE) = 35%
-  applicable: "art. 11(b)"
-  by "art. 11(b)"
-"35%"
+brackets.marginal_rate(income=40000) = 12%
+  applicable: "Single 2"
+  by "Single 2"
+"12%"
 ```
 
 Key properties of rule tables:
 
 - **Unordered rows** — Expanded rows have **no priority** over each other. If two table ranges overlap (for example `low <= income <= high` on touching endpoints), `stone check` catches the `[conflict]` and numbers rows from `0`.
-- **Constant citations** — Every `rule` and `beats` cite must evaluate to constant `Text`, such as `b.cite` or `"art. " + b.cite`.
+- **Constant citations** — Every `rule` and `beats` cite must evaluate to constant `Text`, such as `b.cite` or `"bracket " + b.cite`.
 - **Full expansion in Z3** — Unlike symbolic list inputs (bounded at 3 items), constant rule tables expand **in full** for `stone check`, so a 20-row tax table is checked exhaustively.
 - **No user functions at comptime** — Constant tables and citations may use builtins and operators, not user-defined functions.
 
 <Aside>
 <Tip>
-Running `stone check brackets.stone` proves all 7 queries (conflict, gap, and dead-rule checks across every expanded row plus `SURCHARGE_BY_FILING[filing]`) with **0 failures and 0 unknowns**.
+`stone check brackets.stone` proves all **five queries**, including coverage of the modeled range.
 </Tip>
 </Aside>
 
@@ -88,7 +75,7 @@ Build derived lists with **`[expr for x in xs if cond]`** (the `if cond` filter 
 Concatenate lists or strings with **`+`**:
 
 ```stone
-["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["top"]
+["bracket " + b.cite for b in BRACKETS if b.high > threshold] + ["end"]
 ```
 
 - `list[T] + list[T]` concatenates left then right, preserving duplicates.
@@ -99,10 +86,10 @@ Concatenate lists or strings with **`+`**:
 Write constant or computed dicts directly with **`{k: v, ...}`**:
 
 ```stone
-SURCHARGE_BY_FILING = {
-    SINGLE: 0%,
-    JOINT: 0%,
-    SURVIVING: 0%,
+RATE_BY_LABEL = {
+    "Single 1": 10%,
+    "Single 2": 12%,
+    "Single 3": 22%,
 }
 ```
 
@@ -113,8 +100,8 @@ SURCHARGE_BY_FILING = {
 Test membership in a list or dict keys with **`in`** and **`not in`**:
 
 ```stone
-filing in [JOINT, SURVIVING]
-year not in c.revenue
+"Single 1" in RATE_BY_LABEL
+"Joint 1" not in RATE_BY_LABEL
 ```
 
 `in` / `not in` cannot be chained with other comparison operators.

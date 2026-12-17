@@ -7,10 +7,10 @@ icon: "lucide:folder-tree"
 prompt: |
   Write the Modules and imports guide from @/docs/spec.md section 2, @/src/loader.rs,
   @/src/main.rs, and @/website/snippets/modules/. Explain module path = file path,
-  from ... import ..., --root, and why Stone loads every .stone file under the root.
+  from ... import ..., --root, and how Stone finds amendments.
 ---
 
-In Stone, **every `.stone` file is a module** and its **dotted module path is its relative file path** from the project root without `.stone`. There are no `__init__.py` files and no separate manifest.
+In Stone, **every `.stone` file is a module** and its **dotted module path is its relative file path** from the project root without `.stone`. No manifest is required.
 
 ```diagram
   --root (project folder)
@@ -18,7 +18,7 @@ In Stone, **every `.stone` file is a module** and its **dotted module path is it
     └── tax/
          ├── rates.stone   ──> module `tax.rates`
          └── calc.stone    ──> module `tax.calc`
-                                 `from tax.rates import Category, vat_rate`
+                                 `from tax.rates import Category, sales_tax_rate`
 ```
 
 ## Import a law from the standard library
@@ -26,34 +26,34 @@ In Stone, **every `.stone` file is a module** and its **dotted module path is it
 **The standard library** ships inside Stone. Save this file in any directory and run `stone test pay.stone`:
 
 ```stone title="pay.stone"
-from std.law.us.ca.lab.s515 import exempt_salary_floor
+from std.law.us.usc.t29.s206 import standard_rate
 
-test "California executive salary threshold, 2026":
-    assert exempt_salary_floor(2026) == $70_304
+test "Federal minimum wage":
+    assert standard_rate(date(2026, 1, 5)) == $7.25
 ```
 
-The import path matches the repository path. For example, `std.law.us.ca.lab.s515` comes from `std/law/us/ca/lab/s515.stone`.
+The import path matches the repository path. For example, `std.law.us.usc.t29.s206` comes from `std/law/us/usc/t29/s206.stone`.
 
-Use **`stone std`** to list modules. `stone std std.law.us.ca.lab.s515` prints the bundled source, including its assumptions. The `std` namespace is reserved. A typo such as `std.law.us.ca.lab.s51` produces a compile error suggesting `std.law.us.ca.lab.s515`.
+Use **`stone std`** to list modules. `stone std std.law.us.usc.t29.s206` prints the bundled source, including its assumptions. The `std` namespace is reserved. A typo such as `std.law.us.usc.t29.s206x` produces a compile error suggesting `std.law.us.usc.t29.s206`.
 
 Search by **keyword** with `stone std WARN`. The [layoff and employment examples](../examples/standard-library.mdx) show how to use two jurisdictions in one program.
 
 ## Importing names from another module
 
-Define shared constants, enums, records, and helper functions in one file (`tax/rates.stone`):
+For a **fictional sales tax**, charge 10% on books and other standard items and exempt food. Define shared constants, enums, records, and helper functions in one file (`tax/rates.stone`):
 
 ```stone title="tax/rates.stone"
-BASE_RATE = 20%
-REDUCED_RATE = 10%
+BASE_RATE = 10%
+REDUCED_RATE = 0%
 
 class Category(Enum):
     STANDARD
     FOOD
     BOOKS
 
-def vat_rate(cat: Category) -> Percent:
+def sales_tax_rate(cat: Category) -> Percent:
     match cat:
-        case STANDARD:
+        case STANDARD | BOOKS:
             return BASE_RATE
         case _:
             return REDUCED_RATE
@@ -62,10 +62,10 @@ def vat_rate(cat: Category) -> Percent:
 Import them by dotted path in `tax/calc.stone`:
 
 ```stone title="tax/calc.stone"
-from tax.rates import Category, vat_rate
+from tax.rates import Category, sales_tax_rate
 
 def gross_price(net: Money, cat: Category) -> Money:
-    return round(net * (100% + vat_rate(cat)), 2)
+    return round(net * (100% + sales_tax_rate(cat)), 2)
 ```
 
 Run `gross_price` from the root directory (or pass `--root`):
@@ -92,21 +92,16 @@ Both `stone run` and `stone check` compile the **entry closure** under `--root` 
 2. All modules they transitively import via `from ... import ...`.
 3. Every module under `--root` containing an `@amends` or `@repeals` targeting any included module, plus that module's imports.
 
-Why? Because an **amending or repealing statute** (such as `it/l208_2015/art1.stone`) modifies an older statute (`it/tuir/art77.stone`) that never imported it — so amendments and repeals stay **automatically active** while **errors in unrelated modules under `--root` do not stop the command**. In addition, `stone check` analyzes only the definitions in the named files (encoding callees only as needed).
+In the [amendments example](./amendments.mdx), **`statute/cares.stone`** changes `statute/base.stone` even though the base file never imports the amendment. Errors in unrelated files do not block the command. The checker analyzes definitions in the named files and includes imported calls as needed.
 
 ## Organizing real statute trees
 
-Mirror the jurisdiction's official citation hierarchy in folders:
+Mirror the **citation** in the path. These files ship with Stone:
 
 ```text
-examples/
-  it/
-    tuir/art77.stone          # module it.tuir.art77
-    l208_2015/art1.stone      # module it.l208_2015.art1
-  us/
-    usc/t26/s164.stone        # module us.usc.t26.s164
-  contracts/
-    lease.stone               # module contracts.lease
+std/law/us/usc/t29/
+  s206.stone    # std.law.us.usc.t29.s206, minimum wage
+  s207.stone    # std.law.us.usc.t29.s207, overtime
 ```
 
 ## Import rules and limits

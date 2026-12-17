@@ -2,85 +2,92 @@
 $schema: https://holocron.so/frontmatter.json
 title: "A language for laws, contracts, and norms"
 sidebarTitle: Home
-description: "Write laws and contracts as code, run them on JSON facts with rule traces, and let the Z3 solver find conflicts, gaps, and cliffs."
+description: "Write laws and contracts as code, run them on JSON facts with rule traces, and let the Z3 solver find conflicts, missing cases, and circular definitions."
 icon: "lucide:scale"
 prompt: |
   Write the homepage introduction from @/README.md, @/AGENTS.md (goal and vision),
   @/docs/stone-vs-lean.md and @/docs/spec.md. Explain what Stone is for and why:
   running a law like a judge and checking it like a drafter, how the SMT solver works
   (SAT vs SMT), real findings copied from stone check runs on @/laws/us-lean-faults/,
-  @/examples/it/tuir/art84.stone, @/laws/us-tax/usc/t26/s32.stone,
+  @/examples/it/tuir/art84.stone, @/examples/us/usc/t20/s6335.stone,
   @/laws/contracts-work/ and @/examples/systems/notifications/, a comparison with
   Lean, TLA+ and Solidity, use cases beyond law, where Stone does not fit, and the
-  long-term goal of all law as an importable library. Show the 10-line runnable example
-  from @/website/snippets/intro/ with real output and link to quickstart, guides,
+  long-term goal of all law as an importable library. Show the overtime example
+  from @/website/snippets/quickstart/ with real output and link to quickstart, guides,
   reference and examples.
 ---
 
 Stone is a small **language** for laws, contracts, and norms. You can run a statute on the facts of a case like a **judge**, and check it like a **careful drafter**: the Z3 solver searches every possible case and returns a concrete witness for each conflict, gap, or broken property.
 
-Law written as prose is **fragile**. Two paragraphs can contradict each other, a case can fall between two rules, and an amendment can break a reference. Usually nobody notices until a court decides, years later. Stone keeps the law **written in stone**: every rule cites and quotes its text, a computer applies it the same way every time, and the solver finds the logic errors before the law is passed or the contract is signed.
+A **45-hour week at $20 an hour** pays at least **$950**: $800 for the first 40 hours, plus $150 for five hours at $30.
 
-```stone title="tax.stone"
-class Company:
-    net_income: Money
-    is_bank: Bool
+Under the [Fair Labor Standards Act](https://www.dol.gov/agencies/whd/flsa), the standard federal minimum is **$7.25 an hour** ([29 U.S.C. § 206](https://www.law.cornell.edu/uscode/text/29/206)). For a covered, nonexempt employee, each hour **over 40 in one workweek** pays at least 1.5 times the regular rate ([§ 207(a)(1)](https://www.law.cornell.edu/uscode/text/29/207)).
 
-def tax_rate(c: Company) -> Percent:
-    rule "art. 77":
-        "Standard corporate rate is 24 percent."
-        return 24%
-    rule "art. 1 c. 65" if c.is_bank, beats "art. 77":
-        "Banks pay an additional 3.5 percentage points."
-        return 27.5%
+Assume one adult employee with one hourly rate, no tips or bonuses, and no special rules or higher state or local minimum. The example rejects rates below $7.25. It does not determine coverage or exemptions.
 
-def tax_due(c: Company) -> Money:
-    return tax_rate(c) * max(c.net_income, €0)
+```stone title="pay.stone"
+def weekly_pay(hours: Number, rate: Money) -> Money:
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    rule "straight time":
+        return hours * rate
+    rule "29 USC 207(a)(1)" if hours > 40, beats "straight time":
+        "at a rate not less than one and one-half times the regular rate"
+        return 40 * rate + (hours - 40) * 150% * rate
 
-test rate_is_bounded(c: Company):
-    assert 24% <= tax_rate(c) <= 27.5%
+test covers_straight_time(hours: Number, rate: Money):
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    assert weekly_pay(hours, rate) >= hours * rate
 ```
 
-Pass the facts of a bank with €1,000,000 net income and ask for a **rule trace**:
+Save these facts as `week.json` next to `pay.stone`. JSON amounts are in dollars, without the currency symbol.
+
+```json
+{"hours": 45, "rate": "20.00"}
+```
 
 ```bash
-stone run tax.stone tax_due --input tax.bank.json --trace
+stone run pay.stone weekly_pay --input week.json --trace
 ```
 
 ```text
-tax.tax_rate(c=Company(net_income=1000000, is_bank=True)) = 27.5%
-  applicable: "art. 77", "art. 1 c. 65"
-  by "art. 1 c. 65": "Banks pay an additional 3.5 percentage points."
-"275000"
+pay.weekly_pay(hours=45, rate=20) = 950
+  applicable: "straight time", "29 USC 207(a)(1)"
+  by "29 USC 207(a)(1)": "at a rate not less than one and one-half times the regular rate"
+"950"
 ```
 
-Then ask the **checker** to verify every rule group and named property across all possible inputs:
+Both rules apply. **`beats`** gives the overtime rule priority. The final line is the pay in dollars.
+
+Check whether pay ever falls below straight time for **any allowed hours and rate**:
 
 ```bash
-stone check tax.stone
+stone check pay.stone
 ```
 
 ```text
-proved: rate_is_bounded
-5 queries: 5 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
+proved: covers_straight_time
+7 queries: 7 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 ## What Stone catches
 
-Every finding below comes from `stone check` on the statutes, example contracts, and system models in the Stone repository. Conflicts, gaps, and cycles need **no extra code**; a property is one `assert`; nobody wrote a proof.
+Stone checks the **model**. A witness shows which inputs trigger a result. Before calling it a drafting error, compare the result with the applicable text, including exceptions and amendments. A failed assertion alone shows only that the model contradicts the assertion. For example, a tax credit can end at an income limit without violating any rule.
 
-| Text                                       | Problem                                                                                           | Witness                                                          |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| 5 U.S.C. 5343(f), night pay                | **conflict**: (f)(1) pays 7.5% and (f)(2) pays 10%, no rule says which wins                       | a 12-hour shift from 17:59 to 05:59                              |
-| Art. 84 TUIR, Italian loss carry-forward   | **conflict**: comma 2 carries a start-up loss, comma 3 blocks it after a sale                     | a start-up loss of a company sold in the second half of the year |
-| 26 U.S.C. 32, EITC                         | **cliff**: one more cent of investment income removes the whole credit                            | $11,950 of interest plus $0.01                                   |
-| 42 U.S.C. 19502(a), landlords              | **cycle**: "eligible landlord" and "eligible rental property" define each other                   | an individual with 10 properties: neither answer is consistent   |
-| Stock grant of an offer letter             | **conflict** in a contract: the acceleration clause does not lift the one-year cliff              | fired without cause in month 10: 0 shares and some shares        |
-| Sample severance release, 29 U.S.C. 626(f) | **check-failed**: the individual form gives 21 days, a group layoff needs 45                      | `group = True`                                                   |
-| Notification queue                         | **invariant-failed**: a crash between SEND and MARK\_SENT delivers twice                          | a 5-event trace                                                  |
-| 42 U.S.C. 7541(c)(6)                       | a reported contradiction that is a **false alarm**: Stone proves a 6,000 lb truck gets one answer | none, proved                                                     |
+| Text                                                                                                                                                     | Problem                                                                                           | Witness                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [16 U.S.C. § 5502(6)](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm)                               | **Gap:** the definition covers vessels built before or after a date, but not on it                | Built July 18, 1982                                              |
+| [20 U.S.C. § 6335(c)(1)(C)](https://www.govinfo.gov/content/pkg/USCODE-2024-title20/html/USCODE-2024-title20-chap70-subchapI-partA-subpart2-sec6335.htm) | **Skipped count:** one range ends at 93,810 and the next starts at 93,812                         | Child 93,811                                                     |
+| 5 U.S.C. 5343(f), night pay                                                                                                                              | **conflict**: (f)(1) pays 7.5% and (f)(2) pays 10%, no rule says which wins                       | a 12-hour shift from 17:59 to 05:59                              |
+| Art. 84 TUIR, Italian loss carry-forward                                                                                                                 | **conflict**: comma 2 carries a start-up loss, comma 3 blocks it after a sale                     | a start-up loss of a company sold in the second half of the year |
+| 42 U.S.C. 19502(a), landlords                                                                                                                            | **cycle**: "eligible landlord" and "eligible rental property" define each other                   | an individual with 10 properties: neither answer is consistent   |
+| Stock grant of an offer letter                                                                                                                           | **conflict** in a contract: the grant promises both early vesting and zero shares in year one     | fired without cause in month 10: 0 shares and some shares        |
+| Sample severance release, 29 U.S.C. 626(f)                                                                                                               | **check-failed**: the individual form gives 21 days, a group layoff needs 45                      | `group = True`                                                   |
+| Notification queue                                                                                                                                       | **invariant-failed**: a crash between SEND and MARK\_SENT delivers twice                          | a 5-event trace                                                  |
+| 42 U.S.C. 7541(c)(6)                                                                                                                                     | a reported contradiction that is a **false alarm**: Stone proves a 6,000 lb truck gets one answer | none, proved                                                     |
 
-A **conflict** looks like this. Rules in a group are unordered, so two paragraphs that overlap without `beats` are an error, not a silent pick:
+A **conflict** looks like this. Rules in a group are unordered, so Stone reports a conflict when two applicable rules disagree and neither takes priority:
 
 ```stone title="laws/us-lean-faults/usc/t5/s5343.stone"
 def night_differential(s: Shift) -> Percent:
@@ -103,18 +110,25 @@ expected conflict in `night_differential` (usc/t5/s5343.stone:42): 5 U.S.C. 5343
 
 <Aside>
 <Info>
-`start` counts **minutes after noon**, so the witness is the shift from 17:59 to 05:59. The fault is in the statute, so the file accepts it with `@expect(kind, reason)`. Any other finding makes `stone check` exit with 1.
+`start` counts **minutes after noon**, so the witness is the shift from 17:59 to 05:59. The model keeps both readings and records the overlap with `@expect(kind, reason)`. Any other finding makes `stone check` exit with 1.
 </Info>
 </Aside>
 
-A **cliff** is a property that fails. The drafter asserts that one more dollar of income never costs more than 21.06 cents of credit, and the solver finds the case where one cent costs everything:
+[20 U.S.C. § 6335(c)(1)(C)](https://www.govinfo.gov/content/pkg/USCODE-2024-title20/html/USCODE-2024-title20-chap70-subchapI-partA-subpart2-sec6335.htm) counts children for federal education grants. Clause (iv) ends at “93,810, inclusive” and clause (v) counts children “in excess of 93,811” starting at 93,812. **Child 93,811 falls in neither range.**
+
+```bash
+cd examples
+stone check us/usc/t20/s6335.stone
+```
 
 ```text
-$ stone check usc/t26/s32.stone
-expected check-failed in `one_more_dollar_of_interest_costs_at_most_21_06_cents` (usc/t26/s32.stone:190): 26 U.S.C. 32(i)(1) is a cliff: at $11,950 of disqualified income one more cent removes the whole credit
-  witness: w = Worker(filing=JOINT, children=3, earned_income=$0.01, agi=$53,244, disqualified_income=$11,950, ...), d = $0.01
-...
+expected check-failed in `brackets_touch` (us/usc/t20/s6335.stone:47): Clause (iv) ends at 93,810 and clause (v) starts at 93,812, so the text leaves child 93,811 in no clause.
+expected check-failed in `every_child_counted` (us/usc/t20/s6335.stone:54): The 93,811th child is in no clause, so a county with 93,811 or more children has one child uncounted.
+  witness: children = 93811
+2 queries: 0 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
+
+The check compares **adjacent ranges**. The omission is in the wording of this formula. It does not establish a loss of funding: subparagraph (A) uses the larger of two calculations.
 
 A **cycle** is a compile error, before anything runs:
 
@@ -127,15 +141,15 @@ A **cycle** is a compile error, before anything runs:
 `stone check` turns each question about the law into a formula and asks **Z3** if some input makes it true.
 
 ```diagram
-  "can 84.2 and 84.3 apply to the same loss and give different results?"
+  "Can one shift qualify for both night pay rates?"
          │
          │  Stone compiles the rules to SMT-LIB
          v
-  is there a company c and a loss l with
-      applies("84.2") and applies("84.3") and value("84.2") != value("84.3") ?
+  is there a shift with
+      2 * evening_minutes > minutes and 2 * night_minutes > minutes ?
          │
          │  Z3
-         ├──> sat       a model: one company, one loss     ──> finding with a witness
+         ├──> sat       a model: one qualifying shift     ──> finding with a witness
          ├──> unsat     no such input exists               ──> proved for every input
          └──> unknown   the work limit was reached         ──> reported, never a success
 ```
@@ -162,11 +176,7 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
                                      └───────────────────────────────┘
 ```
 
-## Why not prose, or ordinary code
-
-**Prose** (a Word file, the official gazette) is the only source today. Readers, lawyers, and courts find its conflicts and gaps case by case. Each tax office, payroll provider, and law firm then writes its own program or spreadsheet from its own reading.
-
-**Ordinary code** hides the problems. In most languages, `if evening: ... elif night: ...` picks the first branch, so the conflict between (f)(1) and (f)(2) disappears into branch order. The code does not quote the text, and tests check only the cases someone thought of.
+## How Stone represents a law
 
 **Stone** is the readable rule, the program, and the specification in one file:
 
@@ -174,7 +184,7 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
 - **Citations and quotes**: every result and every finding points back to the article.
 - **Every input**: the solver tries all of them, not only the tested ones.
 - **Amendments**: `@amends` changes another law from the amending law's own file; `@in_force` and `@repeals` track law in time.
-- **Units**: `Money`, `Percent`, and `Date` are types, so `€500 + 24%` is a compile error.
+- **Units**: `Money`, `Percent`, and `Date` are types, so `$20 + 50%` is a compile error.
 
 ## Compared with Lean, TLA+, and Solidity
 
@@ -186,7 +196,7 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
 | Money, percent, dates           | by hand                            | by hand                                                                                     | integers, block timestamps                                                  | built-in types with units                                                                 |
 | Trust                           | small proof-checking kernel        | the model checker                                                                           | the deployed code is the contract                                           | Z3 plus an unverified compiler                                                            |
 
-**Lean** proves claims you already suspect; Stone finds errors you did not suspect. [lean-us-law](https://github.com/lexifina/lean-us-law) lists about 1,500 logic faults in US law. An LLM found them by reading the text, and Lean only checked the structure. Stone encoded 9 of them from the official text: the solver found 8 with a witness and proved that the ninth is a false alarm. Lean is still better at trust and at induction. See [Stone vs Lean](./docs/stone-vs-lean.mdx).
+Stone checked nine reports from [lean-us-law](https://github.com/lexifina/lean-us-law). Eight models produced witnesses. In the ninth, Stone proved that the modeled truck gets one answer. See [Stone vs Lean](./docs/stone-vs-lean.mdx) for the limits of each approach.
 
 **TLA+** checks systems over time, with temporal logic and fairness. Stone copies the part contracts and protocols need: `init` and `step` functions and `@invariant`, proved by induction or checked on bounded traces ([State machines](./docs/guides/state-machines.mdx)). It has no liveness ("eventually"), fairness, or untyped sets. Unlike a TLA+ spec, a Stone file also runs on real facts.
 
@@ -198,9 +208,9 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
 
 - **Drafting a law or an amendment**: write the change with `@amends` in its own file and check that it does not conflict with the article it changes or leave a gap.
 - **Reviewing a contract before signing**: the [California employment example](./docs/examples/employment.mdx) checks a severance release against the ADEA and keeps Edwards (non-compete), Armendariz (arbitration), and Oubre (release) as regression tests.
-- **Tax and benefit rules as code**: a calculator runs the same file the checker proved. `test` and [`explore`](./docs/guides/explore.mdx) find cliffs and marriage penalties.
+- **Tax and benefit calculations:** check that every bracket starts where the previous one ends, then run the same rules on a return.
 - **Compliance with deadlines**: a function returns the [duties](./docs/guides/duties.mdx) that apply on a date, with deadlines and fines.
-- **Auditing existing law**: encode the text as written and let the solver list its faults.
+- **Auditing existing law:** [16 U.S.C. § 5502(6)](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm) defines how to measure a high seas fishing vessel. Paragraph (A) says “built after July 18, 1982” and (B) says “built before July 18, 1982.” Neither covers a vessel built **on July 18**.
 
 **Beyond law**, anywhere rules have exceptions, money, and dates:
 
@@ -229,13 +239,13 @@ from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, pa
 - A **new law** is checked against the laws it amends and imports: no new conflicts, gaps, cycles, or dead rules.
 - **Trust** (planned, not started): a Lean model of Stone's core semantics, like AWS Cedar's, to prove that the solver encoding matches it. Drafters never see Lean. See the [roadmap](./docs/roadmap.mdx).
 
-Today there are 8 law packs: Italian tax, civil, and penal and administrative law; US tax, labor and benefits, and US Code faults; work and commercial contracts.
+The packs cover US tax, labor, benefits and US Code faults, work and commercial contracts, and Italian tax, civil, penal and administrative law.
 
 ## Where to go next
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="lucide:terminal" href="./docs/quickstart.mdx">
-    Install Stone, write your first ordinance, run JSON facts with `--trace`, and inspect a Z3 witness.
+    Install Stone, calculate overtime, run JSON facts with `--trace`, and inspect a Z3 witness.
   </Card>
   <Card title="Language guides" icon="lucide:compass" href="./docs/guides/writing-a-law.mdx">
     Learn how to turn real articles into rules, units, records, amendments, duties, and contracts.
@@ -243,7 +253,7 @@ Today there are 8 law packs: Italian tax, civil, and penal and administrative la
   <Card title="Language reference" icon="lucide:book-marked" href="./docs/reference/syntax.mdx">
     Look up every keyword, type, unit rule, decorator, builtin function, CLI flag, and diagnostic code.
   </Card>
-  <Card title="Real examples" icon="lucide:library" href="./docs/examples/italian-ires.mdx">
-    Walk through Italian tax law, the US SALT cap, a residential lease, an escrow, and an employment contract.
+  <Card title="Real examples" icon="lucide:library" href="./docs/examples/standard-library.mdx">
+    Walk through US employment law, the SALT cap, Italian tax law, a residential lease, an escrow, and an employment contract.
   </Card>
 </CardGroup>

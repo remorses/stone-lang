@@ -2,15 +2,15 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Install Stone and run your first law"
 sidebarTitle: Quickstart
-description: "Install the Stone CLI, write a parking ordinance in .stone syntax, run it on JSON facts with --trace, and verify it with stone check."
+description: "Install the Stone CLI, calculate overtime, run it on JSON facts with --trace, and verify it with stone check."
 icon: "lucide:terminal"
 prompt: |
-  Write the Quickstart guide from @/README.md, @/src/main.rs, and @/website/snippets/quickstart/parking.stone.
+  Write the Quickstart guide from @/README.md, @/src/main.rs, and @/website/snippets/quickstart/pay.stone.
   Cover building Stone with embedded Z3, creating a first .stone file, running with JSON input and --trace,
   and running stone check to read a witness.
 ---
 
-Install the **Stone CLI**, write a small parking ordinance, run it on concrete facts, and verify it with the solver.
+Install the **Stone CLI**, model federal overtime, run it on concrete facts, and verify it with the solver.
 
 ## 1. Install Stone
 
@@ -26,105 +26,77 @@ Verify that **`stone`** is available:
 stone --help
 ```
 
-## 2. Write your first law
+## 2. Calculate weekly pay
 
-Create a new directory and save this **parking ordinance** as `parking.stone`. Each legal clause becomes a `rule` with a citation string and an optional quote of the text.
+A **45-hour week at $20 an hour** pays at least **$950**: $800 for the first 40 hours, plus $150 for five hours at $30.
 
-```stone title="parking.stone"
-"""City parking ordinance (example)."""
+Under the [Fair Labor Standards Act](https://www.dol.gov/agencies/whd/flsa), the standard federal minimum is **$7.25 an hour** ([29 U.S.C. § 206](https://www.law.cornell.edu/uscode/text/29/206)). For a covered, nonexempt employee, each hour **over 40 in one workweek** pays at least 1.5 times the regular rate ([§ 207(a)(1)](https://www.law.cornell.edu/uscode/text/29/207)).
 
-class Day(Enum):
-    WEEKDAY
-    SATURDAY
-    SUNDAY
+Assume one adult employee with one hourly rate, no tips or bonuses, and no special rules or higher state or local minimum. The example rejects rates below $7.25. It does not determine coverage or exemptions.
 
-class Visit:
-    day: Day
-    hours: Int
-    resident_permit: Bool
+In a new directory, save this as **`pay.stone`**:
 
-def hourly_rate(v: Visit) -> Money:
-    rule "§4.1":
-        "Standard metered parking is $3 per hour."
-        return $3
-    rule "§4.2" if v.day == SUNDAY, beats "§4.1":
-        "Metered parking is free on Sundays."
-        return $0
-    rule "§4.3" if v.resident_permit, beats "§4.1", "§4.2":
-        "Resident permit holders park free every day."
-        return $0
+```stone title="pay.stone"
+def weekly_pay(hours: Number, rate: Money) -> Money:
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    rule "straight time":
+        return hours * rate
+    rule "29 USC 207(a)(1)" if hours > 40, beats "straight time":
+        "at a rate not less than one and one-half times the regular rate"
+        return 40 * rate + (hours - 40) * 150% * rate
 
-def parking_fee(v: Visit) -> Money:
-    assume v.hours >= 0
-    return min(hourly_rate(v) * v.hours, $18)
-
-test fee_never_exceeds_daily_cap(v: Visit):
-    assume v.hours >= 0
-    assert parking_fee(v) <= $18
+test covers_straight_time(hours: Number, rate: Money):
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    assert weekly_pay(hours, rate) >= hours * rate
 ```
 
-Notice the three **core primitives** in one short file:
+The two **`assume`** lines limit the inputs. The first rule pays every hour at the regular rate. The second quotes the statute and replaces that calculation after 40 hours. The **`test`** asks whether any allowed week pays less than straight time.
 
-- **Explicit exceptions** — `beats "§4.1"` states that Sunday and resident rules override the standard rate instead of relying on branch order.
-- **Preconditions** — `assume v.hours >= 0` documents the valid input domain for `parking_fee`.
-- **Properties** — `test` asks Z3 to prove that no valid visit ever exceeds the $18 daily cap.
+## 3. Run one workweek
 
-## 3. Run on JSON facts with `--trace`
+Save these facts as `week.json` next to `pay.stone`. JSON amounts are in dollars, without the currency symbol.
 
-Create a **JSON facts file** mapping each parameter name of `parking_fee` to its value.
-
-```json title="parking.weekday.json"
-{
-  "v": {
-    "day": "WEEKDAY",
-    "hours": 4,
-    "resident_permit": false
-  }
-}
+```json
+{"hours": 45, "rate": "20.00"}
 ```
-
-Run `parking_fee` with `--trace` to print the **decision trace** on stderr and the exact JSON result on stdout:
 
 ```bash
-stone run parking.stone parking_fee --input parking.weekday.json --trace
+stone run pay.stone weekly_pay --input week.json --trace
 ```
 
 ```text
-parking.hourly_rate(v=Visit(day=Day.WEEKDAY, hours=4, resident_permit=False)) = 3
-  applicable: "§4.1"
-  by "§4.1": "Standard metered parking is $3 per hour."
-"12"
+pay.weekly_pay(hours=45, rate=20) = 950
+  applicable: "straight time", "29 USC 207(a)(1)"
+  by "29 USC 207(a)(1)": "at a rate not less than one and one-half times the regular rate"
+"950"
 ```
 
-Now test a **resident permit holder** (`parking.resident.json` with `"resident_permit": true`):
+Both rules apply. **`beats`** gives the overtime rule priority. The final line is the pay in dollars.
 
-```bash
-stone run parking.stone parking_fee --input parking.resident.json --trace
-```
+## 4. Test the boundary
 
-```text
-parking.hourly_rate(v=Visit(day=Day.WEEKDAY, hours=4, resident_permit=True)) = 0
-  applicable: "§4.1", "§4.3"
-  by "§4.3": "Resident permit holders park free every day."
-"0"
-```
-
-Both `"§4.1"` and `"§4.3"` were **applicable**, and `"§4.3"` won because it explicitly beats `"§4.1"`.
-
-Keep both cases as `test` blocks in `tests.stone`, so they run on every change:
+Save these cases in **`tests.stone`**. The loop creates a separate case for each row. Exactly 40 hours earns no premium. Another half hour at a $20 rate adds $15.
 
 ```stone title="tests.stone"
-from parking import Visit, parking_fee
+from pay import weekly_pay
 
+test "40 hours at the federal minimum":
+    assert weekly_pay(40, $7.25) == $290
 
-test "parking.resident parking_fee":
-    v = Visit(day=WEEKDAY, hours=4, resident_permit=True)
-    assert parking_fee(v) == $0
+test "five overtime hours":
+    assert weekly_pay(45, $20) == $950
 
+test "half an hour of overtime":
+    assert weekly_pay(40.5, $20) == $815
 
-test "parking.weekday parking_fee":
-    v = Visit(day=WEEKDAY, hours=4, resident_permit=False)
-    assert parking_fee(v) == $12
+test "rate below the model minimum":
+    assert fails(weekly_pay(40, $7), "assume")
+
+for hours, expected in [(40, $800), (45, $950)]:
+    test "weekly pay":
+        assert weekly_pay(hours, $20) == expected
 ```
 
 ```bash
@@ -132,38 +104,35 @@ stone test
 ```
 
 ```text
-PASS tests "parking.resident parking_fee"
-PASS tests "parking.weekday parking_fee"
-2 passed, 0 failed
+PASS tests "40 hours at the federal minimum"
+PASS tests "five overtime hours"
+PASS tests "half an hour of overtime"
+PASS tests "rate below the model minimum"
+PASS tests "weekly pay [0]"
+PASS tests "weekly pay [1]"
+6 passed, 0 failed
 ```
 
-## 4. Check the law and read a witness
-
-Run `stone check` to verify every rule group and named property across **all possible inputs**:
+## 5. Check every allowed input
 
 ```bash
-stone check parking.stone
+stone check pay.stone
 ```
 
 ```text
-proved: fee_never_exceeds_daily_cap
-6 queries: 6 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
+proved: covers_straight_time
+7 queries: 7 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
-`stone check` exits with `1` when a `test` is not proved or a finding is not accepted by an `@expect(kind, reason)` (see [Reading stone check](./guides/checking.mdx)), so it works as a test in CI.
-
-Now see what happens when a rule is **missing an exception**. If you remove `beats "§4.1"` from rule `"§4.2"`, two rules apply on a Sunday without a resident permit and return different values (`$3` vs `$0`). `stone check` catches the **conflict** immediately and prints a concrete **witness**:
+To see a **conflict**, remove `, beats "straight time"` from the overtime rule. Run `stone check pay.stone` again. The diagnostic includes these lines:
 
 ```text
-[conflict] Error: rules of `hourly_rate` give different values: "§4.1" gives $3, "§4.2" gives $0
-    │ Note: witness: v = Visit(day=SUNDAY, hours=0, resident_permit=False)
+[conflict] Error: rules of `weekly_pay` give different values: "straight time" gives $297.25, "29 USC 207(a)(1)" gives $300.875
+...
+   │ Note 2: witness: hours = 41, rate = $7.25
 ```
 
-<Aside>
-<Note>
-A **witness** is a concrete input synthesized by Z3 that triggers the fault. You can copy its field values straight into a `.json` file and reproduce the failure with `stone run`.
-</Note>
-</Aside>
+The **witness** is a 41-hour week. Both rules apply, but they give different totals. Stone keeps the half cent exact. Restore the priority and run the check again. The command exits with 1 for an unexpected finding.
 
 ## Next steps
 

@@ -1,2 +1,2 @@
-SPESE_2026 = [€791_228_666_115, €131_888_018_466, €330_044_779_108]
-assert sum(x for x in SPESE_2026) == €1_253_161_463_689, "Art. 18: competenza 2026"
+WEEKLY_PAY = [40 * $20, 5 * $30]
+assert sum(amount for amount in WEEKLY_PAY) == $950, "45 hours at $20 with overtime"

@@ -14,15 +14,26 @@ Use **[named tests](../guides/checks.mdx)** for properties and **[explore](../gu
 
 Put **`@expect`** above the declaration that owns a finding. For example, put `@expect("check-failed", "reason")` above a named property. Explain the reason in the source. An unused expectation fails a full check. See [Checking](../guides/checking.mdx).
 
+## `@invariant(init=init, step=step)`
+
+Use **`@invariant`** above a `def` for a [state machine](../guides/state-machines.mdx). Add `depth=5` to check traces of up to five events.
+
 ## `@amends(target, ...)`
 
 Merges the decorated function's rule group into **one or more targets** (usually in other modules).
 
+For the [sample shift contract](../guides/amendments.mdx), both rates have the same federal floor:
+
 ```stone
-@amends(pay, bonus)
+from comp.contract import day_rate, night_rate
+
+STATUTORY_FLOOR = $7.25
+
+@amends(day_rate, night_rate)
 def statutory_floor(agreed: Money) -> Money:
-    rule "art. 2077 c. 2 c.c." if agreed < €1_800, beats "contract":
-        return €1_800
+    rule "29 USC 206(a)(1)(C)" if agreed < STATUTORY_FLOOR, beats "contract":
+        "$7.25 an hour, beginning 24 months after that 60th day"
+        return STATUTORY_FLOOR
 ```
 
 - **Arguments** — One or more positional function references (imported names or qualified module paths like `statute.base.debt_limit`).
@@ -55,14 +66,18 @@ def deposit_cap(l: Lease) -> Money:
 
 Placed on a **zero-parameter function returning `Date`** to repeal every version of `target` from the returned date onward.
 
+The [fictional credit](../guides/law-in-time.mdx) ends on the date this function returns:
+
 ```stone
-@repeals(it.dlgs241_1997.art25.compensation_limit)
-def from_date() -> Date:
-    rule "D.Lgs. 33/2025":
+from statute.old import old_credit
+
+@repeals(old_credit)
+def repeal_date() -> Date:
+    rule "Sunset § 2":
         return date(2026, 1, 1)
 ```
 
 - **Arguments** — Exactly one function reference (`target`).
 - **Signature** — Must take **no parameters** and return **`Date`** (`[repeal]` error otherwise).
-- **Postponable** — Because the body is an ordinary function/rule group, a later statute can postpone or change the repeal date using `@amends(from_date)`.
+- **Postponable** — Because the body is an ordinary function/rule group, a later statute can postpone or change the repeal date using `@amends(repeal_date)`.
 - **Restrictions** — At most one `@repeals` decorator per function; mutual repeal cycles (`a` repeals `b` and `b` repeals `a`) are a compile error (`[repeal]`).

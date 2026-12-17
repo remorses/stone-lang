@@ -14,12 +14,12 @@ Without domain bounds, an SMT solver will gladly invent witnesses that cannot ha
 
 ```stone title="discount.stone"
 def apply_discount(price: Money, rate: Percent) -> Money:
-    assume price >= €0
+    assume price >= $0
     assume 0% <= rate <= 100%
     return price * (100% - rate)
 
 def member_price(price: Money) -> Money:
-    assume price >= €0
+    assume price >= $0
     return apply_discount(price, 15%)
 
 def broken_caller(price: Money) -> Money:
@@ -38,16 +38,19 @@ Run `stone check discount.stone`:
     │
     ├─[ discount.stone:11:12 ]
     │
-  2 │     assume price >= €0
+  2 │     assume price >= $0
     │     ─────────┬────────
     │              ╰────────── precondition of `apply_discount`
     │
-    │ Note: witness: price = -€0.01
+    │ Note 1: call: apply_discount(price=-$0.01, rate=15%)
+    │           failed: price >= $0 -> -$0.01 >= $0 is False
+    │
+    │ Note 2: witness: price = -$0.01
 ────╯
 1 queries: 0 proved, 1 failed, 0 unknown; 0 expected, 1 unexpected
 ```
 
-`member_price` passes because it states the same `assume price >= €0` precondition; `broken_caller` fails with witness `price = -€0.01`.
+`member_price` passes because it states the same `assume price >= $0` precondition; `broken_caller` fails with witness `price = -$0.01`.
 
 ## How `assume` behaves in two contexts
 
@@ -72,5 +75,5 @@ Use function-level `assume` preconditions for **relationships between parameters
 
 ## Good precondition hygiene
 
-- **Cite the legal basis** — Every real precondition should come from the law or physical reality (e.g. `year >= 2018` because 26 U.S.C. 164(b)(6) applies after December 31, 2017; `term_months <= 360` because art. 1573 c.c. caps leases at 30 years).
+- **Cite the legal basis** — Every real precondition should come from the law or physical reality (e.g. `year >= 2018` because 26 U.S.C. 164(b)(6) applies after December 31, 2017).
 - **Never hide real statutory faults** — Do not add `assume` just to silence a genuine `[gap]`, `[conflict]`, or `[missing-key]`. Keep the law faithful and let `stone check` surface the fault.

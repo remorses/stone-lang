@@ -132,19 +132,19 @@
             "icon": "lucide:landmark",
             "pages": [
               "docs/examples/standard-library",
-              "docs/examples/italian-ires",
               "docs/examples/us-salt-cap",
-              "docs/examples/vessel-length"
+              "docs/examples/vessel-length",
+              "docs/examples/italian-ires"
             ]
           },
           {
             "group": "Contracts",
             "icon": "lucide:file-signature",
             "pages": [
-              "docs/examples/lease",
               "docs/examples/ca-lease",
               "docs/examples/escrow",
-              "docs/examples/employment"
+              "docs/examples/employment",
+              "docs/examples/lease"
             ]
           },
           {

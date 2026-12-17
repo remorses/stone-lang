@@ -15,6 +15,8 @@ Statutes change over time: a new act replaces an old cap on a specific effective
 
 ## Multiple versions of a function with `@in_force`
 
+For the California deposit example, assume an ordinary rental with no special exceptions, such as the small landlord exception. The quotes paraphrase the limits.
+
 Define multiple versions of the **same function name** in one module by giving each version an `@in_force(since=..., until=...)` window (`since` is inclusive, `until` is exclusive; both arguments are optional).
 
 ```stone title="deposit.stone"
@@ -88,12 +90,12 @@ During `stone check`, `today()` ranges symbolically over **every day from `1900-
 
 A later statute can repeal a function without editing the original file. Put **`@repeals(target)`** on a zero-parameter function returning `Date` — every version of `target` ceases to be in force from that date onward.
 
-Because the repeal date itself is an ordinary rule group, a **third law can postpone the repeal with `@amends`**:
+In this **fictional tax credit** example, the section labels refer to sample legislation. Because the repeal date itself is an ordinary rule group, a **third law can postpone the repeal with `@amends`**:
 
 ```stone title="statute/old.stone"
 def old_credit(amount: Money) -> Money:
-    rule "art. 25":
-        return min(amount, €700_000)
+    rule "Credit § 1":
+        return min(amount, $700_000)
 ```
 
 ```stone title="statute/repeal.stone"
@@ -101,7 +103,7 @@ from statute.old import old_credit
 
 @repeals(old_credit)
 def repeal_date() -> Date:
-    rule "D.Lgs. 33/2025":
+    rule "Sunset § 2":
         return date(2026, 1, 1)
 ```
 
@@ -110,11 +112,11 @@ from statute.repeal import repeal_date
 
 @amends(repeal_date)
 def postponed() -> Date:
-    rule "D.L. 200/2025", beats "D.Lgs. 33/2025":
+    rule "Extension § 3", beats "Sunset § 2":
         return date(2027, 1, 1)
 ```
 
-Running `old_credit` on `2026-06-01` succeeds because `"D.L. 200/2025"` postponed the repeal to 2027:
+Running `old_credit` on `2026-06-01` succeeds because `"Extension § 3"` postponed the repeal to 2027:
 
 ```bash
 stone run statute/old.stone old_credit --input statute/old.2026.json --at 2026-06-01 --trace
@@ -122,11 +124,11 @@ stone run statute/old.stone old_credit --input statute/old.2026.json --at 2026-0
 
 ```text
 statute.repeal.repeal_date() = 2027-01-01
-  applicable: "D.Lgs. 33/2025", "D.L. 200/2025"
-  by "D.L. 200/2025"
+  applicable: "Sunset § 2", "Extension § 3"
+  by "Extension § 3"
 statute.old.old_credit(amount=500000) = 500000
-  applicable: "art. 25"
-  by "art. 25"
+  applicable: "Credit § 1"
+  by "Credit § 1"
 "500000"
 ```
 
@@ -162,7 +164,7 @@ The type checker and Z3 verify temporal consistency automatically:
 
 <Aside>
 <Tip>
-You do not need `@in_force` for a single clause that only applies after a date — write `rule "c. 65" if today() >= date(2024, 7, 1):` directly inside a rule group.
+You do not need `@in_force` for a single clause that only applies after a date — write `rule "AB 12" if today() >= date(2024, 7, 1):` directly inside a rule group.
 </Tip>
 </Aside>
 

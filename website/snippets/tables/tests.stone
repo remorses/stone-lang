@@ -1,7 +1,8 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+from brackets import marginal_rate, RATE_BY_LABEL
 
-from brackets import marginal_rate
-
-
-test "brackets.mid marginal_rate":
-    assert marginal_rate($40_000, SINGLE) == 35%
+test "single filer in 2025":
+    assert marginal_rate($11_925) == 10%
+    assert marginal_rate($40_000) == 12%
+    assert marginal_rate($48_475) == RATE_BY_LABEL["Single 2"]
+    assert marginal_rate($48_476) == 22%
+    assert fails(marginal_rate($103_351), "assume")

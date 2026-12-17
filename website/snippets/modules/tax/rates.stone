@@ -1,14 +1,14 @@
-BASE_RATE = 20%
-REDUCED_RATE = 10%
+BASE_RATE = 10%
+REDUCED_RATE = 0%
 
 class Category(Enum):
     STANDARD
     FOOD
     BOOKS
 
-def vat_rate(cat: Category) -> Percent:
+def sales_tax_rate(cat: Category) -> Percent:
     match cat:
-        case STANDARD:
+        case STANDARD | BOOKS:
             return BASE_RATE
         case _:
             return REDUCED_RATE

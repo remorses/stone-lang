@@ -2,7 +2,7 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Proving legal properties with test"
 sidebarTitle: Properties with test
-description: "Write test properties with assume and assert to verify monotonicity, caps, fairness, and statutory invariants with Z3."
+description: "Write test properties with assume and assert to verify caps, bracket coverage, and statutory requirements with Z3."
 icon: "lucide:check-circle"
 prompt: |
   Write the Properties with test guide from @/docs/spec.md sections 2, 4, and 9,
@@ -11,7 +11,9 @@ prompt: |
   how Z3 searches for counterexamples, and how to read proved vs check-failed outputs.
 ---
 
-Even when a statute has **no conflicts and no gaps**, it can still produce unintended cliffs, marriage penalties, or negative payouts. A **named property** states an invariant that must hold for **every possible input** and asks Z3 to prove it or return a counterexample.
+A **named `test` property** asks Z3 to prove an assertion for all allowed inputs or give a counterexample. A counterexample can expose a mistake in your formula or in your assumption. Check both against the text.
+
+This **fictional tax schedule** keeps the arithmetic short.
 
 ```stone title="brackets.stone"
 def bracket_tax(income: Money) -> Money:
@@ -39,7 +41,7 @@ stone check brackets.stone
 ```text
 proved: tax_is_monotone
 proved: tax_never_exceeds_income
-8 queries: 8 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
+7 queries: 7 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 Z3 lists every **proved `test` by name** alongside the rule group's conflict, gap, and dead-rule checks across **all non-negative `Money` values**.
@@ -65,38 +67,48 @@ A property may have **zero parameters** — for instance, checking that a consta
 
 ## Generate concrete cases
 
-Use a **top-level loop** when you know each expected result. Use the `bracket_tax` rule above:
+Use a **top-level loop** when you know each expected result. With the [quickstart](../quickstart.mdx) pay rule:
 
 ```stone
-for income, expected in [($20_000, $2_000), ($25_000, $3_000)]:
-    test "bracket tax":
-        assert bracket_tax(income) == expected
+for hours, expected in [(40, $800), (45, $950)]:
+    test "weekly pay":
+        assert weekly_pay(hours, $20) == expected
 ```
 
-**`stone test`** runs the cases separately. Use `--filter 'bracket tax [1]'` for the second row. Stone expands the rows at compile time. **`stone check`** verifies named properties over all allowed inputs, including incomes you did not list.
+**`stone test`** runs the cases separately. Use `--filter 'weekly pay [1]'` for the second row. Stone expands the rows at compile time. **`stone check`** verifies named properties over all allowed inputs, including hours you did not list.
 
 ## Check fixed totals at compile time
 
-When both sides are known, put **`assert` at module level**. Italy's 2026 budget lists current spending, capital spending and debt repayments in the summary table under art. 19. Compare their sum with the total that art. 18 authorizes for 2026 on a commitment basis.
+When both sides are known, put **`assert` at module level**. Check the [quickstart](../quickstart.mdx) paycheck against the total: 40 hours at $20 plus five hours at $30.
 
 ```stone title="budget.stone"
-SPESE_2026 = [€791_228_666_115, €131_888_018_466, €330_044_779_108]
-assert sum(x for x in SPESE_2026) == €1_253_161_463_689, "Art. 18: competenza 2026"
+WEEKLY_PAY = [40 * $20, 5 * $30]
+assert sum(amount for amount in WEEKLY_PAY) == $950, "45 hours at $20 with overtime"
 ```
 
 Change a line by **one cent** and the module no longer compiles. Stone shows both totals and the difference, left minus right. With `all(...)`, it also shows the first failing value, such as `year = 2026`.
 
 For a dictionary that must cover **every integer from 0 through 10**, use `assert all(n in TABLE for n in range(0, 11))`. For rules, use `assume 0 <= n <= 10` in the function and let `stone check` find an uncovered input.
 
-## High-value properties to write
+## Choose a property the text supports
 
-In real statutes and contracts, five property patterns uncover the most bugs:
+For the [overtime example](../quickstart.mdx), **time and a half** gives a direct test. At $20 an hour, the first hour over 40 must add at least $30. If the check fails, compare the calculation with § 207(a)(1).
 
-- **Monotonicity** — Earning €1 more should not leave a taxpayer with less take-home pay (`net(a) <= net(b)` for `a <= b`).
-- **Caps and floors** — A fee or tax stays within statutory bounds (`0 <= fee <= cap`).
-- **No marriage penalty / filing fairness** — Two separate returns never beat a joint return (`salt_cap(a) + salt_cap(b) <= salt_cap(joint)` — this check catches a real bug in [26 U.S.C. 164](../examples/us-salt-cap.mdx)).
-- **State-machine finality** — Once `COMPLETE` or `REFUNDED`, no later event can change state or issue a second payout.
-- **Compliance with higher law** — A contract clause overridden by mandatory law never pays less than the collective agreement minimum.
+For a **table**, check that consecutive ranges meet. [20 U.S.C. § 6335(c)(1)(C)](https://www.govinfo.gov/content/pkg/USCODE-2024-title20/html/USCODE-2024-title20-chap70-subchapI-partA-subpart2-sec6335.htm) counts children for federal education grants. Clause (iv) ends at “93,810, inclusive” and clause (v) counts children “in excess of 93,811” starting at 93,812. **Child 93,811 falls in neither range.**
+
+```bash
+cd examples
+stone check us/usc/t20/s6335.stone
+```
+
+```text
+expected check-failed in `brackets_touch` (us/usc/t20/s6335.stone:47): Clause (iv) ends at 93,810 and clause (v) starts at 93,812, so the text leaves child 93,811 in no clause.
+expected check-failed in `every_child_counted` (us/usc/t20/s6335.stone:54): The 93,811th child is in no clause, so a county with 93,811 or more children has one child uncounted.
+  witness: children = 93811
+2 queries: 0 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
+```
+
+The check compares **adjacent ranges**. The omission is in the wording of this formula. It does not establish a loss of funding: subparagraph (A) uses the larger of two calculations.
 
 ## Syntax rules for properties
 

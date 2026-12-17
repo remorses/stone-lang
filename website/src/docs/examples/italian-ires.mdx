@@ -10,7 +10,7 @@ prompt: |
   Show the code, real stone run --trace outputs, and real stone check findings.
 ---
 
-Italian corporate income tax (**IRES**) showcases two of Stone's signature capabilities: **cross-file statutory amendments** (`@amends` in art. 77 TUIR) and **automatic discovery of real statutory faults** (a rule conflict and missing dict keys in art. 84 TUIR).
+Italian corporate income tax (**IRES**) showcases two of Stone's signature capabilities: **cross-file statutory amendments** (`@amends` in art. 77 TUIR) and **checks on a literal reading** (a rule conflict and missing dict keys in art. 84 TUIR).
 
 ## Art. 77 TUIR + L. 208/2015 (`@amends`)
 
@@ -131,7 +131,7 @@ stone run it/tuir/art84.stone deduction --input it/tuir/art84.sale-alive.json
 
 ### What `stone check` finds in art. 84
 
-Running `stone check it/tuir/art84.stone` surfaces **two real drafting issues** in the statute while proving `losses_never_exceed_income`. The file accepts both with an `@expect` (with the reason), so they print as `expected`:
+Running `stone check it/tuir/art84.stone` reports **two findings in this model** while proving `losses_never_exceed_income`. The file accepts both with an `@expect` (with the reason), so they print as `expected`:
 
 1. **`[conflict]` in `carried`** — Because comma 3 literally says *"Le disposizioni del comma 1 non si applicano"* (`beats "84.1"` only), a **start-up loss** (`"84.2"` → `True`) hit by a sale without vitality (`"84.3"` → `False`) causes both rules to survive and disagree!
 2. **`[missing-key]` in `alive`** — A company sold in its first or second year has no `revenue[r - 2]` or `staff_costs[r - 2]` entry for the 2-year average test.
@@ -147,6 +147,6 @@ proved: losses_never_exceed_income
 
 <Aside>
 <Info>
-Both faults reflect real Italian tax practice: Agenzia delle Entrate rulings and doctrine had to clarify how comma 3 applies to start-up losses and young companies. Stone surfaces both automatically.
+The conflict depends on how you read **comma 3**. The missing key identifies a gap in the input data. Check the applicable text and the company’s records before drawing a legal conclusion.
 </Info>
 </Aside>

@@ -9,7 +9,7 @@ prompt: |
   Show the code, running both a modern vessel and the July 18, 1982 gap day, and the stone check witness.
 ---
 
-**16 U.S.C. 5502(6)** defines the `"length"` of a high seas fishing vessel in two subparagraphs: **(6)(A)** for vessels built **after** July 18, 1982, and **(6)(B)** for vessels built **before** July 18, 1982. Neither subparagraph covers a vessel built **on** July 18, 1982.
+[16 U.S.C. § 5502(6)](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm) defines how to measure a high seas fishing vessel. Paragraph (A) says “built after July 18, 1982” and (B) says “built before July 18, 1982.” Neither covers a vessel built **on July 18**.
 
 ## The Stone statute (`examples/us/usc/t16/s5502.stone`)
 
@@ -60,7 +60,10 @@ stone run us/usc/t16/s5502.stone length --input us/usc/t16/s5502.gap-day.json
     │
  19 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
     │
-    │ Note: rules considered: "(6)(A)", "(6)(B)"
+    │ Note 1: rules did not apply:
+    │           "(6)(A)": v.built > 1982-07-18 -> 1982-07-18 > 1982-07-18 is False
+    │           "(6)(B)": v.built < 1982-07-18 -> 1982-07-18 < 1982-07-18 is False
+    │ ...
 ────╯
 ```
 
@@ -80,6 +83,6 @@ expected gap in `length` (us/usc/t16/s5502.stone:19): (6)(A) covers vessels buil
 
 <Aside>
 <Info>
-This 23-line example is why Stone avoids `if`/`else` for statutory clauses: an `else` branch would have silently assigned July 18, 1982 to `(6)(B)` and hidden the omission in the US Code.
+An `else` branch would have silently assigned July 18, 1982 to `(6)(B)` and hidden the omission in the US Code.
 </Info>
 </Aside>

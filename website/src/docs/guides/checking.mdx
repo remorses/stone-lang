@@ -18,14 +18,14 @@ At the end, `stone check` lists every **proved `test` by name**, prints any **`e
 ```text
 proved: tax_is_monotone
 proved: tax_never_exceeds_income
-8 queries: 8 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
+7 queries: 7 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 Every `failed` query produces an error pointing at the exact span, plus a **witness** (in whole cents and the module's currency) and **failure details** evaluated on that witness — the failing comparison, sub-values, callee rule cites/quotes, missing key, zero divisor, or rules that did not apply.
 
 ## `stone check` is the test: `@expect`
 
-A law can have errors on purpose: Stone encodes the text as written, and a gap in the text is the result. **`@expect(kind, reason)`** accepts one kind of finding on one item and says why. `stone check` exits with `1` unless every `test` is proved and every failed or unknown finding has a matching `@expect`.
+Stone checks the **model**. A witness shows which inputs trigger a result. Before calling it a drafting error, compare the result with the applicable text, including exceptions and amendments. A failed assertion alone shows only that the model contradicts the assertion. **`@expect(kind, reason)`** accepts one kind of finding on one item and says why. `stone check` exits with `1` unless every `test` is proved and every failed or unknown finding has a matching `@expect`.
 
 ```stone title="fees.stone"
 @expect("gap", "the clause sets no fee for a payment on the due day; the parties must agree one")
@@ -54,7 +54,7 @@ expected gap in `late_fee` (fees.stone:6): the clause sets no fee for a payment 
 expected dead-rule in `late_fee` (fees.stone:11): §4(b) already covers every payment over 60 days late; §4(c) is kept to quote the contract
   why: rule "§4(b)" beats it whenever it applies
 proved: fee_is_capped
-7 queries: 5 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
+8 queries: 6 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
 
 - **Where:** a `dead-rule` belongs to its rule, so its `@expect` goes on the line above the `rule`. Every other finding belongs to its function, `test`, `@invariant` or constant.
@@ -79,51 +79,54 @@ proved: fee_is_capped
 
 ## Flaws in the law you call
 
-Real law has flaws, and your program calls it anyway. A `test` or `@invariant` fails when it can reach a run-time error, also inside a called law. Two kinds of `@expect` let it check cleanly:
+An imported rule may leave a case undecided. A `test` or `@invariant` fails when it can reach a run-time error, also inside a called law. Two kinds of `@expect` let it check cleanly:
 
 - **The law's `@expect`** stays valid in every property that reaches the error. You do nothing.
 - **Your `@expect(kind, reason)` on the property** accepts a flaw the law does not accept. Your reason wins over the law's.
 
-The property is then proved on every input where the law gives an answer. Here `carried` has a conflict its law accepts, and `rate` has a gap nobody accepted:
+For [5 U.S.C. § 5343(f)](https://www.law.cornell.edu/uscode/text/5/5343), take the two shift majorities as facts. This example covers regularly scheduled, nonovertime work for a covered federal prevailing-rate employee. The windows overlap from 11 p.m. to midnight. The **$20 base rate** comes from a fictional contract, not the statute.
 
-```stone title="law/tax.stone"
-@expect("conflict", "comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked")
-def carried(l: Loss) -> Bool:
-    rule "1" if not l.startup:
-        return True
-    rule "2" if l.startup:
-        return True
-    rule "3" if l.sold, beats "1":
-        return False
+```stone title="law/shift.stone"
+class Shift:
+    mostly_evening: Bool
+    mostly_night: Bool
 
+@expect("conflict", "the evening and night windows overlap from 11 p.m. to midnight")
+def premium(s: Shift) -> Percent:
+    rule "(f)(1)" if s.mostly_evening:
+        "a majority of the hours of which occur between 3 p.m. and midnight"
+        return 7.5%
+    rule "(f)(2)" if s.mostly_night:
+        "a majority of the hours of which occur between 11 p.m. and 8 a.m."
+        return 10%
+    rule "day" else:
+        return 0%
 
-def rate(year: Int) -> Percent:
-    rule "a" if year >= 2025:
-        return 24%
+def base_rate(year: Int) -> Money:
+    rule "sample contract" if year >= 2025:
+        return $20
 ```
 
 ```stone title="user.stone"
-from law.tax import Loss, carried, rate
+from law.shift import Shift, premium, base_rate
 
+test night_gets_ten(s: Shift):
+    assume s.mostly_night
+    assert premium(s) == 10%
 
-test sold_losses_are_blocked(l: Loss):
-    assume l.sold
-    assert not carried(l)
-
-
-@expect("gap", "this program files only 2025 returns and later")
+@expect("gap", "the sample contract starts in 2025")
 test rate_is_positive(year: Int):
-    assert rate(year) > 0%
+    assert base_rate(year) > $0
 ```
 
-`stone check user.stone` proves both checks and prints each accepted flaw once, with the checks that reach it:
+Run **`stone check user.stone`**. The first property inherits the conflict from `premium`. The second accepts the gap in `base_rate` itself. Each assertion holds where the call returns a value.
 
 ```text
-expected conflict in `law.tax.carried`, reached from `sold_losses_are_blocked` (law/tax.stone:11): comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked
-  witness: l = Loss(startup=True, sold=True)
-expected gap in `law.tax.rate`, reached from `rate_is_positive` (law/tax.stone:20): this program files only 2025 returns and later
+expected conflict in `law.shift.premium`, reached from `night_gets_ten` (law/shift.stone:7): the evening and night windows overlap from 11 p.m. to midnight
+  witness: s = Shift(mostly_evening=True, mostly_night=True)
+expected gap in `law.shift.base_rate`, reached from `rate_is_positive` (law/shift.stone:17): the sample contract starts in 2025
   witness: year = 0
-proved: sold_losses_are_blocked
+proved: night_gets_ten
 proved: rate_is_positive
 4 queries: 2 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
@@ -132,17 +135,25 @@ Without the `@expect("gap", ...)`, `rate_is_positive` fails with `[check-failed]
 
 ### Pick a reading to get an answer
 
-Accepting a flaw does not answer the case. `stone run law/tax.stone carried --input sold-startup.json` still fails with `[conflict]`, and the error quotes the law's reason. To decide it, add a **reading** to your program: an `@amends` rule with the cite it reads. Every rule that beats `"3"` beats the reading too.
+Save `{"s": {"mostly_evening": true, "mostly_night": true}}` as `overlap.json`. The command `stone run law/shift.stone premium --input overlap.json` still fails with **`[conflict]`**. Accepting a finding does not decide the case.
+
+In a separate project root, copy `law/shift.stone` and the JSON file. Replace `user.stone` with this **sample interpretation**. Giving the higher rate priority is a modeling choice. Using the same citation means rules that beat `"(f)(2)"` also beat this reading.
 
 ```stone title="user.stone"
-@amends(carried)
-def startups_too(l: Loss) -> Bool:
-    rule "3" if l.sold, beats "2":
-        "reading: comma 3 blocks start-up losses too"
-        return False
+from law.shift import Shift, premium
+
+@amends(premium)
+def prefer_night(s: Shift) -> Percent:
+    rule "(f)(2)" if s.mostly_night, beats "(f)(1)":
+        "Sample reading: use the higher premium when both apply."
+        return 10%
+
+test night_gets_ten(s: Shift):
+    assume s.mostly_night
+    assert premium(s) == 10%
 ```
 
-Now the same run prints `false`, and `stone check user.stone` proves `sold_losses_are_blocked` with no expected finding. An amendment applies to every file under its `--root`, so keep readings in your program's root, not in the law's.
+The same run now prints `"10%"`. The command `stone check user.stone` proves `night_gets_ten` without an expected conflict. Keep readings in separate roots because an amendment affects all callers under its root.
 
 ## Rule, data, and check findings
 
@@ -217,7 +228,7 @@ Z3 found a dict and key where `d[k]` has no entry (or a list index `xs[i]` out o
 
 ### `[precondition]` and `[invariant]` — broken domain contract
 
-- **`[precondition]`** — A caller can invoke a function when the callee's `assume` precondition does not hold (`witness: price = -€0.01`). Propagate `assume` to the caller or check the value before calling.
+- **`[precondition]`** — A caller can invoke a function when the callee's `assume` precondition does not hold (`witness: price = -$0.01`). Propagate `assume` to the caller or check the value before calling.
 - **`[invariant]`** — Code constructs a record (`Lease(...)` or `replace(...)`) that can violate one of its class `assume` invariants. Fix the expression or add a precondition guaranteeing the invariant holds.
 
 ### `[check-failed]` — `test` assertion or callee error

@@ -1,9 +1,9 @@
-from comp.contract import pay, bonus
+from comp.contract import day_rate, night_rate
 
-STATUTORY_FLOOR = €1_800
+STATUTORY_FLOOR = $7.25
 
-@amends(pay, bonus)
+@amends(day_rate, night_rate)
 def statutory_floor(agreed: Money) -> Money:
-    rule "art. 2077 c. 2 c.c." if agreed < STATUTORY_FLOOR, beats "contract":
-        "Terms less favorable than the statutory minimum are replaced automatically."
+    rule "29 USC 206(a)(1)(C)" if agreed < STATUTORY_FLOOR, beats "contract":
+        "$7.25 an hour, beginning 24 months after that 60th day"
         return STATUTORY_FLOOR

@@ -118,5 +118,5 @@ Stone has **no runtime `for` loops**. Instead, transform lists with **list compr
 A **dict** is a finite lookup map from keys `K` to values `V`, either supplied as input facts or built with a **dict literal** (`{"2026": $1_000}`, or empty `{}` when the type is known from context).
 
 - Look up a value with `d[k]`; check membership with `k in d` / `k not in d`; check its size with `len(d)`; iterate its keys in any comprehension or aggregate (`for k in d`).
-- If `k` is absent at runtime, Stone reports `[missing-key]`. `stone check` actively searches for missing keys — for example a young company lacking `revenue[year - 2]` in [Italian IRES art. 84](../examples/italian-ires.mdx).
+- If `k` is absent at runtime, Stone reports `[missing-key]`. `stone check` actively searches for missing keys — for example, a payroll calculation that looks up `rates[year]` before the first year in the schedule.
 - In JSON, dicts with `Text` or `Int` keys accept either a JSON object (`{"2026": 1000}`) or an array of `[key, value]` pairs (`[[2026, 1000]]`). Other key types use `[key, value]` pairs.

@@ -14,7 +14,7 @@ Legislatures rarely rewrite an old statute from scratch — they pass a new act 
 
 ## Base statute and amending statute
 
-Start with a base bankruptcy debt limit in `statute/base.stone`:
+This simplified historical example isolates the debt limit. It paraphrases the rules, includes the extension, and omits other eligibility tests. Start with a base bankruptcy debt limit in `statute/base.stone`:
 
 ```stone title="statute/base.stone"
 class Case:
@@ -45,7 +45,7 @@ test limit_never_below_base(c: Case):
     assert debt_limit(c) >= $2_725_625
 ```
 
-Nothing in `statute/base.stone` references `statute/cares.stone`. Because Stone loads every `.stone` file under `--root`, running `eligible` on a June 2020 filing with $5,000,000 debt automatically applies the amendment:
+Nothing in `statute/base.stone` references `statute/cares.stone`. Because Stone finds amendments to the base file under `--root`, running `eligible` on a June 2020 filing with $5,000,000 debt automatically applies the amendment:
 
 ```bash
 stone run statute/base.stone eligible --input statute/base.2020.json --trace
@@ -82,39 +82,43 @@ You can refer to the target either by an imported name (`@amends(debt_limit)`) o
 
 ## Amending multiple functions at once
 
-In Stone v0.2, `@amends` accepts **several targets** with matching signatures — for example, one statutory floor that overrides both `pay` and `bonus` clauses of a contract:
+Apply the [standard federal minimum](https://www.law.cornell.edu/uscode/text/29/206) to **two hourly rates** in a sample contract. Assume an adult covered by § 206(a)(1)(C), with no tips, special rates or higher local or state minimum. This sets a floor for each shift in the contract. It does not calculate weekly compliance or overtime.
 
 ```stone title="comp/contract.stone"
-def pay(agreed: Money) -> Money:
+def day_rate(agreed: Money) -> Money:
     rule "contract":
-        "Monthly salary as agreed in the contract."
+        "Day shift hourly rate as agreed in the contract."
         return agreed
 
-def bonus(agreed: Money) -> Money:
+def night_rate(agreed: Money) -> Money:
     rule "contract":
-        "Annual bonus as agreed in the contract."
+        "Night shift hourly rate as agreed in the contract."
         return agreed
 ```
 
 ```stone title="comp/law.stone"
-from comp.contract import pay, bonus
+from comp.contract import day_rate, night_rate
 
-STATUTORY_FLOOR = €1_800
+STATUTORY_FLOOR = $7.25
 
-@amends(pay, bonus)
+@amends(day_rate, night_rate)
 def statutory_floor(agreed: Money) -> Money:
-    rule "art. 2077 c. 2 c.c." if agreed < STATUTORY_FLOOR, beats "contract":
-        "Terms less favorable than the statutory minimum are replaced automatically."
+    rule "29 USC 206(a)(1)(C)" if agreed < STATUTORY_FLOOR, beats "contract":
+        "$7.25 an hour, beginning 24 months after that 60th day"
         return STATUTORY_FLOOR
 ```
 
-Stone binds parameters by position and resolves `beats` independently in each target (so `beats "contract"` requires a `"contract"` rule in both `pay` and `bonus`). Running `bonus` on `€1,500` produces:
+Stone matches parameters by position. Both functions need a **`"contract"`** rule because the amendment names it in `beats`. Save `{"agreed": 7}` as `comp/low.json`:
+
+```bash
+stone run comp/contract.stone night_rate --input comp/low.json --trace
+```
 
 ```text
-comp.contract.bonus(agreed=1500) = 1800
-  applicable: "contract", "art. 2077 c. 2 c.c."
-  by "art. 2077 c. 2 c.c.": "Terms less favorable than the statutory minimum are replaced automatically."
-"1800"
+comp.contract.night_rate(agreed=7) = 7.25
+  applicable: "contract", "29 USC 206(a)(1)(C)"
+  by "29 USC 206(a)(1)(C)": "$7.25 an hour, beginning 24 months after that 60th day"
+"7.25"
 ```
 
 ## Dated amendments (`@in_force` + `@amends`)

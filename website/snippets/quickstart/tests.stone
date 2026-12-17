@@ -1,13 +1,17 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+from pay import weekly_pay
 
-from parking import Visit, parking_fee
+test "40 hours at the federal minimum":
+    assert weekly_pay(40, $7.25) == $290
 
+test "five overtime hours":
+    assert weekly_pay(45, $20) == $950
 
-test "parking.resident parking_fee":
-    v = Visit(day=WEEKDAY, hours=4, resident_permit=True)
-    assert parking_fee(v) == $0
+test "half an hour of overtime":
+    assert weekly_pay(40.5, $20) == $815
 
+test "rate below the model minimum":
+    assert fails(weekly_pay(40, $7), "assume")
 
-test "parking.weekday parking_fee":
-    v = Visit(day=WEEKDAY, hours=4, resident_permit=False)
-    assert parking_fee(v) == $12
+for hours, expected in [(40, $800), (45, $950)]:
+    test "weekly pay":
+        assert weekly_pay(hours, $20) == expected

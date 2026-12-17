@@ -1,152 +1,109 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "Writing a law from a real article"
+title: "Calculate pay at the federal minimum wage"
 sidebarTitle: Writing a law
-description: "Turn a statutory article into a runnable, checkable Stone module: facts as records, clauses as rules with quotes, and expectations as test."
+description: "Use the federal minimum wage and overtime statutes to calculate a 44-hour paycheck, trace the rate, and check the 40-hour boundary."
 icon: "lucide:scroll-text"
 prompt: |
-  Write the guide on translating a real legal article into Stone from @/docs/spec.md,
-  @/examples/it/tuir/art77.stone, and @/website/snippets/writing_a_law/late_fee.stone.
-  Walk through modeling facts, writing rules with citations and quotes, running JSON cases,
-  and adding checks.
+  Teach wage calculations from @/website/snippets/writing_a_law/,
+  @/std/law/us/usc/t29/s206.stone and @/std/law/us/usc/t29/s207.stone.
 ---
 
-Encoding a legal article in Stone follows a **four-step workflow**: model the facts as records, transcribe each clause as a `rule` with its citation and quote, run concrete test cases, and express your drafting expectations as named properties.
+A worker earns the federal minimum and works **44 hours**. How much does the employer owe before deductions?
 
-## 1. Identify the facts and legal outputs
+Under the [Fair Labor Standards Act](https://www.dol.gov/agencies/whd/flsa), the standard federal minimum is **$7.25 an hour** ([29 U.S.C. § 206](https://www.law.cornell.edu/uscode/text/29/206)). For a covered, nonexempt employee, each hour **over 40 in one workweek** pays at least 1.5 times the regular rate ([§ 207(a)(1)](https://www.law.cornell.edu/uscode/text/29/207)).
 
-Start by separating what the **judge or parties supply** (facts) from what the **article computes** (outcomes). In commercial late-payment law (inspired by EU Directive 2011/7/EU), the facts are the debtor category, invoice amount, due date, payment date, and grace days; the output is the statutory late charge.
+Assume one adult employee with one hourly rate, no tips or bonuses, and no special rules or higher state or local minimum. The example rejects rates below $7.25. It does not determine coverage or exemptions.
 
-```stone title="late_fee.stone"
-"""Commercial late-payment interest (inspired by EU Directive 2011/7/EU)."""
+## 1. Identify the facts
 
-ECB_REF_RATE = 2.5%
+The [quickstart](../quickstart.mdx) writes the overtime rule directly. Here, import two parts of the **standard library**. Inspect the bundled source with:
 
-class Debtor(Enum):
-    BUSINESS
-    PUBLIC_AUTHORITY
-
-class Invoice:
-    debtor: Debtor
-    amount: Money
-    due_date: Date
-    paid_on: Date
-    grace_days: Int
+```bash
+stone std std.law.us.usc.t29.s206
+stone std std.law.us.usc.t29.s207
 ```
 
-<Aside>
-<Tip>
-Keep **judgments** ("was the delay justified?", "is this a new activity?") as explicit `Bool` or `Enum` fields on your fact records. Stone computes deterministic consequences once the judge settles the facts.
-</Tip>
-</Aside>
+- **`standard_rate`** selects the minimum wage by date. This example starts on July 24, 2009, when the $7.25 rate took effect.
+- **`overtime_hours`** counts hours above 40. The `Workweek` record supplies the start date, hours, hourly rate and bonus.
 
-## 2. Transcribe clauses as rules with quotes
+## 2. Add the premium once
 
-Each paragraph of the statute becomes a **`rule`** whose citation string matches the source text. Put the verbatim statutory phrase as a **string literal on the first line** of the rule body so `stone run --trace` prints the legal authority alongside the result.
+Save this as **`wages.stone`** in a new directory. Straight time already pays all 44 hours, so add only **half the regular rate** for the last four.
 
-```stone title="late_fee.stone (continued)"
-def interest_rate(inv: Invoice) -> Percent:
-    rule "art. 3(1)":
-        "Statutory interest for late payment is the ECB reference rate plus 8 percentage points."
-        return ECB_REF_RATE + 8%
+```stone title="wages.stone"
+from std.law.us.usc.t29.s206 import standard_rate
+from std.law.us.usc.t29.s207 import Workweek, overtime_hours
 
-def days_overdue(inv: Invoice) -> Int:
-    return max(inv.paid_on - inv.due_date, 0)
+def minimum_pay(w: Workweek) -> Money:
+    assume w.starts >= date(2009, 7, 24)
+    assume 0 <= w.hours <= 168
+    assume w.bonus == $0
+    assume w.hourly_rate == standard_rate(w.starts)
+    return w.hours * w.hourly_rate + overtime_hours(w) * 50% * w.hourly_rate
 
-def late_charge(inv: Invoice) -> Money:
-    assume inv.amount >= €0 and inv.grace_days >= 0
-    overdue = days_overdue(inv)
-    rule "art. 6(1)" if overdue > inv.grace_days:
-        "Creditor is entitled to a fixed minimum recovery sum of EUR 40 plus daily interest."
-        interest = round(inv.amount * interest_rate(inv) * overdue / 365, 2)
-        return €40 + interest
-    rule "art. 6(1), on time" else:
-        return €0
+test no_premium_through_40(w: Workweek):
+    assume w.starts >= date(2009, 7, 24)
+    assume 0 <= w.hours <= 40
+    assume w.bonus == $0
+    assume w.hourly_rate == standard_rate(w.starts)
+    assert minimum_pay(w) == w.hours * w.hourly_rate
 ```
 
-Notice how `late_charge` stays **close to the statutory wording**:
+## 3. Trace the rate
 
-- **Exact fractions until rounding** — `inv.amount * interest_rate(inv) * overdue / 365` is evaluated as an exact rational and only rounded to cents at `round(..., 2)`.
-- **Explicit fallback** — `rule "art. 6(1), on time" else:` covers payments within the grace period so `stone check` sees no gap.
-- **Preconditions** — `assume inv.amount >= €0 and inv.grace_days >= 0` rules out negative invoice amounts that cannot occur in practice.
+Save **`week.json`** beside the module. The key `w` matches the parameter of `minimum_pay`.
 
-## 3. Add a property check
-
-Write a **named property** for every sanity property you expect the article to satisfy. Here, an invoice paid on or before its due date must never owe a late charge.
-
-```stone title="late_fee.stone (continued)"
-test on_time_pays_zero(inv: Invoice):
-    assume inv.amount >= €0 and inv.grace_days >= 0
-    assume inv.paid_on <= inv.due_date
-    assert late_charge(inv) == €0
-```
-
-## 4. Run real cases and check the whole file
-
-Create a JSON fixture for an overdue invoice (`late_fee.overdue.json`):
-
-```json title="late_fee.overdue.json"
+```json title="week.json"
 {
-  "inv": {
-    "debtor": "BUSINESS",
-    "amount": 10000,
-    "due_date": "2026-03-01",
-    "paid_on": "2026-04-06",
-    "grace_days": 5
+  "w": {
+    "starts": "2026-01-05",
+    "hours": 44,
+    "hourly_rate": "7.25",
+    "bonus": 0
   }
 }
 ```
 
-Run `stone run` with `--trace` and verify the module with `stone check`:
-
 ```bash
-stone run late_fee.stone late_charge --input late_fee.overdue.json --trace
+stone run wages.stone minimum_pay --input week.json --trace
 ```
 
 ```text
-late_fee.late_charge(inv=Invoice(debtor=Debtor.BUSINESS, amount=10000, due_date=2026-03-01, paid_on=2026-04-06, grace_day…)) = 143.56
-  applicable: "art. 6(1)"
-  by "art. 6(1)": "Creditor is entitled to a fixed minimum recovery sum of EUR 40 plus daily interest."
-  late_fee.interest_rate(inv=Invoice(debtor=Debtor.BUSINESS, amount=10000, due_date=2026-03-01, paid_on=2026-04-06, grace_day…)) = 10.5%
-    applicable: "art. 3(1)"
-    by "art. 3(1)": "Statutory interest for late payment is the ECB reference rate plus 8 percentage points."
-"143.56"
+std.law.us.usc.t29.s206.standard_rate(on=2026-01-05) = 7.25
+  applicable: "(a)(1)(C)"
+  by "(a)(1)(C)": "$7.25 an hour, beginning 24 months after that 60th day"
+"333.5"
 ```
 
-At 36 days late on €10,000 at 10.5% annual interest (`€40 + round(10000 * 0.105 * 36 / 365, 2)`), the exact late charge is **€143.56**.
+The trace identifies **§ 206(a)(1)(C)**. The total is $319 for 44 hours at $7.25 plus $14.50 in overtime premiums, or **$333.50**. Stone keeps the half-cent hourly premium exact.
 
-Keep every case you computed by hand as a `test` block, so it runs on every change. Facts are records built in Stone:
+## 4. Check the boundary
+
+Save **`tests.stone`** and run `stone test`. A bonus can change the regular rate, so this model rejects it. For a broader calculation, see `wages_due` in `s207`.
 
 ```stone title="tests.stone"
-from late_fee import Invoice, late_charge
+from wages import minimum_pay
+from std.law.us.usc.t29.s207 import Workweek
 
+test "four hours at time and a half":
+    w = Workweek(starts=date(2026, 1, 5), hours=44, hourly_rate=$7.25, bonus=$0)
+    assert minimum_pay(w) == $333.50
 
-test "late_fee.grace late_charge":
-    inv = Invoice(
-        debtor=BUSINESS,
-        amount=€10_000,
-        due_date=date(2026, 3, 1),
-        paid_on=date(2026, 3, 5),
-        grace_days=5,
-    )
-    assert late_charge(inv) == €0
+test "a bonus is outside this model":
+    w = Workweek(starts=date(2026, 1, 5), hours=44, hourly_rate=$7.25, bonus=$10)
+    assert fails(minimum_pay(w), "assume")
 ```
 
+The **`test`** in `wages.stone` covers every allowed workweek up to and including 40 hours.
+
 ```bash
-stone test
+stone check wages.stone
 ```
 
 ```text
-PASS tests "late_fee.grace late_charge"
-PASS tests "late_fee.overdue late_charge"
-2 passed, 0 failed
+proved: no_premium_through_40
+7 queries: 7 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
-`stone check late_fee.stone` is the other half of the test: it exits with 1 unless every `test` is proved and every finding is accepted by an `@expect` (see [Checking](/docs/guides/checking)).
-
-## Drafting checklist
-
-- **Name the module after the statute** — e.g. `it/tuir/art77.stone` or `us/usc/t26/s164.stone`.
-- **Keep constants at top level** — rates and statutory thresholds belong in module constants so amendments can import them.
-- **Never hide exceptions in `if`/`elif`** — use unordered `rule` groups with `beats` so conflicts stay visible to `stone check`.
-- **Check early and often** — run `stone check` after each function to catch gaps and missing keys immediately.
+See [Rules and exceptions](./rules.mdx) for overlapping rules and [Modules](./modules.mdx) for imports.

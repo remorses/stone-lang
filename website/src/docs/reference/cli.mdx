@@ -128,8 +128,8 @@ Runs the **quoted cases**, including generated rows, of the named files (default
 A function or check, with all of its queries, is one **unit**; units are never split, because their queries depend on each other. Every shard compiles and plans the same units, so it must run from the same directory with the same files and options.
 
 ```bash
-stone check it/ --shard 0/4 --json out/shard-0.json     # machine 0 of 4
-stone check it/ --shard 1/4 --json out/shard-1.json     # machine 1 of 4, and so on
+stone check us/ --shard 0/4 --json out/shard-0.json     # machine 0 of 4
+stone check us/ --shard 1/4 --json out/shard-1.json     # machine 1 of 4, and so on
 stone check --merge out/*.json --json out/timings.json  # the unsharded report and exit code
 ```
 
@@ -172,7 +172,7 @@ jobs:
           path: out/timings.json
           key: stone-timings-${{ github.sha }}
           restore-keys: stone-timings-
-      - run: stone check --root laws/it-tax laws/it-tax --shard ${{ matrix.shard }}/4 --timings out/timings.json --json out/shard-${{ matrix.shard }}.json
+      - run: stone check --root laws/us-tax laws/us-tax --shard ${{ matrix.shard }}/4 --timings out/timings.json --json out/shard-${{ matrix.shard }}.json
       - uses: actions/cache/save@v4
         if: always()
         with:

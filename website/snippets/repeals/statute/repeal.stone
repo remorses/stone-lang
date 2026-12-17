@@ -2,5 +2,5 @@ from statute.old import old_credit
 
 @repeals(old_credit)
 def repeal_date() -> Date:
-    rule "D.Lgs. 33/2025":
+    rule "Sunset § 2":
         return date(2026, 1, 1)

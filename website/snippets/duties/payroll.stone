@@ -1,0 +1,7 @@
+def overtime_duty(employer: Text, hours: Number) -> Optional[Norm]:
+    assume 0 <= hours <= 168
+    rule "29 USC 207(a)(1)" if hours > 40:
+        "at a rate not less than one and one-half times the regular rate"
+        return must(employer, "pay time and a half for hours over 40")
+    rule "no overtime" else:
+        return None

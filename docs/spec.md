@@ -7,30 +7,29 @@ description: Syntax, types and semantics of Stone, a language for laws, contract
 
 A law is a set of **pure functions** over **facts** (the inputs a judge or a party supplies). Running a function is what a judge does: facts in, outcome out (a tax, a penalty, a duty), with a trace of which rules applied. Checking a program is what a careful drafter does: the checker looks for conflicting rules, gaps, cycles and failed properties, and shows a concrete case for each.
 
-```python
-"""Art. 77 TUIR: Determinazione dell'imposta."""
+Under the [Fair Labor Standards Act](https://www.dol.gov/agencies/whd/flsa), the standard federal minimum is **$7.25 an hour** ([29 U.S.C. § 206](https://www.law.cornell.edu/uscode/text/29/206)). For a covered, nonexempt employee, each hour **over 40 in one workweek** pays at least 1.5 times the regular rate ([§ 207(a)(1)](https://www.law.cornell.edu/uscode/text/29/207)).
 
-class Company:
-    net_income: Money
-    financial_intermediary: Bool
+Assume one adult employee with one hourly rate, no tips or bonuses, and no special rules or higher state or local minimum. The example rejects rates below $7.25. It does not determine coverage or exemptions.
 
-def ires_rate(c: Company) -> Percent:
-    rule "77.1":
-        "con l'aliquota del 24 per cento"
-        return 24%
-    rule "L. 208/2015, 1.65" if c.financial_intermediary, beats "77.1":
-        return 27.5%
+```stone
+def weekly_pay(hours: Number, rate: Money) -> Money:
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    rule "straight time":
+        return hours * rate
+    rule "29 USC 207(a)(1)" if hours > 40, beats "straight time":
+        "at a rate not less than one and one-half times the regular rate"
+        return 40 * rate + (hours - 40) * 150% * rate
 
-def ires(c: Company) -> Money:
-    return ires_rate(c) * c.net_income
-
-test rate_is_bounded(c: Company):
-    assert ires_rate(c) <= 30%
+test covers_straight_time(hours: Number, rate: Money):
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    assert weekly_pay(hours, rate) >= hours * rate
 ```
 
 Files use the extension `.stone`. A file is a module; its dotted path is its path from the project root without the extension (`usc/t26/s164.stone` is `usc.t26.s164`).
 
-**The standard library** reserves `std` and its submodules for the law library embedded in the binary. `from std.law.us.ca.lab.s515 import minimum_wage` works under any root. Local files cannot replace a built-in module. Stone loads the requested modules and their dependencies, not every law in the library. Unknown standard library paths and names are compile errors with a nearest-match suggestion. `stone std` lists paths. `stone std <path>` prints the bundled source. The snapshot changes when you install a different build, not when you change `--at`.
+**The standard library** reserves `std` and its submodules for the law library embedded in the binary. `from std.law.us.usc.t29.s206 import standard_rate` works under any root. Local files cannot replace a built-in module. Stone loads the requested modules and their dependencies, not every law in the library. Unknown standard library paths and names are compile errors with a nearest-match suggestion. `stone std` lists paths. `stone std <path>` prints the bundled source. The snapshot changes when you install a different build, not when you change `--at`.
 
 ## 1. Lexical structure
 
@@ -44,9 +43,9 @@ Files use the extension `.stone`. A file is a module; its dotted path is its pat
 | --- | --- | --- |
 | integer | `2311`, `40_000` | `Int` |
 | decimal | `1.75`, `0.5` | `Number` |
-| percent | `24%`, `3.5%` | `Percent` (stored as the fraction 0.24) |
+| percent | `150%`, `50%` | `Percent` (`150%` is stored as 1.5) |
 | money | `$40_000`, `$1.50`, `€500` | `Money` |
-| string | `"84.1"`, `"text"` (single or double quotes, no f-strings) | `Text` |
+| string | `"207(a)(1)"`, `"text"` (single or double quotes, no f-strings) | `Text` |
 | triple string | `"""docstring"""` | `Text` |
 | bool, none | `True`, `False`, `None` | `Bool`, `Optional[T]` |
 
@@ -54,14 +53,14 @@ Files use the extension `.stone`. A file is a module; its dotted path is its pat
 
 ## 2. Items (top level)
 
-```python
+```stone
 from usc.t26.s164 import salt_cap, Filing      # import names from another module
 
 class Filing(Enum):                             # closed set of options
     JOINT
     SINGLE
 
-class Taxpayer:                                 # record (like a dataclass); fields are facts
+class Taxpayer:                                 # record; fields are facts
     filing: Filing
     magi: Money
     spouse: Optional[Taxpayer]                  # records may not contain themselves directly; Optional is fine
@@ -143,7 +142,7 @@ Comparisons `== != < <= > >=` need the same type (with `Int`/`Number` promotion)
 
 Where a condition proves that an optional path is not `None`, the path reads as its value (`Optional[T]` becomes `T`). A path is a parameter or local, or fields of one (`c.spouse`, `c.spouse.income`): values are immutable, so a path keeps its value.
 
-```python
+```stone
 def late(i: Invoice, on: Date) -> Bool:
     return i.paid_on is not None and i.paid_on > on        # right side of `and`
 
@@ -153,9 +152,9 @@ def household(p: Person) -> Money:
     return p.income + p.spouse.income                      # the rest after `if ... is None: return`
 
 def rate(agreed: Optional[Percent], legal: Percent) -> Percent:
-    rule "1284 c. 3" if agreed != None and agreed > legal:  # condition and body of the rule
+    rule "contract rate" if agreed != None and agreed > legal:  # condition and body of the rule
         return agreed
-    rule "1284 c. 1" else:
+    rule "default rate" else:
         return legal
 ```
 
@@ -173,7 +172,7 @@ def rate(agreed: Optional[Percent], legal: Percent) -> Percent:
 
 `assume` lines in a class body name fields directly and hold for every value of the record:
 
-```python
+```stone
 class Lease:
     rent: Money
     deposit: Money
@@ -240,7 +239,9 @@ Rules with the same cite are allowed (one paragraph with several cases). Every `
 
 At build time, `for` in a rule group copies its rules once per row. The table must name a nonempty module constant of type `list[T]`. A loop can appear before, between or after ordinary rules.
 
-```python
+Use the first three [IRS brackets for a single filer in 2025](https://www.irs.gov/filing/federal-income-tax-rates-and-brackets). The input is **taxable income**, up to $103,350. The result is the rate on the last dollar, not the tax on the entire income. The row labels are local names.
+
+```stone
 class Bracket:
     cite: Text
     low: Money
@@ -248,39 +249,39 @@ class Bracket:
     rate: Percent
 
 BRACKETS = [
-    Bracket(cite="13 a", low=$0, high=$28_000, rate=23%),
-    Bracket(cite="13 b", low=$28_000, high=$50_000, rate=35%),
+    Bracket(cite="Single 1", low=$0, high=$11_925, rate=10%),
+    Bracket(cite="Single 2", low=$11_925, high=$48_475, rate=12%),
+    Bracket(cite="Single 3", low=$48_475, high=$103_350, rate=22%),
 ]
 
-def rate(income: Money) -> Percent:
-    assume income > $0
+def marginal_rate(income: Money) -> Percent:
+    assume $0 < income <= $103_350
     for b in BRACKETS:
         rule b.cite if b.low < income <= b.high:
             return b.rate
-    rule "13 c" else: return 43%
 ```
 
-Rows have **no priority**. Overlapping ranges can conflict. `rule` and `beats` citations must evaluate to constant `Text`, such as `b.cite` or `"art. " + b.cite`. Tables and citations can use builtins but cannot call user functions. Diagnostics number rows from zero.
+Rows have **no priority**. Overlapping ranges can conflict. `rule` and `beats` citations must evaluate to constant `Text`, such as `b.cite` or `"bracket " + b.cite`. Tables and citations can use builtins but cannot call user functions. Diagnostics number rows from zero.
 
 ### Amendments
 
-```python
+```stone
 @amends(usc.t11.s1182.debt_limit)     # or an imported name: @amends(debt_limit)
 def cares_limit(case: Case) -> Money:
-    rule "Pub. L. 116-136 §1113" if case.filed >= date(2020, 3, 27), beats "(1)(A)":
+    rule "Pub. L. 116-136 §1113" if date(2020, 3, 27) <= case.filed <= date(2022, 3, 27), beats "(1)(A)":
         return $7_500_000
 ```
 
-`@amends(pay, bonus)` adds the same rules to both targets. The amendment must contain only a rule group. Its parameter types and return type must match every target. Stone binds parameters by position and resolves `beats` in each target separately. For example, `beats "contract"` requires a `"contract"` rule in both groups. The amendment itself cannot be called.
+`@amends(day_rate, night_rate)` adds the same rules to both targets. The amendment must contain only a rule group. Its parameter types and return type must match every target. Stone binds parameters by position and resolves `beats` in each target separately. For example, `beats "contract"` requires a `"contract"` rule in both groups. The amendment itself cannot be called.
 
 #### `prior` in amendments
 
 Inside an `@amends` function's rule conditions and bodies, the name `prior` evaluates to the value the target's rule group would return **without this amendment's rules** (the target plus all other non-relative amendments):
 
-```python
+```stone
 @amends(night_fine)
 def night_surcharge(f: Fine) -> Money:
-    rule "195 c. 2-bis" if f.at_night, beats "195 c. 1":
+    rule "sample night surcharge" if f.at_night, beats "base fine":
         return prior * 4 / 3
 ```
 
@@ -402,7 +403,7 @@ Results are `proved`, `failed` (with a witness and failure details) or `unknown`
 
 Failure diagnostics evaluate the offending expression on the witness model so you can see both *what* failed and *why* (matching what `stone run` computes on that witness):
 
-- **`assert`, `check-failed`, `invariant-failed`**: the failing comparison or boolean clause (`failed: saldo() >= €0 -> -€10 >= €0 is False`), non-literal sub-values and one level of callee locals/sub-values or winning rule cites and quotes (`saldo() = -€10 (o = €150, c = €140)`), the failing element for `all(...)`, or callee conflict/gap details.
+- **`assert`, `check-failed`, `invariant-failed`**: the failing comparison or boolean clause (`failed: balance() >= $0 -> -$10 >= $0 is False`), non-literal sub-values and one level of callee locals/sub-values or winning rule cites and quotes (`balance() = -$10 (o = $150, c = $140)`), the failing element for `all(...)`, or callee conflict/gap details.
 - **`conflict`**: surviving rules and their values, the statutory quotes when present, or the beating cycle when every applicable rule is beaten.
 - **`gap`**: the rules that did not apply and why each rule's condition evaluated to `False`.
 - **`dead-rule`**: labels pointing to the beating rules in source when a rule is always beaten.
@@ -411,12 +412,12 @@ Failure diagnostics evaluate the offending expression on the witness model so yo
 
 ### Expected findings (`@expect`)
 
-A law can have errors on purpose: Stone formalizes the text as written, and a gap or conflict in the text is the result. `@expect(kind, reason)` accepts one kind of finding on one item and says why:
+A model can preserve a gap in the text so that later edits do not silently decide the missing case. `@expect(kind, reason)` accepts one kind of finding on one item and says why:
 
-```python
-# examples/us/usc/t26/s164.stone
-@expect("gap", "(7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.")
-def limitation_amount(year: Int) -> Money:
+```stone
+# examples/us/usc/t16/s5502.stone
+@expect("gap", "(6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.")
+def length(v: Vessel) -> Number:
     ...
 
 # examples/contracts/ca_lease/lease.stone: the statute's rule, added by @amends, beats the clause
@@ -426,7 +427,7 @@ def cleaning_fee_kept(l: Lease) -> Money:
         return l.cleaning_fee
 ```
 
-`stone check` is the test of a law: it exits with 1 unless every finding is expected.
+`stone check` tests the model: it exits with 1 unless every finding is expected.
 
 - **Where:** a finding belongs to the narrowest item. A `dead-rule` finding belongs to its rule: write `@expect("dead-rule", reason)` on the line above the `rule` (also inside a rule table loop or an `@amends` function). Every other finding belongs to its function, named property, `@invariant` or constant. A rule accepts only `"dead-rule"` and `"unknown"`; a function or constant accepts every kind except `"dead-rule"`. An `@amends` function takes no function-level `@expect`: its conflicts and gaps belong to the target.
 - **Kinds:** the code `stone check` prints in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `assert`, `empty`, `date`, `range`, `precondition`, `invariant`, `repealed-reference`, `constant`, `call`, `check-failed` (a `test`), `invariant-failed` (an `@invariant`), `version-gap`, `unknown`. Another text is a compile error.
@@ -434,14 +435,14 @@ def cleaning_fee_kept(l: Lease) -> Money:
 - **Matching:** one `@expect` accepts every finding of its kind on its item. An item can have several `@expect`s. An accepted finding prints one line with its reason instead of its diagnostic, then its witness indented below (`  witness: year = 2018`; `  trace:` for an `@invariant`, `  unknown: <solver note>` for an unknown, `  why: <beating rule>` for a dead rule). Findings of one item with the same kind share a line (`, 2 findings`) and show the first witness:
 
   ```
-  expected gap in `limitation_amount` (us/usc/t26/s164.stone:36): (7)(A) gives amounts only from 2025, but (6) applies from 2018: the text leaves tax years 2018 to 2024 open.
-    witness: year = 2018
+  expected gap in `length` (us/usc/t16/s5502.stone:19): (6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.
+    witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
   ```
 
 - **Errors:** a failed or unknown finding without a matching `@expect` is an error, also kinds that used to be warnings (`dead-rule`, `version-gap`, `unknown`). An `@expect` that matches no finding is the error `unused-expect`, like an unused `@ts-expect-error`: remove it when the finding is gone.
 - **One day (`--at`):** a check of one day sees fewer cases than a check of every day, so an `@expect` whose finding exists only on other days is not reported as unused. Findings of that day still need their `@expect`.
 - **Unknown:** an unknown result is never success. It is an error unless its item has `@expect("unknown", reason)`; the reason says why the checker cannot decide (lists longer than 3 items, recursion deeper than 8 calls, nonlinear arithmetic). An unknown from the wall-clock `--timeout` depends on machine load; one from `--rlimit` does not. An unknown never matches the kind of its question: a gap the solver cannot decide needs `"unknown"`, not `"gap"`.
-- **Summary:** the last line counts them: `29 queries: 26 proved, 3 failed, 0 unknown; 3 expected, 0 unexpected`, plus `, N unused @expect` when there are any.
+- **Summary:** the last line counts them: `4 queries: 3 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected`, plus `, N unused @expect` when there are any.
 - **Shards:** each shard judges the `@expect`s of the functions it solved (shard 0 also those of version gaps); `--merge` prints the same report as one unsharded run. `--json` adds `"expected": reason` to each accepted finding.
 
 #### Flaws in the law you call
@@ -453,51 +454,80 @@ A program that calls a flawed law still checks cleanly. A property or `@invarian
 
 The property is then checked on every input where no accepted error happens: an error stops the run, so the asserts after it are never reached. A `call` (an approximation of the checker) is never accepted.
 
-```python
-# website/snippets/flaws/law/tax.stone
-@expect("conflict", "comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked")
-def carried(l: Loss) -> Bool:
-    ...
+Save the following files as `law/shift.stone` and `user.stone` under one root.
 
-def rate(year: Int) -> Percent:      # a gap before 2025, accepted by nobody
-    rule "a" if year >= 2025:
-        return 24%
+For [5 U.S.C. § 5343(f)](https://www.law.cornell.edu/uscode/text/5/5343), take the two shift majorities as facts. This example covers regularly scheduled, nonovertime work for a covered federal prevailing-rate employee. The windows overlap from 11 p.m. to midnight. The **$20 base rate** comes from a fictional contract, not the statute.
 
-# website/snippets/flaws/user.stone
-test sold_losses_are_blocked(l: Loss):
-    assume l.sold
-    assert not carried(l)
+```stone
+class Shift:
+    mostly_evening: Bool
+    mostly_night: Bool
 
-@expect("gap", "this program files only 2025 returns and later")
+@expect("conflict", "the evening and night windows overlap from 11 p.m. to midnight")
+def premium(s: Shift) -> Percent:
+    rule "(f)(1)" if s.mostly_evening:
+        "a majority of the hours of which occur between 3 p.m. and midnight"
+        return 7.5%
+    rule "(f)(2)" if s.mostly_night:
+        "a majority of the hours of which occur between 11 p.m. and 8 a.m."
+        return 10%
+    rule "day" else:
+        return 0%
+
+def base_rate(year: Int) -> Money:
+    rule "sample contract" if year >= 2025:
+        return $20
+```
+
+```stone
+from law.shift import Shift, premium, base_rate
+
+test night_gets_ten(s: Shift):
+    assume s.mostly_night
+    assert premium(s) == 10%
+
+@expect("gap", "the sample contract starts in 2025")
 test rate_is_positive(year: Int):
-    assert rate(year) > 0%
+    assert base_rate(year) > $0
 ```
 
-Each accepted error a property can reach is a finding of the callee: one query per function and kind, with the property in `via` (`--json`). It prints one line with the properties that reach it:
+Run **`stone check user.stone`**. The first property inherits the conflict from `premium`. The second accepts the gap in `base_rate` itself. Each assertion holds where the call returns a value.
 
-```
-expected conflict in `law.tax.carried`, reached from `sold_losses_are_blocked` (law/tax.stone:11): comma 3 blocks only comma 1, so a start-up loss after a sale is both carried and blocked
-  witness: l = Loss(startup=True, sold=True)
-expected gap in `law.tax.rate`, reached from `rate_is_positive` (law/tax.stone:20): this program files only 2025 returns and later
+```text
+expected conflict in `law.shift.premium`, reached from `night_gets_ten` (law/shift.stone:7): the evening and night windows overlap from 11 p.m. to midnight
+  witness: s = Shift(mostly_evening=True, mostly_night=True)
+expected gap in `law.shift.base_rate`, reached from `rate_is_positive` (law/shift.stone:17): the sample contract starts in 2025
   witness: year = 0
+proved: night_gets_ten
+proved: rate_is_positive
+4 queries: 2 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
+
+Each accepted error a property can reach is a finding of the callee: one query per function and kind, with the property in `via` (`--json`). The report above lists each property that reaches the error.
 
 - A property's `@expect` that no reached error uses is `unused-expect`, as above. The law's `@expect`s are judged only when the law's own file is checked.
 - When the solver cannot decide whether a property reaches an accepted error, the same `@expect` accepts it, with the solver's note (`unknown:`) below the line.
 - **On facts nothing changes:** `stone run` still fails with the `conflict` or `gap`, because the law gives no answer. The error notes the law's reason.
 
-**A reading decides the case.** To get an answer, a program picks a reading of the law with `@amends` (section 5). A rule with the cite it reads joins that cite: below, `"3"` of the reading also blocks start-up losses, and every rule that beats `"3"` beats it too.
+**A reading decides the case.** Save `{"s": {"mostly_evening": true, "mostly_night": true}}` as `overlap.json`. The command `stone run law/shift.stone premium --input overlap.json` still fails with **`[conflict]`**. Accepting a finding does not decide the case.
 
-```python
-# website/snippets/reading/user.stone
-@amends(carried)
-def startups_too(l: Loss) -> Bool:
-    rule "3" if l.sold, beats "2":
-        "reading: comma 3 blocks start-up losses too"
-        return False
+In a separate project root, copy `law/shift.stone` and the JSON file. Replace `user.stone` with this **sample interpretation**. Giving the higher rate priority is a modeling choice. Using the same citation means rules that beat `"(f)(2)"` also beat this reading.
+
+```stone
+from law.shift import Shift, premium
+
+@amends(premium)
+def prefer_night(s: Shift) -> Percent:
+    rule "(f)(2)" if s.mostly_night, beats "(f)(1)":
+        "Sample reading: use the higher premium when both apply."
+        return 10%
+
+test night_gets_ten(s: Shift):
+    assume s.mostly_night
+    assert premium(s) == 10%
 ```
 
-An amendment applies to every program under its module root (section 8), so keep a reading in the root of your program, not in the law's. With the reading, `stone run` returns `false` for a sold start-up loss, and `stone check` proves `sold_losses_are_blocked` with no expected finding.
+The same run now prints `"10%"`. The command `stone check user.stone` proves `night_gets_ten` without an expected conflict. Keep readings in separate roots because an amendment affects all callers under its root.
 
 `stone check` runs each SMT-LIB query in a child process of the Stone binary (one worker per core, with a 2 GB per-worker memory limit). Z3 is statically linked, so no separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 40 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 30,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.
 
@@ -511,10 +541,10 @@ The work limit decides answers, so the same query gives the same answer on every
 
 **Cache.** Each answer is stored under a key: a hash of the Z3 version, the solver settings (`--rlimit`) and the SMT-LIB script (without its timeout line). The next run reads the answer instead of solving the query again, so a check after a small edit solves only the queries that changed. The default directory is `$XDG_CACHE_HOME/stone`, else `~/.cache/stone`, shared by every checkout. `--cache dir` picks another directory, `--no-cache` always runs Z3. Answers stopped by `--timeout` or a crashed worker are never cached; answers stopped by `--rlimit` are. Delete the directory to clear it.
 
-**Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished, `explore` asks twice), so units are never split. A unit's ID is its qualified name, like `it.tuir.art84.carried` (`#2`, `#3` for later units with the same name).
+**Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished, `explore` asks twice), so units are never split. A unit's ID is its qualified name, like `us.usc.t26.s164.salt_cap` (`#2`, `#3` for later units with the same name).
 
 ```bash
-stone check it/ --shard 0/4 --json out/shard-0.json    # one machine per shard, 0/4 to 3/4
+stone check us/ --shard 0/4 --json out/shard-0.json    # one machine per shard, 0/4 to 3/4
 stone check --merge out/*.json                          # the unsharded report and exit code
 ```
 
@@ -531,7 +561,7 @@ The checker models up to three items per symbolic list input by default. Longer 
 
 ### Explore a result
 
-```python
+```stone
 explore worst_increase(l: Lease):
     assume l.rent <= $10_000
     return max_increase(l)
@@ -543,7 +573,7 @@ explore worst_increase(l: Lease):
 
 A law is read as in force on a date: the **date of application**. `today()` returns it. `stone run --at 2026-12-08` sets it (default: the current date); in `stone check` it is any day from 1900-01-01 to 2199-12-31 (section 3, Dates), or the date given with `stone check --at`.
 
-```python
+```stone
 @in_force(until=date(2024, 7, 1))                # until is exclusive; both arguments optional
 def deposit_cap(l: Lease) -> Money:
     rule "1950.5(c) (2020)" if l.furnished:
@@ -564,17 +594,23 @@ def deposit_cap(l: Lease) -> Money:
 - **`@in_force` on an `@amends` function**: its rules join the versions of the target in force during its window, and apply only while it is in force (`since <= today() < until` is added to each condition). Such an amendment cannot have an `else` rule. If it is in force on days its target is not, the type checker warns **spent-amendment**.
 - **Repeal written in another law**: `@repeals(module.function)` on a function with no parameters returning a `Date`. The repealed function (every version) is not in force from the date it returns. The date is an ordinary rule group, so a later law can postpone the repeal with `@amends`:
 
-```python
-# it/dlgs33_2025/abrogazioni.stone
-@repeals(it.dlgs241_1997.art25.compensation_limit)
-def from_date() -> Date:
-    rule "D.Lgs. 33/2025":
+For a fictional tax credit:
+
+```stone
+# statute/repeal.stone
+from statute.old import old_credit
+
+@repeals(old_credit)
+def repeal_date() -> Date:
+    rule "Sunset § 2":
         return date(2026, 1, 1)
 
-# it/dl200_2025/art1.stone
-@amends(it.dlgs33_2025.abrogazioni.from_date)
+# statute/postpone.stone
+from statute.repeal import repeal_date
+
+@amends(repeal_date)
 def postponed() -> Date:
-    rule "D.L. 200/2025", beats "D.Lgs. 33/2025":
+    rule "Extension § 3", beats "Sunset § 2":
         return date(2027, 1, 1)
 ```
 
@@ -601,7 +637,7 @@ Named properties and objectives follow function naming rules. Only quoted cases 
 
 ### Quoted cases
 
-```python
+```stone
 test "Maya pays a deposit of one month after AB 12" at date(2024, 8, 15):
     lease = Lease(rent=$2_800, deposit=$5_600, furnished=False)
     assert deposit_cap(lease) == $2_800, "AB 12 caps the deposit at one month"
@@ -641,12 +677,12 @@ A contract or protocol over time is a pair of ordinary functions:
 
 An `@invariant` function states a safety or deadline property over `(c_1: C_1, ..., c_m: C_m, state: S)`:
 
-```python
+```stone
 @invariant(init=init, step=step)                # induction over all reachable states
 def never_both_paid(e: Escrow, s: EscrowState):
-    assert s.paid_to_seller == €0 or s.paid_to_buyer == €0
-    assert s.status == COMPLETE or s.paid_to_seller == €0
-    assert s.status == REFUNDED or s.paid_to_buyer == €0
+    assert s.paid_to_seller == $0 or s.paid_to_buyer == $0
+    assert s.status == COMPLETE or s.paid_to_seller == $0
+    assert s.status == REFUNDED or s.paid_to_buyer == $0
 
 @invariant(init=init, step=step, depth=5)       # bounded trace check up to 5 events
 def no_duplicate_notifications(s: State):

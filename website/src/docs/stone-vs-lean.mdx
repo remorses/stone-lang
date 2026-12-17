@@ -10,7 +10,7 @@ prompt: |
   and how the two complement each other.
 ---
 
-For laws and contracts, **Stone finds errors** automatically; **Lean proves claims** you already suspect. Stone caught every logic fault tested across US Code sections, Italian tax law, and commercial contracts with a concrete witness and zero handwritten proofs. Lean remains stronger at **proof-kernel trust** and **unbounded mathematics**.
+Stone checks **every rule group** for gaps and conflicts. In Lean, you state a theorem and prove it. Lean can also prove claims about lists of any length.
 
 ## Side-by-side comparison
 
@@ -45,18 +45,10 @@ def length(v: Vessel) -> Number:
         return v.registered_length
 ```
 
-Running `stone check` finds the **gap** without anyone asking for it:
+Run **`stone check us/usc/t16/s5502.stone`** from `examples/`. Stone finds the date without a custom assertion. The file records the known gap with `@expect`, so the report includes this witness:
 
 ```text
-[gap] Error: no rule of `length` applies
-    ╭─[ us/usc/t16/s5502.stone:18:5 ]
-    │
- 18 │     rule "(6)(A)" if v.built > date(1982, 7, 18):
-    │     ──────────────────────┬──────────────────────
-    │                           ╰──────────────────────── no rule applies
-    │
-    │ Note: witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
-────╯
+witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
 ```
 
 In **plain Lean 4** (core only), you must encode dates as integers, wrap the return type in `Option`, suspect the gap yourself, state the theorem, and provide the witness:
@@ -93,16 +85,14 @@ Stone's **unordered rule groups** flag the overlap immediately with a concrete s
 
 ## Evidence from real law packs
 
-Across the **law packs** in the Stone repository, `stone check` uncovered real statutory and contract issues automatically:
+Stone checks the **model**. A witness shows which inputs trigger a result. Before calling it a drafting error, compare the result with the applicable text, including exceptions and amendments. A failed assertion alone shows only that the model contradicts the assertion.
 
-| Law pack                           | Findings surfaced automatically                                                             |
-| ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| US Code faults (from lean-us-law)  | All 8 logic faults reproduced with witnesses; **42 U.S.C. 7541** proved to be a false alarm |
-| Italian IRES (TUIR art. 77, 84)    | `84.2` vs `84.3` conflict on start-up losses; missing revenue years for young companies     |
-| Italian IRPEF & cuneo fiscale 2025 | Take-home pay drops at €8,501, €15,001, and €35,001; forfettario cliff at €100,001          |
-| US 2025 federal income tax         | EITC investment income cliff, marriage penalties, CTC $50 notch, cents mismatch             |
-| US SALT cap (26 U.S.C. 164)        | Married-separate couples beat joint filers ($25k vs $10k); 2018–2024 statutory gap          |
-| Lease and escrow contracts         | Late-fee cap, mutual exclusion of release/refund, and terminal state invariants proved      |
+| Law pack                                                                                                                                      | What the model shows                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [Vessel length](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm)                          | Neither “before” nor “after” covers July 18, 1982.                                      |
+| [Title I grants](https://www.govinfo.gov/content/pkg/USCODE-2024-title20/html/USCODE-2024-title20-chap70-subchapI-partA-subpart2-sec6335.htm) | Clause (iv) ends at 93,810. Clause (v) starts at 93,812.                                |
+| Italian IRES (TUIR art. 77, 84)                                                                                                               | `84.2` vs `84.3` conflict on start-up losses; missing revenue years for young companies |
+| Lease and escrow contracts                                                                                                                    | Late-fee cap, mutual exclusion of release/refund, and terminal state invariants proved  |
 
 ## Where Lean is still stronger
 

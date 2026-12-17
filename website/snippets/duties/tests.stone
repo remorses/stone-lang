@@ -1,18 +1,5 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+from payroll import overtime_duty
 
-from notice import Incident, authority_notice
-
-
-test "notice.breach authority_notice":
-    i = Incident(
-        company="Acme S.r.l.",
-        aware_on=date(2026, 5, 1),
-        high_risk=True,
-        turnover=€800_000_000,
-    )
-    assert authority_notice(i) == must(
-        "Acme S.r.l.",
-        "notify the supervisory authority",
-        by=date(2026, 5, 4),
-        else_=€16_000_000,
-    )
+test "overtime starts after 40 hours":
+    assert overtime_duty("Acme", 40) is None
+    assert overtime_duty("Acme", 45) == must("Acme", "pay time and a half for hours over 40")

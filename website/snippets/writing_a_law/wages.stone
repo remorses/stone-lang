@@ -1,0 +1,16 @@
+from std.law.us.usc.t29.s206 import standard_rate
+from std.law.us.usc.t29.s207 import Workweek, overtime_hours
+
+def minimum_pay(w: Workweek) -> Money:
+    assume w.starts >= date(2009, 7, 24)
+    assume 0 <= w.hours <= 168
+    assume w.bonus == $0
+    assume w.hourly_rate == standard_rate(w.starts)
+    return w.hours * w.hourly_rate + overtime_hours(w) * 50% * w.hourly_rate
+
+test no_premium_through_40(w: Workweek):
+    assume w.starts >= date(2009, 7, 24)
+    assume 0 <= w.hours <= 40
+    assume w.bonus == $0
+    assume w.hourly_rate == standard_rate(w.starts)
+    assert minimum_pay(w) == w.hours * w.hourly_rate

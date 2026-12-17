@@ -1,19 +1,14 @@
-"""The same program with a reading: comma 3 also blocks start-up losses."""
+from law.shift import Shift, premium
 
-from law.tax import Loss, carried
+@amends(premium)
+def prefer_night(s: Shift) -> Percent:
+    rule "(f)(2)" if s.mostly_night, beats "(f)(1)":
+        "Sample reading: use the higher premium when both apply."
+        return 10%
 
+test night_gets_ten(s: Shift):
+    assume s.mostly_night
+    assert premium(s) == 10%
 
-@amends(carried)
-def startups_too(l: Loss) -> Bool:
-    rule "3" if l.sold, beats "2":
-        "reading: comma 3 blocks start-up losses too"
-        return False
-
-
-test sold_losses_are_blocked(l: Loss):
-    assume l.sold
-    assert not carried(l)
-
-
-test "the reading blocks a sold start-up loss":
-    assert not carried(Loss(startup=True, sold=True))
+test "higher premium wins":
+    assert premium(Shift(mostly_evening=True, mostly_night=True)) == 10%

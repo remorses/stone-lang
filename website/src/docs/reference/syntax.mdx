@@ -41,9 +41,9 @@ These **six words** are keywords only where a statement or rule clause expects t
 | ------------- | -------------------------------- | ------------- | -------------------------------------------------------------- |
 | Integer       | `0`, `2311`, `40_000`            | `Int`         | Arbitrary-precision integer; `_` separators allowed            |
 | Decimal       | `1.75`, `0.5`, `3.14159`         | `Number`      | Exact rational, never float                                    |
-| Percent       | `24%`, `3.5%`, `101%`            | `Percent`     | Exact fraction (`24%` = `24/100`); no modulo operator          |
+| Percent       | `100%`, `50%`, `101%`            | `Percent`     | Exact fraction (`100%` = `100/100`); no modulo operator        |
 | Money         | `$40_000`, `$1.50`, `€500`       | `Money`       | Exact rational; `$` and `€` supported; one currency per module |
-| String        | `"84.1"`, `'text'`               | `Text`        | Supports `\n`, `\t`, `\\`, `\"`, `\'`; no f-strings            |
+| String        | `"207(a)(1)"`, `'text'`          | `Text`        | Supports `\n`, `\t`, `\\`, `\"`, `\'`; no f-strings            |
 | Triple string | `"""docstring"""`, `'''quote'''` | `Text`        | Module/function docstrings and rule quotes                     |
 | Boolean       | `True`, `False`                  | `Bool`        | Logical constants                                              |
 | None          | `None`                           | `Optional[T]` | Empty optional; type inferred from context                     |
@@ -60,20 +60,21 @@ A string literal as the **first statement of a module or function** is its docst
 
 Item order inside a module does not matter. Names must be unique per module, **except multiple `@in_force` versions of the same function**.
 
-| Item               | Syntax                                       | Purpose                                                                                                 |
-| ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Import             | `from a.b import X, y`                       | Import definitions from module `a/b.stone`                                                              |
-| Enum               | `class Name(Enum):` + variant names          | Closed set of variants (one per line)                                                                   |
-| Record             | `class Name:` + `field: Type` + `assume ...` | Immutable typed record with optional class invariants                                                   |
-| Constant           | `NAME = expr`                                | Build-time constant (cannot call parameterized functions, aggregates, `today()`, or windowed functions) |
-| Function           | `def name(p: Type, ...) -> Type:`            | Pure function over facts                                                                                |
-| Versioned function | `@in_force(since=, until=)` above `def`      | Function active only in its time window                                                                 |
-| Property           | `test name(p: Type, ...):`     | Z3-verified property (no return type)                                                                   |
-| Exploration        | `explore name(p: Type, ...):`   | Z3 Optimize min/max search with witnesses                                                               |
-| Amendment          | `@amends(t1, t2)` above `def`                | Merges a rule group into one or more targets                                                            |
-| Repeal             | `@repeals(target)` above `def f() -> Date:`  | Ends all versions of `target` from the returned date                                                    |
-| Expected finding   | `@expect("gap", "reason")` above `def`, a constant or a `rule` | Accepts one kind of `stone check` finding on that item, with the reason        |
-| Test               | `test "name" [at date(...)]:`                | Concrete case run by `stone test`                                                                       |
+| Item               | Syntax                                                         | Purpose                                                                                                 |
+| ------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Import             | `from a.b import X, y`                                         | Import definitions from module `a/b.stone`                                                              |
+| Enum               | `class Name(Enum):` + variant names                            | Closed set of variants (one per line)                                                                   |
+| Record             | `class Name:` + `field: Type` + `assume ...`                   | Immutable typed record with optional class invariants                                                   |
+| Constant           | `NAME = expr`                                                  | Build-time constant (cannot call parameterized functions, aggregates, `today()`, or windowed functions) |
+| Function           | `def name(p: Type, ...) -> Type:`                              | Pure function over facts                                                                                |
+| Versioned function | `@in_force(since=, until=)` above `def`                        | Function active only in its time window                                                                 |
+| Property           | `test name(p: Type, ...):`                                     | Z3-verified property (no return type)                                                                   |
+| Exploration        | `explore name(p: Type, ...):`                                  | Z3 Optimize min/max search with witnesses                                                               |
+| Amendment          | `@amends(t1, t2)` above `def`                                  | Merges a rule group into one or more targets                                                            |
+| Repeal             | `@repeals(target)` above `def f() -> Date:`                    | Ends all versions of `target` from the returned date                                                    |
+| Expected finding   | `@expect("gap", "reason")` above `def`, a constant or a `rule` | Accepts one kind of `stone check` finding on that item, with the reason                                 |
+| Generated cases    | `for x in CASES:` followed by indented `test "name":` blocks   | One concrete case per row and block                                                                     |
+| Test               | `test "name" [at date(...)]:`                                  | Concrete case run by `stone test`                                                                       |
 
 ### Module assertions
 

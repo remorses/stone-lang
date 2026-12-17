@@ -15,7 +15,7 @@ Legal calculations fail silently in general-purpose languages because **floats l
 ```stone title="invoice.stone"
 class Bill:
     subtotal: Money
-    vat_rate: Percent
+    sales_tax_rate: Percent
     issued_on: Date
     term_months: Int
     paid_on: Date
@@ -27,7 +27,7 @@ def days_between(b: Bill) -> Int:
     return b.paid_on - due_on(b)
 
 def total_due(b: Bill) -> Money:
-    tax = b.subtotal * b.vat_rate
+    tax = b.subtotal * b.sales_tax_rate
     return round(b.subtotal + tax, 2)
 
 def share_of_year(days: Int) -> Number:
@@ -40,13 +40,13 @@ def floor_cents(total: Money) -> Money:
     return floor(total / 3, 2)
 ```
 
-Run `total_due` on a €1,250.50 invoice with 22% VAT:
+Run `total_due` on a $1,250.50 invoice with an illustrative 8% sales tax:
 
 ```json title="invoice.standard.json"
 {
   "b": {
     "subtotal": "1250.50",
-    "vat_rate": "22%",
+    "sales_tax_rate": "8%",
     "issued_on": "2026-01-31",
     "term_months": 1,
     "paid_on": "2026-03-10"
@@ -59,7 +59,7 @@ stone run invoice.stone total_due --input invoice.standard.json
 ```
 
 ```text
-"1525.61"
+"1350.54"
 ```
 
 ## Exact rational arithmetic (no floats)
@@ -72,7 +72,7 @@ Every `Number`, `Money`, and `Percent` value is an **exact arbitrary-precision r
 
 <Aside>
 <Note>
-In JSON output, terminating `Money` values print as exact decimals (`"1525.61"`). Non-terminating `Money` results print rounded to cents followed by the exact fraction — for example `€692 / 3` prints as **`"230.67 (692/3)"`** (`stone run invoice.stone split_three --input invoice.split.json`).
+In JSON output, terminating `Money` values print as exact decimals (`"1350.54"`). Non-terminating `Money` results print rounded to cents followed by the exact fraction — for example `$692 / 3` prints as **`"230.67 (692/3)"`** (`stone run invoice.stone split_three --input invoice.split.json`).
 </Note>
 </Aside>
 
@@ -84,11 +84,11 @@ Write money literals with **`$` or `€`** and optional `_` digit separators: `$
 - **Module currency in witnesses** — `stone check` witnesses display the currency symbol of the module that defines the function (`$` or `€`).
 - **One currency per module** — Mixing `$` and `€` in the same module is a compile-time type error (`a module uses one currency`).
 - **Dimensional safety** — You can add `Money + Money`, multiply `Money * Percent` or `Money * Number`, and divide `Money / Money` (producing a dimensionless `Number`). Multiplying `Money * Money`, adding `Money + Percent`, or raising `Money ** 2` is rejected at compile time.
-- **Digit-aware `floor`, `ceil`, and `round`** — `floor(x, digits)`, `ceil(x, digits)`, and `round(x, digits)` all accept an optional `digits` argument (up to ±1000). For example, `floor($692 / 3, 2)` truncates to cents (`€230.66`), and `floor(24.567%, 1)` gives `24.5%`.
+- **Digit-aware `floor`, `ceil`, and `round`** — `floor(x, digits)`, `ceil(x, digits)`, and `round(x, digits)` all accept an optional `digits` argument (up to ±1000). For example, `floor($692 / 3, 2)` truncates to cents (`$230.66`), and `floor(24.567%, 1)` gives `24.5%`.
 
 ## Percent literals
 
-Attach **`%` directly to a number** with no space: `24%`, `3.5%`, `101%`. Stone stores `24%` as the exact fraction `24/100`. There is no modulo operator in Stone.
+Attach **`%` directly to a number** with no space: `150%`, `50%`, `101%`. Stone stores `150%` as the exact fraction `3/2`. There is no modulo operator in Stone.
 
 - `Percent + Percent` and `Percent - Percent` give `Percent`.
 - `Percent * Money` gives `Money`.
@@ -101,7 +101,7 @@ Build dates with **`date(year, month, day)`** using proleptic Gregorian calendar
 
 - **Adding/subtracting days** — `d + 30` and `d - 7` shift a `Date` by an `Int` number of days.
 - **Difference between dates** — `d2 - d1` returns an `Int` count of days.
-- **Adding months** — `add_months(d, n)` advances by `n` months and clamps to the last day of shorter months: `add_months(date(2026, 1, 31), 1)` is `2026-02-28`, matching civil-code end-of-month rules (such as art. 2963 c. 4 c.c.).
+- **Adding months** — `add_months(d, n)` advances by `n` months and clamps to the last day of shorter months: `add_months(date(2026, 1, 31), 1)` is `2026-02-28`.
 - **Whole months & month ends** — `months_between(a, b)` counts whole calendar months anchored at `a`, and `end_of_month(d)` returns the last day of `d`'s month.
 - **Min/max on dates** — `min(d1, d2, ...)` and `max(d1, d2, ...)` (plus generator forms) work directly on `Date` values.
 - **Inspecting fields** — `year(d)`, `month(d)`, and `day(d)` return `Int`.
@@ -122,7 +122,7 @@ Computed dates may leave the range: `vacated = 2199-12-31` gives `2200-01-21`. `
 error: vacated: 2250-01-01 is outside the date range 1900-01-01 to 2199-12-31
 ```
 
-Narrower bounds that the law itself sets still use `assume` or an invariant: `assume date(2018, 5, 25) <= i.aware_on`.
+Narrower bounds that the law itself sets still use `assume` or an invariant: `assume w.starts >= date(2009, 7, 24)`.
 
 <Aside>
 <Warning>

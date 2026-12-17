@@ -1,0 +1,18 @@
+class Shift:
+    mostly_evening: Bool
+    mostly_night: Bool
+
+@expect("conflict", "the evening and night windows overlap from 11 p.m. to midnight")
+def premium(s: Shift) -> Percent:
+    rule "(f)(1)" if s.mostly_evening:
+        "a majority of the hours of which occur between 3 p.m. and midnight"
+        return 7.5%
+    rule "(f)(2)" if s.mostly_night:
+        "a majority of the hours of which occur between 11 p.m. and 8 a.m."
+        return 10%
+    rule "day" else:
+        return 0%
+
+def base_rate(year: Int) -> Money:
+    rule "sample contract" if year >= 2025:
+        return $20

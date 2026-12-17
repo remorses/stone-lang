@@ -16,15 +16,10 @@ prompt: |
 
 The `--input` file must be a **JSON object** whose keys match the called function's **parameter names**:
 
+For [weekly pay](../quickstart.mdx), the parameters are **`hours`** and **`rate`**:
+
 ```json
-{
-  "t": {
-    "filing": "SINGLE",
-    "magi": "550000",
-    "salt_paid": 45000
-  },
-  "year": 2026
-}
+{"hours": 45, "rate": "20.00"}
 ```
 
 - **Unknown keys** fail with an error listing the function's valid parameters.
@@ -34,21 +29,21 @@ The `--input` file must be a **JSON object** whose keys match the called functio
 
 ## Type-by-type JSON mapping
 
-| Stone type    | Accepted JSON input                                                                                   | Emitted JSON output                                                                                                                |
-| ------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `Bool`        | `true` or `false`                                                                                     | `true` or `false`                                                                                                                  |
-| `Int`         | JSON integer (`2025`), exact integer string (`"2025"`), or exact decimal equal to an integer          | JSON number if within `i64`, else decimal string                                                                                   |
-| `Number`      | JSON number (`1.75`), decimal string (`"1.75"`), scientific (`"1.5e3"`), or fraction string (`"1/3"`) | Exact decimal string (`"28.8"`) when terminating, else fraction string (`"1/3"`)                                                   |
-| `Money`       | Same number/decimal string forms, **must be in whole cents** (no currency symbol in JSON)             | Exact decimal (`"275000"`, `"1525.61"`) when terminating; rounded cents + exact fraction (`"230.67 (692/3)"`) when non-terminating |
-| `Percent`     | Fraction (`0.24`, `"0.24"`), fraction string (`"3/100"`), or percent string (`"24%"`, `"3.5%"`)       | Percent string (`"27.5%"`)                                                                                                         |
-| `Date`        | Strict `"YYYY-MM-DD"` string from `1900-01-01` to `2199-12-31` (`"2025-02-30"` is rejected)            | `"YYYY-MM-DD"` string                                                                                                              |
-| `Text`        | JSON string                                                                                           | JSON string                                                                                                                        |
-| `Enum`        | Variant name `"JOINT"` or qualified `"Filing.JOINT"`                                                  | Bare variant name `"JOINT"`                                                                                                        |
-| `Record`      | JSON object containing **every** field, satisfying all class invariants                               | JSON object with all fields                                                                                                        |
-| `Optional[T]` | `null` or valid input for `T`                                                                         | `null` or output for `T`                                                                                                           |
-| `list[T]`     | JSON array of `T`                                                                                     | JSON array of `T`                                                                                                                  |
-| `dict[K, V]`  | Array of `[key, value]` pairs, OR JSON object when `K` is `Text` or `Int` (duplicate keys error)      | JSON object when `K` is `Text` or `Int`, else array of `[key, value]` pairs                                                        |
-| `Norm`        | **Not accepted** (`a Norm cannot be a fact`)                                                          | Object `{ "kind", "who", "action", "by", "else" }`                                                                                 |
+| Stone type    | Accepted JSON input                                                                                   | Emitted JSON output                                                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `Bool`        | `true` or `false`                                                                                     | `true` or `false`                                                                                                               |
+| `Int`         | JSON integer (`2025`), exact integer string (`"2025"`), or exact decimal equal to an integer          | JSON number if within `i64`, else decimal string                                                                                |
+| `Number`      | JSON number (`1.75`), decimal string (`"1.75"`), scientific (`"1.5e3"`), or fraction string (`"1/3"`) | Exact decimal string (`"28.8"`) when terminating, else fraction string (`"1/3"`)                                                |
+| `Money`       | Same number/decimal string forms, **must be in whole cents** (no currency symbol in JSON)             | Exact decimal (`"950"`, `"1350.54"`) when terminating; rounded cents + exact fraction (`"230.67 (692/3)"`) when non-terminating |
+| `Percent`     | Fraction (`1.00`, `"1.00"`), fraction string (`"3/100"`), or percent string (`"100%"`, `"50%"`)       | Percent string (`"150%"`)                                                                                                       |
+| `Date`        | Strict `"YYYY-MM-DD"` string from `1900-01-01` to `2199-12-31` (`"2025-02-30"` is rejected)           | `"YYYY-MM-DD"` string                                                                                                           |
+| `Text`        | JSON string                                                                                           | JSON string                                                                                                                     |
+| `Enum`        | Variant name `"JOINT"` or qualified `"Filing.JOINT"`                                                  | Bare variant name `"JOINT"`                                                                                                     |
+| `Record`      | JSON object containing **every** field, satisfying all class invariants                               | JSON object with all fields                                                                                                     |
+| `Optional[T]` | `null` or valid input for `T`                                                                         | `null` or output for `T`                                                                                                        |
+| `list[T]`     | JSON array of `T`                                                                                     | JSON array of `T`                                                                                                               |
+| `dict[K, V]`  | Array of `[key, value]` pairs, OR JSON object when `K` is `Text` or `Int` (duplicate keys error)      | JSON object when `K` is `Text` or `Int`, else array of `[key, value]` pairs                                                     |
+| `Norm`        | **Not accepted** (`a Norm cannot be a fact`)                                                          | Object `{ "kind", "who", "action", "by", "else" }`                                                                              |
 
 <Aside>
 <Warning>

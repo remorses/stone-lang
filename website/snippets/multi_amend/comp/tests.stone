@@ -1,7 +1,6 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+from comp.contract import day_rate, night_rate
 
-from comp.contract import bonus
-
-
-test "contract.low bonus":
-    assert bonus($1_500) == $1_800
+test "floor applies to either shift":
+    assert day_rate($7) == $7.25
+    assert night_rate($7) == $7.25
+    assert night_rate($20) == $20

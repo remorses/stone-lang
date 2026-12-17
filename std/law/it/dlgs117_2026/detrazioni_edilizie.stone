@@ -1,0 +1,252 @@
+"""D.Lgs. 19 giugno 2026, n. 117 (Testo unico delle imposte sui redditi),
+in force from 1 January 2027: building renovation, sismabonus, ecobonus, and
+furniture bonus (`bonus mobili`) baseline rates and caps (arts. 17, 371, 372,
+373, incorporating L. 207/2024 art. 1 cc. 54-56 and L. 199/2025).
+
+Official enacted text read on Normattiva (`vig=2027-01-01`), strictly BEFORE
+draft A.C. 3174-bis Art. 4 (which repeals arts. 371-373 and inserts arts.
+360-bis, 360-ter, 360-quater):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art17
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art371
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art372
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art373
+
+Enacted 2027 baseline summary:
+- Building renovation (art. 373 c. 1, derogating from art. 17): in 2027, 30%
+  ordinary / 36% main home (owner or real right holder), up to €96,000 per
+  unit, excluding single fossil-fuel boilers, in 10 equal annual installments
+  (art. 17 c. 9). For 2028-2033, reverts to art. 17 c. 5 (30% up to €48,000);
+  from 2034, reverts to art. 17 c. 1 (36% up to €48,000).
+- Sismabonus (art. 371 cc. 1, 4, 8, 9): in 2027, 30% ordinary / 36% main home
+  (owner or real right holder), up to €96,000 per unit (or €96,000 * units for
+  condominium common parts), in 10 equal annual installments (c. 9). Expires
+  from 2028 (ordinary seismic works revert to art. 17 c. 1 lett. i).
+- Ecobonus (art. 372 cc. 11, 15, 18): in 2027, 30% ordinary / 36% main home
+  (owner or real right holder), excluding single fossil-fuel boilers, in 10
+  equal annual installments (c. 15). Condo common parts expense cap is €40,000
+  * units (c. 11); single-unit enacted ceilings under cc. 1-4 are expressed as
+  maximum detraction amounts (€100,000 / €60,000 / €30,000), exposed here via
+  `ecobonus_max_detraction_cap` alongside `building_bonus_expense_cap`.
+- Bonus mobili: NOT enacted for 2027 in D.Lgs. 117/2026 (prior extensions
+  ended on 31 December 2026), so enacted 2027 rate is 0% and cap is €0.
+"""
+
+
+def in_scope_2027(year: Int) -> Bool:
+    return year >= 2027
+
+
+class BuildingBonusKind(Enum):
+    Renovation
+    Sismabonus
+    Ecobonus
+    FurnitureBonus
+
+
+class EcobonusCategory(Enum):
+    GlobalEnergyUpgrade
+    EnvelopeOrSolarPanels
+    HeatingOrBiomass
+    CondoCommonParts
+
+
+def building_bonus_rate(
+    year: Int,
+    kind: BuildingBonusKind,
+    is_main_home_owner: Bool,
+    is_fossil_boiler: Bool,
+) -> Percent:
+    """Arts. 17, 371, 372, 373: enacted detraction rate for 2027 and subsequent years."""
+    assume in_scope_2027(year)
+    boiler_excluded = is_fossil_boiler and (
+        kind == BuildingBonusKind.Renovation or kind == BuildingBonusKind.Ecobonus
+    )
+    rule "117/2026, 372_373_fossil_boiler_excluded" if year == 2027 and boiler_excluded:
+        "a esclusione delle spese per gli interventi di sostituzione degli impianti di climatizzazione invernale con caldaie uniche alimentate a combustibili fossili"
+        return 0%
+    rule "117/2026, 373.1_2027_main_home" if year == 2027 and kind == BuildingBonusKind.Renovation and is_main_home_owner and not is_fossil_boiler:
+        "elevata [...] al 36 per cento delle spese sostenute nell'anno 2027 nel caso in cui le medesime spese siano sostenute dai titolari del diritto di proprieta' o di un diritto reale di godimento per interventi sull'unita' immobiliare adibita ad abitazione principale"
+        return 36%
+    rule "117/2026, 373.1_2027_other" if year == 2027 and kind == BuildingBonusKind.Renovation and not is_main_home_owner and not is_fossil_boiler:
+        "spetta una detrazione dall'imposta lorda pari [...] al 30 per cento delle spese sostenute nell'anno 2027, fino a un ammontare complessivo delle stesse non superiore a euro 96.000 per unita' immobiliare"
+        return 30%
+    rule "117/2026, 17.5_2028_2033" if 2028 <= year <= 2033 and kind == BuildingBonusKind.Renovation:
+        "Per le spese agevolate ai sensi del presente articolo sostenute dal 1° gennaio 2025 al 31 dicembre 2033, escluse quelle di cui al comma 4, l'aliquota di detrazione e' ridotta al 30 per cento"
+        return 30%
+    rule "117/2026, 17.1_2034_plus" if year >= 2034 and kind == BuildingBonusKind.Renovation:
+        "Dall'imposta lorda si detrae un importo pari al 36 per cento delle spese documentate, fino a un ammontare complessivo delle stesse non superiore a euro 48.000 per unita' immobiliare"
+        return 36%
+    rule "117/2026, 371.8_2027_main_home" if year == 2027 and kind == BuildingBonusKind.Sismabonus and is_main_home_owner:
+        "elevata [...] al 36 per cento delle spese sostenute per l'anno 2027 nel caso in cui le medesime spese siano sostenute dai titolari del diritto di proprieta' o di un diritto reale di godimento per interventi sull'unita' immobiliare adibita ad abitazione principale"
+        return 36%
+    rule "117/2026, 371.8_2027_other" if year == 2027 and kind == BuildingBonusKind.Sismabonus and not is_main_home_owner:
+        "Le detrazioni di cui ai commi da 1 a 7 spettano anche per le spese, documentate sostenute negli anni 2025, 2026 e 2027, nella misura fissa [...] pari [...] al 30 per cento delle spese sostenute nell'anno 2027"
+        return 30%
+    rule "117/2026, 371.8_expired" if year >= 2028 and kind == BuildingBonusKind.Sismabonus:
+        "spettano anche per le spese, documentate sostenute negli anni 2025, 2026 e 2027"
+        return 0%
+    rule "117/2026, 372.18_2027_main_home" if year == 2027 and kind == BuildingBonusKind.Ecobonus and is_main_home_owner and not is_fossil_boiler:
+        "elevata [...] al 36 per cento delle spese per l'anno 2027, nel caso in cui le medesime spese siano sostenute dai titolari del diritto di proprieta' o di un diritto reale di godimento per interventi sull'unita' immobiliare adibita ad abitazione principale"
+        return 36%
+    rule "117/2026, 372.18_2027_other" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_main_home_owner and not is_fossil_boiler:
+        "La detrazione di cui ai commi da 7 a 18 spetta anche per le spese documentate sostenute negli anni 2025, 2026 e 2027 [...] pari [...] al 30 per cento delle spese sostenute nell'anno 2027"
+        return 30%
+    rule "117/2026, 372.18_expired" if year >= 2028 and kind == BuildingBonusKind.Ecobonus:
+        "spetta anche per le spese documentate sostenute negli anni 2025, 2026 e 2027"
+        return 0%
+    rule "117/2026, bonus_mobili_expired" if kind == BuildingBonusKind.FurnitureBonus:
+        "Bonus mobili non previsto nel D.Lgs. 117/2026 per l'anno 2027 (proroga previgente scaduta al 31 dicembre 2026)"
+        return 0%
+
+
+def building_bonus_expense_cap(
+    year: Int,
+    kind: BuildingBonusKind,
+    is_condo_common_parts: Bool,
+    unit_count: Int,
+) -> Money:
+    """Arts. 17, 371, 372, 373: eligible expenditure ceiling per unit or condominium building."""
+    assume in_scope_2027(year)
+    assume unit_count >= 1
+    rule "117/2026, 373.1_cap_2027" if year == 2027 and kind == BuildingBonusKind.Renovation:
+        "fino a un ammontare complessivo delle stesse non superiore a euro 96.000 per unita' immobiliare"
+        return €96_000
+    rule "117/2026, 17.1_cap_2028_plus" if year >= 2028 and kind == BuildingBonusKind.Renovation:
+        "fino a un ammontare complessivo delle stesse non superiore a euro 48.000 per unita' immobiliare"
+        return €48_000
+    rule "117/2026, 371.4_cap_condo" if year == 2027 and kind == BuildingBonusKind.Sismabonus and is_condo_common_parts:
+        "Le predette detrazioni si applicano su un ammontare delle spese non superiore a euro 96.000 moltiplicato per il numero delle unita' immobiliari di ciascun edificio"
+        return unit_count * €96_000
+    rule "117/2026, 371.1_cap_unit" if year == 2027 and kind == BuildingBonusKind.Sismabonus and not is_condo_common_parts:
+        "fino a un ammontare complessivo delle stesse spese non superiore a euro 96.000 per unita' immobiliare per ciascun anno"
+        return €96_000
+    rule "117/2026, 371_cap_expired" if year >= 2028 and kind == BuildingBonusKind.Sismabonus:
+        "spettano anche per le spese, documentate sostenute negli anni 2025, 2026 e 2027"
+        return €0
+    rule "117/2026, 372.11_cap_condo" if year == 2027 and kind == BuildingBonusKind.Ecobonus and is_condo_common_parts:
+        "Le detrazioni di cui al presente comma sono calcolate su un ammontare complessivo delle spese non superiore a euro 40.000 moltiplicato per il numero delle unita' immobiliari che compongono l'edificio"
+        return unit_count * €40_000
+    rule "117/2026, 372_cap_unit_reference" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_condo_common_parts:
+        "La detrazione di cui ai commi da 7 a 18 spetta anche per le spese documentate sostenute negli anni 2025, 2026 e 2027"
+        return €100_000
+    rule "117/2026, 372_cap_expired" if year >= 2028 and kind == BuildingBonusKind.Ecobonus:
+        "spetta anche per le spese documentate sostenute negli anni 2025, 2026 e 2027"
+        return €0
+    rule "117/2026, bonus_mobili_cap_expired" if kind == BuildingBonusKind.FurnitureBonus:
+        "Bonus mobili non previsto nel D.Lgs. 117/2026 per l'anno 2027"
+        return €0
+
+
+def ecobonus_max_detraction_cap(category: EcobonusCategory) -> Money:
+    """Art. 372 cc. 1-4: enacted maximum detraction caps by ecobonus intervention category."""
+    rule "117/2026, 372.1" if category == EcobonusCategory.GlobalEnergyUpgrade:
+        "fino a un valore massimo della detrazione di euro 100.000"
+        return €100_000
+    rule "117/2026, 372.2_3" if category == EcobonusCategory.EnvelopeOrSolarPanels:
+        "fino a un valore massimo della detrazione di euro 60.000"
+        return €60_000
+    rule "117/2026, 372.4" if category == EcobonusCategory.HeatingOrBiomass:
+        "fino a un valore massimo della detrazione di euro 30.000"
+        return €30_000
+    rule "117/2026, 372.11_detraction" if category == EcobonusCategory.CondoCommonParts:
+        "su un ammontare complessivo delle spese non superiore a euro 40.000 moltiplicato per il numero delle unita' immobiliari"
+        return €40_000
+
+
+def building_bonus_installments(year: Int, kind: BuildingBonusKind) -> Int:
+    """Arts. 17 c. 9, 371 c. 9, 372 c. 15: 10 equal annual installments."""
+    assume in_scope_2027(year)
+    rule "117/2026, 17_371_372_ten_installments":
+        "La detrazione e' ripartita in dieci quote annuali costanti e di pari importo"
+        return 10
+
+
+def building_bonus_total_detraction(
+    year: Int,
+    kind: BuildingBonusKind,
+    expense: Money,
+    is_main_home_owner: Bool,
+    is_fossil_boiler: Bool,
+    is_condo_common_parts: Bool,
+    unit_count: Int,
+) -> Money:
+    """Arts. 17, 371, 372, 373: total 10-year detraction on eligible capped expenditure."""
+    assume in_scope_2027(year)
+    assume expense >= €0 and unit_count >= 1
+    cap = building_bonus_expense_cap(year, kind, is_condo_common_parts, unit_count)
+    rate = building_bonus_rate(year, kind, is_main_home_owner, is_fossil_boiler)
+    return rate * min(expense, cap)
+
+
+def building_bonus_annual_installment(
+    year: Int,
+    kind: BuildingBonusKind,
+    expense: Money,
+    is_main_home_owner: Bool,
+    is_fossil_boiler: Bool,
+    is_condo_common_parts: Bool,
+    unit_count: Int,
+) -> Money:
+    """Annual installment (1/10 of total detraction)."""
+    assume in_scope_2027(year)
+    assume expense >= €0 and unit_count >= 1
+    total = building_bonus_total_detraction(
+        year, kind, expense, is_main_home_owner, is_fossil_boiler, is_condo_common_parts, unit_count
+    )
+    return total / building_bonus_installments(year, kind)
+
+
+# --- Z3 formal checks ---
+
+
+test main_home_rate_at_least_other_home(year: Int, kind: BuildingBonusKind, boiler: Bool):
+    assume in_scope_2027(year)
+    assert building_bonus_rate(year, kind, True, boiler) >= building_bonus_rate(year, kind, False, boiler)
+
+
+test fossil_boiler_gets_zero_in_2027(main_home: Bool):
+    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, main_home, True) == 0%
+    assert building_bonus_rate(2027, BuildingBonusKind.Ecobonus, main_home, True) == 0%
+
+
+test renovation_2027_step_down_and_2028_cap_drop(main_home: Bool):
+    """Enacted 2027 renovation is at most 36% up to €96,000; in 2028 cap halves to €48,000."""
+    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, main_home, False) <= 36%
+    assert building_bonus_expense_cap(2028, BuildingBonusKind.Renovation, False, 1) == €48_000
+
+
+test annual_installment_is_tenth(
+    year: Int,
+    kind: BuildingBonusKind,
+    expense: Money,
+    main_home: Bool,
+    boiler: Bool,
+    condo: Bool,
+    units: Int,
+):
+    assume in_scope_2027(year) and expense >= €0 and units >= 1
+    total = building_bonus_total_detraction(year, kind, expense, main_home, boiler, condo, units)
+    inst = building_bonus_annual_installment(year, kind, expense, main_home, boiler, condo, units)
+    assert 10 * inst == total
+
+
+# --- Hand-verified unit tests ---
+
+
+test "Art. 373 and Art. 17 building renovation 2027 vs 2028 vs 2034":
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €34_560
+    assert building_bonus_annual_installment(2027, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €3_456
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €100_000, False, False, False, 1) == €28_800
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €20_000, True, True, False, 1) == €0
+    assert building_bonus_total_detraction(2028, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €14_400
+    assert building_bonus_total_detraction(2034, BuildingBonusKind.Renovation, €100_000, False, False, False, 1) == €17_280
+
+
+test "Arts. 371, 372, and furniture bonus in 2027":
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Sismabonus, €200_000, False, False, True, 3) == €60_000
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Sismabonus, €100_000, True, False, False, 1) == €34_560
+    assert building_bonus_total_detraction(2028, BuildingBonusKind.Sismabonus, €100_000, True, False, False, 1) == €0
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Ecobonus, €150_000, False, False, True, 3) == €36_000
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Ecobonus, €50_000, True, False, False, 1) == €18_000
+    assert ecobonus_max_detraction_cap(EcobonusCategory.EnvelopeOrSolarPanels) == €60_000
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.FurnitureBonus, €5_000, True, False, False, 1) == €0

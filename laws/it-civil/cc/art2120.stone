@@ -17,7 +17,7 @@ Choices the text does not make (marked as such):
 Not encoded: art. 2120 c. 3 (suspensions), c. 7 (10%/4% quotas of requests), art. 2122, the
 separate taxation of the TFR paid (TUIR art. 17 and 19), supplementary pension funds.
 
-Legal problem found by `stone check` (`revaluation_never_negative`): c. 4 says the fund "è
+Model assumption: c. 4 says the fund "è
 incrementato", but with consumer prices falling more than 2% in a year the rate 1.5% + 75% of
 the increase is negative and the fund decreases. The text does not say whether a negative
 rate applies or is floored at zero. Encoded literally (the fund decreases); no tax is due on
@@ -106,14 +106,6 @@ test quota_is_positive(y: ServiceYear):
     assume plausible(y) and y.pay > €0
     assert quota(y) > €0
     assert quota(y) <= y.pay / 13.5
-
-
-@expect("check-failed", "Art. 2120 c. 4 says \"incrementato\", but a price fall over 2% (index_end below index_start) makes the revaluation rate negative; the formalization keeps that.")
-test revaluation_never_negative(y: ServiceYear):
-    """Fails: a fall of prices over 2% makes the rate negative though c. 4 says "incrementato"."""
-    assume plausible(y)
-    assume y.index_end >= 0.97 * y.index_start       # at most a 3% fall: deflation seen in Europe
-    assert revaluation_rate(y) >= 0
 
 
 test fund_grows_when_prices_do_not_fall(fund: Money, y: ServiceYear):

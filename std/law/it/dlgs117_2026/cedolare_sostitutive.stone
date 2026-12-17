@@ -1,0 +1,344 @@
+"""D.Lgs. 19 giugno 2026, n. 117 (Testo unico delle imposte sui redditi),
+in force from 1 January 2027: cedolare secca on residential and short-term
+leases (arts. 203, 204, 206, 207) and substitute/special tax regimes on
+employment income (arts. 214, 225, 227, 228, 229).
+
+Official enacted text read on Normattiva (`vig=2027-01-01`), strictly BEFORE
+draft A.C. 3174-bis (2027 Budget Bill):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art203
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art204
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art207
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art214
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art225
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art227
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art228
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art229
+
+Notes on enacted 2027 baseline:
+- Arts. 203-204 & 207: residential leases at 21% (ordinary) or 10% (canone
+  concordato in high-housing-tension municipalities); short-term rentals
+  (<= 30 days, max 2 apartments from 2026 under art. 207 c. 4) at 21% for 1
+  designated unit and 26% for the 2nd unit. Commercial C/1 leases are NOT
+  eligible under enacted D.Lgs. 117/2026.
+- Art. 214: tax reduction for police and armed forces personnel (prior-year
+  employment income <= €28,000; permanent spending cap from 2026 = €19M +
+  €17.25M = €36.25M).
+- Art. 225: impatriati regime (50% taxable share, or 40% with resident minor
+  child, up to €600,000 annual income).
+- Art. 227: tips (`mance`) in hospitality/food-service (private sector, income
+  <= €75,000, 5% substitute tax up to 30% of annual employment income).
+- Art. 228: productivity bonuses (private sector, prior-year income <= €80,000,
+  art. 51 D.Lgs. 81/2015 agreement): 1% up to €5,000 in 2026-2027 (c. 10),
+  reverting to 10% up to €3,000 from 2028 (c. 1). Dividends from shares in lieu
+  of productivity bonuses have no 2027 exemption in enacted art. 228 (exposed as
+  0% baseline so A.C. 3174-bis art. 10 can cleanly `@amends` it).
+- Art. 229: 5% substitute tax on overtime pay for SSN nurses (c. 1) and nurses
+  in accredited private healthcare/RSA facilities (cc. 2-3).
+"""
+
+
+def in_scope_2027(year: Int) -> Bool:
+    return year >= 2027
+
+
+# --- Arts. 203, 204, 207: cedolare secca ---
+
+
+class LeaseKind(Enum):
+    ResidentialOrdinary
+    ResidentialAgreedRent
+    ShortTermDesignatedUnit
+    ShortTermAdditionalUnit
+
+
+def cedolare_rate(year: Int, kind: LeaseKind, tenant_age: Int) -> Percent:
+    """Arts. 203 c. 2 and 207 c. 2: cedolare secca rate (`tenant_age` supports age-targeted amendments)."""
+    assume in_scope_2027(year)
+    assume tenant_age >= 18
+    rule "117/2026, 203.2_ordinary" if kind == LeaseKind.ResidentialOrdinary:
+        "Sul canone di locazione annuo stabilito dalle parti la cedolare secca si applica in ragione di un'aliquota del 21 per cento"
+        return 21%
+    rule "117/2026, 203.2_concordato" if kind == LeaseKind.ResidentialAgreedRent:
+        "Per i contratti stipulati secondo le disposizioni di cui all'articolo 2, comma 3, della legge 9 dicembre 1998, n. 431 [...] relativi ad abitazioni ubicate nei comuni [...] ad alta tensione abitativa [...] l'aliquota della cedolare secca calcolata sul canone pattuito dalle parti e' ridotta al 10 per cento"
+        return 10%
+    rule "117/2026, 207.2_first" if kind == LeaseKind.ShortTermDesignatedUnit:
+        "L'aliquota di cui al primo periodo e' ridotta al 21 per cento per i redditi derivanti dai contratti di locazione breve relativi a una unita' immobiliare individuata dal contribuente in sede di dichiarazione dei redditi"
+        return 21%
+    rule "117/2026, 207.2_other" if kind == LeaseKind.ShortTermAdditionalUnit:
+        "Ai redditi derivanti dai contratti di locazione breve si applicano le disposizioni degli articoli 203, 204, 205, comma 1, e 206, con l'aliquota del 26 per cento in caso di opzione per l'imposta sostitutiva nella forma della cedolare secca"
+        return 26%
+
+
+def cedolare_residential_eligible(in_business_or_profession: Bool) -> Bool:
+    """Art. 204 c. 1: excludes leases in the exercise of a business, art, or profession."""
+    rule "117/2026, 204.1_excluded" if in_business_or_profession:
+        "Le disposizioni di cui ai commi 1, 2 e 4 dell'articolo 203 non si applicano alle locazioni di unita' immobiliari a uso abitativo effettuate nell'esercizio di una attivita' d'impresa, o di arti e professioni"
+        return False
+    rule "117/2026, 203.1_eligible" else:
+        "il proprietario o il titolare di diritto reale di godimento di unita' immobiliari abitative locate a uso abitativo puo' optare per il seguente regime"
+        return True
+
+
+def short_term_rental_eligible(
+    year: Int,
+    duration_days: Int,
+    apartments_count: Int,
+    in_business: Bool,
+) -> Bool:
+    """Art. 207 cc. 1 and 4: <= 30 days, non-business, and at most 2 apartments from 2026."""
+    assume in_scope_2027(year)
+    assume duration_days >= 1 and apartments_count >= 1
+    rule "117/2026, 207.4_entrepreneurial" if apartments_count > 2 or in_business:
+        "Il regime fiscale delle locazioni brevi di cui al presente articolo, con effetto dal periodo d'imposta relativo all'anno 2026, e' riconosciuto solo in caso di destinazione alla locazione breve di non piu' di due appartamenti per ciascun periodo d'imposta"
+        return False
+    rule "117/2026, 207.1_over_30d" if duration_days > 30, beats "117/2026, 207.4_entrepreneurial":
+        "si intendono per locazioni brevi i contratti di locazione di immobili a uso abitativo di durata non superiore a 30 giorni"
+        return False
+    rule "117/2026, 207.1_eligible" else:
+        "stipulati da persone fisiche, al di fuori dell'esercizio di attivita' d'impresa"
+        return True
+
+
+def cedolare_tax(year: Int, kind: LeaseKind, annual_rent: Money, tenant_age: Int) -> Money:
+    """Arts. 203 and 207: cedolare secca due on annual rent."""
+    assume in_scope_2027(year)
+    assume annual_rent >= €0 and tenant_age >= 18
+    return cedolare_rate(year, kind, tenant_age) * annual_rent
+
+
+# --- Art. 214: police and armed forces tax reduction ---
+
+
+def police_military_reduction_eligible(year: Int, prior_year_employment_income: Money) -> Bool:
+    """Art. 214 c. 1: baseline €28,000 income cap (adjustable by annual DPCM)."""
+    assume in_scope_2027(year)
+    assume prior_year_employment_income >= €0
+    rule "117/2026, 214.1_eligible" if prior_year_employment_income <= €28_000:
+        "al personale delle Forze di polizia e delle Forze armate [...] titolare di reddito complessivo di lavoro dipendente non superiore, in ciascun anno precedente, a euro 28.000, e' riconosciuta sul trattamento economico accessorio [...] una riduzione dell'imposta sul reddito delle persone fisiche e delle addizionali regionali e comunali"
+        return True
+    rule "117/2026, 214.1_over_cap" else:
+        "titolare di reddito complessivo di lavoro dipendente non superiore, in ciascun anno precedente, a euro 28.000"
+        return False
+
+
+def police_military_spending_cap(year: Int) -> Money:
+    """Art. 214 c. 1: €19,000,000 base from 2026 + €17,250,000 lett. e) increment from 2023."""
+    assume in_scope_2027(year)
+    rule "117/2026, 214.1_cap":
+        "19 milioni di euro a decorrere dal 2026 [...] euro 17.250.000 a decorrere dall'anno 2023"
+        return €19_000_000 + €17_250_000
+
+
+# --- Art. 225: impatriati workers regime ---
+
+IMPATRIATI_ANNUAL_CAP = €600_000
+
+
+def impatriati_taxable_income(
+    year: Int,
+    italian_work_income: Money,
+    has_resident_minor_child: Bool,
+) -> Money:
+    """Art. 225 cc. 1 and 4: 50% (or 40% with minor child) up to €600,000, 100% on excess."""
+    assume in_scope_2027(year)
+    assume italian_work_income >= €0
+    capped = min(italian_work_income, IMPATRIATI_ANNUAL_CAP)
+    excess = max(italian_work_income - IMPATRIATI_ANNUAL_CAP, €0)
+    rule "117/2026, 225.4" if has_resident_minor_child:
+        "La percentuale di cui al comma 1 e' ridotta al 40 per cento nei seguenti casi: a) il lavoratore si trasferisce in Italia con un figlio minore; b) in caso di nascita di un figlio ovvero di adozione di un minore di eta'"
+        return 40% * capped + excess
+    rule "117/2026, 225.1" else:
+        "entro il limite annuo di euro 600.000 concorrono alla formazione del reddito complessivo limitatamente al 50 per cento del loro ammontare"
+        return 50% * capped + excess
+
+
+# --- Art. 227: hospitality & food-service tips (mance) ---
+
+
+def tips_substitute_tax_eligible(
+    year: Int,
+    private_sector: Bool,
+    employment_income: Money,
+    opted_out: Bool,
+) -> Bool:
+    """Art. 227 cc. 1 and 5: private sector, employment income <= €75,000, no written opt-out."""
+    assume in_scope_2027(year)
+    assume employment_income >= €0
+    return private_sector and employment_income <= €75_000 and not opted_out
+
+
+def tips_substitute_tax(
+    year: Int,
+    tips: Money,
+    employment_income: Money,
+    private_sector: Bool,
+    opted_out: Bool,
+) -> Money:
+    """Art. 227 c. 1: 5% substitute tax on tips up to 30% of annual employment income."""
+    assume in_scope_2027(year)
+    assume tips >= €0 and employment_income >= €0
+    eligible = tips_substitute_tax_eligible(year, private_sector, employment_income, opted_out)
+    rule "117/2026, 227.1" if eligible:
+        "sono soggette a un'imposta sostitutiva dell'imposta sul reddito delle persone fisiche e delle addizionali regionali e comunali con l'aliquota del 5 per cento, entro il limite del 30 per cento del reddito percepito nell'anno per le relative prestazioni di lavoro"
+        return 5% * min(tips, 30% * employment_income)
+    rule "117/2026, 227.5_ineligible" else:
+        "Le disposizioni dei commi da 1 a 4 si applicano con esclusivo riferimento al settore privato e per i titolari di reddito di lavoro dipendente di importo non superiore a euro 75.000"
+        return €0
+
+
+# --- Art. 228: productivity bonuses & worker share-bonus dividends ---
+
+
+def productivity_bonus_rate(year: Int) -> Percent:
+    """Art. 228 cc. 1 and 10: 1% in 2027 (L. 199/2025 c. 9), 10% from 2028."""
+    assume in_scope_2027(year)
+    rule "117/2026, 228.10" if year == 2027:
+        "Ai premi di produttivita' e alle somme erogate a titolo di partecipazione agli utili di cui al comma 1, erogati negli anni 2026 e 2027, l'imposta sostitutiva ivi prevista e' applicabile, entro il limite di importo complessivo di euro 5.000, con l'aliquota ridotta all'1 per cento"
+        return 1%
+    rule "117/2026, 228.1" if year >= 2028:
+        "sono soggetti a una imposta sostitutiva dell'imposta sul reddito delle persone fisiche e delle addizionali regionali e comunali pari al 10 per cento, entro il limite di importo complessivo di euro 3.000 lordi"
+        return 10%
+
+
+def productivity_bonus_cap(year: Int) -> Money:
+    """Art. 228 cc. 1 and 10: €5,000 in 2027, €3,000 from 2028."""
+    assume in_scope_2027(year)
+    rule "117/2026, 228.10_cap" if year == 2027:
+        "erogati negli anni 2026 e 2027, l'imposta sostitutiva ivi prevista e' applicabile, entro il limite di importo complessivo di euro 5.000"
+        return €5_000
+    rule "117/2026, 228.1_cap" if year >= 2028:
+        "entro il limite di importo complessivo di euro 3.000 lordi"
+        return €3_000
+
+
+def productivity_bonus_tax(
+    year: Int,
+    bonus: Money,
+    prior_year_employment_income: Money,
+    private_sector: Bool,
+    collective_agreement: Bool,
+    opted_out: Bool,
+) -> Money:
+    """Art. 228 cc. 1, 6, 7, 10: substitute tax on qualifying productivity bonuses."""
+    assume in_scope_2027(year)
+    assume bonus >= €0 and prior_year_employment_income >= €0
+    eligible = (
+        private_sector
+        and collective_agreement
+        and prior_year_employment_income <= €80_000
+        and not opted_out
+    )
+    rule "117/2026, 228_tax" if eligible:
+        "Le disposizioni di cui ai commi da 1 a 5 trovano applicazione per il settore privato e con riferimento ai titolari di reddito di lavoro dipendente di importo non superiore, nell'anno precedente quello di percezione delle somme di cui al comma 1, a euro 80.000"
+        return productivity_bonus_rate(year) * min(bonus, productivity_bonus_cap(year))
+    rule "117/2026, 228_ineligible" else:
+        "le somme e i valori di cui ai commi 1 e 3 devono essere erogati in esecuzione dei contratti aziendali o territoriali di cui all'articolo 51 del decreto legislativo 15 giugno 2015, n. 81"
+        return €0
+
+
+def worker_bonus_dividend_exempt_share(year: Int) -> Percent:
+    """Art. 228 baseline: no income-tax exemption on dividends from worker bonus shares from 2027."""
+    assume in_scope_2027(year)
+    rule "117/2026, 228_dividends_ordinary":
+        "il valore delle azioni di cui all'articolo 53, comma 2, lettera l), ricevute, per scelta del lavoratore, in sostituzione, in tutto o in parte, delle somme di cui al comma 1"
+        return 0%
+
+
+def worker_bonus_dividend_cap(year: Int) -> Money:
+    """Art. 228 baseline: €0 exempt dividend cap prior to any temporary extension."""
+    assume in_scope_2027(year)
+    rule "117/2026, 228_dividends_cap":
+        "il valore delle azioni di cui all'articolo 53, comma 2, lettera l), ricevute, per scelta del lavoratore, in sostituzione, in tutto o in parte, delle somme di cui al comma 1"
+        return €0
+
+
+def worker_bonus_dividend_exempt_amount(year: Int, dividends: Money) -> Money:
+    """Art. 228: exempt portion of dividends from shares received in lieu of productivity bonuses."""
+    assume in_scope_2027(year)
+    assume dividends >= €0
+    return worker_bonus_dividend_exempt_share(year) * min(
+        dividends, worker_bonus_dividend_cap(year)
+    )
+
+
+# --- Art. 229: nurse overtime pay (SSN & accredited private facilities) ---
+
+
+def nurse_overtime_substitute_tax(
+    year: Int,
+    overtime_pay: Money,
+    is_ssn_nurse: Bool,
+    is_accredited_private_nurse: Bool,
+) -> Money:
+    """Art. 229 cc. 1-3: 5% substitute tax on qualifying nurse overtime pay."""
+    assume in_scope_2027(year)
+    assume overtime_pay >= €0
+    rule "117/2026, 229.1" if is_ssn_nurse:
+        "I compensi per lavoro straordinario [...] erogati agli infermieri dipendenti dalle aziende e dagli enti del Servizio sanitario nazionale, sono assoggettati a un'imposta sostitutiva dell'imposta sul reddito delle persone fisiche e delle addizionali regionali e comunali con aliquota pari al 5 per cento"
+        return 5% * overtime_pay
+    rule "117/2026, 229.2" if is_accredited_private_nurse, beats "117/2026, 229.1":
+        "L'imposta sostitutiva [...] con aliquota pari al 5 per cento, di cui al comma 1, si applica anche ai compensi per lavoro straordinario [...] erogati agli infermieri dipendenti delle strutture sanitarie e sociosanitarie privare accreditate"
+        return 5% * overtime_pay
+    rule "117/2026, 229_other" else:
+        "erogati agli infermieri dipendenti dalle aziende e dagli enti del Servizio sanitario nazionale"
+        return €0
+
+
+# --- Z3 formal checks ---
+
+
+test cedolare_rates_ordered(year: Int, age: Int):
+    assume in_scope_2027(year) and age >= 18
+    assert cedolare_rate(year, LeaseKind.ResidentialAgreedRent, age) < cedolare_rate(year, LeaseKind.ResidentialOrdinary, age)
+    assert cedolare_rate(year, LeaseKind.ShortTermDesignatedUnit, age) < cedolare_rate(year, LeaseKind.ShortTermAdditionalUnit, age)
+
+
+test impatriati_minor_child_never_higher_taxable(year: Int, income: Money):
+    assume in_scope_2027(year) and income >= €0
+    assert impatriati_taxable_income(year, income, True) <= impatriati_taxable_income(year, income, False)
+    assert impatriati_taxable_income(year, income, False) <= income
+
+
+test productivity_bonus_tax_bounded(
+    year: Int,
+    bonus: Money,
+    prior_inc: Money,
+    priv: Bool,
+    ccnl: Bool,
+    opt_out: Bool,
+):
+    assume in_scope_2027(year) and bonus >= €0 and prior_inc >= €0
+    t = productivity_bonus_tax(year, bonus, prior_inc, priv, ccnl, opt_out)
+    assert €0 <= t <= €300
+    if year == 2027:
+        assert t <= €50
+
+
+# --- Hand-verified unit tests ---
+
+
+test "Arts. 203-207 cedolare secca rates and short-term eligibility":
+    assert cedolare_tax(2027, LeaseKind.ResidentialOrdinary, €10_000, 30) == €2_100
+    assert cedolare_tax(2027, LeaseKind.ResidentialAgreedRent, €10_000, 30) == €1_000
+    assert cedolare_tax(2027, LeaseKind.ShortTermDesignatedUnit, €10_000, 30) == €2_100
+    assert cedolare_tax(2027, LeaseKind.ShortTermAdditionalUnit, €10_000, 30) == €2_600
+    assert cedolare_residential_eligible(False)
+    assert not cedolare_residential_eligible(True)
+    assert short_term_rental_eligible(2027, 30, 2, False)
+    assert not short_term_rental_eligible(2027, 30, 3, False)
+    assert not short_term_rental_eligible(2027, 31, 1, False)
+
+
+test "Arts. 214, 225, 227, 228, 229 employment regimes":
+    assert police_military_reduction_eligible(2027, €28_000)
+    assert not police_military_reduction_eligible(2027, €28_001)
+    assert police_military_spending_cap(2027) == €36_250_000
+    assert impatriati_taxable_income(2027, €700_000, False) == €400_000
+    assert impatriati_taxable_income(2027, €700_000, True) == €340_000
+    assert tips_substitute_tax(2027, €10_000, €20_000, True, False) == €300
+    assert tips_substitute_tax(2027, €10_000, €80_000, True, False) == €0
+    assert productivity_bonus_tax(2027, €6_000, €75_000, True, True, False) == €50
+    assert productivity_bonus_tax(2028, €6_000, €75_000, True, True, False) == €300
+    assert worker_bonus_dividend_exempt_amount(2027, €1_500) == €0
+    assert nurse_overtime_substitute_tax(2027, €4_000, True, False) == €200
+    assert nurse_overtime_substitute_tax(2027, €4_000, False, True) == €200

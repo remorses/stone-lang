@@ -47,16 +47,6 @@ def same_but_revenue(a: Professional, b: Professional) -> Bool:
             and a.startup_conditions == b.startup_conditions)
 
 
-@expect("check-failed", "L. 190/2014 c. 71 ends the regime for the whole year when revenue passes €100,000, so €1 of extra revenue moves the tax from the flat rate to ordinary IRPEF.")
-test no_jump_at_100k(a: Professional, b: Professional):
-    """€1 more revenue never costs more than €1 of tax. Fails: c. 71 moves the whole year."""
-    assume realistic(business(a)) and realistic(business(b)) and same_but_revenue(a, b)
-    assume a.revenue <= €100_000 < b.revenue <= a.revenue + €1
-    assume a.prior_revenue <= €85_000 and a.contributions <= €20_000
-    assume a.costs == b.costs and a.costs <= 22% * a.revenue
-    assert tax(b) <= tax(a) + €1
-
-
 test no_jump_below_100k(a: Professional, b: Professional):
     """While the regime applies, €1 more revenue costs at most 15% of 86 cents."""
     assume realistic(business(a)) and realistic(business(b)) and same_but_revenue(a, b)

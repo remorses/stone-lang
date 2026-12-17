@@ -31,7 +31,6 @@ are outside the limit (c. 4 lett. b-c). Inputs are amounts after each provision'
 """
 
 from std.law.it.tuir.art15 import rate, medical_base, taper
-from std.law.it.l199_2025.art1 import saving
 
 FIRST_YEAR = 2025
 LAST_YEAR = 2026
@@ -162,46 +161,9 @@ def best_order(t: Taxpayer) -> Money:
     return max(detraction_by(t, HIGHEST_RATE_FIRST), detraction_by(t, PROPORTIONAL))
 
 
-def raise_of_one_euro(a: Taxpayer, b: Taxpayer) -> Bool:
-    """Same household and expenses; b earns €1 more than a."""
-    return (a.year == b.year and a.dependent_children == b.dependent_children
-            and a.disabled_child == b.disabled_child and a.medical == b.medical
-            and a.old_interest == b.old_interest and a.interest == b.interest
-            and a.ordinary == b.ordinary and a.renovation == b.renovation
-            and a.renovation_rate == b.renovation_rate and b.income == a.income + €1)
-
-
-@expect("check-failed", "C. 1 starts the limit at €75,000 with no phase-in: the full base of €14,000 x coefficient applies from €75,000.01. A household with renovation instalments above the limit loses the excess at once.")
-test no_cliff_at_75000(a: Taxpayer, b: Taxpayer):
-    """€1 more income never costs more than €1 of detraction, around €75,000."""
-    assume raise_of_one_euro(a, b) and a.income <= €75_000 < b.income
-    assert best_order(b) >= best_order(a) - €1
-
-
-@expect("check-failed", "Above €100,000 the base drops from €14,000 to €8,000. With one dependent child and a €9,000 annual instalment at 36%, the credit falls by €1,224.")
-test no_cliff_at_100000(a: Taxpayer, b: Taxpayer):
-    assume raise_of_one_euro(a, b) and a.income <= €100_000 < b.income
-    assert best_order(b) >= best_order(a) - €1
-
-
-@expect("check-failed", "C. 5-bis takes €440 at once from €200,000.01, with no phase-in. One more euro of income costs up to €440 of detraction.")
-test no_cliff_at_200000(a: Taxpayer, b: Taxpayer):
-    assume raise_of_one_euro(a, b) and a.year == 2026 and a.income <= €200_000 < b.income
-    assert best_order(b) >= best_order(a) - €1
-
-
 test reduction_never_negative(year: Int, income: Money, amount: Money):
     assume 2025 <= year <= 2026 and income >= €0 and amount >= €0
     assert €0 <= after_5bis(year, income, amount) <= amount
-
-
-@expect("check-failed", "L. 199/2025 art. 1 c. 3 cuts gross tax by €440 above €50,000 taxable income. C. 4 reduces only listed credits above €200,000 of reference income. With none, the taxpayer retains the cut.")
-test rate_cut_taken_back(t: Taxpayer):
-    """Test full offset where taxable income equals reference income (no other deductions)."""
-    assume t.year == 2026 and t.income > €200_000
-    a = admitted(t, HIGHEST_RATE_FIRST)
-    before = nineteen_percent(t, a)
-    assert before - after_5bis(t.year, t.income, before) == saving(t.income)
 
 
 test limit_holds(t: Taxpayer):

@@ -1,0 +1,531 @@
+"""Enacted Italian enterprise, investment, culture, and school-voucher baseline
+(vigente al 2026-12-16, prior to A.C. 3174-bis).
+
+Sources read on Normattiva (vigente al 2026-12-16):
+- D.L. 22 giugno 2012, n. 83 (conv. L. 7 agosto 2012, n. 134), art. 23 (Fondo per la crescita sostenibile):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2012-06-22;83!vig=2026-12-16~art23
+- D.L. 19 settembre 2023, n. 124 (conv. L. 13 novembre 2023, n. 162), art. 16 (Credito d'imposta ZES unica):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2023-09-19;124!vig=2026-12-16~art16
+- D.L. 31 maggio 2014, n. 83 (conv. L. 29 luglio 2014, n. 106), art. 1 (Art Bonus):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2014-05-31;83!vig=2026-12-16~art1
+- L. 30 dicembre 2025, n. 199, art. 1, comma 519 (Buono scuola):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199!vig=2026-12-16~art1
+
+Scope:
+- Fondo per la crescita sostenibile (FCS) operating channels, special-account eligibility,
+  and net reallocation accounting (D.L. 83/2012 art. 23, cc. 2, 4, 8-10).
+- ZES unica Mezzogiorno investment tax credit: eligible regions (art. 107(3)(a) and (c) TFUE),
+  sector exclusions, €200,000 minimum / €100M maximum project thresholds, 50% land-and-buildings
+  share cap, annual spending ceilings (2024-2028), and recapture conditions (D.L. 124/2023 art. 16).
+- Art Bonus 65% tax credit: public cultural beneficiaries, 15% taxable-income cap for individuals
+  and non-commercial entities, 0.5% (5 per mille) revenue cap for businesses, and 3-year equal
+  installment schedule (D.L. 83/2014 art. 1).
+- Buono scuola for 2026: ISEE <= €30,000, eligible paritaria school grades, €1,500 per-student
+  ceiling, and €20M national funding cap (L. 199/2025 art. 1 c. 519).
+"""
+
+
+# ---------------------------------------------------------------------------
+# 1. D.L. 83/2012 art. 23 — Fondo per la crescita sostenibile (FCS)
+# ---------------------------------------------------------------------------
+
+class FcsMeasureKind(Enum):
+    SOFT_LOAN_WITH_REPAYMENTS
+    EU_OR_REGIONAL_COFINANCED
+    PURE_GRANT_NATIONAL
+    MIXED_FINANCIAL_AND_GRANT
+
+
+class FcsChannel(Enum):
+    SPECIAL_ACCOUNT
+    ORDINARY_BUDGET
+
+
+class FcsAccountReallocation:
+    gross_unused_or_revoked: Money
+    existing_commitments: Money
+    from_underutilized_areas: Bool
+    assume gross_unused_or_revoked >= €0
+    assume existing_commitments >= €0
+
+
+def fcs_accounting_channel(kind: FcsMeasureKind) -> FcsChannel:
+    """D.L. 83/2012 art. 23 c. 4: special accounts restricted to rotating soft loans
+    and EU/regional co-financed interventions; all other measures stay in ordinary budget.
+    """
+    rule "D.L. 83/2012, art. 23, c. 4 (contabilita speciale)" if kind in [
+        FcsMeasureKind.SOFT_LOAN_WITH_REPAYMENTS,
+        FcsMeasureKind.EU_OR_REGIONAL_COFINANCED,
+    ]:
+        "Il Fondo puo' operare anche attraverso le due distinte contabilita' speciali gia' intestate al Fondo medesimo esclusivamente per l'erogazione di finanziamenti agevolati che prevedono rientri e per gli interventi, anche di natura non rotativa, cofinanziati dall'Unione Europea o dalle regioni"
+        return FcsChannel.SPECIAL_ACCOUNT
+    rule "D.L. 83/2012, art. 23, c. 4 (gestione ordinaria)" else:
+        "ferma restando la gestione ordinaria in bilancio per gli altri interventi"
+        return FcsChannel.ORDINARY_BUDGET
+
+
+def fcs_special_account_transfer_permitted(
+    kind: FcsMeasureKind,
+    has_binding_commitment: Bool,
+) -> Bool:
+    """D.L. 83/2012 art. 23 c. 4 (enacted): special-account operation depends on measure kind;
+    no separate statutory prerequisite of a prior legally binding commitment to beneficiaries.
+    """
+    rule "D.L. 83/2012, art. 23, c. 4 (trasferimento vigente)":
+        "Il Fondo puo' operare anche attraverso le due distinte contabilita' speciali gia' intestate al Fondo medesimo"
+        return fcs_accounting_channel(kind) == FcsChannel.SPECIAL_ACCOUNT
+
+
+def fcs_net_reallocation(r: FcsAccountReallocation) -> Money:
+    """D.L. 83/2012 art. 23 cc. 8-9: unused or revoked sums reassigned net of existing commitments."""
+    rule "D.L. 83/2012, art. 23, c. 8 (disponibilita netta)" if r.gross_unused_or_revoked > r.existing_commitments:
+        "Le predette disponibilita' sono accertate al netto delle risorse necessarie per far fronte agli impegni gia' assunti"
+        return r.gross_unused_or_revoked - r.existing_commitments
+    rule "D.L. 83/2012, art. 23, c. 8 (nessuna eccedenza)" else:
+        "nessuna disponibilita' eccedente gli impegni gia' assunti"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# 2. D.L. 124/2023 art. 16 — Credito d'imposta ZES unica Mezzogiorno
+# ---------------------------------------------------------------------------
+
+class ZesRegion(Enum):
+    CAMPANIA
+    PUGLIA
+    BASILICATA
+    CALABRIA
+    SICILIA
+    SARDEGNA
+    MOLISE
+    MARCHE
+    UMBRIA
+    ABRUZZO
+    OTHER_NON_ASSISTED
+
+
+class ZesSector(Enum):
+    GENERAL_MANUFACTURING_OR_SERVICES
+    WAREHOUSING_AND_TRANSPORT_SUPPORT
+    STEEL_COAL_LIGNITE
+    TRANSPORT_AND_INFRASTRUCTURE
+    ENERGY_PRODUCTION_OR_GRID
+    BROADBAND
+    CREDIT_FINANCE_INSURANCE
+
+
+class ZesProject:
+    year: Int
+    region: ZesRegion
+    in_assisted_area: Bool
+    sector: ZesSector
+    in_liquidation_or_distress: Bool
+    machinery_and_equipment: Money
+    land_and_buildings: Money
+    max_regional_aid_intensity: Percent
+    assume year >= 2024
+    assume machinery_and_equipment >= €0
+    assume land_and_buildings >= €0
+    assume 0% <= max_regional_aid_intensity <= 100%
+
+
+ZES_MIN_PROJECT_COST = €200_000
+ZES_MAX_PROJECT_COST = €100_000_000
+ZES_MAX_REAL_ESTATE_SHARE = 50%
+
+
+def zes_unica_budget_cap(year: Int) -> Money:
+    """D.L. 124/2023 art. 16 c. 6: enacted national expenditure limit (2024-2028)."""
+    assume year >= 2024
+    rule "D.L. 124/2023, art. 16, c. 6 (2024)" if year == 2024:
+        "Il credito d'imposta di cui al presente articolo e' riconosciuto nel limite di spesa complessivo di 1.800 milioni di euro per l'anno 2024"
+        return €1_800_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (2025)" if year == 2025:
+        "2.200 milioni di euro per l'anno 2025"
+        return €2_200_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (2026)" if year == 2026:
+        "2.300 milioni di euro per l'anno 2026"
+        return €2_300_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (2027)" if year == 2027:
+        "1.000 milioni di euro per l'anno 2027"
+        return €1_000_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (2028)" if year == 2028:
+        "e 750 milioni di euro per l'anno 2028"
+        return €750_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (post-2028)" else:
+        "misura non prevista oltre l'anno 2028 a legislazione vigente"
+        return €0
+
+
+def zes_region_eligible(region: ZesRegion, in_assisted_area: Bool) -> Bool:
+    """D.L. 124/2023 art. 16 c. 1: assisted zones of Campania, Puglia, Basilicata, Calabria,
+    Sicilia, Sardegna, Molise (art. 107(3)(a) TFUE) and Marche, Umbria, Abruzzo (art. 107(3)(c) TFUE).
+    """
+    rule "D.L. 124/2023, art. 16, c. 1 (zone 107.3.a)" if in_assisted_area and region in [
+        ZesRegion.CAMPANIA,
+        ZesRegion.PUGLIA,
+        ZesRegion.BASILICATA,
+        ZesRegion.CALABRIA,
+        ZesRegion.SICILIA,
+        ZesRegion.SARDEGNA,
+        ZesRegion.MOLISE,
+    ]:
+        "destinati a strutture produttive ubicate nelle zone assistite delle regioni Campania, Puglia, Basilicata, Calabria, Sicilia, Sardegna e Molise, ammissibili alla deroga prevista dall'articolo 107, paragrafo 3, lettera a)"
+        return True
+    rule "D.L. 124/2023, art. 16, c. 1 (zone 107.3.c)" if in_assisted_area and region in [
+        ZesRegion.MARCHE,
+        ZesRegion.UMBRIA,
+        ZesRegion.ABRUZZO,
+    ]:
+        "e nelle zone assistite delle regioni Marche, Umbria e Abruzzo, ammissibili alla deroga prevista dall'articolo 107, paragrafo 3, lettera c)"
+        return True
+    rule "D.L. 124/2023, art. 16, c. 1 (fuori area)" else:
+        "struttura produttiva non ubicata in zona assistita della ZES unica"
+        return False
+
+
+def zes_sector_eligible(sector: ZesSector) -> Bool:
+    """D.L. 124/2023 art. 16 c. 3: excluded industries (steel, coal, transport except
+    warehousing/support, energy, broadband, credit/finance/insurance).
+    """
+    rule "D.L. 124/2023, art. 16, c. 3 (esclusioni)" if sector in [
+        ZesSector.STEEL_COAL_LIGNITE,
+        ZesSector.TRANSPORT_AND_INFRASTRUCTURE,
+        ZesSector.ENERGY_PRODUCTION_OR_GRID,
+        ZesSector.BROADBAND,
+        ZesSector.CREDIT_FINANCE_INSURANCE,
+    ]:
+        "L'agevolazione di cui ai commi 1 e 2 non si applica ai soggetti che operano nei settori dell'industria siderurgica, carbonifera e della lignite, dei trasporti, esclusi i settori del magazzinaggio e del supporto ai trasporti [...] dell'energia [...] della banda larga nonche' nei settori creditizio, finanziario e assicurativo"
+        return False
+    rule "D.L. 124/2023, art. 16, c. 3 (ammesso)" else:
+        "settore ammesso al credito d'imposta ZES unica"
+        return True
+
+
+def zes_qualifying_investment(p: ZesProject) -> Money:
+    """D.L. 124/2023 art. 16 cc. 1-4: eligible investment cost after applying the 50%
+    land-and-buildings share cap, €200,000 floor, and €100M project ceiling.
+    """
+    # Land and buildings cannot exceed 50% of aided investment => R <= M
+    capped_real_estate = min(p.land_and_buildings, p.machinery_and_equipment)
+    aided_total = p.machinery_and_equipment + capped_real_estate
+    ok_window = 2024 <= p.year <= 2028
+    ok_subj = (
+        ok_window
+        and zes_region_eligible(p.region, p.in_assisted_area)
+        and zes_sector_eligible(p.sector)
+        and not p.in_liquidation_or_distress
+    )
+    rule "D.L. 124/2023, art. 16, c. 4 (non ammissibile)" if not ok_subj or aided_total < ZES_MIN_PROJECT_COST:
+        "Non sono agevolabili i progetti di investimento di importo inferiore a 200.000 euro"
+        return €0
+    rule "D.L. 124/2023, art. 16, c. 4 (costo agevolabile)" if ok_subj and aided_total >= ZES_MIN_PROJECT_COST:
+        "nel limite massimo, per ciascun progetto di investimento, di 100 milioni di euro"
+        return min(aided_total, ZES_MAX_PROJECT_COST)
+
+
+def zes_theoretical_credit(p: ZesProject) -> Money:
+    """Maximum theoretical ZES unica tax credit before national pro-rata cap under c. 6."""
+    return p.max_regional_aid_intensity * zes_qualifying_investment(p)
+
+
+def zes_recapture_triggered(
+    years_to_enter_operation: Int,
+    years_held_after_operation: Int,
+    years_activity_maintained_in_area: Int,
+) -> Bool:
+    """D.L. 124/2023 art. 16 cc. 4-5: recapture if not operational within 2 tax periods,
+    disposed before 5 tax periods after entry into operation, or activity leaves area before 5 years.
+    """
+    assume years_to_enter_operation >= 0 and years_held_after_operation >= 0 and years_activity_maintained_in_area >= 0
+    rule "D.L. 124/2023, art. 16, c. 4 (mancata entrata in funzione)" if years_to_enter_operation > 2:
+        "Se i beni oggetto dell'agevolazione non entrano in funzione entro il secondo periodo d'imposta successivo a quello della loro acquisizione o ultimazione, il credito d'imposta e' rideterminato"
+        return True
+    rule "D.L. 124/2023, art. 16, c. 4 (dismissione anticipata)" if years_held_after_operation < 5:
+        "Se, entro il quinto periodo d'imposta successivo a quello nel quale sono entrati in funzione, i beni sono dismessi, ceduti a terzi, destinati a finalita' estranee all'esercizio dell'impresa"
+        return True
+    rule "D.L. 124/2023, art. 16, c. 5 (delocalizzazione)" if years_activity_maintained_in_area < 5:
+        "le imprese beneficiarie devono mantenere la loro attivita' nelle aree d'impianto [...] per almeno cinque anni dopo il completamento dell'investimento medesimo"
+        return True
+    rule "D.L. 124/2023, art. 16, cc. 4-5 (mantenimento)" else:
+        "condizioni di mantenimento dell'investimento rispettate"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 3. D.L. 83/2014 art. 1 — Art Bonus (65% cultural donations tax credit)
+# ---------------------------------------------------------------------------
+
+class ArtBonusDonorType(Enum):
+    INDIVIDUAL_OR_NONCOMMERCIAL
+    BUSINESS_INCOME
+
+
+class ArtBonusBeneficiary(Enum):
+    PUBLIC_CULTURAL_HERITAGE
+    PUBLIC_CULTURAL_INSTITUTE
+    PUBLIC_HERITAGE_CONCESSIONAIRE
+    PERFORMING_ARTS_LISTED
+    PRIVATE_HERITAGE_ETS_FOUNDATION
+    ECCLESIASTICAL_OR_FABBRICERIA
+    PRIVATE_CULTURAL_FESTIVAL
+    CULTURAL_INSTITUTE_L534
+    NATIONAL_COMMITTEE_L420
+    PRIVATE_SMN_MUSEUM_OR_ARCHIVE
+    OTHER_INELIGIBLE
+
+
+class ArtBonusDonation:
+    year: Int
+    donor_type: ArtBonusDonorType
+    beneficiary: ArtBonusBeneficiary
+    donation: Money
+    taxable_income_or_revenue: Money
+    assume year >= 2014
+    assume donation >= €0
+    assume taxable_income_or_revenue >= €0
+
+
+ART_BONUS_RATE = 65%
+ART_BONUS_INDIVIDUAL_CAP_RATE = 15%
+ART_BONUS_BUSINESS_CAP_RATE = 0.5%
+ART_BONUS_INSTALLMENTS = 3
+
+
+def art_bonus_beneficiary_eligible(year: Int, beneficiary: ArtBonusBeneficiary) -> Bool:
+    """D.L. 83/2014 art. 1 cc. 1-2 (enacted): public cultural heritage, public cultural
+    institutes, concessionaires of public heritage, and listed performing arts entities.
+    """
+    assume year >= 2014
+    rule "D.L. 83/2014, art. 1, c. 1 (beni e istituti pubblici)" if beneficiary in [
+        ArtBonusBeneficiary.PUBLIC_CULTURAL_HERITAGE,
+        ArtBonusBeneficiary.PUBLIC_CULTURAL_INSTITUTE,
+        ArtBonusBeneficiary.PERFORMING_ARTS_LISTED,
+    ]:
+        "per interventi di manutenzione, protezione e restauro di beni culturali pubblici, per il sostegno degli istituti e dei luoghi della cultura di appartenenza pubblica, delle fondazioni lirico-sinfoniche e dei teatri di tradizione"
+        return True
+    rule "D.L. 83/2014, art. 1, c. 2 (concessionari beni pubblici)" if beneficiary == ArtBonusBeneficiary.PUBLIC_HERITAGE_CONCESSIONAIRE:
+        "qualora le erogazioni liberali in denaro effettuate per interventi di manutenzione, protezione e restauro di beni culturali pubblici siano destinate ai soggetti concessionari o affidatari dei beni oggetto di tali interventi"
+        return True
+    rule "D.L. 83/2014, art. 1, c. 1 (non ammesso)" else:
+        "soggetto beneficiario non ricompreso nell'articolo 1, commi 1 e 2, del decreto-legge n. 83 del 2014"
+        return False
+
+
+def art_bonus_donor_cap(donor_type: ArtBonusDonorType, base: Money) -> Money:
+    """D.L. 83/2014 art. 1 c. 2: 15% of taxable income (individuals/non-commercial)
+    or 5 per mille (0.5%) of annual revenues (business-income taxpayers).
+    """
+    assume base >= €0
+    rule "D.L. 83/2014, art. 1, c. 2 (persone fisiche e ENC)" if donor_type == ArtBonusDonorType.INDIVIDUAL_OR_NONCOMMERCIAL:
+        "e' riconosciuto alle persone fisiche e agli enti non commerciali nei limiti del 15 per cento del reddito imponibile"
+        return ART_BONUS_INDIVIDUAL_CAP_RATE * base
+    rule "D.L. 83/2014, art. 1, c. 2 (reddito d'impresa)" if donor_type == ArtBonusDonorType.BUSINESS_INCOME:
+        "ai soggetti titolari di reddito d'impresa nei limiti del 5 per mille dei ricavi annui"
+        return ART_BONUS_BUSINESS_CAP_RATE * base
+
+
+def art_bonus_total_credit(d: ArtBonusDonation) -> Money:
+    """D.L. 83/2014 art. 1 cc. 1-2: 65% of eligible cash donation, capped by donor limit."""
+    eligible = art_bonus_beneficiary_eligible(d.year, d.beneficiary)
+    raw = ART_BONUS_RATE * d.donation
+    cap = art_bonus_donor_cap(d.donor_type, d.taxable_income_or_revenue)
+    rule "D.L. 83/2014, art. 1, c. 1 (credito 65%)" if eligible:
+        "spetta un credito d'imposta, nella misura del 65 per cento delle erogazioni effettuate"
+        return min(raw, cap)
+    rule "D.L. 83/2014, art. 1, c. 1 (escluso)" else:
+        "nessun credito d'imposta per soggetto beneficiario non ammissibile"
+        return €0
+
+
+def art_bonus_annual_quota(d: ArtBonusDonation) -> Money:
+    """D.L. 83/2014 art. 1 c. 2: credit split into three equal annual installments."""
+    rule "D.L. 83/2014, art. 1, c. 2 (tre quote annuali)":
+        "Il credito d'imposta e' ripartito in tre quote annuali di pari importo"
+        return art_bonus_total_credit(d) / ART_BONUS_INSTALLMENTS
+
+
+# ---------------------------------------------------------------------------
+# 4. L. 199/2025 art. 1 c. 519 — Buono scuola (2026 baseline)
+# ---------------------------------------------------------------------------
+
+class ParitariaSchoolLevel(Enum):
+    SECONDARY_FIRST_GRADE
+    SECONDARY_SECOND_GRADE_FIRST_BIENNIUM
+    OTHER_LEVEL_OR_PUBLIC
+
+
+class BuonoScuolaApplicant:
+    year: Int
+    isee: Money
+    school_level: ParitariaSchoolLevel
+    assume year >= 2026
+    assume isee >= €0
+
+
+BUONO_SCUOLA_ISEE_LIMIT = €30_000
+BUONO_SCUOLA_MAX_VOUCHER = €1_500
+
+
+def buono_scuola_authorized_fund(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 519: €20M authorized for 2026 only."""
+    assume year >= 2026
+    rule "L. 199/2025, art. 1, c. 519 (2026)" if year == 2026:
+        "Per le finalita' di cui al presente comma e' autorizzata la spesa di 20 milioni di euro per l'anno 2026"
+        return €20_000_000
+    rule "L. 199/2025, art. 1, c. 519 (post-2026)" else:
+        "contributo non rifinanziato oltre l'anno 2026 a legislazione vigente"
+        return €0
+
+
+def buono_scuola_eligible(a: BuonoScuolaApplicant) -> Bool:
+    """L. 199/2025 art. 1 c. 519: eligible in 2026 if ISEE <= €30,000 and student attends
+    paritaria middle school or first two years of paritaria high school.
+    """
+    ok_school = a.school_level in [
+        ParitariaSchoolLevel.SECONDARY_FIRST_GRADE,
+        ParitariaSchoolLevel.SECONDARY_SECOND_GRADE_FIRST_BIENNIUM,
+    ]
+    rule "L. 199/2025, art. 1, c. 519 (ammissibile 2026)" if a.year == 2026 and a.isee <= BUONO_SCUOLA_ISEE_LIMIT and ok_school:
+        "Per l'anno 2026, alle famiglie con un valore dell'indicatore della situazione economica equivalente (ISEE) non superiore a euro 30.000, il Ministero dell'istruzione e del merito riconosce un contributo fino ad euro 1.500 per ciascuno studente frequentante una scuola paritaria secondaria di primo grado o il primo biennio di una scuola paritaria di secondo grado"
+        return True
+    rule "L. 199/2025, art. 1, c. 519 (non ammissibile)" else:
+        "requisiti di anno, ISEE o ordine di scuola paritaria non soddisfatti"
+        return False
+
+
+def buono_scuola_max_contribution(a: BuonoScuolaApplicant) -> Money:
+    """Maximum statutory per-student contribution (up to €1,500, inverse ISEE tiers set by DM)."""
+    rule "L. 199/2025, art. 1, c. 519 (tetto 1.500)" if buono_scuola_eligible(a):
+        "riconosce un contributo fino ad euro 1.500 per ciascuno studente"
+        return BUONO_SCUOLA_MAX_VOUCHER
+    rule "L. 199/2025, art. 1, c. 519 (zero)" else:
+        "nessun buono scuola spettante"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# Z3 properties
+# ---------------------------------------------------------------------------
+
+
+test fcs_net_reallocation_never_negative(r: FcsAccountReallocation):
+    assert €0 <= fcs_net_reallocation(r) <= r.gross_unused_or_revoked
+
+
+test zes_qualifying_cost_respects_floor_and_cap(p: ZesProject):
+    """ZES qualifying cost is either €0 or within [€200,000, €100,000,000]."""
+    q = zes_qualifying_investment(p)
+    assert q == €0 or (€200_000 <= q <= €100_000_000)
+
+
+test zes_real_estate_never_exceeds_half_aided_investment(p: ZesProject):
+    """Land and buildings included in aided investment never exceed 50% of the aided total."""
+    capped_re = min(p.land_and_buildings, p.machinery_and_equipment)
+    aided = p.machinery_and_equipment + capped_re
+    assert capped_re <= 50% * aided
+
+
+test art_bonus_three_quotas_equal_total(d: ArtBonusDonation):
+    """Three equal annual installments reconstruct the exact Art Bonus total credit."""
+    assert art_bonus_annual_quota(d) * 3 == art_bonus_total_credit(d)
+
+
+test art_bonus_respects_rate_and_donor_cap(d: ArtBonusDonation):
+    """Art Bonus never exceeds 65% of donation nor the donor's statutory cap."""
+    c = art_bonus_total_credit(d)
+    assert €0 <= c <= 65% * d.donation
+    assert c <= art_bonus_donor_cap(d.donor_type, d.taxable_income_or_revenue)
+
+
+test buono_scuola_requires_isee_within_30000(a: BuonoScuolaApplicant):
+    """No family with ISEE above €30,000 can qualify for Buono scuola."""
+    assume a.isee > €30_000
+    assert not buono_scuola_eligible(a)
+    assert buono_scuola_max_contribution(a) == €0
+
+
+# ---------------------------------------------------------------------------
+# Hand-computed tests
+# ---------------------------------------------------------------------------
+
+test "FCS channels and reallocation":
+    assert fcs_accounting_channel(FcsMeasureKind.SOFT_LOAN_WITH_REPAYMENTS) == FcsChannel.SPECIAL_ACCOUNT
+    assert fcs_accounting_channel(FcsMeasureKind.EU_OR_REGIONAL_COFINANCED) == FcsChannel.SPECIAL_ACCOUNT
+    assert fcs_accounting_channel(FcsMeasureKind.PURE_GRANT_NATIONAL) == FcsChannel.ORDINARY_BUDGET
+    assert fcs_special_account_transfer_permitted(FcsMeasureKind.SOFT_LOAN_WITH_REPAYMENTS, False)
+    r = FcsAccountReallocation(
+        gross_unused_or_revoked=€12_000_000,
+        existing_commitments=€4_500_000,
+        from_underutilized_areas=True,
+    )
+    assert fcs_net_reallocation(r) == €7_500_000
+
+test "ZES unica eligibility, 50% real estate cap, and annual budgets":
+    assert zes_unica_budget_cap(2026) == €2_300_000_000
+    assert zes_unica_budget_cap(2027) == €1_000_000_000
+    assert zes_unica_budget_cap(2028) == €750_000_000
+    assert zes_unica_budget_cap(2024) + zes_unica_budget_cap(2025) + zes_unica_budget_cap(2026) + zes_unica_budget_cap(2027) + zes_unica_budget_cap(2028) == €8_050_000_000
+    # Machinery €600k + real estate €900k -> real estate capped at €600k -> aided €1.2M
+    # At 40% aid intensity -> €480k theoretical credit
+    p = ZesProject(
+        year=2027,
+        region=ZesRegion.CAMPANIA,
+        in_assisted_area=True,
+        sector=ZesSector.GENERAL_MANUFACTURING_OR_SERVICES,
+        in_liquidation_or_distress=False,
+        machinery_and_equipment=€600_000,
+        land_and_buildings=€900_000,
+        max_regional_aid_intensity=40%,
+    )
+    assert zes_qualifying_investment(p) == €1_200_000
+    assert zes_theoretical_credit(p) == €480_000
+    # Excluded sector (energy) -> €0
+    p_energy = replace(p, sector=ZesSector.ENERGY_PRODUCTION_OR_GRID)
+    assert zes_qualifying_investment(p_energy) == €0
+    # Warehousing support is explicitly permitted
+    p_wh = replace(p, sector=ZesSector.WAREHOUSING_AND_TRANSPORT_SUPPORT)
+    assert zes_qualifying_investment(p_wh) == €1_200_000
+    assert not zes_recapture_triggered(2, 5, 5)
+    assert zes_recapture_triggered(3, 5, 5)
+
+test "Art Bonus 65% credit, donor caps, and 3-year installments":
+    # Individual with €100,000 income donating €30,000:
+    # 65% * €30,000 = €19,500; cap = 15% * €100,000 = €15,000 -> €15,000 total, €5,000/year
+    ind = ArtBonusDonation(
+        year=2026,
+        donor_type=ArtBonusDonorType.INDIVIDUAL_OR_NONCOMMERCIAL,
+        beneficiary=ArtBonusBeneficiary.PUBLIC_CULTURAL_HERITAGE,
+        donation=€30_000,
+        taxable_income_or_revenue=€100_000,
+    )
+    assert art_bonus_total_credit(ind) == €15_000
+    assert art_bonus_annual_quota(ind) == €5_000
+    # Business with €2,000,000 revenue donating €12,000:
+    # 65% * €12,000 = €7,800; cap = 0.5% * €2,000,000 = €10,000 -> €7,800 total, €2,600/year
+    biz = ArtBonusDonation(
+        year=2026,
+        donor_type=ArtBonusDonorType.BUSINESS_INCOME,
+        beneficiary=ArtBonusBeneficiary.PERFORMING_ARTS_LISTED,
+        donation=€12_000,
+        taxable_income_or_revenue=€2_000_000,
+    )
+    assert art_bonus_total_credit(biz) == €7_800
+    assert art_bonus_annual_quota(biz) == €2_600
+    # Private ETS foundation not yet eligible under enacted c. 1
+    priv = replace(ind, beneficiary=ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION)
+    assert art_bonus_total_credit(priv) == €0
+
+test "Buono scuola 2026 baseline":
+    ok = BuonoScuolaApplicant(
+        year=2026,
+        isee=€25_000,
+        school_level=ParitariaSchoolLevel.SECONDARY_FIRST_GRADE,
+    )
+    assert buono_scuola_eligible(ok)
+    assert buono_scuola_max_contribution(ok) == €1_500
+    assert buono_scuola_authorized_fund(2026) == €20_000_000
+    # Not yet authorized for 2027 under enacted L. 199/2025 c. 519
+    next_yr = replace(ok, year=2027)
+    assert not buono_scuola_eligible(next_yr)
+    assert buono_scuola_authorized_fund(2027) == €0

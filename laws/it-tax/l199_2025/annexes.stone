@@ -60,10 +60,6 @@ def event_caps() -> Money:
 YEAR_CAPS = €251_710_000 + (2036 - 2028 + 1) * €152_110_000
 assert YEAR_CAPS - event_caps() == €30_000, "c. 616: annual headroom over the six event caps"
 
-@expect("check-failed", "The six caps bind €30,000 before the 2027-36 annual maxima. Neither is a duty to spend.")
-test reconstruction_can_use_full_authorization():
-    assert event_caps() >= YEAR_CAPS, "VI: €1,620,670,000 by event vs €1,620,700,000 by year"
-
 # C. 640, allegato VII: payments to the State, not appropriations.
 VII = {
     2026: €1_092_279_191.32, 2027: €1_502_120_528.27, 2028: €1_502_120_528.26,

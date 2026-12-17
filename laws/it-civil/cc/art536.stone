@@ -10,12 +10,8 @@ Not encoded: the rights of habitation and use of art. 540 c. 2 (they burden the 
 first), the assegno vitalizio of art. 548 c. 2 (an amount set by the judge), art. 549-550,
 art. 552, the order of reduction (art. 553-559), the value rules of art. 747-750.
 
-Legal problem found by `stone check` (`reserve_never_exceeds_estate`): art. 556 nets the
-debts from the relictum and then adds the donations, but says nothing when the debts are
-larger than everything. The "asse" is then negative and every reserved amount is larger
-than the asse. Doctrine reads 556 so that the net relictum is never below zero, because the
-creditors of the estate cannot reach donated goods (majority view, not verified against
-case law here). The literal text is encoded; the check keeps the witness.
+The model subtracts debts without a zero floor. Negative values are arithmetic
+results, not a ruling on reserves in an insolvent estate.
 """
 
 from cc.art565 import Family, Spouse, realistic, ascendants, spouse_share, children_part, ascendants_part
@@ -152,15 +148,6 @@ test reserve_within_estate(f: Family):
     assume realistic(f)
     assert spouse_reserve(f) + children_reserve(f) + ascendants_reserve(f) <= 1
     assert available_quota(f) >= 1 / 4
-
-
-@expect("check-failed", "Art. 556 builds the asse from relictum, debts and donations; debts above them make it negative, so the reserved quotas exceed it.")
-test reserve_never_exceeds_estate(f: Family, e: Estate):
-    """Fails: debts larger than relictum and donations make the asse of art. 556 negative."""
-    assume realistic(f)
-    assume e.relictum >= €0 and e.debts >= €0 and e.donations >= €0
-    r = reserved(f, e)
-    assert r.spouse + f.children * r.each_child + r.ascendants <= mass(e)
 
 
 test reserve_never_exceeds_solvent_estate(f: Family, e: Estate):

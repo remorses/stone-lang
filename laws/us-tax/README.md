@@ -16,7 +16,7 @@ This folder is its own module root: `usc/t26/s32.stone` is the module `usc.t26.s
 | `usc/t26/s1.stone` | 1(a)-(d), 1(j); Rev. Proc. 2024-40 Tables 1-4 | one rule per table row, quoting it |
 | `usc/t26/s63.stone` | 63(c), (f) before Pub. L. 119-21; Rev. Proc. 2024-40 §3.15 | `else` rule, dependent limit, aged/blind |
 | `pl119_21/s70102.stone` | Pub. L. 119-21 §70102 | `@amends` from a Public Law, retroactive |
-| `usc/t26/s32.stone` | 32(a)-(d), (i); Rev. Proc. 2024-40 §3.06 | phase-in, plateau, phase-out, the $11,950 cliff |
+| `usc/t26/s32.stone` | 32(a)-(d), (i); Rev. Proc. 2024-40 §3.06 | phase-in, plateau, phase-out, the $11,950 investment income limit |
 | `usc/t26/s24.stone` | 24(a)-(d), (h) as amended by Pub. L. 119-21 §70104 | $2,200, $50 per $1,000 notch, refundable part |
 | `return2025.stone` | all of the above, Form 1040 order | effective marginal rate of a whole return |
 
@@ -83,8 +83,9 @@ does (it includes the $500 for other dependents), and taxable income floored at 
 
 ## Checking (the drafter)
 
-`stone check` on the whole folder: 158 queries, 149 proved, 9 failed (all expected), 0 unknown,
-about 2 seconds. Each has an `@expect` with its reason.
+`stone check .`: 139 queries, 137 proved, 2 expected dead rules, 0 unknown.
+Pub. L. 119-21 §70102 supersedes the deduction amounts in Rev. Proc. 2024-40 §3.15 for 2025.
+The two rules in `s63` show that override, not a drafting error.
 
 Proved:
 
@@ -98,21 +99,6 @@ Proved:
 | `s32.one_more_dollar_earned_costs_at_most_21_06_cents` | the phase-out never takes more than 21.06% of a raise |
 | `s24.never_above_the_credit`, `refund_capped_per_child`, `more_income_never_more_credit`, `low_earners_get_no_refund` | |
 | `return2025.raise_taxed_at_most_33_06_percent_below_200k` | below $200,000 of AGI, a raise costs at most 33.06% (EITC phase-out 21.06% + 12% bracket). Tight: 33.05% fails |
-
-### Legal problems found
-
-| Finding | Witness | Kind |
-| --- | --- | --- |
-| **EITC investment income cliff**, 32(i)(1) | joint, no children, wages $8,490, AGI $17,731, interest $11,950: credit $649.41; $1 more interest: $0 | `check-failed` in `s32` and `return2025` |
-| **Rev. Proc. 2024-40 "completed phaseout amounts" disagree with 32(a)** by cents | single, no children, wages $8,490, AGI $19,104 (the Rev. Proc. amount "at or above which no credit is allowed"): formula gives $0.459. Cause: the Rev. Proc. rounds the maximum credit (34% x 12,730 = 4,328.20 printed as $4,328). 32(f)(1) makes the Secretary's tables control, so filers get $0 | `check-failed` `zero_at_completed_phaseout` |
-| **EITC marriage penalty** | two childless singles with wages $8,489.50 and $9,241 get $649.45 + $649.49; married, joint, $649.45. Case runs: $0 + $6,804.51 single vs $3,038.98 joint | `check-failed` `marriage_never_costs_credit` |
-| **Child tax credit notch**, 24(b)(1) "or fraction thereof" | separate return, 1 child, MAGI $207,000 to $207,001 costs $50 | `check-failed` in `s24`; in `return2025` $73 more wages cost $75.55 |
-| **Marriage penalty in the 37% bracket**, 1(j) | two singles with $626,351 each pay $188,770.12 each; joint on $1,252,702 pays $387,562.24, $10,022 more. The 2025 joint 37% bracket starts at $751,600, not 2 x $626,350 | `check-failed` `marriage_never_costs_more` |
-| **Rev. Proc. 2024-40 §3.15 superseded** for 2025 by Pub. L. 119-21 §70102, retroactively | its $15,000 / $22,500 rules can never apply | `dead-rule` in `s63` (`amount_c`, `amount_b`) |
-
-The cliff and the notch are what the statute says; the Rev. Proc. difference is a published
-figure that does not follow from the formula it summarizes; the marriage penalties are policy
-choices the checker makes visible.
 
 ## Not modeled
 

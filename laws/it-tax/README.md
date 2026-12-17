@@ -1,6 +1,6 @@
 # it-tax: Italian income tax and the 2026 budget
 
-Stone pack for the Italian personal income tax as it stands for **2025 and 2026**: brackets, the employee detraction, the 2025 "cuneo fiscale", the trattamento integrativo and the flat-rate regime for small businesses. The checks look for **cliffs**: points where €1 more income means less money.
+Stone pack for the Italian personal income tax as it stands for **2025 and 2026**: brackets, the employee detraction, the 2025 "cuneo fiscale", the trattamento integrativo and the flat-rate regime for small businesses.
 
 ```bash
 cd laws/it-tax
@@ -17,12 +17,12 @@ cd laws/it-tax
 
 [`quadro.stone`](l199_2025/quadro.stone) checks arts. 18-19 against the State accounts and art. 1 c. 1, annex I. [`coverage.stone`](l199_2025/coverage.stone) checks selected art. 1 charges and their named funding sources. [`annexes.stone`](l199_2025/annexes.stone) adds the rows independently. Module assertions pin the figures, including the exact differences below.
 
-### Four findings to review
+### Printed totals and funding dates
 
 - **C. 361, annex III:** the 21 regional caps total €101,884,999 for doctors and €41,614,999 for other staff. Each column falls €1 short of its printed total. The two national figures do add to €143,500,000.
 - **Cc. 616-618, annex VI:** the six earthquake caps sum to €1,620,670,000. The annual maxima total €251,710,000 in 2027 plus nine times €152,110,000 through 2036. That leaves **€30,000** that cannot be allocated under the event caps. These are ceilings, not promises to spend.
 - **C. 640, annex VII:** the 26 annual payments from 2026 through 2051 sum to €31,392,827,004.57. The printed total is **one cent less**.
-- **Cc. 925-926, false alarm:** the €60m design credit ceiling is for 2026. C. 925 allows a single instalment but keeps the start date in [L. 160/2019 art. 1 c. 204](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160!vig=2026-01-01). A calendar-year taxpayer can first use the credit in 2027. The €60m cut falls in that year.
+- **Cc. 925-926, first use:** the €60m design credit ceiling is for 2026. C. 925 allows a single instalment but keeps the start date in [L. 160/2019 art. 1 c. 204](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160!vig=2026-01-01). A calendar-year taxpayer can first use the credit in 2027. The €60m cut falls in that year.
 
 ### What balances
 
@@ -45,29 +45,13 @@ Sources: [Normattiva, original text](https://www.normattiva.it/uri-res/N2Ls?urn:
 | `dl3_2020/art1.stone` | D.L. 3/2020, art. 1 | trattamento integrativo €1,200, both periods |
 | `l190_2014/art1.stone` | L. 190/2014, art. 1, c. 54-71 | access (€85,000, €20,000 staff, d-ter), exit at €100,000 in the same year, 15%/5% |
 | `l190_2014/all4.stone` | L. 190/2014, Allegato 4 | coefficienti di redditività by ATECO 2007 class |
-| `combined/employee.stone` | all of the above | IRPEF and take-home pay of an employee; cliff checks |
+| `combined/employee.stone` | all of the above | IRPEF and take-home pay of an employee |
 | `combined/exit100k.stone` | c. 64, 71 + art. 11 | forfettario against ordinary IRPEF around €100,000 |
 
 Not encoded: addizionali regionali and comunali, social contributions, art. 12 family detractions (one input `other_detractions`), pensions and self-employment detractions (art. 13 c. 3, 5), VAT side of the regime, art. 16-ter caps. From 2027 the new Testo unico (D.Lgs. 19 giugno 2026, n. 117) replaces these texts; every function assumes `2025 <= year <= 2026`.
 
-## Legal problems found by `stone check`
+## Modeling choices
 
-Each is a real property of the texts, shown with a witness and confirmed by `stone run`.
-
-| Check | Witness | Effect |
-| --- | --- | --- |
-| `combined/employee.stone` `no_cliff_up_to_12000` | wage €8,500 → €8,501 | L. 207 c. 4 applies **one rate to the whole wage**: 7.1% × 8,500 = €603.50, 5.3% × 8,500.01 = €450.50. Take-home pay drops **€153** |
-| `no_cliff_12000_to_25000` | wage €15,000 → €15,001 | four measures switch at once: art. 13 lett. a) → b) (+€1,145), trattamento integrativo ends (−€1,200), exempt sum 5.3% → 4.8% (−€75). Take-home drops **€130** (15,500 → 15,369.89) |
-| `no_cliff_25000_to_40000` | wage €35,000 → €35,001 (2026) | the +€65 of art. 13 c. 1.1 stops at €35,000. Take-home drops **€65** |
-| `no_cliff_above_40000` | proved | no cliff above €40,000 (except the €0.19 truncation steps, below the €1 tolerance) |
-| `tuir/art13.stone` `no_drop_at_15000` | 73-day fixed-term job, income €15,000 → €15,001 | the €1,380 minimum is not reduced for the days worked, lett. b) is: €1,380 → €619.98 |
-| `tuir/art13.stone` `detraction_falls_with_income` | €0 vs €27,999 | the detraction is not decreasing in income (lett. a/b jump, +€65 step) |
-| `l207_2024/art1.stone` `exempt_sum_grows` | €6,346 vs €8,500.06 | the exempt sum falls when the wage rises past €8,500 |
-| `combined/exit100k.stone` `no_jump_at_100k` | revenue €100,000 → €100,001 | c. 71 moves **the whole year** to ordinary IRPEF: €7,050 → €17,140 in the witness, €9,900 → €23,590 in `exit100k.over-100k` |
-
-Also found while modelling, not by the solver:
-
-- **Truncation micro-cliffs.** Art. 13 c. 6 truncates the ratio to four decimals, so between €28,000 and €50,000 the detraction drops by €0.191 every €2.20. Take-home pay falls by up to €0.19 for a 1-cent raise, about 10,000 times.
 - **Ambiguous years.** L. 207/2024 c. 12 raises the d-ter limit to €35,000 "per gli anni 2025 e 2026", but d-ter tests the income of "l'anno precedente". Read here as the regime year (2024 and 2025 income).
 - **Comma 1 or comma 1.1?** D.L. 3/2020 c. 1 counts "le detrazioni di cui agli articoli 12 e 13, comma 1". The +€65 is in comma 1.1, so it is left out of the trattamento integrativo test.
 - **Forfettario income counts for employee measures.** L. 190/2014 c. 75 adds it to the reddito complessivo for every income test: €15,000 of wages plus €6,000 forfettario income loses the €720 exempt sum (`art1.forfettario-side`).
@@ -95,8 +79,8 @@ The 42 runs are `test` blocks in the `tests.stone` of each folder; all pass with
 | `l190_2014/art1.stone` | `substitute_tax` | `startup` | `450` | 5% × (40% × 30,000 − 3,000), third year of activity |
 | `l190_2014/art1.stone` | `substitute_tax` | `employee-32k` | `2010` | €32,000 of wages is under the €35,000 of L. 207 c. 12 |
 | `l190_2014/art1.stone` | `substitute_tax` | `annualized` | `null` | €50,000 in 200 days = €91,250 a year > €85,000 |
-| `combined/employee.stone` | `outcome` | `at-15000` / `over-15000` | take-home `15500` / `15369.88918` | the €15,000 cliff |
-| `combined/exit100k.stone` | `tax` | `at-100k` / `over-100k` | `9900` / `23590.43` | the €100,000 cliff |
+| `combined/employee.stone` | `outcome` | `at-15000` / `over-15000` | take-home `15500` / `15369.88918` | the €15,000 threshold |
+| `combined/exit100k.stone` | `tax` | `at-100k` / `over-100k` | `9900` / `23590.43` | the €100,000 threshold |
 
 ## Sources
 

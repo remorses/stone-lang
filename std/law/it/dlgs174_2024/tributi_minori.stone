@@ -1,0 +1,206 @@
+"""D.Lgs. 5 novembre 2024, n. 174 (Testo unico dei tributi erariali minori).
+
+Official text read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly before A.C. 3174-bis):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2024-11-05;174!vig=2026-12-16
+
+Note on enacted 2026 rates: L. 30 dicembre 2025, n. 199, art. 1, cc. 29-31 ALREADY doubled
+the financial transaction tax (Tobin Tax) from 0.2%/0.1% to 0.4%/0.2% and the HFT rate from
+0.02% to 0.04% for transfers and operations from 1 January 2026.
+
+Scope (enacted baseline amended by A.C. 3174-bis Arts. 15 and 25):
+- Art. 42, c. 1: Imposta sulle transazioni finanziarie (Tobin Tax) on equity transfers:
+  0.2% OTC / 0.1% regulated-MTF in 2025; 0.4% OTC / 0.2% regulated-MTF from 2026; exempt
+  for regulated/MTF companies with average November prior-year market cap < €500,000,000
+  and for inheritance/gift/issuance (amended by A.C. 3174-bis Art. 15 lett. a) to 0.8%/0.4%).
+- Art. 46, c. 1: High-frequency trading (HFT) tax: 0.02% in 2025; 0.04% from 2026 on
+  cancelled/modified order value exceeding the statutory minimum threshold of 60%
+  (amended by A.C. 3174-bis Art. 15 lett. b) to 0.08%).
+- Art. 28-ter & Allegato 2 (Tariffa imposta sugli intrattenimenti): flat annual taxable base
+  €1,800 for TULPS art. 110 c. 7 lett. a) and c) devices, 6% ISI rate per Allegato 2 Nota 3
+  for art. 28-ter c. 1 devices, and 8% general rate per Allegato 2 Punto 2 (amended by
+  A.C. 3174-bis Art. 25 cc. 2-3 adding comma 2-bis for LAN c-quater devices at €15,000 / €25,000
+  and applying Allegato 2 Punto 2 rate of 8%).
+"""
+
+SMALL_CAP_EXEMPTION_THRESHOLD = €500_000_000
+HFT_MIN_CANCEL_RATIO = 60%
+
+
+class MarketVenue(Enum):
+    RegulatedOrMTF
+    OTC
+
+
+class AmusementDeviceKind(Enum):
+    Comma7A
+    Comma7C
+    Comma7CBisOrCTer
+    Comma7CQuaterStandard
+    Comma7CQuaterLargeSimulator
+
+
+def tobin_tax_base_rate(year: Int) -> Percent:
+    """Art. 42, c. 1, primo periodo: full OTC equity transfer tax rate (as doubled from 2026 by L. 199/2025)."""
+    assume year >= 2025
+    rule "D.Lgs. 174/2024, art. 42, c. 1 (dal 2026, L. 199/2025)" if year >= 2026, beats "D.Lgs. 174/2024, art. 42, c. 1 (2025)":
+        "Il trasferimento della proprieta' di azioni e di altri strumenti finanziari partecipativi [...] e' soggetto a un'imposta sulle transazioni finanziarie con l'aliquota dello 0,4 per cento sul valore della transazione."
+        return 0.4%
+    rule "D.Lgs. 174/2024, art. 42, c. 1 (2025)" if year == 2025:
+        "Il trasferimento della proprieta' di azioni e di altri strumenti finanziari partecipativi [...] e' soggetto a un'imposta sulle transazioni finanziarie con l'aliquota dello 0,2 per cento sul valore della transazione."
+        return 0.2%
+
+
+def tobin_tax_rate(
+    year: Int,
+    venue: MarketVenue,
+    avg_nov_market_cap: Money,
+    is_exempt_transfer: Bool,
+) -> Percent:
+    """Art. 42, c. 1: effective Tobin Tax rate including half-rate on regulated/MTF and <€500M cap exemption."""
+    assume year >= 2025
+    assume avg_nov_market_cap >= €0
+    base = tobin_tax_base_rate(year)
+    rule "D.Lgs. 174/2024, art. 42, c. 1 (esenzione successione/donazione/emissione)" if is_exempt_transfer, beats "D.Lgs. 174/2024, art. 42, c. 1 (esenzione PMI <500M)", "D.Lgs. 174/2024, art. 42, c. 1 (mercati regolamentati)", "D.Lgs. 174/2024, art. 42, c. 1 (OTC)":
+        "L'imposta non si applica qualora il trasferimento della proprieta' avvenga per successione o donazione. [...] Sono escluse dall'imposta le operazioni di emissione e di annullamento dei titoli azionari"
+        return 0%
+    rule "D.Lgs. 174/2024, art. 42, c. 1 (esenzione PMI <500M)" if venue == MarketVenue.RegulatedOrMTF and avg_nov_market_cap < SMALL_CAP_EXEMPTION_THRESHOLD, beats "D.Lgs. 174/2024, art. 42, c. 1 (mercati regolamentati)":
+        "Sono altresi' esclusi dall'imposta i trasferimenti di proprieta' di azioni negoziate in mercati regolamentari o sistemi multilaterali di negoziazione emesse da societa' la cui capitalizzazione media nel mese di novembre dell'anno precedente a quello in cui avviene il trasferimento di proprieta' sia inferiore a 500 milioni di euro."
+        return 0%
+    rule "D.Lgs. 174/2024, art. 42, c. 1 (mercati regolamentati)" if venue == MarketVenue.RegulatedOrMTF:
+        "L'aliquota dell'imposta e' ridotta alla meta' per i trasferimenti che avvengono in mercati regolamentati e sistemi multilaterali di negoziazione."
+        return base / 2
+    rule "D.Lgs. 174/2024, art. 42, c. 1 (OTC)" if venue == MarketVenue.OTC:
+        "e' soggetto a un'imposta sulle transazioni finanziarie con l'aliquota dello 0,4 per cento sul valore della transazione."
+        return base
+
+
+def tobin_tax_due(
+    year: Int,
+    venue: MarketVenue,
+    avg_nov_market_cap: Money,
+    is_exempt_transfer: Bool,
+    net_transaction_value: Money,
+) -> Money:
+    """Art. 42, c. 1: Tobin Tax due on daily net settled equity transfer value."""
+    assume year >= 2025
+    assume avg_nov_market_cap >= €0
+    assume net_transaction_value >= €0
+    return tobin_tax_rate(year, venue, avg_nov_market_cap, is_exempt_transfer) * net_transaction_value
+
+
+def hft_tax_rate(year: Int) -> Percent:
+    """Art. 46, c. 1, quarto periodo: HFT tax rate (as doubled from 2026 by L. 199/2025)."""
+    assume year >= 2025
+    rule "D.Lgs. 174/2024, art. 46, c. 1 (dal 2026, L. 199/2025)" if year >= 2026, beats "D.Lgs. 174/2024, art. 46, c. 1 (2025)":
+        "L'imposta si applica con un'aliquota dello 0,04 per cento sul controvalore degli ordini annullati o modificati che in una giornata di borsa superino la soglia numerica stabilita"
+        return 0.04%
+    rule "D.Lgs. 174/2024, art. 46, c. 1 (2025)" if year == 2025:
+        "L'imposta si applica con un'aliquota dello 0,02 per cento sul controvalore degli ordini annullati o modificati"
+        return 0.02%
+
+
+def hft_tax_due(year: Int, excess_cancelled_value: Money, cancel_ratio: Percent) -> Money:
+    """Art. 46, c. 1: HFT tax payable when daily cancelled/modified orders exceed the 60% floor."""
+    assume year >= 2025
+    assume excess_cancelled_value >= €0
+    assume 0% <= cancel_ratio <= 100%
+    rule "D.Lgs. 174/2024, art. 46, c. 1 (sopra soglia 60%)" if cancel_ratio > HFT_MIN_CANCEL_RATIO:
+        "L'imposta si applica con un'aliquota dello 0,04 per cento sul controvalore degli ordini annullati o modificati [...] Tale soglia non puo' in ogni caso essere inferiore al 60 per cento degli ordini trasmessi."
+        return hft_tax_rate(year) * excess_cancelled_value
+    rule "D.Lgs. 174/2024, art. 46, c. 1 (sotto soglia)" else:
+        "Tale soglia non puo' in ogni caso essere inferiore al 60 per cento degli ordini trasmessi."
+        return €0
+
+
+def amusement_flat_taxable_base(kind: AmusementDeviceKind, year: Int) -> Optional[Money]:
+    """Art. 28-ter, c. 2: annual flat taxable base for TULPS art. 110 c. 7 amusement devices.
+    Returns None for devices without a statutory flat base in enacted law (c-bis/c-ter fixed by
+    ADM directorial decree under c. 4; c-quater LAN devices do not exist before A.C. 3174-bis Art. 25).
+    """
+    assume year >= 2024
+    rule "D.Lgs. 174/2024, art. 28-ter, c. 2, lett. a)" if kind == AmusementDeviceKind.Comma7A:
+        "1.800 euro, per gli apparecchi di cui alla lettera a) del suddetto articolo 110, comma 7, del testo unico di pubblica sicurezza"
+        return €1_800
+    rule "D.Lgs. 174/2024, art. 28-ter, c. 2, lett. b)" if kind == AmusementDeviceKind.Comma7C:
+        "1.800 euro, per gli apparecchi di cui alla lettera c) del predetto articolo 110, comma 7, del testo unico di pubblica sicurezza."
+        return €1_800
+    rule "D.Lgs. 174/2024, art. 28-ter, c. 4 (nessun forfettario di legge)" else:
+        "Con provvedimento del direttore dell'Agenzia delle dogane e dei monopoli [...] puo' essere [...] stabilita forfetariamente la base imponibile per gli apparecchi meccanici o elettromeccanici"
+        return None
+
+
+def amusement_isi_rate(kind: AmusementDeviceKind, year: Int) -> Percent:
+    """Allegato 2, Punto 2 & Nota 3: entertainment tax (ISI) rate on amusement devices."""
+    assume year >= 2024
+    rule "D.Lgs. 174/2024, All. 2, Nota 3" if kind in [AmusementDeviceKind.Comma7A, AmusementDeviceKind.Comma7C, AmusementDeviceKind.Comma7CBisOrCTer]:
+        "Per l'utilizzazione degli apparecchi da divertimento e intrattenimento di cui all'articolo 28-ter, comma 1, del presente testo unico l'aliquota e' fissata al 6 per cento."
+        return 6%
+    rule "D.Lgs. 174/2024, All. 2, Punto 2" else:
+        "Utilizzazione dei bigliardi, degli elettrogrammofoni, dei bigliardini e di qualsiasi tipo di apparecchio e congegno a gettone, a moneta o a scheda, da divertimento o trattenimento [...] 8 per cento"
+        return 8%
+
+
+def amusement_annual_isi_due(kind: AmusementDeviceKind, year: Int) -> Optional[Money]:
+    """Art. 28-ter & Allegato 2: annual flat ISI tax due per amusement device, where fixed by statute."""
+    assume year >= 2024
+    base = amusement_flat_taxable_base(kind, year)
+    if base is None:
+        return None
+    return amusement_isi_rate(kind, year) * base
+
+
+test tobin_regulated_half_of_otc(year: Int, cap: Money, value: Money):
+    """For non-exempt equities with market cap >= €500M, regulated/MTF Tobin Tax is half the OTC tax."""
+    assume year >= 2025
+    assume cap >= SMALL_CAP_EXEMPTION_THRESHOLD
+    assume value >= €0
+    reg = tobin_tax_due(year, MarketVenue.RegulatedOrMTF, cap, False, value)
+    otc = tobin_tax_due(year, MarketVenue.OTC, cap, False, value)
+    assert 2 * reg == otc
+
+
+test tobin_small_cap_exemption_only_on_regulated(year: Int, cap: Money, value: Money):
+    """Art. 42 c. 1 small-cap (<€500M) exemption applies on regulated/MTF venues, not OTC."""
+    assume year >= 2025
+    assume €0 <= cap < SMALL_CAP_EXEMPTION_THRESHOLD
+    assume value > €0
+    assert tobin_tax_due(year, MarketVenue.RegulatedOrMTF, cap, False, value) == €0
+    assert tobin_tax_due(year, MarketVenue.OTC, cap, False, value) > €0
+
+
+test hft_zero_at_or_below_threshold(year: Int, excess: Money, ratio: Percent):
+    """HFT tax is €0 whenever the cancellation ratio is <= 60%."""
+    assume year >= 2025
+    assume excess >= €0
+    assume 0% <= ratio <= HFT_MIN_CANCEL_RATIO
+    assert hft_tax_due(year, excess, ratio) == €0
+
+
+test "art. 42 Tobin Tax 2025 vs 2026 (L. 199/2025 doubling)":
+    # 2025: 0.2% OTC, 0.1% regulated
+    assert tobin_tax_due(2025, MarketVenue.OTC, €1_000_000_000, False, €100_000) == €200
+    assert tobin_tax_due(2025, MarketVenue.RegulatedOrMTF, €1_000_000_000, False, €100_000) == €100
+    # 2026 (enacted via L. 199/2025 art. 1 cc. 29-31): 0.4% OTC, 0.2% regulated
+    assert tobin_tax_due(2026, MarketVenue.OTC, €1_000_000_000, False, €100_000) == €400
+    assert tobin_tax_due(2026, MarketVenue.RegulatedOrMTF, €1_000_000_000, False, €100_000) == €200
+    # Small-cap < €500M exempt on regulated market, taxed OTC
+    assert tobin_tax_due(2026, MarketVenue.RegulatedOrMTF, €499_000_000, False, €100_000) == €0
+    assert tobin_tax_due(2026, MarketVenue.OTC, €499_000_000, False, €100_000) == €400
+    # Exempt transfer (inheritance/gift/issuance)
+    assert tobin_tax_due(2026, MarketVenue.OTC, €1_000_000_000, True, €100_000) == €0
+
+
+test "art. 46 HFT tax 2025 vs 2026":
+    assert hft_tax_due(2025, €10_000_000, 75%) == €2_000
+    assert hft_tax_due(2026, €10_000_000, 75%) == €4_000
+    assert hft_tax_due(2026, €10_000_000, 60%) == €0
+
+
+test "art. 28-ter and Allegato 2 amusement device ISI":
+    # €1,800 * 6% = €108
+    assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7A, 2026) == €1_800
+    assert amusement_isi_rate(AmusementDeviceKind.Comma7A, 2026) == 6%
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7A, 2026) == €108
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7C, 2026) == €108
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterStandard, 2026) == None
+    assert amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard, 2026) == 8%

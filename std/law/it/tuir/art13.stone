@@ -10,7 +10,7 @@ Every amount here is for a full year: c. 1 and c. 3 are "rapportata al periodo d
 and "di pensione", and the €690, €1,380 and €713 minimums only matter for part of a year.
 Use reference income net of the main home (730-3 line 137 less line 12).
 L. 234/2021 art. 1 c. 2 lett. b) added the three fixed bonuses. L. 207/2024 art. 1
-c. 2 lett. b) raised the first employee amount. See docs/errors/it-tax.md for sources.
+c. 2 lett. b) raised the first employee amount. See docs/errors/it-tax.md for the repeals.
 
 The reference probes below check the 2026 text, not eligibility. L. 147/2013 art. 1
 cc. 127(c), 749 repealed c. 2. L. 232/2016 art. 1 c. 210 and art. 19 replaced cc. 3-4
@@ -168,24 +168,6 @@ def comma_5_bis_references() -> list[Int]:
     """non cumulabile con quelle previste dai commi 1, 2, 3, 4 e 5"""
     assume date(2026, 1, 1) <= today() < date(2027, 1, 1)
     return [1, comma_2(), 3, comma_4(), 5]
-
-
-@expect("check-failed", "C. 3-bis adds €50 above €25,000 through €29,000. The full bonus expires above €29,000.")
-test pension_never_falls_more_than_income(x: Money, y: Money):
-    assume €0 <= x < y <= x + €1
-    assert pension(y) >= pension(x) - €1
-
-
-@expect("check-failed", "C. 5-ter adds €50 above €11,000 through €17,000. The full bonus expires above €17,000.")
-test self_employed_never_falls_more_than_income(x: Money, y: Money):
-    assume €0 <= x < y <= x + €1
-    assert self_employed(y) >= self_employed(x) - €1
-
-
-@expect("check-failed", "C. 1.1 adds €65 above €25,000 through €35,000. The full bonus expires above €35,000, in addition to the base taper.")
-test employee_never_falls_more_than_income(x: Money, y: Money):
-    assume €15_000 < x < y <= x + €1
-    assert employee(y) >= employee(x) - €1
 
 
 test band_edges_meet():

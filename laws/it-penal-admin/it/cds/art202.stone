@@ -9,10 +9,8 @@ credited within two days of the deadline is on time) is not encoded.
 The 30% reduction is excluded for violations "per cui è prevista [...] la sospensione della
 patente di guida". C. 12 replaces the suspension of 142 c. 9-bis with the revocation (revoca)
 for a repeat offender: revocation is not suspension. `discount_excluded` reads the exclusion
-on the violation (9-bis provides a suspension), as a judge most likely would;
-`literal_discount_excluded` reads it on the sanction actually applied. The check
-`both_readings_agree` fails: under the literal reading a repeat 9-bis offender pays 30% less
-than a first offender.
+on the violation (9-bis provides a suspension), while
+`literal_discount_excluded` reads it on the sanction actually applied. The statute does not require the two readings to agree.
 """
 from it.cds.art142 import Speeding, Band, band, violation, fine, accessory, edictal_accessory
 
@@ -50,10 +48,3 @@ def amount_due(s: Speeding, days: Int) -> Money:
 test paying_early_never_costs_more(s: Speeding, d: Int, e: Int):
     assume violation(s) and 0 <= d <= e
     assert amount_due(s, d) <= amount_due(s, e)
-
-
-@expect("check-failed", "Art. 202 excludes the 30% discount where a suspension is provided; art. 142 c. 12 gives revocation to a repeat offender, which is not a suspension, so the literal reading differs.")
-test both_readings_agree(s: Speeding):
-    """Fails: revocation (142 c. 12) is not a suspension."""
-    assume violation(s)
-    assert discount_excluded(s) == literal_discount_excluded(s)

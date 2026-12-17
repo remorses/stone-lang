@@ -197,7 +197,7 @@ witness: a = Professional(..., started=1900, ateco=9000, prior_revenue=$0, ...)
 
 - `$` for a euro module (examples `ISSUES.md` #3).
 - `$2983522/351` is €8,500.06: rationals should print as decimals (rounded with a marker if needed).
-- The witness is any point, not the interesting one: `detraction_falls_with_income` gets €0 vs €27,999, though the jump is at €15,000. Workaround: one `test` per income band with a €1 raise (`combined/employee.stone`), which made the solver land exactly on €8,500, €15,000 and €35,000. Proposal: `test(minimize=y - x)` (z3 `minimize`), or report several witnesses in different regions.
+- A witness need not be the smallest change. Proposal: `test(minimize=y - x)` (z3 `minimize`), or report several witnesses in different regions.
 
 ## 10. The trace nests calls under the wrong rule group
 
@@ -257,7 +257,7 @@ Allegato 4 groups ATECO codes by prefix ("46.1", "da 46.2 a 46.9", "47.81"). `Te
 Found on 2026-12-14 while writing `std/law/it/tuir/`. Two problems:
 
 - No `import module` and no `as`. `art13.detraction(i)` and `art16ter.detraction(t, order)` cannot both be imported into `examples/it/tuir/tests.stone`; one was renamed `detraction_by`. `from std.law.it.tuir import art16ter` fails with "module `std.law.it.tuir` not found". Proposal: `from std.law.it.tuir import art16ter` binds the module, and `from m import f as g`.
-- `b == replace(a, income=b.income)` is a type error, so "same taxpayer, other income" lists all ten fields (`raise_of_one_euro` in `art16ter.stone`). Proposal: `==` on records, field by field.
+- `b == replace(a, income=b.income)` is a type error, so "same taxpayer, other income" lists all ten fields. Proposal: `==` on records, field by field.
 
 ## 16. Record how a formula is interpreted
 
@@ -267,9 +267,9 @@ Art. 15 c. 3-bis lett. b) gives a ratio. The 730 instructions say the credit rea
 
 Art. 13 c. 5 cites commi 2 and 4, absent since 2014 and 2017. To get a `repealed-reference` finding, the module defines `comma_2` and `comma_4` with `@in_force(until=...)` and a body that returns the paragraph number. Proposal: `@repealed(since=date(2014, 1, 1), by="L. 147/2013")` on a function without a body, so a reference can point at a provision whose text is gone.
 
-## 18. A symbolic `Percent` times a symbolic `Money` makes cliff checks `unknown`
+## 18. A symbolic `Percent` times a symbolic `Money` can make checks `unknown`
 
-`renovation_rate: Percent` (any of 30%, 36%, 50%) times the admitted amount turned `no_cliff_at_75000` and `cut_order_is_decided` into `unknown` (resource limit), even with `assume rate == 30% or rate == 36% or rate == 50%`. An enum with a `match` that returns the constant rate decides both in seconds. Proposal: the encoder could split a variable restricted to a finite set into cases.
+`renovation_rate: Percent` (any of 30%, 36%, 50%) times the admitted amount turned an expense comparison into `unknown` (resource limit), even with `assume rate == 30% or rate == 36% or rate == 50%`. An enum with a `match` that returns the constant rate decides it in seconds. Proposal: the encoder could split a variable restricted to a finite set into cases.
 
 ## Workarounds used in this pack
 
@@ -280,6 +280,5 @@ Art. 13 c. 5 cites commi 2 and 4, absent since 2014 and 2017. To get a `repealed
 | `floor(ratio * 10_000) / 10_000` | `tuir/art13.stone` `four_decimals` | issue 4 |
 | `len(b.activities) <= 3` | `l190_2014/art1.stone` `realistic` | issue 5 |
 | cite on fallback `else` rules | 7 functions | issue 8 |
-| one cliff check per income band, €1 tolerance | `combined/employee.stone` | issue 9, and the €0.19 truncation steps |
 | `comma_1` split from `employee_detraction` | `tuir/art13.stone` | D.L. 3/2020 names comma 1 only; also lets other laws reference a single comma |
 | ATECO as 4-digit `Int` | `l190_2014/all4.stone` | issue 12 |

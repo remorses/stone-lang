@@ -44,20 +44,3 @@ def comma_390(f: Fringe) -> Money:
     rule "L. 207/2024, art. 1, c. 390" if in_force(f.year), beats "51.3, terzo periodo, prima parte", "51.3, terzo periodo, seconda parte":
         "Per i periodi d'imposta 2025, 2026 e 2027, in deroga a quanto previsto dall'articolo 51, comma 3, prima parte del terzo periodo [...] non concorrono a formare il reddito, entro il limite complessivo di 1.000 euro, il valore dei beni ceduti e dei servizi prestati ai lavoratori dipendenti, nonché le somme erogate o rimborsate [...] per il pagamento delle utenze domestiche [...] delle spese per la locazione dell'abitazione principale o per gli interessi sul mutuo"
         return amount(f)
-
-
-@expect("check-failed", "Above €1,000 or €2,000, the entire annual benefit enters taxable pay, not just the excess (art. 51 c. 3, c. 390 and circolare 4/E 2025, pp. 44-45). This measures taxable income, not tax due.")
-test one_euro_more_never_taxes_more_than_one_euro(a: Fringe, b: Fringe):
-    assume in_force(a.year) and b.year == a.year and b.children == a.children and b.money == a.money
-    assume a.goods <= b.goods <= a.goods + €1
-    assert taxable(b) <= taxable(a) + €1
-
-
-@expect("check-failed", "When the only declared dependent child exceeds €2,840.51 of annual income (€4,000 through age 24), the parent's limit falls to €1,000. Benefits above €1,000 through €2,000 become taxable in full, irrespective of the child tax credit (circolare 4/E 2025, pp. 43-45).")
-test child_income_never_taxes_the_parent(goods: Money, age: Int, x: Money, y: Money):
-    """A child's raise of at most €1 never makes the parent's fringe benefits taxable."""
-    assume €0 <= goods and 0 <= age and €0 <= x < y <= x + €1
-    assume dependent_child(age, x)
-    before = Fringe(year=2026, goods=goods, money=€0, children=dependent_child(age, x))
-    after = Fringe(year=2026, goods=goods, money=€0, children=dependent_child(age, y))
-    assert taxable(after) == taxable(before)

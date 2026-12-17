@@ -1,0 +1,246 @@
+"""R.D. 18 giugno 1931, n. 773 (TULPS, art. 110 cc. 6, 7, 9), L. 160/2019 art. 1 cc. 731-732
+(PREU and minimum payout), L. 147/2013 art. 1 c. 636 & L. 205/2017 art. 1 c. 1047 (bingo
+concession fee and relocation distance), L. 190/2014 art. 1 c. 649 & L. 208/2015 art. 1 c. 921
+(€500m 2015 gaming levy), L. 199/2025 art. 1 cc. 126-128 (€2 small-parcel customs contribution),
+D.Lgs. 117/2026 art. 78 & D.Lgs. 231/2007 art. 49 c. 3-bis (lotteria dei corrispettivi and
+€5,000 AML cash threshold).
+
+Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly before A.C. 3174-bis):
+- R.D. 18 giugno 1931, n. 773 (TULPS), art. 110:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1931-06-18;773~art110!vig=2026-12-16
+- L. 27 dicembre 2019, n. 160, art. 1, cc. 731-732:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160~art1!vig=2026-12-16
+- L. 27 dicembre 2013, n. 147, art. 1, c. 636 (as amended by L. 205/2017 art. 1 c. 1047):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2013-12-27;147~art1!vig=2026-12-16
+- L. 23 dicembre 2014, n. 190, art. 1, c. 649 (2015 text) & L. 28 dicembre 2015, n. 208, art. 1, c. 921:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2014-12-23;190~art1!vig=2015-06-01
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2015-12-28;208~art1!vig=2026-12-16
+- L. 30 dicembre 2025, n. 199, art. 1, cc. 126-128:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199~art1!vig=2026-12-16
+- D.Lgs. 19 giugno 2026, n. 117, art. 78 & D.Lgs. 21 novembre 2007, n. 231, art. 49, c. 3-bis:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117~art78!vig=2027-01-01
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2007-11-21;231~art49!vig=2026-12-16
+
+Baseline amended by A.C. 3174-bis Arts. 23-32.
+Note on statutory gap surfaced by Z3: L. 147/2013 art. 1 c. 636 lett. c) sets the bingo
+proroga fee for "frazione di mese superiore ai quindici giorni" (> 15) and "inferiore ai
+quindici giorni" (< 15), leaving exactly 15 days uncovered; A.C. 3174-bis Art. 27 c. 1 closes
+this gap ("pari o inferiori a quindici giorni").
+"""
+
+LEVY_2015_TOTAL = €500_000_000
+SMALL_PARCEL_VALUE_LIMIT = €150
+SMALL_PARCEL_CONTRIBUTION = €2
+
+
+class SlotDeviceKind(Enum):
+    AWP
+    VLT
+
+
+def awp_max_bet(year: Int) -> Money:
+    """TULPS art. 110, c. 6, lett. a): maximum single-game bet for AWP slot machines (amended by Art. 23 c. 1)."""
+    assume year >= 2020
+    rule "TULPS, art. 110, c. 6, lett. a) (costo partita)":
+        "il costo della partita non supera 1 euro, la durata minima della partita e' di quattro secondi"
+        return €1
+
+
+def awp_max_win(year: Int) -> Money:
+    """TULPS art. 110, c. 6, lett. a): maximum single-game cash win for AWP machines (amended by Art. 23 c. 1)."""
+    assume year >= 2020
+    rule "TULPS, art. 110, c. 6, lett. a) (vincita massima)":
+        "e che distribuiscono vincite in denaro, ciascuna comunque di valore non superiore a 100 euro, erogate dalla macchina."
+        return €100
+
+
+def comma7a_max_bet(year: Int) -> Money:
+    """TULPS art. 110, c. 7, lett. a): maximum coin bet per play for prize-dispensing skill machines (amended by Art. 24 c. 1)."""
+    assume year >= 2020
+    rule "TULPS, art. 110, c. 7, lett. a) (costo partita)":
+        "attivabili unicamente con l'introduzione di monete metalliche, di valore complessivo non superiore, per ciascuna partita, a un euro"
+        return €1
+
+
+def comma7a_max_prize(year: Int, bet: Money) -> Money:
+    """TULPS art. 110, c. 7, lett. a): maximum value of each small-object prize (20x game cost)."""
+    assume year >= 2020
+    assume €0 <= bet <= comma7a_max_bet(year)
+    rule "TULPS, art. 110, c. 7, lett. a) (premio massimo)":
+        "In tal caso il valore complessivo di ogni premio non e' superiore a venti volte il costo della partita"
+        return 20 * bet
+
+
+def preu_rate(year: Int, kind: SlotDeviceKind, payout: Percent) -> Percent:
+    """L. 160/2019, art. 1, c. 731: enacted PREU rate on total sums wagered from 2021
+    (amended from 1 Jan 2027 by A.C. 3174-bis Art. 23 cc. 2-3).
+    """
+    assume year >= 2021
+    assume 0% <= payout <= 100%
+    rule "L. 160/2019, art. 1, c. 731 (AWP)" if kind == SlotDeviceKind.AWP:
+        "nel 24,00 per cento a decorrere dal 1° gennaio 2021 delle somme giocate per gli apparecchi di cui alla lettera a)"
+        return 24%
+    rule "L. 160/2019, art. 1, c. 731 (VLT)" if kind == SlotDeviceKind.VLT:
+        "e nell'8,60 per cento, a decorrere dal 1° gennaio 2021 delle somme giocate per gli apparecchi di cui alla lettera b)."
+        return 8.60%
+
+
+def min_payout_rate(kind: SlotDeviceKind) -> Percent:
+    """L. 160/2019, art. 1, c. 732: statutory minimum return-to-player (payout) percentage."""
+    rule "L. 160/2019, art. 1, c. 732 (AWP)" if kind == SlotDeviceKind.AWP:
+        "la percentuale delle somme giocate destinata alle vincite (pay out) e' fissata in misura non inferiore al 65 per cento per gli apparecchi di cui all'articolo 110, comma 6, lettera a)"
+        return 65%
+    rule "L. 160/2019, art. 1, c. 732 (VLT)" if kind == SlotDeviceKind.VLT:
+        "e in misura non inferiore all'83 per cento per gli apparecchi di cui all'articolo 110, comma 6, lettera b)"
+        return 83%
+
+
+def tulps_110_9c_noncompliant_fine(devices: Int) -> Money:
+    """TULPS art. 110, c. 9, lett. c): €4,000 administrative fine per non-compliant device
+    (cross-referenced by A.C. 3174-bis Art. 24 c. 3).
+    """
+    assume devices >= 0
+    rule "TULPS, art. 110, c. 9, lett. c)":
+        "e' punito con la sanzione amministrativa pecuniaria di 4.000 euro per ciascun apparecchio."
+        return €4_000 * devices
+
+
+@expect(
+    "gap",
+    "L. 147/2013 art. 1 c. 636 lett. c) sets the bingo proroga fee for 'frazione di mese superiore ai quindici giorni' (> 15) and 'inferiore ai quindici giorni' (< 15), leaving exactly 15 days uncovered; A.C. 3174-bis Art. 27 c. 1 closes this gap with 'pari o inferiori a quindici giorni'.",
+)
+def bingo_proroga_monthly_fee(days_in_month: Int, year: Int) -> Money:
+    """L. 147/2013 art. 1 c. 636 lett. c) as amended by L. 205/2017 art. 1 c. 1047 lett. b):
+    flat monthly bingo proroga fee (€7,500 > 15 days; €3,500 < 15 days).
+    Replaced by turnover-bracket schedule in A.C. 3174-bis Art. 27.
+    """
+    assume 1 <= days_in_month <= 31
+    assume year >= 2018
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (oltre 15 giorni)" if days_in_month > 15:
+        "versamento della somma di euro 7.500, per ogni mese ovvero frazione di mese superiore ai quindici giorni"
+        return €7_500
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (meno di 15 giorni)" if days_in_month < 15:
+        "oppure di euro 3.500 per ogni frazione di mese inferiore ai quindici giorni"
+        return €3_500
+
+
+def bingo_relocation_min_distance_m(same_municipality: Bool, year: Int) -> Int:
+    """L. 147/2013 art. 1 c. 636 lett. c): minimum road distance in meters from nearest bingo hall
+    when relocating during proroga (other-municipality 30,000 m amended to 15,000 m by Art. 27 c. 4).
+    """
+    assume year >= 2014
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (stesso comune)" if same_municipality:
+        "situato nello stesso comune ad una distanza minima stradale di 1.000 metri dalla sala bingo piu' vicina"
+        return 1_000
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (altro comune)" if not same_municipality:
+        "ovvero in altro comune a una distanza minima stradale di 30.000 metri dalla sala bingo piu' vicina"
+        return 30_000
+
+
+def levy_2015_concessionaire_share(concessionaire_devices: Int, total_devices: Int) -> Money:
+    """L. 190/2014 art. 1 c. 649 (2015 una tantum levy, interpreted by L. 208/2015 art. 1 c. 921):
+    concessionaire's pro-rata share of the €500,000,000 levy based on devices as of 31 Dec 2014
+    (residual debt settled by A.C. 3174-bis Art. 32).
+    """
+    assume 0 <= concessionaire_devices <= total_devices
+    assume total_devices > 0
+    rule "L. 190/2014, art. 1, c. 649, lett. b)":
+        "versano altresi' annualmente la somma di 500 milioni di euro, entro i mesi di aprile e di ottobre di ogni anno, ciascuno in quota proporzionale al numero di apparecchi ad essi riferibili alla data del 31 dicembre 2014."
+        return (LEVY_2015_TOTAL * concessionaire_devices) / total_devices
+
+
+def small_parcel_customs_contribution(d: Date, from_non_eu: Bool, declared_value: Money) -> Money:
+    """L. 199/2025, art. 1, cc. 126-127: €2 customs administrative contribution on non-EU parcels
+    with declared value <= €150 (abolished by A.C. 3174-bis Art. 30).
+    """
+    assume d >= date(2026, 1, 1)
+    assume declared_value >= €0
+    rule "L. 199/2025, art. 1, cc. 126-127" if from_non_eu and declared_value <= SMALL_PARCEL_VALUE_LIMIT:
+        "Tale contributo si applica alle spedizioni di beni: a) provenienti da Paesi non appartenenti all'Unione europea; b) di valore dichiarato non superiore a 150 euro. Il contributo di cui al comma 126 e' pari a 2 euro per ciascuna spedizione"
+        return SMALL_PARCEL_CONTRIBUTION
+    rule "L. 199/2025, art. 1, c. 126 (escluso)" else:
+        "Tale contributo si applica alle spedizioni di beni: a) provenienti da Paesi non appartenenti all'Unione europea; b) di valore dichiarato non superiore a 150 euro."
+        return €0
+
+
+def receipt_lottery_eligible(
+    is_adult: Bool,
+    is_resident: Bool,
+    electronic_payment: Bool,
+    outside_business: Bool,
+    has_lottery_code: Bool,
+) -> Bool:
+    """D.Lgs. 117/2026, art. 78, c. 3: eligibility for the national receipt lottery (lotteria dei corrispettivi)."""
+    rule "D.Lgs. 117/2026, art. 78, c. 3 (ammesso)" if is_adult and is_resident and electronic_payment and outside_business and has_lottery_code:
+        "le persone fisiche maggiorenni residenti nel territorio dello Stato che effettuano, esclusivamente attraverso strumenti che consentano il pagamento elettronico, acquisti di beni o servizi, fuori dall'esercizio di attivita' di impresa, arte o professione [...] e che associno all'acquisto medesimo il proprio codice lotteria"
+        return True
+    rule "D.Lgs. 117/2026, art. 78, c. 3 (non ammesso)" else:
+        "Per partecipare all'estrazione e' necessario che le persone fisiche maggiorenni residenti nel territorio dello Stato procedano all'acquisto con metodi di pagamento elettronico"
+        return False
+
+
+def aml_cash_limit(d: Date) -> Money:
+    """D.Lgs. 231/2007, art. 49, c. 3-bis: €5,000 AML cash transfer threshold from 1 Jan 2023
+    (referenced by A.C. 3174-bis Art. 31 c. 2 for instant receipt lottery prizes without winner ID).
+    """
+    assume d >= date(2023, 1, 1)
+    rule "D.Lgs. 231/2007, art. 49, c. 3-bis":
+        "A decorrere dal 1° gennaio 2023, il predetto divieto di cui al comma 1 e' riferito alla cifra di 5.000 euro."
+        return €5_000
+
+
+test preu_plus_min_payout_below_100_percent(year: Int, kind: SlotDeviceKind):
+    """For both AWP and VLT, statutory PREU plus minimum payout stays strictly below 100%."""
+    assume year >= 2021
+    p = min_payout_rate(kind)
+    assert preu_rate(year, kind, p) + p < 100%
+
+
+test small_parcel_contribution_only_non_eu_up_to_150(d: Date, non_eu: Bool, value: Money):
+    """L. 199/2025 cc. 126-127 levies €2 iff the parcel is non-EU and declared value <= €150."""
+    assume d >= date(2026, 1, 1)
+    assume value >= €0
+    fee = small_parcel_customs_contribution(d, non_eu, value)
+    if non_eu and value <= €150:
+        assert fee == €2
+    else:
+        assert fee == €0
+
+
+test bingo_fee_higher_over_15_days(d_low: Int, d_high: Int, year: Int):
+    """Excluding the statutory 15-day gap, > 15 days pays €7,500 and < 15 days pays €3,500."""
+    assume 1 <= d_low < 15
+    assume 15 < d_high <= 31
+    assume year >= 2018
+    assert bingo_proroga_monthly_fee(d_low, year) < bingo_proroga_monthly_fee(d_high, year)
+
+
+test "TULPS art. 110 and L. 160/2019 PREU baseline":
+    assert awp_max_bet(2026) == €1
+    assert awp_max_win(2026) == €100
+    assert comma7a_max_bet(2026) == €1
+    assert comma7a_max_prize(2026, €1) == €20
+    assert preu_rate(2026, SlotDeviceKind.AWP, 65%) == 24%
+    assert preu_rate(2026, SlotDeviceKind.VLT, 83%) == 8.60%
+    assert min_payout_rate(SlotDeviceKind.AWP) == 65%
+    assert min_payout_rate(SlotDeviceKind.VLT) == 83%
+    assert tulps_110_9c_noncompliant_fine(3) == €12_000
+
+
+test "bingo proroga fee (including 15-day statutory gap) and relocation distance":
+    assert bingo_proroga_monthly_fee(16, 2026) == €7_500
+    assert bingo_proroga_monthly_fee(14, 2026) == €3_500
+    assert fails(bingo_proroga_monthly_fee(15, 2026), "gap")
+    assert bingo_relocation_min_distance_m(True, 2026) == 1_000
+    assert bingo_relocation_min_distance_m(False, 2026) == 30_000
+
+
+test "2015 €500m levy, L. 199/2025 €2 parcel fee, receipt lottery and AML limit":
+    # 10,000 out of 400,000 devices = 2.5% of €500,000,000 = €12,500,000
+    assert levy_2015_concessionaire_share(10_000, 400_000) == €12_500_000
+    assert small_parcel_customs_contribution(date(2026, 6, 1), True, €150) == €2
+    assert small_parcel_customs_contribution(date(2026, 6, 1), True, €150.01) == €0
+    assert small_parcel_customs_contribution(date(2026, 6, 1), False, €50) == €0
+    assert receipt_lottery_eligible(True, True, True, True, True)
+    assert not receipt_lottery_eligible(True, True, False, True, True)
+    assert aml_cash_limit(date(2026, 12, 16)) == €5_000

@@ -91,9 +91,9 @@ paid in 30 days                173                       after 60 days: 694 / 2 
 
 ## Checks (the drafter)
 
-Every finding has an `@expect` with its reason in the code; `stone check` fails on any other. `stone check .`: 236 queries, 225 proved, 7 failed, 4 unknown (4 aggregate preconditions in `art142.combined`), 11 expected, 0 unexpected.
+Every finding has an `@expect` with its reason in the code; `stone check` fails on any other. `stone check .`: 231 queries, 221 proved, 6 failed, 4 unknown (4 aggregate preconditions in `art142.combined`), 10 expected, 0 unexpected.
 
-### Legal problems found
+### References and interpretation
 
 **1. Art. 649-bis c.p. points to the wrong paragraph since 12-4-2025.** It covers "fatti perseguibili a querela preveduti dagli articoli 640, terzo comma". In 2022 that paragraph was the querela clause. D.L. 48/2025 inserted a new c. 3 (art. 61 n. 5) and every c. 3 fact is prosecuted ex officio (c. 4). `stone check it/cp/art640.stone it/cp/art649bis.stone` (both findings are accepted with `@expect`):
 
@@ -107,7 +107,7 @@ expected check-failed in `incapable_victim_ex_officio` (it/cp/art649bis.stone:40
 
 A plain fraud against a person incapable by age or illness is now, by the letter, prosecuted only on complaint. Not in DVNS (a renumbering, not a repeal). Before 2025 the same article also made the 2-ter remote fraud ex officio (a special circumstance), against the exception for 2-ter written into art. 640 in 2024.
 
-**2. Art. 202 CdS: revocation is not suspension.** The 30% reduction is excluded for violations "per cui è prevista [...] la sospensione della patente". For a repeat 9-bis offender art. 142 c. 12 gives the revocation instead. `both_readings_agree` fails with witness `repeat_two_years=True`, excess over 60: by the literal reading the repeat offender pays EUR 591.50, the first offender EUR 845. `amount_due` uses the reading on the violation (9-bis provides a suspension).
+**2. Art. 202 CdS: revocation is not suspension.** The 30% reduction is excluded for violations "per cui è prevista [...] la sospensione della patente". For a repeat 9-bis offender art. 142 c. 12 gives the revocation instead. The amount can depend on whether the exclusion concerns the sanction applied or the violation. `amount_due` uses the reading on the violation (9-bis provides a suspension).
 
 **3. DVNS E00908 is broken since 2001, not 2027.** Art. 24 c. 24 L. 449/1997 refers to the limit of art. 25 c. 2 D.Lgs. 241/1997, which holds "fino all'anno 2000". Witness `year=2001`. The successor (art. 34 L. 388/2000) never amended the reference, and is itself repealed on 1-1-2027 (witness `on=2027-03-01`).
 

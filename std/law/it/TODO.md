@@ -13,6 +13,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 1. Pick an **act and date**. Compare its article and comma index with the checked slices below. Add a box for each missing decision, including transitional rules and exceptions.
 2. Read the version in force on that date and the amending act. Record both sources in the Stone module. A missing article in a mirror does not establish repeal.
 3. Use the rewrites to find disputed references and test cases. Check the original words before accepting a reported defect.
+4. Quote the official provisions and give a case that demonstrates the defect. Keep policy effects in ordinary tests, not in the findings count. A failed assertion needs a requirement in the text.
 
 ### Text and indexes
 
@@ -35,13 +36,13 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 - [x] L. 199/2025 arts. 1, 18-19, selected funding checks, annex totals and budget balances. `laws/it-tax/l199_2025/coverage.stone`, `laws/it-tax/l199_2025/annexes.stone`, `laws/it-tax/l199_2025/quadro.stone`
 - [x] Draft 2027 budget bill (A.C. 3174-bis, 4 Nov 2026 stralcio + Errata Corrige `19PDL0223480`), all 157 articles, Allegati 1-7, Tabelle A & B, Quadri A & B, plus 22 enacted prior-law baseline modules in `std/law/it/` (D.Lgs. 117/2026 TUIR 2027, D.Lgs. 33/2025, D.Lgs. 174/2024, D.Lgs. 446/1997 art. 16, D.Lgs. 504/1995, TULPS/giochi, L. 160/2019, D.P.R. 131/1986, D.Lgs. 148/2015, L. 232/2016 APE sociale, L. 448/1998/TFS, D.Lgs. 151/2001, L. 207/2024/D.L. 62/2026, D.Lgs. 165/2001, SSN/sanita, energia/ZES/Art Bonus, D.Lgs. 66/2010 COM, enti/finanza pubblica). `laws/it-bilancio-2027/`
 - [x] IRES rate, bank surcharge and loss carryforward, arts. 77, 84 and L. 208/2015 art. 1 c. 65. `examples/it/tuir/art77.stone`, `examples/it/tuir/art84.stone`, `examples/it/l208_2015/art1.stone`
-- [x] L. 199/2025 art. 1 cc. 3-4 and TUIR art. 16-ter c. 5-bis. The €440 cut, its cliff at €200,000 and when the rate cut survives. No party donations or catastrophe premiums. `std/law/it/tuir/art16ter.stone`, `std/law/it/l199_2025/art1.stone`, `std/law/it/tuir/art11.stone`
-- [x] TUIR art. 16-ter cc. 1-5, 6. Ceiling from income and children, cliffs at €75,000 and €100,000, pre-2025 loans outside the ceiling, the order of the cut. `std/law/it/tuir/art16ter.stone`
+- [x] L. 199/2025 art. 1 cc. 3-4 and TUIR art. 16-ter c. 5-bis. The €440 reduction above €200,000 and the credits it covers. No party donations or catastrophe premiums. `std/law/it/tuir/art16ter.stone`, `std/law/it/l199_2025/art1.stone`, `std/law/it/tuir/art11.stone`
+- [x] TUIR art. 16-ter cc. 1-5, 6. Ceiling from income and children, thresholds at €75,000 and €100,000, pre-2025 loans outside the ceiling, the order of the cut. `std/law/it/tuir/art16ter.stone`
 - [x] Art. 15 cc. 1 lett. c), 3-bis to 3-quater and D.Lgs. 446/1997 art. 49 (the 19% rate the text still prints as 22%). `std/law/it/tuir/art15.stone`, `std/law/it/dlgs446_1997/art49.stone`
 - [x] Art. 12 cc. 1-2, 4: spouse, children, ascendants, dependency limit. `std/law/it/tuir/art12.stone`
 - [ ] M D.Lgs. 230/2021 art. 2 against art. 12 c. 1 lett. c). Compare the child credit with eligibility for assegno unico. Check age 21 and disability.
 - [x] Art. 13 cc. 1, 1.1, 3, 3-bis, 5, 5-bis, 5-ter, 6. Pension and self-employment credits, €50 steps, references to repealed commi. `std/law/it/tuir/art13.stone`
-- [x] Art. 51 c. 3 and L. 207/2024 art. 1 cc. 390-391. Fringe benefits with and without children, the whole-amount cliff. `std/law/it/tuir/art51.stone`, `std/law/it/l207_2024/art1.stone`
+- [x] Art. 51 c. 3 and L. 207/2024 art. 1 cc. 390-391. Fringe benefits with and without children, taxation of the full amount above the limit. `std/law/it/tuir/art51.stone`, `std/law/it/l207_2024/art1.stone`
 - [ ] M D.Lgs. 209/2023 art. 5 and L. 207/2024 art. 1 c. 9. Calculate the impatriate exemption and add-back. Check which benefits use taxable income and which use income before relief.
 - [x] D.Lgs. 360/1998 art. 1 cc. 3, 3-bis, 4. Municipal surcharge, Milan and Rome 2025 thresholds. `std/law/it/dlgs360_1998/art1.stone`
 - [ ] M D.Lgs. 446/1997 art. 50. Add the regional surcharge for one region and year. Test a change of domicile.

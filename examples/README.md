@@ -10,24 +10,24 @@ For math examples, see [two Lean translations](math/README.md): a proved inequal
 
 ```bash
 cd examples
-stone run it/tuir/art84.stone deduction --input it/tuir/art84.sale-alive.json   # the judge
-stone check it/tuir/art84.stone                                                 # the drafter
+stone run us/usc/t26/s164.stone salt_deduction --input us/usc/t26/s164.single-2026.json
+stone check us/usc/t26/s164.stone
 ```
 
-Run every command from this folder: it is the module root, so `it/tuir/art77.stone` is the module `it.tuir.art77`. Both commands load every `.stone` file under the root, so amendments are always visible. The input files the docs use are named `<module>.<case>.json` and sit next to the `.stone` file (spec section 8).
+Run these commands from `examples/`, the module root. The path `us/usc/t26/s164.stone` maps to `us.usc.t26.s164`. Stone loads the named file, its imports and applicable amendments. The input files sit next to the `.stone` file (spec section 8).
 
 The tables below are tested. Each run is a `test` block in the `tests.stone` of its folder, named `<case> <function>` (`stone test`), and each `stone check` finding has an `@expect(kind, reason)` in the code (`stone check .` exits 0). `tests/examples_parse.rs` parses every `.stone` file here.
 
 | File | Law | Shows |
 | --- | --- | --- |
-| `it/tuir/art77.stone` | Art. 77 TUIR, IRES 24% | constants, one rule |
-| `it/l208_2015/art1.stone` | L. 208/2015 art. 1 c. 65, +3.5 points for banks | `@amends` from another law |
-| `it/tuir/art84.stone` | Art. 84 TUIR, loss carry-forward | `beats`, `Optional`, `dict`, aggregates, conflict, missing key |
 | `us/usc/t26/s164.stone` | 26 U.S.C. 164(b)(6)-(7), SALT cap | enum, recursion on `year - 1`, failing `test` |
 | `us/usc/t16/s5502.stone` | 16 U.S.C. 5502(6), vessel length | gap on one day |
 | `us/usc/t20/s6335.stone` | 20 U.S.C. 6335(c)(1)(C), weighted child count | constant table, `test` with no inputs |
 | `us/usc/t10/s1370.stone` | 10 U.S.C. 1370(f), reopening of retired grades | shared rules reused by a "deemed reference" |
 | `us/usc/t10/s1370a.stone` | 10 U.S.C. 1370a(g) | contradiction between (g)(1) and (g)(2) |
+| `it/tuir/art77.stone` | Art. 77 TUIR, IRES 24% | constants, one rule |
+| `it/l208_2015/art1.stone` | L. 208/2015 art. 1 c. 65, +3.5 points for banks | `@amends` from another law |
+| `it/tuir/art84.stone` | Art. 84 TUIR, loss carry-forward | `beats`, `Optional`, `dict`, aggregates, conflict, missing key |
 | `contracts/lease.stone` | Italian 4+4 residential lease | `must`, `may`, `must_not`, month arithmetic (art. 2963 c.c.) |
 | `contracts/escrow.stone` | Escrow sale, after Solidity escrow contracts | state machine, fold by recursion, invariants |
 | `it/cp/art624.stone` | Codice penale art. 624-625, theft | sentence range, failing `test` |
@@ -38,32 +38,6 @@ The tables below are tested. Each run is a `test` block in the `tests.stone` of 
 ## Running (the judge)
 
 `stone run <file> <function> --input <json>`. Money is in euro for the Italian and EU files and in dollars for the US files. Values are exact: nothing is rounded unless the law says so.
-
-### Italian corporate tax
-
-| File | Function | Case | Expected output |
-| --- | --- | --- | --- |
-| `it/tuir/art77.stone` | `ires` | `art77.bank` | `275000`: (24% + 3.5%) × 1,000,000; trace shows "L. 208/2015, art. 1, c. 65" (from `art1.stone`, always loaded) beat "77.1" |
-| `it/tuir/art77.stone` | `ires_rate` | `art77.bank` | `27.5%` |
-| `it/tuir/art77.stone` | `ires` | `art77.ordinary` | `240000`: 24% × 1,000,000 |
-| `it/tuir/art84.stone` | `deduction` | `art84.ordinary` | `{"startup": 0, "ordinary": 80000}`: min(90,000 left, 80% × 100,000) |
-| `it/tuir/art84.stone` | `deduction` | `art84.startup` | `{"startup": 30000, "ordinary": 70000}`: start-up loss 2023 uses 30,000 at 100%; ordinary = min(90,000, 80,000, 100,000 − 30,000) |
-| `it/tuir/art84.stone` | `deduction` | `art84.sale-alive` | `{"startup": 0, "ordinary": 50000}`, see below |
-| `it/tuir/art84.stone` | `deduction` | `art84.sale-dead` | `{"startup": 0, "ordinary": 10000}`: the 2022 loss is lost (84.3); only the 2024 loss remains |
-| `it/tuir/art84.stone` | `deduction` | `art84.conflict` | error **conflict** in `carried`: "84.2" gives `True`, "84.3" gives `False` |
-| `it/tuir/art84.stone` | `deduction` | `art84.young` | error **missing key** `2021` in `c.revenue` (founded 2022, sale in 2023, reference year 2022) |
-
-`art84.sale-alive.json`, step by step:
-
-```
-sale 2024, first half          -> reference year 2023 (losses up to 2023 are hit)
-activity changed 2025          -> |2025 - 2024| = 1 <= 2, so §3 applies to the 2022 loss
-§3-bis revenue  2023: 500,000  >  40% x (600,000 + 700,000) / 2 = 260,000   ok
-§3-bis staff    2023: 200,000  >  40% x (210,000 + 190,000) / 2 =  80,000   ok   -> alive, "84.3-bis" beats "84.3"
-§3-ter cap      appraisal 60,000 - 2 x contributions 10,000 = 40,000
-hit losses      min(90,000, 40,000) = 40,000      free losses (2024): 10,000
-ordinary used   min(50,000, 80% x 100,000, 100,000) = 50,000
-```
 
 ### US Code
 
@@ -101,6 +75,32 @@ cap         half: 14,242.3075                      deduction: min(30,000, 14,242
 (iv)   93,810 - 23,918 + 1 = 69,893   x 2.5 = 174,732.5
 (v)    100,000 - 93,812 + 1 = 6,189   x 3.0 =  18,567
                          99,999 children     236,021.5     (one child is in no clause)
+```
+
+### Italian corporate tax
+
+| File | Function | Case | Expected output |
+| --- | --- | --- | --- |
+| `it/tuir/art77.stone` | `ires` | `art77.bank` | `275000`: (24% + 3.5%) × 1,000,000; trace shows "L. 208/2015, art. 1, c. 65" (from `art1.stone`, always loaded) beat "77.1" |
+| `it/tuir/art77.stone` | `ires_rate` | `art77.bank` | `27.5%` |
+| `it/tuir/art77.stone` | `ires` | `art77.ordinary` | `240000`: 24% × 1,000,000 |
+| `it/tuir/art84.stone` | `deduction` | `art84.ordinary` | `{"startup": 0, "ordinary": 80000}`: min(90,000 left, 80% × 100,000) |
+| `it/tuir/art84.stone` | `deduction` | `art84.startup` | `{"startup": 30000, "ordinary": 70000}`: start-up loss 2023 uses 30,000 at 100%; ordinary = min(90,000, 80,000, 100,000 − 30,000) |
+| `it/tuir/art84.stone` | `deduction` | `art84.sale-alive` | `{"startup": 0, "ordinary": 50000}`, see below |
+| `it/tuir/art84.stone` | `deduction` | `art84.sale-dead` | `{"startup": 0, "ordinary": 10000}`: the 2022 loss is lost (84.3); only the 2024 loss remains |
+| `it/tuir/art84.stone` | `deduction` | `art84.conflict` | error **conflict** in `carried`: "84.2" gives `True`, "84.3" gives `False` |
+| `it/tuir/art84.stone` | `deduction` | `art84.young` | error **missing key** `2021` in `c.revenue` (founded 2022, sale in 2023, reference year 2022) |
+
+`art84.sale-alive.json`, step by step:
+
+```
+sale 2024, first half          -> reference year 2023 (losses up to 2023 are hit)
+activity changed 2025          -> |2025 - 2024| = 1 <= 2, so §3 applies to the 2022 loss
+§3-bis revenue  2023: 500,000  >  40% x (600,000 + 700,000) / 2 = 260,000   ok
+§3-bis staff    2023: 200,000  >  40% x (210,000 + 190,000) / 2 =  80,000   ok   -> alive, "84.3-bis" beats "84.3"
+§3-ter cap      appraisal 60,000 - 2 x contributions 10,000 = 40,000
+hit losses      min(90,000, 40,000) = 40,000      free losses (2024): 10,000
+ordinary used   min(50,000, 80% x 100,000, 100,000) = 50,000
 ```
 
 ### Contracts, crimes, data protection
@@ -158,19 +158,18 @@ Lease `duties` on 2026-03-30 (rent due on the 5th, March unpaid for 25 days):
 
 | File | Expected report |
 | --- | --- |
-| `it/tuir/art77.stone` | nothing to report |
-| `it/l208_2015/art1.stone` | `rate_is_bounded` proved, `banks_pay_more` proved; `ires_rate` lists 1 incoming amendment |
-| `it/tuir/art84.stone` | **conflict** in `carried`: "84.2" (`True`) and "84.3" (`False`), because "84.3" beats only "84.1". Witness: a loss of a new activity in the first 3 periods, control sold and main activity changed within 2 periods, loss year ≤ reference year, revenue or staff costs not above 40% of the 2-year average |
-| | **missing key** in `alive`: `c.revenue[r - 2]` (and `r - 1`, and the same for `c.staff_costs`). Witness: a company whose revenue has no entry for the reference year minus 2, such as one founded in the year before the reference year |
-| | `losses_never_exceed_income` proved |
-| `us/usc/t26/s164.stone` | **gap** in `limitation_amount` and in `threshold_amount`: witness `year = 2018` (any year from 2018 to 2024: (6) applies from 2018, but (7) gives amounts only from 2025) |
-| | `separate_never_beats_joint` **failed**. Witness like: 2025, both spouses MAGI $300,000: separate 12,500 + 12,500 = 25,000, joint (MAGI 600,000) 10,000. The $10,000 floor applies per return and each spouse gets half the threshold |
+| `us/usc/t26/s164.stone` | The model omits the pre-2025 version. The filing-status comparison tests an assumption, not a statutory requirement. |
 | | `cap_floor` proved |
 | `us/usc/t16/s5502.stone` | **gap** in `length`: witness `v.built = 1982-07-18` |
 | `us/usc/t20/s6335.stone` | `brackets_touch` **failed**: `i = 3`, "(iv)" ends at 93,810 and "(v)" starts at 93,812 |
 | | `every_child_counted` **failed**: witness `children = 93811` (any value ≥ 93,811): counted 93,810 |
 | `us/usc/t10/s1370.stone` | nothing to report: "(f)(2)" beats "(f)(1)"; "(d)" and "(f)(2)" agree |
 | `us/usc/t10/s1370a.stone` | **conflict** in `may_reopen`: "(g)(1)" `False`, "(g)(2)" `True`. Witness: not conditional, any 1370(f)(2) ground (for example fraud) |
+| `it/tuir/art77.stone` | nothing to report |
+| `it/l208_2015/art1.stone` | `rate_is_bounded` proved, `banks_pay_more` proved; `ires_rate` lists 1 incoming amendment |
+| `it/tuir/art84.stone` | **conflict** in `carried`: "84.2" (`True`) and "84.3" (`False`), because "84.3" beats only "84.1". Witness: a loss of a new activity in the first 3 periods, control sold and main activity changed within 2 periods, loss year ≤ reference year, revenue or staff costs not above 40% of the 2-year average |
+| | **missing key** in `alive`: `c.revenue[r - 2]` (and `r - 1`, and the same for `c.staff_costs`). Witness: a company whose revenue has no entry for the reference year minus 2, such as one founded in the year before the reference year |
+| | `losses_never_exceed_income` proved |
 | `contracts/lease.stone` | `late_fee_within_cap` proved, `on_time_costs_nothing` proved |
 | `contracts/escrow.stone` | `never_both_released_and_refunded`, `complete_stays_complete`, `refunded_stays_refunded`, `no_refund_before_deadline` proved |
 | `it/cp/art624.stone` | `more_circumstances_never_lower_prison` proved |

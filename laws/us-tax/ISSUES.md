@@ -32,8 +32,7 @@ Adding a field to `Worker` silently breaks such a check: the new field is left f
 Expected: `w with earned_income=w.earned_income + d` (or `replace(w, ...)`, like
 `dataclasses.replace`). In checks: `g = f with magi=f.magi + d`.
 
-Cost here: `earn_more`, `with_more`, the joint `Worker` in `marriage_never_costs_credit`, and
-three adapter functions in `return2025.stone` (about 40 lines).
+Cost here: `earn_more`, `with_more`, and three adapter functions in `return2025.stone`.
 
 ## 2. No invariants on facts: the same `assume plausible(x)` in every function
 
@@ -80,10 +79,10 @@ witness: h = Household(..., interest=$11,949.0001, ...), d = $1
 
 Expected: witnesses printed as decimals (`$10,622.44…`), and facts of type `Money` in checks
 limited to whole cents by default (a return or a contract never has $0.0001). A legal
-consequence: without the cents domain, a "first cent over the cliff" witness can be a
+consequence: without the cents domain, a "first cent above the limit" witness can be a
 millionth of a cent.
 
-Workaround that works (repro: `credit` with a cliff at $11,950):
+Workaround that works (repro: `credit` with a limit of $11,950):
 
 ```python
 def cents(x: Money) -> Bool:
@@ -99,9 +98,6 @@ The most useful question for a tax drafter is "what is the highest effective mar
 and where?". A `test` only answers yes/no for a bound I guess. I found 33.06% by proving
 `<= 33.06% * d` and then editing the file to `33.05%` to see it fail
 (`return2025.stone`, `raise_taxed_at_most_33_06_percent_below_200k`).
-
-The same for cliffs: the witness for the interest cliff is `d = $504`, not the smallest raise
-that loses the credit.
 
 Expected:
 

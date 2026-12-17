@@ -5,17 +5,17 @@ description: What Stone gives a law drafter compared with plain Lean 4, shown on
 
 # Stone vs Lean for writing and checking laws
 
-**Short answer:** for laws and contracts, Stone **finds** errors; Lean **proves** claims you already suspect. Stone found every logic fault we tried (in the US Code, Italian tax law, contracts) with a concrete case and no proof written by hand. In plain Lean the same faults needed a human or an LLM to suspect them, state them as theorems and supply the witness. Lean is still stronger at trust and at math over unbounded structures.
+Stone checks **rule groups** for gaps and conflicts automatically. Lean verifies proofs of stated claims, including claims about unbounded structures.
 
 | | Plain Lean 4 | Stone |
 | --- | --- | --- |
 | Who reads it | mathematicians, type theorists | lawyers, drafters, programmers |
 | Syntax | dependent types, `fun`, `⟨⟩`, tactics | `def`, `class`, `if`, `match`, one new keyword `rule` |
-| Legal exceptions | hand-written `if`/`else`: order silently decides conflicts | `rule ... beats "84.1"`: unordered cases, priorities explicit |
+| Legal exceptions | hand-written `if`/`else`: order silently decides conflicts | `rule ... beats "(f)(1)"`: unordered cases, priorities explicit |
 | Finding a conflict between two paragraphs | you must suspect it and write a theorem | automatic for every rule group, with a witness |
 | Finding a gap (no paragraph applies) | you model `Option` by hand, suspect it, prove it | automatic, with a witness |
 | Dead rules, missing facts, division by zero | not checked unless you write theorems | automatic |
-| Properties ("separate never beats joint") | theorem + proof (tactics, `omega`, `decide`) | `test` + `assert`; the solver proves it or prints a counterexample |
+| Properties ("adjacent brackets meet") | theorem + proof (tactics, `omega`, `decide`) | `test` + `assert`; the solver proves it or prints a counterexample |
 | Money, percent, dates | `Rat`/`Int` by hand, no units, dates by hand | `$40_000`, `24%`, `date(2025, 4, 15)`, `add_months`; unit errors are type errors |
 | Amendments by another law | edit the function or wire it by hand | `@amends(ires_rate)` in the amending law's file |
 | Running a case | `#eval`, no explanation | `stone run`: the outcome plus the rules that decided it, with quotes |
@@ -96,16 +96,14 @@ The fix is one explicit, reviewable word: `beats "(f)(1)"`. Statutes work this w
 
 ## 3. Evidence from the law packs written so far
 
-| Pack | What the checker found without being asked |
+| Pack | What the model shows |
 | --- | --- |
-| US Code faults from lean-us-law (8 + 1) | all 8 logic faults reproduced with a witness; **one lean-us-law fault (42 USC 7541) proved to be a false alarm** |
+| [Vessel length](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm) | Neither “before” nor “after” covers July 18, 1982. |
+| [Title I grants](https://www.govinfo.gov/content/pkg/USCODE-2024-title20/html/USCODE-2024-title20-chap70-subchapI-partA-subpart2-sec6335.htm) | Clause (iv) ends at 93,810. Clause (v) starts at 93,812. |
 | Italian IRES (art. 77, 84 TUIR) | §2 vs §3 conflict on start-up losses; missing revenue years for young companies |
-| Italian IRPEF and cuneo fiscale 2025 | take-home pay drops €153 at €8,501, €130 at €15,001, €65 at €35,001; forfettario jump from €9,900 to €23,590 tax at €100,001 |
-| US 2025 income tax | EITC investment income cliff ($895.80 for $1 of interest), EITC and 37% bracket marriage penalties, the CTC $50 notch, Rev. Proc. 2024-40 vs §32 cents mismatch |
-| US SALT cap | separate filers get $25,000, joint filers $10,000; gaps for 2018-2024 |
 | Lease and escrow contracts | late-fee cap, "money never both released and refunded", "COMPLETE stays COMPLETE" proved |
 
-In plain Lean each line of that table is a theorem someone had to think of first.
+Stone checks the vessel definition for gaps automatically. The child count example uses an explicit assertion about adjacent ranges.
 
 ## 4. Where Lean is still better (honestly)
 

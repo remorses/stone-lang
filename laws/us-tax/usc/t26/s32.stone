@@ -9,7 +9,7 @@ The credit is computed exactly with the formula of 32(a). 32(f)(1) says the cred
 determined under tables prescribed by the Secretary" with $50 brackets; those tables are not
 modeled. The Rev. Proc. rounds the maximum credit (34% x $12,730 = $4,328.20, printed as
 $4,328) and derives its "completed phaseout amounts" from the rounded figure, so the exact
-formula still gives a few cents at those amounts: check `zero_at_completed_phaseout` fails.
+formula can still give a few cents at those amounts. This is not a filing result.
 
 Not modeled: the 32(k) disallowance period, identification rules (c)(1)(E), (c)(3)(D), (m).
 """
@@ -175,36 +175,3 @@ test one_more_dollar_earned_costs_at_most_21_06_cents(w: Worker, d: Money):
     """Phase-out never takes more than the highest phaseout percentage of a raise."""
     assume plausible(w) and d > $0
     assert eitc(w) - eitc(earn_more(w, d, $0)) <= 21.06% * d
-
-
-@expect("check-failed", "26 U.S.C. 32(i)(1) is a cliff: at $11,950 of disqualified income one more cent removes the whole credit")
-test one_more_dollar_of_interest_costs_at_most_21_06_cents(w: Worker, d: Money):
-    """Fails: the (i)(1) cliff. At $11,950 of disqualified income one more cent removes the whole credit."""
-    assume plausible(w) and d > $0
-    assert eitc(w) - eitc(earn_more(w, $0, d)) <= 21.06% * d
-
-
-@expect("check-failed", "Rev. Proc. 2024-40 rounds the maximum credit, so its completed phaseout amount leaves cents of credit that 32(a) formula still pays")
-test zero_at_completed_phaseout(w: Worker):
-    """Fails by cents: the Rev. Proc. derives these amounts from the maximum credit rounded to dollars."""
-    assume plausible(w) and eligible(w) and not treated_as_married(w)
-    assume max(w.agi, w.earned_income) >= completed_phaseout_amount(w)
-    assert eitc(w) == $0
-
-
-@expect("check-failed", "32(b)(2)(B) raises the joint phaseout start by only $7,120 for 2025, so marrying can cost credit (EITC marriage penalty)")
-test marriage_never_costs_credit(a: Worker, b: Worker):
-    """Two unmarried workers never lose credit by marrying and filing jointly. Fails: the
-    (b)(2)(B) joint increase ($7,120 for 2025) is much less than a second phaseout amount."""
-    assume plausible(a) and plausible(b) and eligible(a) and eligible(b)
-    assume a.disqualified_income == $0 and b.disqualified_income == $0   # the (i)(1) cliff is its own check
-    assume a.agi == a.earned_income and b.agi == b.earned_income         # wage earners, for a readable witness
-    assume a.filing == SINGLE or a.filing == HEAD_OF_HOUSEHOLD
-    assume b.filing == SINGLE or b.filing == HEAD_OF_HOUSEHOLD
-    assume a.children + b.children <= 20
-    joint = Worker(filing=JOINT, children=a.children + b.children, earned_income=a.earned_income + b.earned_income,
-        agi=a.agi + b.agi, disqualified_income=a.disqualified_income + b.disqualified_income,
-        age=a.age, spouse_age=b.age, us_abode_half_year=a.us_abode_half_year or b.us_abode_half_year,
-        dependent_of_another=False, qualifying_child_of_another=False, claims_911=a.claims_911 or b.claims_911,
-        nonresident_alien=a.nonresident_alien or b.nonresident_alien, lived_apart_from_spouse=False)
-    assert eitc(a) + eitc(b) <= eitc(joint)

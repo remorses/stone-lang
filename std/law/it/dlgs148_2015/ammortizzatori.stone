@@ -1,0 +1,373 @@
+"""Enacted Italian wage-supplement (ammortizzatori sociali), crisis-area CIGS, fishing CISOA,
+and artisan headcount limits as in force on 2026-12-16 (before A.C. 3174-bis).
+
+Official Normattiva sources (vigente al 2026-12-16):
+- D.Lgs. 14 settembre 2015, n. 148, arts. 3, 4, 5, 22, 29, 44:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2015-09-14;148!vig=2026-12-16
+- D.L. 29 dicembre 2016, n. 243 (conv. L. 27 febbraio 2017, n. 18), arts. 1-bis, 4:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2016-12-29;243!vig=2026-12-16
+- D.L. 28 settembre 2018, n. 109 (conv. L. 16 novembre 2018, n. 130), art. 44:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2018-09-28;109!vig=2026-12-16
+- L. 27 dicembre 2019, n. 160, art. 1, c. 162 (LSU conventions extended through 31 Dec 2026 by L. 199/2025 c. 169):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160!vig=2026-12-16
+- L. 30 dicembre 2021, n. 234, art. 1, cc. 997-998 (Sardegna port agency, 54 months):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2021-12-30;234!vig=2026-12-16
+- D.L. 26 giugno 2025, n. 92 (conv. L. 1 agosto 2025, n. 113), art. 6 (additional contribution exemption in complex crisis areas):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2025-06-26;92!vig=2026-12-16
+- L. 30 dicembre 2025, n. 199, art. 1, cc. 167-172, 787 (2026 extensions):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199!vig=2026-12-16
+- L. 8 agosto 1985, n. 443, art. 4 (artisan enterprise headcount limits):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1985-08-08;443!vig=2026-12-16
+- L. 8 agosto 1972, n. 457, art. 8, c. 4 & L. 7 maggio 2026, n. 70, art. 31 (CISOA fishing sector):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1972-08-08;457!vig=2026-12-16
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2026-05-07;70!vig=2026-12-16
+
+Legal reading notes:
+- Under D.Lgs. 148/2015 art. 3 c. 5-bis, from 1 January 2022 only the higher single monthly cap
+  (art. 3 c. 5 lett. b, annually ISTAT-revalued under c. 6) applies regardless of reference pay.
+  Callers pass the ISTAT-revalued monthly cap for the relevant year.
+- Under L. 443/1985 art. 4 primo comma, each category has a base employee ceiling (including a
+  maximum number of apprentices) and an elevated ceiling reachable only if every unit above the
+  base ceiling is an apprentice. That means:
+  `non_apprentices <= base_max`, `total <= elevated_max`, and
+  `apprentices <= base_app_max + max(0, total - base_max)`.
+"""
+
+
+class CigsCause(Enum):
+    RIORGANIZZAZIONE
+    CRISI_AZIENDALE
+    CONTRATTO_SOLIDARIETA
+
+
+class ArtisanCategory(Enum):
+    NON_IN_SERIE
+    IN_SERIE
+    ARTISTICA_TRADIZIONALE
+    TRASPORTO
+    COSTRUZIONI_EDILI
+
+
+class ArtisanFirm:
+    category: ArtisanCategory
+    total_employees: Int
+    apprentices: Int
+    years_enrolled_albo: Int
+    year: Int
+    assume total_employees >= 0
+    assume 0 <= apprentices <= total_employees
+    assume years_enrolled_albo >= 0
+    assume year >= 1985
+
+
+# Enacted 2026 funding caps (L. 199/2025 art. 1 cc. 167-172, 787)
+CIGS_CESSATION_CAP_2026: Money = €100_000_000
+ILVA_CIGS_CAP_2026: Money = €19_000_000
+CALL_CENTER_CAP_2026: Money = €20_000_000
+STRATEGIC_ENTERPRISE_CIGS_CAP_2026: Money = €63_300_000
+CESSATION_6M_EXTRA_CAP_2026: Money = €20_000_000
+PORT_AGENCY_DL243_CAP_2026: Money = €7_417_100
+PORT_AGENCY_SARDEGNA_CAP_2026: Money = €2_715_400
+
+assert CIGS_CESSATION_CAP_2026 + ILVA_CIGS_CAP_2026 + CALL_CENTER_CAP_2026 + STRATEGIC_ENTERPRISE_CIGS_CAP_2026 + CESSATION_6M_EXTRA_CAP_2026 == €222_300_000
+
+
+def cigs_replacement_rate() -> Percent:
+    rule "dlgs148.3.1":
+        "Il trattamento di integrazione salariale ammonta all'80 per cento della retribuzione globale che sarebbe spettata al lavoratore per le ore di lavoro non prestate"
+        return 80%
+
+
+def cigs_monthly_benefit(
+    gross_missed_wage: Money,
+    monthly_cap: Money,
+    construction_seasonal_weather: Bool,
+) -> Money:
+    """Monthly CIG/CIGS benefit under D.Lgs. 148/2015 art. 3 cc. 1, 5-bis and 10."""
+    assume gross_missed_wage >= €0
+    assume monthly_cap >= €0
+    raw = cigs_replacement_rate() * gross_missed_wage
+    rule "dlgs148.3.5bis" if not construction_seasonal_weather:
+        "indipendentemente dalla retribuzione mensile di riferimento per il calcolo del trattamento, non puo' superare l'importo massimo mensile di cui al comma 5, lettera b), come rivalutato ai sensi del comma 6"
+        return min(raw, monthly_cap)
+    rule "dlgs148.3.10" if construction_seasonal_weather:
+        "Gli importi massimi di cui al comma 5 devono essere incrementati [...] nella misura ulteriore del 20 per cento per i trattamenti di integrazione salariale concessi in favore delle imprese del settore edile e lapideo per intemperie stagionali"
+        return min(raw, 120% * monthly_cap)
+
+
+def cigs_max_months_quinquennium(construction_sector: Bool) -> Int:
+    """Maximum combined CIGO+CIGS duration per productive unit in a rolling 5-year window."""
+    rule "dlgs148.4.1" if not construction_sector:
+        "Per ciascuna unita' produttiva, il trattamento ordinario e quello straordinario di integrazione salariale non possono superare la durata massima complessiva di 24 mesi in un quinquennio mobile"
+        return 24
+    rule "dlgs148.4.2" if construction_sector:
+        "Per le imprese industriali e artigiane dell'edilizia e affini [...] non possono superare la durata massima complessiva di 30 mesi in un quinquennio mobile"
+        return 30
+
+
+def cigs_cause_max_months(cause: CigsCause) -> Int:
+    """Maximum CIGS duration by statutory cause under D.Lgs. 148/2015 art. 22 cc. 1-3."""
+    rule "dlgs148.22.1" if cause == CigsCause.RIORGANIZZAZIONE:
+        "Per la causale di riorganizzazione aziendale [...] il trattamento straordinario di integrazione salariale puo' avere una durata massima di 24 mesi, anche continuativi, in un quinquennio mobile"
+        return 24
+    rule "dlgs148.22.2" if cause == CigsCause.CRISI_AZIENDALE:
+        "Per la causale di crisi aziendale [...] il trattamento straordinario di integrazione salariale puo' avere una durata massima di 12 mesi, anche continuativi"
+        return 12
+    rule "dlgs148.22.3" if cause == CigsCause.CONTRATTO_SOLIDARIETA:
+        "Per la causale di contratto di solidarieta' [...] Alle condizioni previste dal comma 5, la durata massima puo' raggiungere 36 mesi, anche continuativi, nel quinquennio mobile"
+        return 36
+
+
+def additional_contribution_rate(
+    weeks_in_quinquennium: Int,
+    complex_crisis_area_cigs: Bool,
+    collective_dismissal_active: Bool,
+    year: Int,
+) -> Percent:
+    """Employer additional contribution rate under D.Lgs. 148/2015 art. 5 c. 1 and D.L. 92/2025 art. 6."""
+    assume weeks_in_quinquennium >= 0
+    assume year >= 2015
+    rule "dlgs148.5.1.a" if weeks_in_quinquennium <= 52:
+        "9 per cento della retribuzione globale che sarebbe spettata al lavoratore per le ore di lavoro non prestate, relativamente ai periodi [...] sino a un limite complessivo di 52 settimane in un quinquennio mobile"
+        return 9%
+    rule "dlgs148.5.1.b" if 52 < weeks_in_quinquennium <= 104:
+        "12 per cento oltre il limite di cui alla lettera a) e sino a 104 settimane in un quinquennio mobile"
+        return 12%
+    rule "dlgs148.5.1.c" if weeks_in_quinquennium > 104:
+        "15 per cento oltre il limite di cui alla lettera b), in un quinquennio mobile"
+        return 15%
+    rule "dl92_2025.6.1" if year == 2025 and complex_crisis_area_cigs and not collective_dismissal_active, beats "dlgs148.5.1.a", "dlgs148.5.1.b", "dlgs148.5.1.c":
+        "I datori di lavoro che richiedono e ottengono per l'anno 2025 l'autorizzazione all'utilizzo dell'integrazione salariale straordinaria di cui all'articolo 44, comma 11-bis [...] sono esonerati dal pagamento del contributo addizionale di cui al comma 1 dell'articolo 5"
+        return 0%
+
+
+def strategic_enterprise_cigs_extra_eligible(
+    year: Int,
+    employees: Int,
+    ongoing_reorg_plan: Bool,
+) -> Bool:
+    """Exceptional CIGS extension for enterprises of national strategic interest (>= 1,000 workers)."""
+    assume year >= 2015
+    assume employees >= 0
+    rule "l199_2025.1.171" if year == 2026 and employees >= 1000 and ongoing_reorg_plan:
+        "Per le imprese di interesse strategico nazionale con un numero di lavoratori dipendenti non inferiore a mille, che hanno in corso piani di riorganizzazione aziendale non ancora completati [...] un ulteriore periodo di cassa integrazione salariale straordinaria fino al 31 dicembre 2026"
+        return True
+    rule "dlgs148.4_22.no_derogation" else:
+        "Per ciascuna unita' produttiva, il trattamento ordinario e quello straordinario di integrazione salariale non possono superare la durata massima complessiva di 24 mesi in un quinquennio mobile"
+        return False
+
+
+def cessation_cigs_extra_months(
+    year: Int,
+    ceased_or_ceasing: Bool,
+    transfer_reabsorption_prospects: Bool,
+) -> Int:
+    """Further 6-month CIGS for ceased enterprises with transfer prospects (D.L. 109/2018 art. 44 c. 1-ter, L. 199/2025 c. 172)."""
+    assume year >= 2018
+    rule "dl109_2018.44.1ter" if (year == 2025 or year == 2026) and ceased_or_ceasing and transfer_reabsorption_prospects:
+        "puo' essere autorizzato [...] un ulteriore intervento di integrazione salariale straordinaria per un massimo di sei mesi, non ulteriormente prorogabili, qualora l'azienda abbia cessato o cessi l'attivita' produttiva e sussistano concrete prospettive di un significativo riassorbimento occupazionale"
+        return 6
+    rule "dl109_2018.44.1ter.expired" else:
+        "Per l'anno 2026 sono prorogate le misure di cui all'articolo 44, commi 1-ter, 1-quater e 1-quinquies"
+        return 0
+
+
+def cessation_cigs_forfeited(
+    refused_or_irregular_training: Bool,
+    refused_job_offer: Bool,
+    offer_wage_pct_of_prior: Percent,
+    distance_km: Int,
+    public_transit_minutes: Int,
+) -> Bool:
+    """Forfeiture of cessation CIGS under D.L. 109/2018 art. 44 cc. 1-quater and 1-quinquies."""
+    assume distance_km >= 0
+    assume public_transit_minutes >= 0
+    assume offer_wage_pct_of_prior >= 0%
+    within_commute = distance_km <= 50 or public_transit_minutes <= 80
+    congruent_offer_refused = refused_job_offer and offer_wage_pct_of_prior >= 80%
+    rule "dl109_2018.44.1quater" if within_commute and (refused_or_irregular_training or congruent_offer_refused):
+        "il lavoratore sospeso in cassa integrazione guadagni straordinaria decade dal trattamento qualora: a) rifiuti di essere avviato ad un corso di formazione o di riqualificazione o non lo frequenti regolarmente; b) non accetti l'offerta di un lavoro inquadrato in un livello retributivo non inferiore del 20 per cento rispetto a quello delle mansioni di provenienza"
+        return True
+    rule "dl109_2018.44.1quinquies.safe" else:
+        "Le previsioni di cui alle lettere a) e b) del comma 1-quater si applicano quando le attivita' lavorative o di formazione ovvero di riqualificazione si svolgono in un luogo che non dista piu' di 50 chilometri dalla residenza del lavoratore o comunque raggiungibile mediamente in 80 minuti con i mezzi di trasporto pubblici"
+        return False
+
+
+def port_agency_max_months_dl243_2016() -> Int:
+    """Maximum duration of transhipment port agency (D.L. 243/2016 art. 4 c. 1)."""
+    rule "dl243_2016.4.1":
+        "in via eccezionale e temporanea, per un periodo massimo non superiore a centoquattordici mesi, a decorrere dal 1° gennaio 2017"
+        return 114
+
+
+def port_agency_max_months_sardegna() -> Int:
+    """Maximum duration of Sardegna port agency (L. 234/2021 art. 1 c. 997)."""
+    rule "l234_2021.1.997":
+        "La durata dell'Agenzia non puo' superare i cinquantaquattro mesi dalla data di istituzione"
+        return 54
+
+
+def lsu_conventions_extended(d: Date) -> Bool:
+    """Extension of socially useful workers conventions (L. 160/2019 art. 1 c. 162 as amended by L. 199/2025 c. 169)."""
+    rule "l160_2019.1.162" if d <= date(2026, 12, 31):
+        "Le convenzioni stipulate ai sensi dell'articolo 78, comma 2, della legge 23 dicembre 2000, n. 388 [...] sono prorogate al 31 dicembre 2026"
+        return True
+    rule "l160_2019.1.162.expired" else:
+        "sono prorogate al 31 dicembre 2026 nei limiti della spesa gia' sostenuta"
+        return False
+
+
+def cisoa_fishing_max_days() -> Int:
+    """Annual day limit for CISOA extended to the fishing sector (L. 457/1972 art. 8)."""
+    rule "l457_1972.8.2":
+        "Detto trattamento e' corrisposto per la durata massima di novanta giorni nell'anno"
+        return 90
+
+
+def cisoa_fishing_total_benefit(
+    daily_wage: Money,
+    suspended_days: Int,
+    fishing_ban_period: Bool,
+) -> Money:
+    """CISOA benefit for fishing workers as enacted under L. 457/1972 art. 8 c. 4 (before Art. 49 repeal)."""
+    assume daily_wage >= €0
+    assume suspended_days >= 0
+    payable_days = min(suspended_days, cisoa_fishing_max_days())
+    rule "l457_1972.8.4.excluded" if fishing_ban_period:
+        "per periodi diversi da quelli di sospensione dell'attivita' lavorativa derivante da misure di arresto temporaneo obbligatorio e non obbligatorio"
+        return €0
+    rule "l457_1972.8.1_4" if not fishing_ban_period:
+        "e' dovuto un trattamento sostitutivo della retribuzione, per le giornate di lavoro non prestate, nella misura dei due terzi della retribuzione di cui all'articolo 3 [...] A decorrere dal 1° gennaio 2022, il trattamento di cui al primo comma e' riconosciuto anche ai lavoratori dipendenti imbarcati su navi adibite alla pesca marittima e in acque interne e lagunari"
+        return (daily_wage * 2 / 3) * payable_days
+
+
+def artisan_within_headcount(
+    total: Int,
+    apprentices: Int,
+    base_max: Int,
+    base_app_max: Int,
+    elevated_max: Int,
+) -> Bool:
+    """Exact L. 443/1985 art. 4 headcount test: units above base_max must all be apprentices."""
+    non_apprentices = total - apprentices
+    extra = max(0, total - base_max)
+    return total <= elevated_max and non_apprentices <= base_max and apprentices <= base_app_max + extra
+
+
+def qualifies_as_artisan(f: ArtisanFirm) -> Bool:
+    """Artisan enterprise headcount eligibility under L. 8 agosto 1985, n. 443, art. 4, primo comma."""
+    rule "l443_1985.4.1.a" if f.category == ArtisanCategory.NON_IN_SERIE:
+        "per l'impresa che non lavora in serie: un massimo di 18 dipendenti, compresi gli apprendisti in numero non superiore a 9; il numero massimo dei dipendenti puo' essere elevato fino a 22 a condizione che le unita' aggiuntive siano apprendisti"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 18, 9, 22)
+    rule "l443_1985.4.1.b" if f.category == ArtisanCategory.IN_SERIE:
+        "per l'impresa che lavora in serie, purche' con lavorazione non del tutto automatizzata: un massimo di 9 dipendenti, compresi gli apprendisti in numero non superiore a 5; il numero massimo dei dipendenti puo' essere elevato fino a 12 a condizione che le unita' aggiuntive siano apprendisti"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 9, 5, 12)
+    rule "l443_1985.4.1.c" if f.category == ArtisanCategory.ARTISTICA_TRADIZIONALE:
+        "per l'impresa che svolge la propria attivita' nei settori delle lavorazioni artistiche, tradizionali e dell'abbigliamento su misura: un massimo di 32 dipendenti, compresi gli apprendisti in numero non superiore a 16; il numero massimo dei dipendenti puo' essere elevato fino a 40 a condizione che le unita' aggiuntive siano apprendisti"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 32, 16, 40)
+    rule "l443_1985.4.1.d" if f.category == ArtisanCategory.TRASPORTO:
+        "per l'impresa di trasporto: un massimo di 8 dipendenti"
+        return f.total_employees <= 8
+    rule "l443_1985.4.1.e" if f.category == ArtisanCategory.COSTRUZIONI_EDILI:
+        "per le imprese di costruzioni edili: un massimo di 10 dipendenti, compresi gli apprendisti in numero non superiore a 5; il numero massimo dei dipendenti puo' essere elevato fino a 14 a condizione che le unita' aggiuntive siano apprendisti"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 10, 5, 14)
+
+
+test cigs_benefit_respects_cap(wage: Money, cap: Money, construction: Bool):
+    assume wage >= €0 and cap >= €0
+    b = cigs_monthly_benefit(wage, cap, construction)
+    assert €0 <= b <= 120% * cap
+    if not construction:
+        assert b <= cap
+
+
+test additional_contribution_monotone_when_not_exempt(w1: Int, w2: Int, year: Int):
+    assume 0 <= w1 <= w2
+    assume year >= 2026
+    assert additional_contribution_rate(w1, False, False, year) <= additional_contribution_rate(w2, False, False, year)
+
+
+test cisoa_fishing_capped_at_90_days(daily: Money, days: Int):
+    assume daily >= €0 and days >= 90
+    assert cisoa_fishing_total_benefit(daily, days, False) == (daily * 2 / 3) * 90
+
+
+test artisan_never_exceeds_elevated_ceiling(f: ArtisanFirm):
+    if qualifies_as_artisan(f):
+        if f.category == ArtisanCategory.NON_IN_SERIE:
+            assert f.total_employees <= 22
+        if f.category == ArtisanCategory.IN_SERIE:
+            assert f.total_employees <= 12
+        if f.category == ArtisanCategory.ARTISTICA_TRADIZIONALE:
+            assert f.total_employees <= 40
+        if f.category == ArtisanCategory.TRASPORTO:
+            assert f.total_employees <= 8
+        if f.category == ArtisanCategory.COSTRUZIONI_EDILI:
+            assert f.total_employees <= 14
+
+
+test cessation_forfeiture_never_triggers_beyond_commute(
+    refused_train: Bool,
+    refused_job: Bool,
+    wage_pct: Percent,
+    km: Int,
+    mins: Int,
+):
+    assume km > 50 and mins > 80 and wage_pct >= 0%
+    assert not cessation_cigs_forfeited(refused_train, refused_job, wage_pct, km, mins)
+
+
+test "cigs monthly benefit standard and construction seasonal cap":
+    assert cigs_monthly_benefit(€1_200, €1_404.03, False) == €960
+    assert cigs_monthly_benefit(€2_500, €1_400, False) == €1_400
+    assert cigs_monthly_benefit(€2_500, €1_400, True) == €1_680
+
+
+test "cigs duration limits and additional contribution tiers":
+    assert cigs_max_months_quinquennium(False) == 24
+    assert cigs_max_months_quinquennium(True) == 30
+    assert cigs_cause_max_months(CigsCause.RIORGANIZZAZIONE) == 24
+    assert cigs_cause_max_months(CigsCause.CRISI_AZIENDALE) == 12
+    assert cigs_cause_max_months(CigsCause.CONTRATTO_SOLIDARIETA) == 36
+    assert additional_contribution_rate(52, False, False, 2026) == 9%
+    assert additional_contribution_rate(53, False, False, 2026) == 12%
+    assert additional_contribution_rate(105, False, False, 2026) == 15%
+    assert additional_contribution_rate(80, True, False, 2025) == 0%
+    assert additional_contribution_rate(80, True, True, 2025) == 12%
+
+
+test "2026 extensions and port agency durations":
+    assert strategic_enterprise_cigs_extra_eligible(2026, 1_000, True)
+    assert not strategic_enterprise_cigs_extra_eligible(2027, 1_000, True)
+    assert cessation_cigs_extra_months(2026, True, True) == 6
+    assert cessation_cigs_extra_months(2027, True, True) == 0
+    assert port_agency_max_months_dl243_2016() == 114
+    assert port_agency_max_months_sardegna() == 54
+    assert lsu_conventions_extended(date(2026, 12, 31))
+    assert not lsu_conventions_extended(date(2027, 1, 1))
+
+
+test "cessation cigs forfeiture commute and 20 percent wage threshold":
+    assert cessation_cigs_forfeited(False, True, 80%, 40, 90)
+    assert not cessation_cigs_forfeited(False, True, 79%, 40, 60)
+    assert not cessation_cigs_forfeited(True, True, 100%, 51, 81)
+
+
+test "cisoa fishing 2/3 wage up to 90 days":
+    assert cisoa_fishing_total_benefit(€90, 30, False) == €1_800
+    assert cisoa_fishing_total_benefit(€90, 120, False) == €5_400
+    assert cisoa_fishing_total_benefit(€90, 30, True) == €0
+
+
+test "artisan headcount limits under L. 443/1985 art. 4":
+    # Non in serie: 18 base (app <= 9), 22 elevated if extras are apprentices
+    assert qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=18, apprentices=9, years_enrolled_albo=3, year=2026))
+    assert not qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=18, apprentices=10, years_enrolled_albo=3, year=2026))
+    assert qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=22, apprentices=13, years_enrolled_albo=3, year=2026))
+    assert not qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=22, apprentices=3, years_enrolled_albo=3, year=2026))
+    # Trasporto: max 8
+    assert qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.TRASPORTO, total_employees=8, apprentices=0, years_enrolled_albo=10, year=2026))
+    assert not qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.TRASPORTO, total_employees=9, apprentices=0, years_enrolled_albo=10, year=2026))
+    # Costruzioni edili: 10 base (app <= 5), 14 elevated
+    assert qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.COSTRUZIONI_EDILI, total_employees=14, apprentices=9, years_enrolled_albo=8, year=2026))
+    assert not qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.COSTRUZIONI_EDILI, total_employees=15, apprentices=9, years_enrolled_albo=8, year=2026))

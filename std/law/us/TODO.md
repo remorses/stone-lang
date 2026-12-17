@@ -13,6 +13,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 1. Pick a **jurisdiction and edition**. Compare its index with the checked slices below, including exceptions and effective dates. Add a box for each missing decision, not one per title.
 2. Read the provision and its cross-references. Record the official source and date in the Stone module. A missing file in a mirror does not establish repeal.
 3. Use other implementations to find test cases. Derive the expected answer from the law before comparing outputs.
+4. Quote the official provisions and give a case that demonstrates the defect. Keep policy effects in ordinary tests, not in the findings count. A failed assertion needs a requirement in the text.
 
 ### Text and indexes
 
@@ -41,7 +42,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 - [ ] M §121(a)-(c), (d)(6). Compare Catala's home-sale exclusion with a joint sale after a short period of ownership. Check partial relief and depreciation separately.
 - [ ] S §132(a)-(c), (j)(1). Test employee discounts on goods versus services. Compare Catala's treatment of highly compensated employees with the nondiscrimination condition.
 - [x] §36B(b)-(d), (f) and 26 CFR §§1.36B-2 to -4. Reconcile a single filer's advance credits near 400% of poverty in 2025 and 2026. `std/law/us/usc/t26/s36b.stone`
-- [x] Reference audit, §§56, 108, 163, 167, 168, 170, 196, 265, 280C, 291, 312. Includes the 2026 construction change and municipal refunding limit. `std/law/us/usc/t26/tax_references.stone`
+- [x] Reference audit, §§56, 108, 163, 167, 168, 196, 265, 280C, 291, 312. Includes the 2026 construction change and municipal refunding limit. `std/law/us/usc/t26/tax_references.stone`
 - [ ] M §§3101, 3102(f), 3121(a)(1). Compare employee payroll tax and withholding for two employers. Test the wage base and the joint Additional Medicare Tax threshold.
 - [ ] M §§83(a)-(b), 421(a), 422(a), (d). Classify one option grant across exercise and sale. Test the annual ISO limit against the vesting schedule.
 - [ ] S §§6501(a), (b)(1), 6513(a). Compute the ordinary assessment deadline for early and late returns. Test filing one day before the due date.
@@ -76,7 +77,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 - [ ] S §§2000e-2(m), 2000e-5(g)(2)(B). Separate liability from available remedies when the employer proves the same decision. Test *Desert Palace v. Costa*.
 - [ ] M §2000e-5(e)(1), (e)(3), (f)(1). Compute charge and suit deadlines. Contrast a discrete act with repeated paychecks and a hostile environment under *National Railroad Passenger Corp. v. Morgan*.
 - [ ] M §§12111(5), 12112(a), (b)(5), 12113(a). Compare one accommodation claim with Title VII coverage. Test an established seniority system under *US Airways v. Barnett*.
-- [ ] M §403(b), (f). Apply the retirement earnings test before and during the year of full retirement age. Look for a one-month change in withheld benefits.
+- [ ] M §403(b), (f). Apply the retirement earnings test before and during the year of full retirement age. Test the months on either side of retirement age.
 - [ ] L §§402(b)-(d), (k)(3), 403(a). Combine a spouse, a child and a retired worker. Check dual entitlement and the family maximum without reducing the worker's own benefit.
 - [x] §§1382(a)-(b), 1382a(b), 1382b(a). Single aged recipient, wages, cash and principal home in 2026. Separate §411(a) locator audit. `std/law/us/usc/t42/s1382.stone`
 - [x] §§18022(b)(4)(F), 18031(c)(5), (d)(2), 26 USC §36B(b)(3)(C), (E). Dental benefits, portal documents and wellness project references. `std/law/us/usc/t42/s18031.stone`

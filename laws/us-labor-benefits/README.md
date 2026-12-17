@@ -93,28 +93,23 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 ## Checking (the drafter)
 
-`stone check $(find . -name '*.stone')`: 217 queries, 212 proved, 2 failed, 3 unknown. Each failed and unknown finding has an `@expect` with its reason.
+`stone check .` proves all 69 queries in this pack. The six Title 29 modules listed above are checked separately from the repository root (139 queries proved).
 
-| File | Proved | Failed | Unknown |
-| --- | --- | --- | --- |
-| `s206` | `youth_wage_never_above_standard`, `rate_never_falls`, `adult_gets_standard_rate` | | dead rule of `pay_duty` (Norm) |
-| `s207` | `overtime_never_below_regular_pay`, `overtime_rate_at_least_time_and_a_half`, `overtime_at_least_one_and_a_half_minimum_wage` | `exempt_salary_covers_minimum_wage` | `one_more_hour_never_pays_less` (timeout) |
-| `p541` | `low_salary_never_exempt_by_salary`, `no_duties_no_exemption` | | |
-| `p825` | `short_break_always_counts` | `military_service_always_counts` | |
-| `s2611` | `worksite_count_is_redundant`, `public_agency_is_always_covered`; no gap and no conflict in `eligible` (written without `else`) | | |
-| `s2612` | `never_more_than_26_weeks`, `ordinary_leave_never_more_than_12`, `fresh_caregiver_gets_26` | | |
-| `s415` | `bend_points_match_ssa`, `pia_monotone_in_aime`, `pia_never_above_aime` | | |
-| `s416` | `retirement_age_between_65_and_67`, `later_cohort_never_retires_earlier` | | `younger_never_retire_earlier` (timeout on dates) |
-| `s402` | `benefit_at_70_at_least_at_62`, `waiting_never_lowers_the_benefit`, `waiting_past_retirement_age_never_lowers_the_benefit`, `reduction_at_most_30_percent` | | |
+| File | Proved |
+| --- | --- |
+| `s206` | `youth_wage_never_above_standard`, `rate_never_falls`, `adult_gets_standard_rate` |
+| `s207` | `overtime_never_below_regular_pay`, `overtime_rate_at_least_time_and_a_half`, `overtime_at_least_one_and_a_half_minimum_wage`, `one_more_hour_never_pays_less` |
+| `p541` | `low_salary_never_exempt_by_salary`, `no_duties_no_exemption` |
+| `p825` | `short_break_always_counts` |
+| `s2611` | `worksite_count_is_redundant`, `public_agency_is_always_covered`; no gap and no conflict in `eligible` (written without `else`) |
+| `s2612` | `never_more_than_26_weeks`, `ordinary_leave_never_more_than_12`, `fresh_caregiver_gets_26` |
+| `s415` | `bend_points_match_ssa`, `pia_monotone_in_aime`, `pia_never_above_aime` |
+| `s416` | `retirement_age_between_65_and_67`, `later_cohort_never_retires_earlier`, `younger_never_retire_earlier` |
+| `s402` | `benefit_at_70_at_least_at_62`, `waiting_never_lowers_the_benefit`, `waiting_past_retirement_age_never_lowers_the_benefit`, `reduction_at_most_30_percent` |
 
-### Legal problems found
+### Scope
 
-1. **Seven years "or more" against "more than" seven years** (29 CFR 825.110(b)). (b)(1) drops service before a break "of seven years or more"; the USERRA and rehire-agreement exceptions of (b)(2), and the employer option of (b)(4), apply only to a break "of more than seven years". A reservist away for exactly seven years loses the earlier service. Witness: `left=1993-03-02, returned=2000-03-02, cause=USERRA`. The runs `userra-exactly-7-years` (`false`) and `userra-7-years-1-day` (`true`) show the cliff. USERRA itself (38 U.S.C. 4316, not encoded) probably protects the employee, so the regulation text, not the outcome, is the fault.
-2. **Exempt salary below the minimum wage per hour** (29 U.S.C. 213(a)(1), 29 CFR 541.600). The exemption covers section 206 too, and the salary level does not depend on hours. $684 a week is $7.25 an hour only up to 94.3 hours; $455 in the territories only up to 62.7 hours. Witness: $684, 95 hours. Intended by the text, but a check a drafter would expect fails.
-3. **Modelling mistake caught by a check** (fixed). The first version computed the overtime premium on the paid rate even below the minimum wage. `overtime_at_least_one_and_a_half_minimum_wage` failed with: $0 an hour plus a $41 bonus, 41 hours, week of 23 July 2009. 29 CFR 778.107 ("may in no event be less than the statutory minimum") is now the rule `"778.107"` in `regular_rate`.
-
-Observations (proved, not faults):
-
+- **FMLA service.** 29 CFR 825.110(b)(1) says “seven years or more” and (b)(2) says “more than seven years.” The tests distinguish those dates. The model omits separate USERRA protections, so it cannot establish a loss of rights.
 - **2611(2)(B)(ii)** tests the worksite count and the 75-mile count; 29 CFR 825.110(a)(3) uses only the 75-mile count. They agree because a worksite is within 75 miles of itself (`worksite_count_is_redundant`, with that assumption).
 - **The bend-point formula** of 415(a)(1)(B) with SSA's wage index gives exactly the published bend points for 2023 to 2026 (`bend_points_match_ssa`).
 

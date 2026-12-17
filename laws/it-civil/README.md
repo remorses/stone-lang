@@ -59,7 +59,7 @@ All 36 runs are `test` blocks in the `tests.stone` of each folder; all pass. Fra
 | `cc/art536.stone` | `reserved` | `spouse-two-children` | asse 400,000 − 40,000 + 60,000 = 420,000; 1/4 each to spouse, each child, disponibile = 105,000 |
 | | | `spouse-parents` | 300,000: spouse 1/2 = 150,000, ascendants 1/4 = 75,000 (544), disponibile 75,000 |
 | | | `separated-at-fault` | asse 120,000, one child 1/2 = 60,000; the spouse has no reserve (548 c. 2) |
-| | | `insolvent` | asse 10,000 − 50,000 + 20,000 = −20,000: child −10,000 (the 556 problem below) |
+| | | `insolvent` | asse 10,000 − 50,000 + 20,000 = −20,000: child −10,000 (see the art. 556 assumption below) |
 | | `shortfall` | `imputed`, `dispensed` | 105,000 − (50,000 + 10,000 + 20,000) = 25,000; with dispensa only the share counts: 55,000 |
 | | `substitute_legacy` | `legacy-kept`, `-supplement`, `-renounced` | 40,000 (no supplement, 551 c. 2); 60,000 (supplement allowed); 60,000 (renounced) |
 | `cc/art1284.stone` | `legal_rate` | `y2025`, `y2013`, `y2027`, `y1996` | 2%; 2.5% (2012 rate kept); 1.6% (2026 kept); error `assume` (before 1997) |
@@ -78,33 +78,24 @@ The TFR results were also computed independently with Python `fractions` and mat
 
 ## Checking
 
-Each failed and unknown finding has an `@expect` with its reason. One analysis of the whole folder: 223 queries,
-216 proved, 2 failed, 5 unknown, about 30 seconds.
+`stone check .`: 216 queries, 212 proved, 4 expected unknowns in `interest`, `fund_after` and `tfr` due to list and recursion bounds.
 
-| File | Proved | Failed |
-| --- | --- | --- |
-| `cc/art565.stone` | `shares_sum_to_estate` (every intestate estate is divided exactly, the State included), `no_negative_share` | |
-| `cc/art536.stone` | `reserve_within_estate` (reserves ≤ 1, disponibile ≥ 1/4), `reserve_never_exceeds_solvent_estate`, `intestate_share_covers_reserve` (across modules: without a will nobody needs the azione di riduzione) | `reserve_never_exceeds_estate` |
-| `cc/art1284.stone` | `legal_rate_in_force_is_bounded` (0% to 5%, 1997-2030), `one_year_of_legal_interest` (2026 only) | |
-| `cc/art2120.stone` | `quota_is_positive`, `fund_grows_when_prices_do_not_fall` | `revaluation_never_negative` |
+| File | Proved |
+| --- | --- |
+| `cc/art565.stone` | `shares_sum_to_estate` (every intestate estate is divided exactly, the State included), `no_negative_share` |
+| `cc/art536.stone` | `reserve_within_estate` (reserves ≤ 1, disponibile ≥ 1/4), `reserve_never_exceeds_solvent_estate`, `intestate_share_covers_reserve` (across modules: without a will nobody needs the azione di riduzione) |
+| `cc/art1284.stone` | `legal_rate_in_force_is_bounded` (0% to 5%, 1997-2030), `one_year_of_legal_interest` (2026 only) |
+| `cc/art2120.stone` | `quota_is_positive`, `fund_grows_when_prices_do_not_fall` |
 
-Unknowns: the precondition of `interest_in_year` called inside `range` (timeout), and of
-`step`/`fund_after` inside `all(...)` over the list (lists longer than 3). See `ISSUES.md`.
+### Modeling choices
 
-### Legal problems found
-
-1. **Art. 556, negative asse.** Witness: relictum €0, debts €1, no donations, two children. The
-   text nets debts from the relictum and then adds the donations; when debts exceed both, the
-   asse is negative and each "reserved" amount is negative. The doctrine floors the net relictum
-   at zero (creditors cannot reach donated goods); the text does not. Encoded literally.
-2. **Art. 2120 c. 4, negative revaluation.** Witness: index 1 → 0.97 (a 3% fall), 5 months.
-   The fund "è incrementato" at 1.5% + 75% of the index increase; with prices falling more than
-   2% the rate is negative. The text does not say if it is floored at 0.
-3. **Art. 1284 c. 1 deadline and the 2025 rate.** Without the analogy rule, `stone check`
+- **Art. 556.** The formula subtracts debts without a floor. A negative result does not establish a negative legal entitlement.
+- **Art. 2120.** The model applies negative index changes without a floor. This is an assumption about deflation.
+- **Art. 1284 c. 1 deadline and the 2025 rate.** Without the analogy rule, `stone check`
    reports `dead-rule` for "D.M. 10 dicembre 2024": the decree was published on 16 December
    2024, after the "non oltre il 15 dicembre" deadline, so by the letter the 2025 rate would
    stay 2.5%. 15 December 2024 was a Sunday; the module extends the deadline by analogy with
-   art. 2963 c. 3 c.c. (our reading, marked in the code), which gives the 2% everyone applies.
+   art. 2963 c. 3 c.c. (our reading, marked in the code), which gives the published 2%.
 
 ### Preconditions
 

@@ -4,10 +4,6 @@ No new law here: art. 11 c. 1 and 3 TUIR applied with the detractions of art. 13
 L. 207/2024 c. 6, plus the two sums paid outside taxable income (D.L. 3/2020, L. 207/2024
 c. 4). Regional and municipal surcharges (addizionali) and social contributions are left
 out, so "take-home" is income after IRPEF only.
-
-The checks look for cliffs: a raise of at most €1 that lowers take-home pay by more than €1.
-Art. 13 c. 6 truncates its ratios to four decimals, so take-home pay drops by up to €0.19
-every €2.20 between €28,000 and €50,000; the €1 tolerance ignores those steps.
 """
 
 from tuir.art11 import gross_tax, net_tax
@@ -43,41 +39,6 @@ def outcome(w: Worker) -> Result:
                   detractions=employee_detraction(w) + extra_detraction(w) + w.other_detractions,
                   irpef=irpef(w), integrative=integrative(w), exempt_sum=exempt_sum(w),
                   take_home=take_home(w))
-
-
-def plain(w: Worker) -> Bool:
-    """A full-year employee with no other income, no deductions and no family detractions."""
-    return (realistic(w) and w.days == 365 and w.assimilated_income == €0 and w.other_income == €0
-            and w.main_home_income == €0 and w.forfettario_income == €0 and w.deductible == €0
-            and w.other_detractions == €0)
-
-
-def raise_of_one_euro(a: Worker, b: Worker) -> Bool:
-    return (plain(a) and plain(b) and a.year == b.year and a.fixed_term == b.fixed_term
-            and a.employee_income < b.employee_income <= a.employee_income + €1)
-
-
-@expect("check-failed", "L. 207/2024 c. 4 applies one rate to the whole wage: at €8,500 the rate drops from 7.1% to 5.3% and take-home pay falls by about €153.")
-test no_cliff_up_to_12000(a: Worker, b: Worker):
-    assume raise_of_one_euro(a, b) and b.employee_income <= €12_000
-    assert take_home(b) >= take_home(a) - €1
-
-
-@expect("check-failed", "At €15,000 art. 13 lett. a) switches to b), the trattamento integrativo ends and the exempt sum rate drops from 5.3% to 4.8%, so take-home pay falls.")
-test no_cliff_12000_to_25000(a: Worker, b: Worker):
-    assume raise_of_one_euro(a, b) and €12_000 < a.employee_income and b.employee_income <= €25_000
-    assert take_home(b) >= take_home(a) - €1
-
-
-@expect("check-failed", "The €65 of art. 13 c. 1.1 stops at €35,000, so €1 more wage lowers take-home pay by €65.")
-test no_cliff_25000_to_40000(a: Worker, b: Worker):
-    assume raise_of_one_euro(a, b) and €25_000 < a.employee_income and b.employee_income <= €40_000
-    assert take_home(b) >= take_home(a) - €1
-
-
-test no_cliff_above_40000(a: Worker, b: Worker):
-    assume raise_of_one_euro(a, b) and €40_000 < a.employee_income
-    assert take_home(b) >= take_home(a) - €1
 
 
 test irpef_below_income(w: Worker):

@@ -6,7 +6,6 @@ The calculations explicitly follow the subject across the amendment.
 https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26.htm
 https://uscode.house.gov/download.html
 https://www.govinfo.gov/content/pkg/PLAW-111publ152/html/PLAW-111publ152.htm
-https://www.govinfo.gov/content/pkg/PLAW-114publ113/html/PLAW-114publ113.htm
 https://www.govinfo.gov/content/pkg/PLAW-115publ97/html/PLAW-115publ97.htm
 https://www.govinfo.gov/content/pkg/PLAW-115publ174/html/PLAW-115publ174.htm
 https://www.govinfo.gov/content/pkg/PLAW-116publ260/html/PLAW-116publ260.htm
@@ -14,7 +13,6 @@ https://www.govinfo.gov/content/pkg/PLAW-117publ2/html/PLAW-117publ2.htm
 https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm
 
 The 2024 editors flag the redesignations except the second hop in §280C.
-The appraiser check tests continuity of subject, not equivalence of sanctions.
 """
 
 
@@ -30,18 +28,6 @@ test private_loan_discharge(year: Int, for_services: Bool):
         assert EDUCATION[7] == "private educational lender"
     else:
         assert EDUCATION[7] == "private education loan"
-
-
-# 31 USC §330, after Pub. L. 114-113 div. Q §410.
-DISCIPLINE = {"c": "representative practice", "d": "appraiser evidence"}
-
-
-@expect("check-failed", "Ambiguous: §170(f)(11)(E)(iii)(II) still cites 31 USC §330(c) for a practice prohibition. The former appraiser provision moved to (d), but it bars evidence, not practice.")
-test appraisal_bar(years_since_order: Int):
-    """Appraiser barred only from presenting evidence. Whole years before appraisal."""
-    assume 1 <= years_since_order <= 5
-    if years_since_order < 3:
-        assert DISCIPLINE["c"] == "appraiser evidence"
 
 
 # §6664(d)(2) is a single sentence after Pub. L. 111-152 §1409.

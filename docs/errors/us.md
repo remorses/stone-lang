@@ -1,6 +1,6 @@
 # US federal and California findings
 
-**31 examples: 24 confirmed, 7 corrected, none removed.** Confirmed means the text or numerical effect checks out, not that an agency made an error. Corrections include changes to the example, year or amendment history. The seven corrected entries are marked below.
+**24 findings: 20 confirmed, 4 corrected.** The corrections concern amendment history, examples and scope.
 
 These are examples from `stone check`, not reports of disputes. We checked the federal references against the linked GovInfo editions and the [House US Code through Public Law 119-154, December 2, 2026](https://uscode.house.gov/download.html). We also screened [Public Laws 119-155 through 119-162](https://www.archives.gov/federal-register/laws/current.html) for changes to these provisions. Historical examples use the law for the year shown.
 
@@ -14,7 +14,7 @@ stone check std/law/us
 
 ## Tax references after amendments
 
-`std/law/us/usc/t26/tax_references.stone` checks 11 references in the [2024 Internal Revenue Code](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26.htm) against the [House Code through Pub. L. 119-154](https://uscode.house.gov/download.html). **Seven current citation defects**, two historical defects, one ambiguity and one expired election. Unless otherwise noted, the amending sections below refer to [Pub. L. 115-97](https://www.govinfo.gov/content/pkg/PLAW-115publ97/html/PLAW-115publ97.htm).
+`std/law/us/usc/t26/tax_references.stone` checks 10 references in the [2024 Internal Revenue Code](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26.htm) against the [House Code through Pub. L. 119-154](https://uscode.house.gov/download.html). **Seven current citation defects**, two historical defects and one expired election. Unless otherwise noted, the amending sections below refer to [Pub. L. 115-97](https://www.govinfo.gov/content/pkg/PLAW-115publ97/html/PLAW-115publ97.htm).
 
 ### The construction-period reference points to wine
 
@@ -63,12 +63,6 @@ An issuer forecasts $10 million plus $1 million to replace $1 million redeemed t
 **Wrong target. Current defect.** [§291(d)](https://uscode.house.gov/us/usc/t26/s291/), `reit_reduction`: `witness: difference = $0.01, paid_out_of_difference = $0.01`.
 
 A real estate investment trust pays the entire §291(a)(1) difference as a capital gain dividend. The cited definition, [§857(b)(3)(C)](https://uscode.house.gov/us/usc/t26/s857/), now deals with **undistributed** gains. Section 13001(b)(2)(K)(i) moved the dividend definition to **(B)**.
-
-### An appraiser and a representative face different sanctions
-
-**Changed target. Drafting ambiguity.** [§170(f)(11)(E)(iii)(II)](https://uscode.house.gov/us/usc/t26/s170/), `appraisal_bar`: `witness: years_since_order = 1`.
-
-Section 170 asks whether the individual was “prohibited from practicing before the Internal Revenue Service” during the three years ending on the appraisal date. [Pub. L. 114-113, div. Q §410](https://www.govinfo.gov/content/pkg/PLAW-114publ113/html/PLAW-114publ113.htm) moved the appraiser provision to [31 USC §330(d)](https://uscode.house.gov/us/usc/t31/s330/). It permits a bar on presenting evidence or testimony. The printed **(c)** now actually permits disbarment of a representative from practice. The witness shows the change of subject, not that an evidence bar disqualifies the appraiser.
 
 ### The home construction exception was repaired
 
@@ -148,55 +142,13 @@ The adjusted benchmark premium must disregard a demonstration discount. ACA §12
 
 The portal template must provide access to the uniform coverage outline. [PHSA §2716](https://uscode.house.gov/us/usc/t42/s300gg-16/) concerned salary discrimination even before ACA §10101(d) rewrote it to address highly compensated individuals. The same exchange statute, §18031(d)(4)(E), and [45 CFR §155.205(b)(1)(ii)](https://www.govinfo.gov/content/pkg/CFR-2025-title45-vol2/xml/CFR-2025-title45-vol2-sec155-205.xml) both name [§2715](https://uscode.house.gov/us/usc/t42/s300gg-15/) for the coverage document.
 
-## Benefit and credit boundaries
-
-The 2026 statutes are in force. The linked 2026 IRS forms and instructions are **drafts**, not filing guidance. For both insurance examples, one single filer in the contiguous US has a benchmark premium of $800 a month and receives $7,200 in advance credits. See `std/law/us/usc/t26/s36b.stone`.
-
-### 2025: a dollar more income adds $1,095 to repayment
-
-**Confirmed. Repayment cliff, not a contradiction.** [§36B(f)(2)(B)](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapA-partIV-subpartC-sec36B.htm), `repayment_rises_by_at_most_one_dollar_2025`: `witness: income = 60239`.
-
-At $60,239, [2025 Form 8962, Worksheet 2 and tables 2 and 5](https://www.irs.gov/pub/irs-prior/i8962--2025.pdf) drop the fractional percentage to 399%. The credit is $4,492, but repayment is capped at $1,625. At $60,240, exactly 400% of $15,060, the cap expires. The credit still exists: $7,200 minus $4,480 makes **$2,720** repayable. [Pub. L. 117-169 §12001](https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm) extended eligibility through 2025 without changing this cap.
-
-### 2026: a dollar more income costs the entire $3,365 credit
-
-**Confirmed. Eligibility cliff, not a contradiction.** [§36B(c)(1)(A), (E)](https://uscode.house.gov/us/usc/t26/s36B/), `repayment_rises_by_at_most_one_dollar_2026`: `witness: income = 62600`.
-
-Four times the [applicable poverty guideline](https://www.govinfo.gov/content/pkg/FR-2025-01-17/html/2025-01377.htm) is $62,600. At [9.96%](https://www.irs.gov/irb/2025-32_IRB), line 8a rounds $6,234.96 to $6,235, leaving **$3,365** of credit. At $62,601 [draft 2026 Worksheet 2](https://www.irs.gov/pub/irs-dft/i8962--dft.pdf) enters **401** before any truncation. The credit disappears. Repayment rises from $3,835 to $7,200. [Pub. L. 119-21 §71305](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) separately removed repayment caps.
-
-### 2026: two children and a negative expense limit
-
-**Corrected to whole dollars. Negative intermediate amount, not negative tax.** [§21(c)](https://uscode.house.gov/us/usc/t26/s21/) and [§129](https://uscode.house.gov/us/usc/t26/s129/), `two_child_limit_nonnegative`: `witness: year = 2026, assistance = $6,001`.
-
-[§70404](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) increased the exclusion to $7,500. At $6,001 of excluded assistance, the unchanged $6,000 limit minus assistance is **−$1**. This example uses whole dollars. [Draft 2026 Form 2441](https://www.irs.gov/pub/irs-dft/f2441--dft.pdf) puts $7,500 on line 21 and says to stop at zero or less on line 29. The credit is zero, not negative.
-
-### 2026: a $1 raise cuts the tentative care credit by $60
-
-**Confirmed. Step in a phase-out, not a contradiction.** §21(a)(2), as amended by §70405, `second_taper_preserves_income`: `witness: agi = $75,000`.
-
-A single employee with two children, $6,000 of eligible expenses and no reimbursement moves from 35% to 34% at $75,001. [§70405](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) says “or fraction thereof”. The [draft 2026 Form 2441 instructions](https://www.irs.gov/pub/irs-dft/i2441--dft.pdf) confirm the step. The tentative credit falls from **$2,100 to $2,040** before the tax-liability limit. Both care checks are in `std/law/us/usc/t26/s21.stone`.
-
 ## Supplemental Security Income
-
-`std/law/us/usc/t42/s1382.stone` models a single aged recipient living independently, with steady wages, cash and a principal home. No state supplement. The [2026 federal rate](https://secure.ssa.gov/poms.nsf/lnx/0502001020) is $994 per month.
 
 ### Even the suggested correction points too early
 
 **Confirmed. Stale locator.** [§1382a(a)(1)(B)](https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXVI-partA-sec1382a.htm), `optional_method_locator`: `witness: year = 2007`.
 
 The [current text](https://uscode.house.gov/us/usc/t42/s1382a/) excludes “the second and third sentences following subsection (a)(11)”. An editorial note suggests **(15)**, the last numbered paragraph in [2006](https://www.govinfo.gov/content/pkg/USCODE-2006-title42/html/USCODE-2006-title42-chap7-subchapII-sec411.htm). [§8215(b)(2), (c)](https://www.govinfo.gov/content/pkg/PLAW-110publ28/html/PLAW-110publ28.htm) inserted joint ventures at **(16)** for 2007 onward. The unnumbered block now follows [that paragraph](https://uscode.house.gov/us/usc/t42/s411/). [SSA SI 00820.210](https://secure.ssa.gov/poms.nsf/lnx/0500820210) expressly bars the optional methods and uses actual net earnings. The locator is stale, not evidence of a wrong payment.
-
-### Saving $1 can cost a month's $994
-
-**Corrected to the 2026 rate. Resource cliff, not a contradiction.** [§1382(a)](https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXVI-partA-sec1382.htm), `more_savings_preserve_total`: `witness: cash = $2,000`.
-
-With no wages, $2,000 of savings passes the [current individual limit](https://uscode.house.gov/us/usc/t42/s1382/). At $2,001 the benefit is zero. The [principal home is excluded](https://uscode.house.gov/us/usc/t42/s1382b/) in both cases. [SSA checks resources at the first moment of the month](https://secure.ssa.gov/poms.nsf/lnx/0501110600), not when the dollar is earned.
-
-### One cent of wages can erase a dollar of SSI
-
-**Corrected for half cents and the 2026 rate. Minimum-payment cliff.** §1382(b), §1382a(b) and [20 CFR §416.503](https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec416-503.xml), `more_wages_preserve_total`: `witness: wages = $2,072.99`.
-
-After the [monthly exclusions](https://secure.ssa.gov/poms.nsf/lnx/0500820500), ($2,072.99 − $85) ÷ 2 is **$993.995**. [SSA keeps the half cent](https://secure.ssa.gov/poms.nsf/lnx/0502001010) in countable income and rounds only the payment up to cents. The remaining half cent qualifies for the [positive-payment minimum of $1](https://secure.ssa.gov/poms.nsf/lnx/0502001005). At $2,073 the raw benefit is zero, so the minimum no longer applies.
 
 ## California: the exception for hour 73 points to a government office
 

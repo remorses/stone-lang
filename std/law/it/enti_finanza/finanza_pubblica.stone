@@ -1,0 +1,576 @@
+"""Enacted Italian public accounting, territorial public-finance contribution, LEP,
+liquidity-advance, seismic-reconstruction antimafia, and spending-review baseline
+(vigente al 2026-12-16, prior to A.C. 3174-bis).
+
+Sources read on Normattiva (vigente al 2026-12-16):
+- L. 31 dicembre 2009, n. 196, arts. 21 (c. 1-ter), 33 (cc. 4-bis, 4-ter):
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2009-12-31;196!vig=2026-12-16
+- L. 24 dicembre 2003, n. 350, art. 3, comma 17:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2003-12-24;350!vig=2026-12-16~art3
+- D.Lgs. 6 maggio 2011, n. 68, art. 2, comma 4:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2011-05-06;68!vig=2026-12-16~art2
+- D.L. 8 aprile 2013, n. 35 (conv. L. 6 giugno 2013, n. 64), art. 1, comma 13:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2013-04-08;35!vig=2026-12-16~art1
+- D.L. 19 maggio 2020, n. 34 (conv. L. 17 luglio 2020, n. 77), art. 116:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2020-05-19;34!vig=2026-12-16~art116
+- D.L. 17 ottobre 2016, n. 189 (conv. L. 15 dicembre 2016, n. 229), arts. 30, 44:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2016-10-17;189!vig=2026-12-16
+- L. 30 dicembre 2023, n. 213, art. 1, commi 498-501, 527, 533-535:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2023-12-30;213!vig=2026-12-16~art1
+- L. 30 dicembre 2024, n. 207, art. 1, commi 784-795:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2024-12-30;207!vig=2026-12-16~art1
+- L. 30 dicembre 2025, n. 199, art. 1, commi 645, 701, 703, 705, 750, 757, 785:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199!vig=2026-12-16~art1
+- D.L. 4 maggio 2023, n. 48 (conv. L. 3 luglio 2023, n. 85), art. 13, comma 8:
+  https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2023-05-04;48!vig=2026-12-16~art13
+
+Scope:
+- State budget flexibility rules (L. 196/2009 arts. 21, 33) and constitutional indebtedness
+  classification (L. 350/2003 art. 3 c. 17; D.L. 34/2020 art. 116 c. 2).
+- Territorial entities' public-finance contribution schedules, exemptions, compartment
+  compliance verification, and BDAP late-filing penalty (L. 207/2024 cc. 784-793;
+  L. 213/2023 cc. 527, 533-535).
+- Liquidity advances and FAL-distressed municipality criteria (D.L. 35/2013 art. 1 c. 13;
+  D.L. 34/2020 art. 116; L. 199/2025 art. 1 c. 645).
+- Essential service levels (LEP) enforcement mechanisms and cure deadlines
+  (D.Lgs. 68/2011 art. 2 c. 4; L. 213/2023 cc. 498-500; L. 199/2025 cc. 703, 705).
+- 2016 seismic reconstruction antimafia registry threshold (zero threshold, any contract value)
+  and CDP-transferred loan deferral schedule (D.L. 189/2016 arts. 30, 44).
+- FSC cash limits, MEF reserve/litigation funds, and Assegno di inclusione spending cap
+  (L. 199/2025 cc. 750, 757, 785; D.L. 48/2023 art. 13 c. 8).
+"""
+
+
+# ---------------------------------------------------------------------------
+# 1. Public accounting & indebtedness (L. 196/2009 art. 33; L. 350/2003 art. 3 c. 17)
+# ---------------------------------------------------------------------------
+
+class BudgetTransferProposal:
+    net_balance_effect: Money
+    from_capital_to_current: Bool
+    touches_legislative_factor: Bool
+    respects_mandatory_obligations: Bool
+
+
+class DebtInstrument(Enum):
+    LOAN_MUTUO
+    BOND_ISSUE
+    SECURITIZATION
+    SWAP_UPFRONT
+    FINANCIAL_LEASING_FROM_2015
+    CALLED_GUARANTEE
+    PPP_OR_CONCESSION_WORKS
+    LIQUIDITY_ADVANCE_DL35_DL34
+    DEBT_REFINANCING_NPV_REDUCING
+
+
+def budget_flexibility_transfer_allowed(p: BudgetTransferProposal) -> Bool:
+    """L. 196/2009 art. 33 cc. 4-bis & 4-ter: compensatory transfers require zero net balance
+    effect, cannot shift capital funds to current spending, exclude legislative factors, and
+    must respect mandatory obligations (oneri inderogabili).
+    """
+    rule "L. 196/2009, art. 33, cc. 4-bis e 4-ter (ammesso)" if (
+        p.net_balance_effect == €0
+        and not p.from_capital_to_current
+        and not p.touches_legislative_factor
+        and p.respects_mandatory_obligations
+    ):
+        "possono essere disposte variazioni compensative, in termini di competenza e di cassa [...] ad invarianza di effetti sui saldi di finanza pubblica [...] Resta precluso l'utilizzo degli stanziamenti in conto capitale per finanziare spese correnti"
+        return True
+    rule "L. 196/2009, art. 33, cc. 4-bis e 4-ter (precluso)" else:
+        "variazione compensativa preclusa ai sensi dell'articolo 33 della legge n. 196 del 2009"
+        return False
+
+
+def constitutes_indebtedness_art119(year: Int, instrument: DebtInstrument) -> Bool:
+    """L. 350/2003 art. 3 c. 17 & D.L. 34/2020 art. 116 c. 2 (enacted): transactions counted
+    as indebtedness for art. 119 c. 6 Cost. (PPP/concession works not yet listed in c. 17).
+    """
+    assume year >= 2015
+    rule "L. 350/2003, art. 3, c. 17 (indebitamento)" if instrument in [
+        DebtInstrument.LOAN_MUTUO,
+        DebtInstrument.BOND_ISSUE,
+        DebtInstrument.SECURITIZATION,
+        DebtInstrument.SWAP_UPFRONT,
+        DebtInstrument.FINANCIAL_LEASING_FROM_2015,
+        DebtInstrument.CALLED_GUARANTEE,
+    ]:
+        "costituiscono indebitamento, agli effetti dell'art. 119, sesto comma, della Costituzione, l'assunzione di mutui, l'emissione di prestiti obbligazionari, le cartolarizzazioni [...] l'eventuale somma incassata al momento del perfezionamento delle operazioni derivate di swap (cosiddetto upfront), le operazioni di leasing finanziario stipulate dal 1° gennaio 2015, il residuo debito garantito dall'ente a seguito della definitiva escussione della garanzia"
+        return True
+    rule "D.L. 34/2020, art. 116, c. 2 (anticipazioni liquidita)" if instrument == DebtInstrument.LIQUIDITY_ADVANCE_DL35_DL34:
+        "non costituiscono indebitamento ai sensi dell'articolo 3, comma 17, della legge 24 dicembre 2003, n. 350"
+        return False
+    rule "L. 350/2003, art. 3, c. 17 (esclusioni)" else:
+        "operazione non qualificata come indebitamento dal testo vigente dell'articolo 3, comma 17"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 2. Territorial public-finance contribution (L. 207/2024 cc. 784-793; L. 213/2023 cc. 527, 533-535)
+# ---------------------------------------------------------------------------
+
+class TerritorialTier(Enum):
+    ORDINARY_REGION
+    SPECIAL_AUTONOMY
+    MUNICIPALITY
+    PROVINCE_OR_METRO_CITY
+
+
+class ContributionMethod(Enum):
+    DIRECT_WITHHOLDING_L213
+    MISSION20_FUND_L207
+
+
+class LocalEntityDistressStatus:
+    in_dissesto_art244: Bool
+    in_riequilibrio_art243bis: Bool
+    has_state_rescue_agreement: Bool
+
+
+class CompartmentComplianceCheck:
+    compartment_balance_c785: Money
+    compartment_missed_provision_c789: Money
+    entity_balance_c785: Money
+    entity_required_contribution: Money
+    entity_provisioned_c789: Money
+    bdap_submitted_by_may31: Bool
+    statutory_deadline_suspended: Bool
+    assume compartment_missed_provision_c789 >= €0
+    assume entity_required_contribution >= €0
+    assume €0 <= entity_provisioned_c789 <= entity_required_contribution
+
+
+def territorial_contribution_l207_2024(year: Int, tier: TerritorialTier) -> Money:
+    """L. 207/2024 art. 1 cc. 786-788: annual public-finance contribution by tier (2025-2029)."""
+    assume 2025 <= year <= 2029
+    rule "L. 207/2024, art. 1, c. 786 (RSO 2025)" if tier == TerritorialTier.ORDINARY_REGION and year == 2025:
+        "Le regioni a statuto ordinario assicurano un contributo alla finanza pubblica [...] pari a 280 milioni di euro per l'anno 2025"
+        return €280_000_000
+    rule "L. 207/2024, art. 1, c. 786 (RSO 2026-2028)" if tier == TerritorialTier.ORDINARY_REGION and 2026 <= year <= 2028:
+        "a 840 milioni di euro per ciascuno degli anni dal 2026 al 2028"
+        return €840_000_000
+    rule "L. 207/2024, art. 1, c. 786 (RSO 2029)" if tier == TerritorialTier.ORDINARY_REGION and year == 2029:
+        "e a 1.310 milioni di euro per l'anno 2029"
+        return €1_310_000_000
+    rule "L. 207/2024, art. 1, c. 787 (RSS/PA 2025)" if tier == TerritorialTier.SPECIAL_AUTONOMY and year == 2025:
+        "Le regioni a statuto speciale e le province autonome di Trento e di Bolzano assicurano un contributo [...] pari a 150 milioni di euro per l'anno 2025"
+        return €150_000_000
+    rule "L. 207/2024, art. 1, c. 787 (RSS/PA 2026-2028)" if tier == TerritorialTier.SPECIAL_AUTONOMY and 2026 <= year <= 2028:
+        "a 440 milioni di euro per ciascuno degli anni dal 2026 al 2028"
+        return €440_000_000
+    rule "L. 207/2024, art. 1, c. 787 (RSS/PA 2029)" if tier == TerritorialTier.SPECIAL_AUTONOMY and year == 2029:
+        "e a 700 milioni di euro per l'anno 2029"
+        return €700_000_000
+    rule "L. 207/2024, art. 1, c. 788 (Comuni 2025)" if tier == TerritorialTier.MUNICIPALITY and year == 2025:
+        "di cui 130 milioni di euro per l'anno 2025 [...] a carico dei comuni"
+        return €130_000_000
+    rule "L. 207/2024, art. 1, c. 788 (Comuni 2026-2028)" if tier == TerritorialTier.MUNICIPALITY and 2026 <= year <= 2028:
+        "260 milioni di euro per ciascuno degli anni dal 2026 al 2028 [...] a carico dei comuni"
+        return €260_000_000
+    rule "L. 207/2024, art. 1, c. 788 (Comuni 2029)" if tier == TerritorialTier.MUNICIPALITY and year == 2029:
+        "e 440 milioni di euro per l'anno 2029 a carico dei comuni"
+        return €440_000_000
+    rule "L. 207/2024, art. 1, c. 788 (Province/CM 2025)" if tier == TerritorialTier.PROVINCE_OR_METRO_CITY and year == 2025:
+        "e 10 milioni di euro per l'anno 2025 [...] a carico delle province e citta' metropolitane"
+        return €10_000_000
+    rule "L. 207/2024, art. 1, c. 788 (Province/CM 2026-2028)" if tier == TerritorialTier.PROVINCE_OR_METRO_CITY and 2026 <= year <= 2028:
+        "30 milioni di euro per ciascuno degli anni dal 2026 al 2028 [...] a carico delle province e citta' metropolitane"
+        return €30_000_000
+    rule "L. 207/2024, art. 1, c. 788 (Province/CM 2029)" if tier == TerritorialTier.PROVINCE_OR_METRO_CITY and year == 2029:
+        "e 50 milioni di euro per l'anno 2029 a carico delle province e citta' metropolitane"
+        return €50_000_000
+
+
+def territorial_contribution_total_l207(year: Int) -> Money:
+    """Total L. 207/2024 cc. 786-788 contribution across all territorial tiers."""
+    assume 2025 <= year <= 2029
+    return (
+        territorial_contribution_l207_2024(year, TerritorialTier.ORDINARY_REGION)
+        + territorial_contribution_l207_2024(year, TerritorialTier.SPECIAL_AUTONOMY)
+        + territorial_contribution_l207_2024(year, TerritorialTier.MUNICIPALITY)
+        + territorial_contribution_l207_2024(year, TerritorialTier.PROVINCE_OR_METRO_CITY)
+    )
+
+
+def exempt_from_local_contribution_c788(s: LocalEntityDistressStatus) -> Bool:
+    """L. 207/2024 art. 1 c. 784: entities in dissesto, riequilibrio finanziario, or
+    State rescue agreements on 1 January 2025 are exempt from the c. 788 contribution.
+    """
+    rule "L. 207/2024, art. 1, c. 784 (esclusione)" if (
+        s.in_dissesto_art244 or s.in_riequilibrio_art243bis or s.has_state_rescue_agreement
+    ):
+        "Sono esclusi dal versamento del contributo di cui al comma 788 gli enti in dissesto finanziario [...] o sottoposti a procedura di riequilibrio finanziario [...] alla data del 1° gennaio 2025 o che abbiano sottoscritto gli accordi di cui all'articolo 1, comma 572, della legge 30 dicembre 2021, n. 234, e di cui all'articolo 43, comma 2, del decreto-legge 17 maggio 2022, n. 50"
+        return True
+    rule "L. 207/2024, art. 1, c. 784 (assoggettato)" else:
+        "ente tenuto al concorso alla finanza pubblica di cui al comma 788"
+        return False
+
+
+def l213_2023_contribution_amount(year: Int, tier: TerritorialTier) -> Money:
+    """L. 213/2023 art. 1 cc. 527, 533: annual territorial contribution (2024-2028)."""
+    assume 2024 <= year <= 2028
+    rule "L. 213/2023, art. 1, c. 527 (RSO 2024)" if tier == TerritorialTier.ORDINARY_REGION and year == 2024:
+        "le regioni a statuto ordinario assicurano, per l'anno 2024, un contributo alla finanza pubblica pari a 305 milioni di euro"
+        return €305_000_000
+    rule "L. 213/2023, art. 1, c. 527 (RSO 2025-2028)" if tier == TerritorialTier.ORDINARY_REGION and year >= 2025:
+        "e, per ciascuno degli anni dal 2025 al 2028, un contributo alla finanza pubblica pari a 350 milioni di euro"
+        return €350_000_000
+    rule "L. 213/2023, art. 1, c. 533 (Comuni)" if tier == TerritorialTier.MUNICIPALITY:
+        "di cui 200 milioni di euro annui a carico dei comuni"
+        return €200_000_000
+    rule "L. 213/2023, art. 1, c. 533 (Province/CM)" if tier == TerritorialTier.PROVINCE_OR_METRO_CITY:
+        "e 50 milioni di euro annui a carico delle province e delle citta' metropolitane"
+        return €50_000_000
+    rule "L. 213/2023, art. 1, cc. 527-533 (RSS/PA)" if tier == TerritorialTier.SPECIAL_AUTONOMY:
+        "autonomie speciali non incluse nei commi 527 e 533"
+        return €0
+
+
+def l213_2023_contribution_method(year: Int, tier: TerritorialTier) -> ContributionMethod:
+    """L. 213/2023 art. 1 cc. 527, 535 (enacted): collected via direct withholding/payment
+    through 2028 (prior to A.C. 3174-bis art. 128 switching 2027-2028 to L. 207/2024 cc. 789-794).
+    """
+    assume 2024 <= year <= 2028
+    rule "L. 213/2023, art. 1, cc. 527 e 535 (trattenuta vigente)":
+        "Il contributo alla finanza pubblica, come determinato ai sensi del comma 534, e' trattenuto dal Ministero dell'interno a valere sulle somme spettanti a titolo di Fondo di solidarieta' comunale"
+        return ContributionMethod.DIRECT_WITHHOLDING_L213
+
+
+def compartment_objective_missed_c792(c: CompartmentComplianceCheck) -> Bool:
+    """L. 207/2024 art. 1 c. 792 (enacted): compartment non-compliance tested on the
+    algebraic sum of c. 785 balance minus missed c. 789 provisions (< €0).
+    """
+    algebraic_sum = c.compartment_balance_c785 - c.compartment_missed_provision_c789
+    rule "L. 207/2024, art. 1, c. 792 (somma algebrica negativa)" if algebraic_sum < €0:
+        "Nel caso di mancato rispetto degli obiettivi di cui al primo periodo, determinato come somma algebrica del saldo di cui al comma 785 e dei mancati accantonamenti di cui al comma 789"
+        return True
+    rule "L. 207/2024, art. 1, c. 792 (comparto conforme)" else:
+        "obiettivi di comparto complessivamente rispettati nella somma algebrica"
+        return False
+
+
+def fund_increment_penalty_c792(c: CompartmentComplianceCheck) -> Money:
+    """L. 207/2024 art. 1 c. 792: required increase in Mission-20 fund for non-compliant entity
+    when the compartment misses its objective: |negative balance| + missed provision.
+    """
+    neg_balance = -c.entity_balance_c785 if c.entity_balance_c785 < €0 else €0
+    missed_prov = c.entity_required_contribution - c.entity_provisioned_c789
+    rule "L. 207/2024, art. 1, c. 792 (incremento fondo)" if compartment_objective_missed_c792(c):
+        "e' determinato l'incremento del fondo di cui al comma 789 [...] pari alla sommatoria in valore assoluto: a) del saldo di cui al comma 785 registrato nell'esercizio precedente [...] e dei mancati accantonamenti"
+        return neg_balance + missed_prov
+    rule "L. 207/2024, art. 1, c. 792 (nessun incremento)" else:
+        "nessun incremento sanzionatorio in caso di rispetto degli obiettivi di comparto"
+        return €0
+
+
+def bdap_late_filing_surcharge_c793(c: CompartmentComplianceCheck) -> Money:
+    """L. 207/2024 art. 1 c. 793: +10% contribution surcharge if BDAP consuntivo/preconsuntivo
+    is not transmitted by 31 May (unless statutory approval deadlines are suspended).
+    """
+    rule "L. 207/2024, art. 1, c. 793 (sanzione 10%)" if not c.bdap_submitted_by_may31 and not c.statutory_deadline_suspended:
+        "Per gli enti che non trasmettono entro il 31 maggio alla banca dati delle amministrazioni pubbliche i dati di consuntivo o preconsuntivo relativi all'esercizio precedente il contributo alla finanza pubblica e' incrementato del 10 per cento"
+        return 10% * c.entity_required_contribution
+    rule "L. 207/2024, art. 1, c. 793 (esente o regolare)" else:
+        "nessuna maggiorazione per trasmissione tempestiva o termini sospesi per legge"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# 3. Liquidity advances & FAL-distressed municipalities (D.L. 35/2013; D.L. 34/2020; L. 199/2025 c. 645)
+# ---------------------------------------------------------------------------
+
+LIQUIDITY_ADVANCE_MAX_AMORTIZATION_YEARS = 30
+FAL_DISTRESS_THRESHOLD_RATIO = 30%
+
+
+class MunicipalityFalProfile:
+    population: Int
+    deficit_2025: Money
+    fal_provision_2025: Money
+    current_plus_loan_repayment_expenditure: Money
+    applied_dl115_2022_art16: Bool
+    assume population >= 0
+    assume deficit_2025 >= €0
+    assume fal_provision_2025 >= €0
+    assume current_plus_loan_repayment_expenditure >= €0
+
+
+def meets_fal_distress_criteria_l199_c645(m: MunicipalityFalProfile) -> Bool:
+    """L. 199/2025 art. 1 c. 645: municipality with population > 10,000, in deficit, with 2025
+    FAL provision >= 30% of total deficit and >= 30% of (current + loan-repayment spending),
+    or that applied D.L. 115/2022 art. 16 cc. 6-ter..6-sexies.
+    """
+    ratio_ok = (
+        m.population > 10_000
+        and m.deficit_2025 > €0
+        and m.fal_provision_2025 >= FAL_DISTRESS_THRESHOLD_RATIO * m.deficit_2025
+        and m.fal_provision_2025 >= FAL_DISTRESS_THRESHOLD_RATIO * m.current_plus_loan_repayment_expenditure
+    )
+    rule "L. 199/2025, art. 1, c. 645 (condizioni FAL)" if ratio_ok or m.applied_dl115_2022_art16:
+        "i comuni con popolazione superiore a 10.000 abitanti, in disavanzo di amministrazione e con incidenza del fondo anticipazioni di liquidita' accantonato nel risultato di amministrazione dell'esercizio 2025 non inferiore al 30 per cento del disavanzo complessivo e non inferiore al 30 per cento della somma delle spese correnti e delle spese per rimborso prestiti, e i comuni che hanno applicato l'articolo 16, commi da 6-ter a 6-sexies, del decreto-legge 9 agosto 2022, n. 115"
+        return True
+    rule "L. 199/2025, art. 1, c. 645 (non rientra)" else:
+        "comune non rientrante nelle condizioni del comma 645"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 4. Essential service levels — LEP (D.Lgs. 68/2011 art. 2; L. 213/2023 cc. 498-500; L. 199/2025 c. 703)
+# ---------------------------------------------------------------------------
+
+class LepEnforcementMode(Enum):
+    SOSE_AND_INTERIOR_COMMISSIONER_L213
+    CONSTITUTIONAL_ART120_L131_ART8
+
+
+LEP_SOSE_CURE_DAYS = 30
+LEP_MAYOR_COMMISSIONER_APPOINTMENT_DAYS = 30
+LEP_COMMISSIONER_CERTIFICATION_DAYS = 30
+
+
+def lep_enforcement_mechanism_l199_c703(year: Int) -> LepEnforcementMode:
+    """L. 199/2025 art. 1 c. 703 (enacted): missed LEP targets from 2027 apply the SOSE +
+    Interior Ministry commissioner procedure of L. 213/2023 art. 1 cc. 498 ff.
+    """
+    assume year >= 2027
+    rule "L. 199/2025, art. 1, c. 703 (rinvio L. 213/2023 cc. 498 ss.)":
+        "Nel caso in cui, a seguito del monitoraggio, risulti, per ciascuno degli anni 2027 e successivi, il mancato raggiungimento degli obiettivi assegnati, si applicano le disposizioni di cui all'articolo 1, commi 498 e seguenti, della legge 30 dicembre 2023, n. 213"
+        return LepEnforcementMode.SOSE_AND_INTERIOR_COMMISSIONER_L213
+
+
+# ---------------------------------------------------------------------------
+# 5. Seismic reconstruction antimafia & loan deferral (D.L. 189/2016 arts. 30, 44)
+# ---------------------------------------------------------------------------
+
+def seismic_antimafia_registry_required(in_crater_municipality: Bool, contract_value: Money) -> Bool:
+    """D.L. 189/2016 art. 30 cc. 2, 6: enrollment in Anagrafe antimafia degli esecutori and
+    Struttura antimafia checks apply to reconstruction contracts of ANY value (zero threshold).
+    """
+    assume contract_value >= €0
+    rule "D.L. 189/2016, art. 30, cc. 2 e 6 (qualunque importo)" if in_crater_municipality and contract_value > €0:
+        "Gli operatori economici interessati a partecipare, a qualunque titolo e per qualsiasi attivita', agli interventi di ricostruzione, pubblica e privata, nei Comuni di cui all'articolo 1, devono essere iscritti, a domanda, in un apposito elenco, tenuto dalla Struttura e denominato Anagrafe antimafia degli esecutori [...] anche per qualsiasi importo o valore del contratto, subappalto o subcontratto"
+        return True
+    rule "D.L. 189/2016, art. 30, c. 6 (fuori cratere o valore zero)" else:
+        "obbligo di iscrizione all'Anagrafe non applicabile fuori dai comuni del cratere"
+        return False
+
+
+def seismic_cdp_loan_deferral_offset_years(installment_year: Int) -> Int:
+    """D.L. 189/2016 art. 44 c. 1 (enacted): years after original amortization end to which
+    2018-2026 CDP-transferred municipal/provincial loan installments are deferred (1st..9th year;
+    0 for 2027+ prior to A.C. 3174-bis art. 113 c. 8).
+    """
+    assume installment_year >= 2018
+    rule "D.L. 189/2016, art. 44, c. 1 (2018-2026)" if 2018 <= installment_year <= 2026:
+        "il pagamento delle rate in scadenza negli esercizi 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025 e 2026 e' altresi' differito, senza applicazione di sanzioni e interessi, rispettivamente al primo, al secondo, al terzo, al quarto, al quinto, al sesto, al settimo, all'ottavo e al nono anno immediatamente successivi alla data di scadenza del periodo di ammortamento"
+        return installment_year - 2017
+    rule "D.L. 189/2016, art. 44, c. 1 (2027+ non differito)" else:
+        "rata non differita nel testo vigente dell'articolo 44, comma 1"
+        return 0
+
+
+# ---------------------------------------------------------------------------
+# 6. FSC cash limits, MEF funds & ADI spending cap (L. 199/2025 cc. 750, 757, 785; D.L. 48/2023 art. 13 c. 8)
+# ---------------------------------------------------------------------------
+
+def fsc_cash_limit_l199_2025(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 750 (enacted): annual FSC cash-transfer ceiling (2026-2039)."""
+    assume 2026 <= year <= 2039
+    rule "L. 199/2025, art. 1, c. 750 (2026)" if year == 2026:
+        "entro l'importo di 7.134 milioni di euro per l'anno 2026"
+        return €7_134_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2027)" if year == 2027:
+        "8.684 milioni di euro per l'anno 2027"
+        return €8_684_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2028)" if year == 2028:
+        "8.954 milioni di euro per l'anno 2028"
+        return €8_954_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2029-2034)" if 2029 <= year <= 2034:
+        "8.500 milioni di euro per ciascuno degli anni dal 2029 al 2034"
+        return €8_500_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2035)" if year == 2035:
+        "8.000 milioni di euro per l'anno 2035"
+        return €8_000_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2036)" if year == 2036:
+        "3.300 milioni di euro per l'anno 2036"
+        return €3_300_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2037)" if year == 2037:
+        "2.300 milioni di euro per l'anno 2037"
+        return €2_300_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2038)" if year == 2038:
+        "1.700 milioni di euro per l'anno 2038"
+        return €1_700_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2039)" if year == 2039:
+        "e 835 milioni di euro per l'anno 2039"
+        return €835_000_000
+
+
+def mef_current_fund_l199_c757(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 757 (first sentence): MEF current-spending fund (€98.9M from 2028)."""
+    assume year >= 2026
+    rule "L. 199/2025, art. 1, c. 757 (2026-2027)" if year <= 2027:
+        "dotazione decorrente dall'anno 2028"
+        return €0
+    rule "L. 199/2025, art. 1, c. 757 (2028+)" if year >= 2028:
+        "e' istituito un fondo da ripartire di parte corrente con una dotazione di 98,9 milioni di euro annui a decorrere dall'anno 2028"
+        return €98_900_000
+
+
+def litigation_fund_l199_c785(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 785: MEF national/EU litigation reserve fund (€2,200M for 2026)."""
+    assume year >= 2026
+    rule "L. 199/2025, art. 1, c. 785 (2026)" if year == 2026:
+        "e' istituito un fondo da ripartire con una dotazione di 2.200 milioni di euro per l'anno 2026 destinato a far fronte agli effetti finanziari derivanti da contenziosi nazionali ed europei"
+        return €2_200_000_000
+    rule "L. 199/2025, art. 1, c. 785 (2027+)" else:
+        "nessuna dotazione prevista oltre il 2026 nel testo vigente"
+        return €0
+
+
+def adi_benefit_spending_cap_dl48_2023(year: Int) -> Money:
+    """D.L. 48/2023 art. 13 c. 8 lett. a): Assegno di inclusione economic-benefit spending cap."""
+    assume year >= 2024
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2024)" if year == 2024:
+        "5.573,8 milioni di euro per l'anno 2024"
+        return €5_573_800_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2025)" if year == 2025:
+        "5.731 milioni di euro per l'anno 2025"
+        return €5_731_000_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2026)" if year == 2026:
+        "5.607,3 milioni di euro per l'anno 2026"
+        return €5_607_300_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2027)" if year == 2027:
+        "5.775,2 milioni di euro per l'anno 2027"
+        return €5_775_200_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2028)" if year == 2028:
+        "5.823,8 milioni di euro per l'anno 2028"
+        return €5_823_800_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2029)" if year == 2029:
+        "5.885,3 milioni di euro per l'anno 2029"
+        return €5_885_300_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2030)" if year == 2030:
+        "5.939,1 milioni di euro per l'anno 2030"
+        return €5_939_100_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2031)" if year == 2031:
+        "6.004,3 milioni di euro per l'anno 2031"
+        return €6_004_300_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2032)" if year == 2032:
+        "6.072,6 milioni di euro per l'anno 2032"
+        return €6_072_600_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2033+)" if year >= 2033:
+        "e 6.143,3 milioni di euro annui a decorrere dall'anno 2033"
+        return €6_143_300_000
+
+
+# ---------------------------------------------------------------------------
+# Z3 properties
+# ---------------------------------------------------------------------------
+
+
+test capital_never_finances_current_under_l196(p: BudgetTransferProposal):
+    """L. 196/2009 art. 33 strictly prohibits using capital appropriations for current spending."""
+    assume p.from_capital_to_current
+    assert not budget_flexibility_transfer_allowed(p)
+
+
+test territorial_contribution_l207_nondecreasing(y1: Int, y2: Int, tier: TerritorialTier):
+    """Annual L. 207/2024 cc. 786-788 contributions never decrease over 2025-2029."""
+    assume 2025 <= y1 <= y2 <= 2029
+    assert territorial_contribution_l207_2024(y1, tier) <= territorial_contribution_l207_2024(y2, tier)
+
+
+test compliant_entity_never_penalized_under_c792(c: CompartmentComplianceCheck):
+    """An entity with non-negative c. 785 balance and full c. 789 provision pays €0 penalty."""
+    assume c.entity_balance_c785 >= €0 and c.entity_provisioned_c789 == c.entity_required_contribution
+    assert fund_increment_penalty_c792(c) == €0
+
+
+test suspended_deadline_blocks_bdap_surcharge(c: CompartmentComplianceCheck):
+    """Entities with statutory deadline suspension never incur the 10% BDAP surcharge."""
+    assume c.statutory_deadline_suspended
+    assert bdap_late_filing_surcharge_c793(c) == €0
+
+
+test seismic_antimafia_applies_to_every_positive_crater_contract(v: Money):
+    """D.L. 189/2016 art. 30 requires Anagrafe enrollment for any positive crater contract."""
+    assume v > €0
+    assert seismic_antimafia_registry_required(True, v)
+
+
+test adi_benefit_cap_strictly_increasing_from_2026_to_2033(y1: Int, y2: Int):
+    """Enacted D.L. 48/2023 art. 13 c. 8 lett. a) ADI cap increases every year from 2026 to 2033."""
+    assume 2026 <= y1 < y2 <= 2033
+    assert adi_benefit_spending_cap_dl48_2023(y1) < adi_benefit_spending_cap_dl48_2023(y2)
+
+
+# ---------------------------------------------------------------------------
+# Hand-computed tests
+# ---------------------------------------------------------------------------
+
+test "L. 196/2009 flexibility and L. 350/2003 indebtedness":
+    ok = BudgetTransferProposal(
+        net_balance_effect=€0,
+        from_capital_to_current=False,
+        touches_legislative_factor=False,
+        respects_mandatory_obligations=True,
+    )
+    assert budget_flexibility_transfer_allowed(ok)
+    assert not budget_flexibility_transfer_allowed(replace(ok, from_capital_to_current=True))
+    assert constitutes_indebtedness_art119(2026, DebtInstrument.LOAN_MUTUO)
+    assert not constitutes_indebtedness_art119(2026, DebtInstrument.LIQUIDITY_ADVANCE_DL35_DL34)
+    assert not constitutes_indebtedness_art119(2026, DebtInstrument.PPP_OR_CONCESSION_WORKS)
+
+test "L. 207/2024 cc. 784-793 & L. 213/2023 territorial contributions and penalties":
+    assert territorial_contribution_total_l207(2025) == €570_000_000
+    assert territorial_contribution_total_l207(2027) == €1_570_000_000
+    assert territorial_contribution_total_l207(2029) == €2_500_000_000
+    assert l213_2023_contribution_amount(2027, TerritorialTier.ORDINARY_REGION) == €350_000_000
+    assert l213_2023_contribution_amount(2027, TerritorialTier.MUNICIPALITY) == €200_000_000
+    assert territorial_contribution_total_l207(2025) == €570_000_000
+    assert territorial_contribution_total_l207(2026) == €1_570_000_000
+    assert territorial_contribution_total_l207(2027) == €1_570_000_000
+    assert territorial_contribution_total_l207(2028) == €1_570_000_000
+    assert territorial_contribution_total_l207(2029) == €2_500_000_000
+    assert l213_2023_contribution_method(2027, TerritorialTier.MUNICIPALITY) == ContributionMethod.DIRECT_WITHHOLDING_L213
+    distressed = LocalEntityDistressStatus(
+        in_dissesto_art244=True,
+        in_riequilibrio_art243bis=False,
+        has_state_rescue_agreement=False,
+    )
+    assert exempt_from_local_contribution_c788(distressed)
+    # Compartment algebraic sum = €10M - €25M = -€15M (missed); entity has -€2M balance and €1M missed provision -> €3M penalty
+    # Plus late BDAP on €5M required -> €500k surcharge
+    chk = CompartmentComplianceCheck(
+        compartment_balance_c785=€10_000_000,
+        compartment_missed_provision_c789=€25_000_000,
+        entity_balance_c785=-€2_000_000,
+        entity_required_contribution=€5_000_000,
+        entity_provisioned_c789=€4_000_000,
+        bdap_submitted_by_may31=False,
+        statutory_deadline_suspended=False,
+    )
+    assert compartment_objective_missed_c792(chk)
+    assert fund_increment_penalty_c792(chk) == €3_000_000
+    assert bdap_late_filing_surcharge_c793(chk) == €500_000
+
+test "FAL distress, LEP enforcement, seismic antimafia/deferral, and spending ceilings":
+    # Pop 25,000, deficit €10M, FAL €4M (40% >= 30%), current+loans €12M (33.3% >= 30%) -> meets c. 645
+    m = MunicipalityFalProfile(
+        population=25_000,
+        deficit_2025=€10_000_000,
+        fal_provision_2025=€4_000_000,
+        current_plus_loan_repayment_expenditure=€12_000_000,
+        applied_dl115_2022_art16=False,
+    )
+    assert meets_fal_distress_criteria_l199_c645(m)
+    assert not meets_fal_distress_criteria_l199_c645(replace(m, population=9_500))
+    assert lep_enforcement_mechanism_l199_c703(2027) == LepEnforcementMode.SOSE_AND_INTERIOR_COMMISSIONER_L213
+    assert seismic_antimafia_registry_required(True, €1)
+    assert seismic_cdp_loan_deferral_offset_years(2026) == 9
+    assert seismic_cdp_loan_deferral_offset_years(2027) == 0
+    assert fsc_cash_limit_l199_2025(2027) == €8_684_000_000
+    assert mef_current_fund_l199_c757(2027) == €0
+    assert mef_current_fund_l199_c757(2028) == €98_900_000
+    assert litigation_fund_l199_c785(2026) == €2_200_000_000
+    assert litigation_fund_l199_c785(2027) == €0
+    assert adi_benefit_spending_cap_dl48_2023(2027) == €5_775_200_000

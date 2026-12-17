@@ -1,0 +1,301 @@
+"""D.Lgs. 19 giugno 2026, n. 117 (Testo unico delle imposte sui redditi),
+in force from 1 January 2027: regime forfetario (arts. 232, 233, 235, 238).
+
+Official enacted text read on Normattiva (`vig=2027-01-01`), strictly BEFORE
+draft A.C. 3174-bis (2027 Budget Bill):
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art232
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art233
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art235
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art238
+
+Notes on enacted 2027 baseline:
+- Art. 232 c. 1: prior-year revenue cap €85,000 (both income tax and VAT),
+  staff expense cap €20,000. Income-tax and VAT caps are exposed separately so
+  diverging amendments (e.g. raising income tax to €100,000 while VAT stays at
+  €85,000) can `@amends` each independently.
+- Art. 233 c. 1 lett. f): prior-year employment/assimilated income exclusion
+  threshold is €30,000 in the enacted D.Lgs. 117/2026 text (the L. 207/2024 and
+  L. 199/2025 temporary €35,000 increases applied only to 2025 and 2026). The
+  threshold is irrelevant if the employment relationship has ceased.
+- Art. 235 cc. 1-2: 15% substitute tax (5% for years 1..5 of a qualifying new
+  activity, provided any continued predecessor activity did not exceed the
+  art. 232 cap).
+- Art. 238 c. 1: immediate same-year exit above €100,000 (both income tax and
+  VAT in enacted law; exposed separately for amendability).
+"""
+
+
+def in_scope_2027(year: Int) -> Bool:
+    return year >= 2027
+
+
+# --- Threshold functions (cleanly amendable by later laws) ---
+
+
+def revenue_cap_income_tax(year: Int) -> Money:
+    """Art. 232 c. 1 lett. a): prior-year revenue/fee cap for income tax & surtaxes."""
+    assume in_scope_2027(year)
+    rule "117/2026, 232.1.a":
+        "hanno conseguito ricavi ovvero hanno percepito compensi, ragguagliati ad anno, non superiori a euro 85.000"
+        return €85_000
+
+
+def revenue_cap_vat(year: Int) -> Money:
+    """Art. 232 c. 1 lett. a): prior-year revenue/fee cap for VAT exemption."""
+    assume in_scope_2027(year)
+    rule "117/2026, 232.1.a_vat":
+        "hanno conseguito ricavi ovvero hanno percepito compensi, ragguagliati ad anno, non superiori a euro 85.000"
+        return €85_000
+
+
+def staff_expense_cap(year: Int) -> Money:
+    """Art. 232 c. 1 lett. b): prior-year gross staff/collaborator expense cap."""
+    assume in_scope_2027(year)
+    rule "117/2026, 232.1.b":
+        "hanno sostenuto spese per un ammontare complessivamente non superiore a euro 20.000 lordi per lavoro accessorio [...] per lavoratori dipendenti e per collaboratori"
+        return €20_000
+
+
+def employment_income_exclusion_cap(year: Int) -> Money:
+    """Art. 233 c. 1 lett. f): prior-year employment income exclusion threshold."""
+    assume in_scope_2027(year)
+    rule "117/2026, 233.1.f":
+        "i soggetti che nell'anno precedente hanno percepito redditi di lavoro dipendente e redditi assimilati a quelli di lavoro dipendente, di cui rispettivamente agli articoli 51 e 52, eccedenti l'importo di euro 30.000"
+        return €30_000
+
+
+def startup_predecessor_cap(year: Int) -> Money:
+    """Art. 235 c. 2 lett. c): revenue cap for continuing another subject's activity at 5%."""
+    assume in_scope_2027(year)
+    rule "117/2026, 235.2.c":
+        "qualora venga proseguita un'attivita' svolta in precedenza da altro soggetto, l'ammontare dei relativi ricavi e compensi, realizzati nel periodo d'imposta precedente quello di riconoscimento del predetto beneficio, non sia superiore al limite di cui all'articolo 232, comma 1"
+        return revenue_cap_vat(year)
+
+
+def immediate_exit_cap_income_tax(year: Int) -> Money:
+    """Art. 238 c. 1 second period: current-year revenue threshold triggering same-year exit (income tax)."""
+    assume in_scope_2027(year)
+    rule "117/2026, 238.1_second_income_tax":
+        "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 100.000"
+        return €100_000
+
+
+def immediate_exit_cap_vat(year: Int) -> Money:
+    """Art. 238 c. 1 second period: current-year revenue threshold triggering same-year VAT application."""
+    assume in_scope_2027(year)
+    rule "117/2026, 238.1_second_vat":
+        "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 100.000. In tale ultimo caso e' dovuta l'imposta sul valore aggiunto a partire dalle operazioni effettuate che comportano il superamento del predetto limite"
+        return €100_000
+
+
+# --- Eligibility, exclusion, and cessation rules ---
+
+
+class ForfetarioAccessFacts:
+    year: Int
+    prior_year_revenue: Money
+    prior_year_staff_expenses: Money
+    prior_year_employment_income: Money
+    employment_ceased: Bool
+    uses_special_vat_regime: Bool
+    italian_resident: Bool
+    eu_eea_with_75pct_italian_income: Bool
+    prevalent_real_estate_or_new_vehicles: Bool
+    has_conflicting_partnership_or_srl: Bool
+    prevalent_former_employer_client: Bool
+    post_mandatory_apprenticeship: Bool
+    assume year >= 2027
+    assume prior_year_revenue >= €0 and prior_year_staff_expenses >= €0 and prior_year_employment_income >= €0
+
+
+def excluded_art233(f: ForfetarioAccessFacts) -> Bool:
+    """Art. 233 c. 1: statutory exclusion causes."""
+    non_resident_excluded = not f.italian_resident and not f.eu_eea_with_75pct_italian_income
+    former_employer_excluded = (
+        f.prevalent_former_employer_client and not f.post_mandatory_apprenticeship
+    )
+    employment_excluded = (
+        not f.employment_ceased
+        and f.prior_year_employment_income > employment_income_exclusion_cap(f.year)
+    )
+    rule "117/2026, 233.1.a" if f.uses_special_vat_regime:
+        "le persone fisiche che si avvalgono di regimi speciali ai fini dell'imposta sul valore aggiunto o di regimi forfetari di determinazione del reddito"
+        return True
+    rule "117/2026, 233.1.b" if non_resident_excluded, beats "117/2026, 233.1.a":
+        "i soggetti non residenti, a eccezione di quelli che sono residenti in uno degli Stati membri dell'Unione europea o in uno Stato aderente all'Accordo sullo Spazio economico europeo [...] che producono nel territorio dello Stato italiano redditi che costituiscono almeno il 75 per cento del reddito complessivamente prodotto"
+        return True
+    rule "117/2026, 233.1.c" if f.prevalent_real_estate_or_new_vehicles, beats "117/2026, 233.1.a", "117/2026, 233.1.b":
+        "i soggetti che in via esclusiva o prevalente effettuano cessioni di fabbricati o porzioni di fabbricato, di terreni edificabili [...] o di mezzi di trasporto nuovi"
+        return True
+    rule "117/2026, 233.1.d" if f.has_conflicting_partnership_or_srl, beats "117/2026, 233.1.a", "117/2026, 233.1.b", "117/2026, 233.1.c":
+        "gli esercenti attivita' d'impresa, arti o professioni che partecipano, contemporaneamente all'esercizio dell'attivita', a societa' di persone, ad associazioni o a imprese familiari [...] ovvero che controllano direttamente o indirettamente societa' a responsabilita' limitata"
+        return True
+    rule "117/2026, 233.1.e" if former_employer_excluded, beats "117/2026, 233.1.a", "117/2026, 233.1.b", "117/2026, 233.1.c", "117/2026, 233.1.d":
+        "le persone fisiche la cui attivita' sia esercitata prevalentemente nei confronti di datori di lavoro con i quali sono in corso rapporti di lavoro o erano intercorsi rapporti di lavoro nei due precedenti periodi d'imposta"
+        return True
+    rule "117/2026, 233.1.f_excluded" if employment_excluded, beats "117/2026, 233.1.a", "117/2026, 233.1.b", "117/2026, 233.1.c", "117/2026, 233.1.d", "117/2026, 233.1.e":
+        "i soggetti che nell'anno precedente hanno percepito redditi di lavoro dipendente e redditi assimilati a quelli di lavoro dipendente [...] eccedenti l'importo di euro 30.000; la verifica di tale soglia e' irrilevante se il rapporto di lavoro e' cessato"
+        return True
+    rule "117/2026, 233.1_not_excluded" else:
+        "Non possono avvalersi del regime forfetario"
+        return False
+
+
+def eligible_income_tax(f: ForfetarioAccessFacts) -> Bool:
+    """Arts. 232-233: access to regime forfetario for income tax & surtaxes."""
+    return (
+        f.prior_year_revenue <= revenue_cap_income_tax(f.year)
+        and f.prior_year_staff_expenses <= staff_expense_cap(f.year)
+        and not excluded_art233(f)
+    )
+
+
+def eligible_vat_exemption(f: ForfetarioAccessFacts) -> Bool:
+    """Arts. 232-233: access to regime forfetario VAT franchise."""
+    return (
+        f.prior_year_revenue <= revenue_cap_vat(f.year)
+        and f.prior_year_staff_expenses <= staff_expense_cap(f.year)
+        and not excluded_art233(f)
+    )
+
+
+def exits_income_tax_same_year(year: Int, current_year_revenue: Money) -> Bool:
+    """Art. 238 c. 1: immediate same-year exit from income-tax substitute regime."""
+    assume in_scope_2027(year)
+    assume current_year_revenue >= €0
+    return current_year_revenue > immediate_exit_cap_income_tax(year)
+
+
+def exits_vat_same_year(year: Int, current_year_revenue: Money) -> Bool:
+    """Art. 238 c. 1: immediate same-year VAT liability from the exceeding transaction."""
+    assume in_scope_2027(year)
+    assume current_year_revenue >= €0
+    return current_year_revenue > immediate_exit_cap_vat(year)
+
+
+# --- Art. 235: substitute tax rate and calculation ---
+
+
+def substitute_tax_rate(
+    year: Int,
+    activity_year: Int,
+    no_prior_3yr_business: Bool,
+    not_mere_continuation: Bool,
+    predecessor_revenue: Money,
+) -> Percent:
+    """Art. 235 cc. 1-2: 5% startup rate for years 1..5, otherwise 15%."""
+    assume in_scope_2027(year)
+    assume activity_year >= 1 and predecessor_revenue >= €0
+    qualifies_startup = (
+        activity_year <= 5
+        and no_prior_3yr_business
+        and not_mere_continuation
+        and predecessor_revenue <= startup_predecessor_cap(year)
+    )
+    rule "117/2026, 235.2" if qualifies_startup:
+        "per il periodo d'imposta in cui l'attivita' e' iniziata e per i quattro successivi, l'aliquota di cui al comma 1 e' stabilita nella misura del 5 per cento"
+        return 5%
+    rule "117/2026, 235.1" else:
+        "Sul reddito imponibile si applica un'imposta sostitutiva dell'imposta sui redditi, delle addizionali regionali e comunali e dell'imposta regionale sulle attivita' produttive [...] pari al 15 per cento"
+        return 15%
+
+
+def forfetario_taxable_income(
+    revenue: Money,
+    profitability_coeff: Percent,
+    social_contributions: Money,
+    prior_losses: Money,
+) -> Money:
+    """Art. 235 cc. 1 and 5: revenue * ATECO profitability coefficient, net of contributions & prior losses."""
+    assume revenue >= €0 and social_contributions >= €0 and prior_losses >= €0
+    assume 0% <= profitability_coeff <= 100%
+    return max(profitability_coeff * revenue - social_contributions - prior_losses, €0)
+
+
+def forfetario_substitute_tax(
+    year: Int,
+    taxable_income: Money,
+    activity_year: Int,
+    no_prior_3yr_business: Bool,
+    not_mere_continuation: Bool,
+    predecessor_revenue: Money,
+) -> Money:
+    """Art. 235 cc. 1-2: substitute tax on determined taxable income."""
+    assume in_scope_2027(year)
+    assume taxable_income >= €0 and activity_year >= 1 and predecessor_revenue >= €0
+    return substitute_tax_rate(
+        year, activity_year, no_prior_3yr_business, not_mere_continuation, predecessor_revenue
+    ) * taxable_income
+
+
+# --- Z3 formal checks ---
+
+
+test enacted_income_and_vat_caps_aligned(year: Int):
+    """Under enacted D.Lgs. 117/2026 (before A.C. 3174-bis), income-tax and VAT caps coincide."""
+    assume in_scope_2027(year)
+    assert revenue_cap_income_tax(year) == revenue_cap_vat(year)
+    assert immediate_exit_cap_income_tax(year) == immediate_exit_cap_vat(year)
+    assert revenue_cap_income_tax(year) < immediate_exit_cap_income_tax(year)
+
+
+test ceased_employment_never_triggers_233_f(f: ForfetarioAccessFacts):
+    """Art. 233 c. 1 lett. f): ceasing the employment relationship neutralizes any prior-year salary."""
+    assume f.employment_ceased
+    assume not f.uses_special_vat_regime
+    assume f.italian_resident
+    assume not f.prevalent_real_estate_or_new_vehicles
+    assume not f.has_conflicting_partnership_or_srl
+    assume not f.prevalent_former_employer_client
+    assert not excluded_art233(f)
+
+
+test startup_rate_never_exceeds_ordinary(
+    year: Int,
+    income: Money,
+    activity_year: Int,
+    no_prior: Bool,
+    not_cont: Bool,
+    pred_rev: Money,
+):
+    assume in_scope_2027(year)
+    assume income >= €0 and activity_year >= 1 and pred_rev >= €0
+    tax = forfetario_substitute_tax(year, income, activity_year, no_prior, not_cont, pred_rev)
+    assert €0 <= tax <= 15% * income
+
+
+# --- Hand-verified unit tests ---
+
+
+test "Art. 232-233 access and exclusion thresholds in 2027":
+    base = ForfetarioAccessFacts(
+        year=2027,
+        prior_year_revenue=€85_000,
+        prior_year_staff_expenses=€20_000,
+        prior_year_employment_income=€30_000,
+        employment_ceased=False,
+        uses_special_vat_regime=False,
+        italian_resident=True,
+        eu_eea_with_75pct_italian_income=False,
+        prevalent_real_estate_or_new_vehicles=False,
+        has_conflicting_partnership_or_srl=False,
+        prevalent_former_employer_client=False,
+        post_mandatory_apprenticeship=False,
+    )
+    assert eligible_income_tax(base)
+    assert eligible_vat_exemption(base)
+    assert not eligible_income_tax(replace(base, prior_year_revenue=€85_001))
+    assert not eligible_income_tax(replace(base, prior_year_employment_income=€30_001))
+    assert eligible_income_tax(replace(base, prior_year_employment_income=€50_000, employment_ceased=True))
+
+
+test "Art. 235 substitute tax and art. 238 same-year exit":
+    inc = forfetario_taxable_income(€60_000, 78%, €6_800, €0)
+    assert inc == €40_000
+    assert forfetario_substitute_tax(2027, inc, 1, True, True, €0) == €2_000
+    assert forfetario_substitute_tax(2027, inc, 5, True, True, €85_000) == €2_000
+    assert forfetario_substitute_tax(2027, inc, 6, True, True, €0) == €6_000
+    assert forfetario_substitute_tax(2027, inc, 2, True, True, €90_000) == €6_000
+    assert not exits_income_tax_same_year(2027, €100_000)
+    assert exits_income_tax_same_year(2027, €100_001)
+    assert exits_vat_same_year(2027, €100_001)

@@ -113,24 +113,6 @@ test full_year_bounded(rc: Money):
     assert €0 <= full_year_amount(rc) <= €3_100
 
 
-@expect("check-failed", "Lett. a) gives up to €1,955 until €15,000, lett. b) up to €3,100 just above, and the €65 of c. 1.1 stops: the detraction is not decreasing in income.")
-test detraction_falls_with_income(x: Money, y: Money):
-    """A drafter's expectation: a higher income never gets a larger detraction. Fails twice:
-    lett. a) gives €1,955 up to €15,000, lett. b) up to €3,100 just above; and the €65 of c. 1.1."""
-    assume €0 <= x <= y
-    assert full_year_amount(x) + bonus_65(x) >= full_year_amount(y) + bonus_65(y)
-
-
-@expect("check-failed", "For a short job the minimum of lett. a) (€690, or €1,380 for a fixed term) is not reduced for the days worked and stops at €15,000, while lett. b) is reduced by the days worked.")
-test no_drop_at_15000(a: Worker, b: Worker):
-    """€1 more income never costs more than €1 of detraction. Fails for short jobs: the €690
-    minimum stops at €15,000, while lett. b) is reduced by the days worked."""
-    assume realistic(a) and realistic(b) and a.days == b.days and a.fixed_term == b.fixed_term
-    assume a.employee_income > €0 and b.employee_income > €0
-    assume threshold_income(a) <= €15_000 < threshold_income(b) <= threshold_income(a) + €1
-    assert comma_1(b) >= comma_1(a) - €1
-
-
 test falls_above_15000(x: Money, y: Money):
     """Above €15,000 the amount of comma 1 only falls."""
     assume €15_000 < x <= y

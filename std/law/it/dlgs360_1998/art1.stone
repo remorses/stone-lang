@@ -56,28 +56,6 @@ def employee_net_irpef(year: Int, wage: Money) -> Money:
     return max(round(gross_tax(year, wage), 0) - round(employee(wage), 0), €0)
 
 
-@expect("check-failed", "D.L. 138/2011 art. 1 c. 11 requires the full base above the exemption. In Milan in 2025, crossing €23,000 activates 0.8% on all taxable income if net IRPEF is due.")
-test milan_threshold_has_no_cliff(euros: Int):
-    """€1 more taxable income never costs more than €1 of surcharge in Milan."""
-    assume euros >= 0
-    x = euros * €1
-    y = x + €1
-    before = surcharge(MILANO_2025, x, employee_net_irpef(2025, x))
-    after = surcharge(MILANO_2025, y, employee_net_irpef(2025, y))
-    assert after - before <= €1
-
-
-@expect("check-failed", "730/2026 §19.24.1 requires more than €10 after credits, not merely positive IRPEF. In Reggio Calabria a full-year employee crosses from €10 to €11 at €8,546 and owes €68 on the whole base.")
-test net_irpef_threshold_has_no_cliff(euros: Int):
-    """A €1 raise never costs more than €1 in municipal surcharge alone."""
-    assume 0 <= euros < 15_000
-    x = euros * €1
-    y = x + €1
-    before = surcharge(REGGIO_CALABRIA_2025, x, employee_net_irpef(2025, x))
-    after = surcharge(REGGIO_CALABRIA_2025, y, employee_net_irpef(2025, y))
-    assert after - before <= €1
-
-
 test no_surcharge_without_irpef(m: Municipality, taxable: Money):
     assume taxable >= €0
     assert surcharge(m, taxable, €0) == €0

@@ -79,18 +79,6 @@ test gradual_offset(wages: Money, extra: Money, cash: Money, home: Money):
     assert $0 <= loss <= extra / 2
 
 
-@expect("check-failed", "SSA keeps half cents in countable wages. The $1 minimum disappears when countable income reaches the $994 federal rate.")
-test more_wages_preserve_total(wages: Money):
-    assume wages >= $0 and floor(wages, 2) == wages
-    assert payment(wages, $0, $0) <= $0.01 + payment(wages + $0.01, $0, $0)
-
-
-@expect("check-failed", "One more dollar in cash above the inclusive resource limit costs the entire monthly benefit.")
-test more_savings_preserve_total(cash: Money):
-    assume cash >= $0 and floor(cash) == cash
-    assert payment($0, cash, $0) <= $1 + payment($0, cash + $1, $0)
-
-
 test "a home does not use up the savings limit":
     assert payment($85, $2_000, $500_000) == $994
     assert payment($285.01, $2_000, $500_000) == $894

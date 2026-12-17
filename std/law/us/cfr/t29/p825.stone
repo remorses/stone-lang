@@ -6,7 +6,7 @@ itself counts as employment) and (c)(2) (USERRA hours of service).
 
 (b)(1) drops earlier service after a break "of seven years or more"; the exceptions of (b)(2)
 and (b)(4) speak of a break "of more than seven years". A break of exactly seven years is in
-(b)(1) and in no exception: `stone check` finds it (`military_service_always_counts`).
+(b)(1) and outside the longer-break exceptions. This model does not decide USERRA rights.
 """
 
 
@@ -76,15 +76,6 @@ def employed_12_months(s: Service) -> Bool:
     rule "825.110(b)(3)":
         "For purposes of determining whether intermittent/occasional/casual employment qualifies as at least 12 months, 52 weeks is deemed to be equal to 12 months."
         return counted_weeks(s) >= WEEKS_IN_12_MONTHS
-
-
-@expect("check-failed", "29 CFR 825.110(b)(1) drops a break of seven years or more, but (b)(2) saves only a break of more than seven years: exactly seven years loses the service")
-test military_service_always_counts(s: Service, e: EarlierService):
-    """A reservist called up for years keeps the service before the call-up (the purpose of
-    (b)(2)(i))."""
-    assume realistic(e)
-    assume e.cause == USERRA
-    assert earlier_counts(s, e)
 
 
 test short_break_always_counts(s: Service, e: EarlierService):

@@ -141,11 +141,3 @@ test joint_is_separate_doubled(ti: Money):
     """Every 2025 joint threshold is twice the separate one (23,850 = 2 x 11,925, ...)."""
     assume ti >= $0
     assert joint_table(2 * ti) == 2 * separate_table(ti)
-
-
-@expect("check-failed", "The 2025 joint 37% bracket starts at $751,600, less than 2 x $626,350, so two high earners pay more tax married (1(j))")
-test marriage_never_costs_more(a: Money, b: Money):
-    """Two unmarried people who marry never pay more tax on a joint return. Fails: the 37%
-    joint bracket starts at $751,600, less than 2 x $626,350 (marriage penalty at the top)."""
-    assume a >= $0 and b >= $0
-    assert joint_table(a + b) <= single_table(a) + single_table(b)

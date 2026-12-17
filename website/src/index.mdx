@@ -17,9 +17,14 @@ prompt: |
   reference and examples.
 ---
 
-Stone is a small **language** for laws, contracts, and norms. You can run a statute on the facts of a case like a **judge**, and check it like a **careful drafter**: the Z3 solver searches every possible case and returns a concrete witness for each conflict, gap, or broken property.
+Stone is a small language for writing **laws, contracts, and business rules**. Write the rules once in a `.stone` file, then use the same file in two ways:
 
-A **45-hour week at $20 an hour** pays at least **$950**: $800 for the first 40 hours, plus $150 for five hours at $30.
+- **`stone run`** evaluates one case using JSON facts and can show which rules determined the result.
+- **`stone check`** uses the built-in Z3 solver to look for conflicting rules, missing cases, unreachable rules, and failed assertions.
+
+## Example: federal overtime pay
+
+How much does a **45-hour week at $20 an hour** pay under US federal overtime law?
 
 Under the [Fair Labor Standards Act](https://www.dol.gov/agencies/whd/flsa), the standard federal minimum is **$7.25 an hour** ([29 U.S.C. § 206](https://www.law.cornell.edu/uscode/text/29/206)). For a covered, nonexempt employee, each hour **over 40 in one workweek** pays at least 1.5 times the regular rate ([§ 207(a)(1)](https://www.law.cornell.edu/uscode/text/29/207)).
 
@@ -58,7 +63,7 @@ pay.weekly_pay(hours=45, rate=20) = 950
 "950"
 ```
 
-Both rules apply. **`beats`** gives the overtime rule priority. The final line is the pay in dollars.
+Both rules apply. **`beats`** gives the overtime rule priority. The first 40 hours pay $800. The five overtime hours pay $30 each, adding $150 for a total of **$950**.
 
 Check whether pay ever falls below straight time for **any allowed hours and rate**:
 

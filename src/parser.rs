@@ -280,9 +280,6 @@ impl Parser<'_> {
             }
             return self.func(decorators, FuncKind::Property).map(Item::Func);
         }
-        if self.at_soft("explore") && !matches!(self.nth(1), T::Assign | T::Colon) {
-            return self.func(decorators, FuncKind::Explore).map(Item::Func);
-        }
         if self.at(T::For) {
             if has_dec {
                 self.error_at(decorators[0].span, "decorators are not allowed on a `for` loop");
@@ -293,9 +290,9 @@ impl Parser<'_> {
             return self.constant(decorators).map(Item::Const);
         }
         if has_dec {
-            Err(self.expected("`def`, `test`, `explore` or a constant after the decorators"))
+            Err(self.expected("`def`, `test` or a constant after the decorators"))
         } else {
-            Err(self.expected("`from`, `class`, `def`, `test`, `explore`, `for`, `assert`, a decorator or `NAME = value`"))
+            Err(self.expected("`from`, `class`, `def`, `test`, `for`, `assert`, a decorator or `NAME = value`"))
         }
     }
 
@@ -431,17 +428,8 @@ impl Parser<'_> {
         let what = match kind {
             FuncKind::Def => "a function name",
             FuncKind::Property => "a property name or test string",
-            FuncKind::Explore => "an explore name",
         };
         let name = self.ident(what)?;
-        if kind == FuncKind::Property && name.name == "explore" && self.at_name() {
-            let target = self.ident("an explore name")?;
-            self.error_at(
-                name.span.to(target.span),
-                format!("write standalone `explore {}(...):` instead of `test explore {}(...):`", target.name, target.name),
-            );
-            return Err(Failed);
-        }
         self.expect(T::LParen, "`(`")?;
         let mut params = Vec::new();
         while !self.eat(T::RParen) {
@@ -523,9 +511,6 @@ impl Parser<'_> {
                         "test names in a `for` loop must be quoted strings, like `test \"case\":`"
                     };
                     return Err(p.error_here(msg));
-                }
-                if p.at_soft("explore") {
-                    return Err(p.error_here("`explore` is not allowed inside a `for` loop; define it at top level"));
                 }
                 Err(p.error_here("a top-level `for` loop may contain only quoted `test \"...\":` blocks"))
             });
@@ -1198,7 +1183,6 @@ fn dump_item(out: &mut String, item: &Item) {
             let kw = match f.kind {
                 FuncKind::Def => "def",
                 FuncKind::Property => "test",
-                FuncKind::Explore => "explore",
             };
             let params: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name.name, ty(&p.ty))).collect();
             let ret = f.ret.as_ref().map_or(String::new(), |t| format!(" -> {}", ty(t)));

@@ -31,9 +31,9 @@ These **20 words** are reserved everywhere and cannot be used as identifiers:
 
 ### Soft keywords
 
-These **six words** are keywords only where a statement or rule clause expects them, so `case` or `rule` can still name parameters (`def limit(case: Case)`):
+These **five words** are keywords only where a statement or rule clause expects them, so `case` or `rule` can still name parameters (`def limit(case: Case)`):
 
-`match` `case` `rule` `beats` `test` `explore`
+`match` `case` `rule` `beats` `test`
 
 ## Literals
 
@@ -69,7 +69,6 @@ Item order inside a module does not matter. Names must be unique per module, **e
 | Function           | `def name(p: Type, ...) -> Type:`                              | Pure function over facts                                                                                |
 | Versioned function | `@in_force(since=, until=)` above `def`                        | Function active only in its time window                                                                 |
 | Property           | `test name(p: Type, ...):`                                     | Z3-verified property (no return type)                                                                   |
-| Exploration        | `explore name(p: Type, ...):`                                  | Z3 Optimize min/max search with witnesses                                                               |
 | Amendment          | `@amends(t1, t2)` above `def`                                  | Merges a rule group into one or more targets                                                            |
 | Repeal             | `@repeals(target)` above `def f() -> Date:`                    | Ends all versions of `target` from the returned date                                                    |
 | Expected finding   | `@expect("gap", "reason")` above `def`, a constant or a `rule` | Accepts one kind of `stone check` finding on that item, with the reason                                 |
@@ -96,7 +95,7 @@ You can use aggregates and call functions with concrete arguments. Neither expre
 | `rule "cite" else:`                       | Fallback rule (at most one per group), used when no non-`else` rule applies.                                                                                                                          |
 | `for row in TABLE:` (inside a rule group) | Compile-time rule loop expanding its `rule` statements once per row of a nonempty constant `list[T]`.                                                                                                 |
 | `assert c`                                | Must hold. In named properties, the property to prove; in regular functions, a runtime check (`[assert]`).                                                                                            |
-| `assume c`                                | In named properties and `explore`: restricts symbolic inputs. In regular functions: precondition checked on callers and at runtime (`[assume]`). In a `class` body: record invariant (`[invariant]`). |
+| `assume c`                                | In named properties: restricts symbolic inputs. In regular functions: precondition checked on callers and at runtime (`[assume]`). In a `class` body: record invariant (`[invariant]`). |
 | `pass`                                    | No-op statement.                                                                                                                                                                                      |
 
 ## Expressions and precedence

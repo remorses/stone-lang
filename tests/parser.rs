@@ -396,7 +396,7 @@ def after() -> Int:
     ! 15:11 syntax: a class can only inherit from `Enum` "Base"
     ! 20:1 syntax: unindent does not match any outer indentation level "    "
     ! 20:14 syntax: tuples are not supported ","
-    ! 22:1 syntax: expected `from`, `class`, `def`, `test`, `explore`, `for`, `assert`, a decorator or `NAME = value`, found `return` "return"
+    ! 22:1 syntax: expected `from`, `class`, `def`, `test`, `for`, `assert`, a decorator or `NAME = value`, found `return` "return"
     ! 23:5 syntax: this bracket is never closed "["
     ! 23:10 syntax: expected `,` or `]`, found end of line "\n"
     "#);
@@ -446,7 +446,7 @@ def f(c: Case) -> Money:
 #[test]
 fn node_spans() {
     use stone::ast::{ExprKind, Item, Stmt};
-    let src = "explore f(c: Case) -> Money:\n    x = (a + b) * f(c, k=1)[0]\n    rule \"r\" if 1 < x <= 3, beats \"q\":\n        \"quote\"\n        return x\n\n# end\n";
+    let src = "def f(c: Case) -> Money:\n    x = (a + b) * f(c, k=1)[0]\n    rule \"r\" if 1 < x <= 3, beats \"q\":\n        \"quote\"\n        return x\n\n# end\n";
     let (module, diags) = parse(src, FileId(0));
     assert!(diags.is_empty());
     let text = |s: stone::diag::Span| src[s.start as usize..s.end as usize].to_string();
@@ -467,7 +467,7 @@ fn node_spans() {
         }
     }
     insta::assert_snapshot!(out.join("\n---\n"), @r#"
-    explore f(c: Case) -> Money:
+    def f(c: Case) -> Money:
         x = (a + b) * f(c, k=1)[0]
         rule "r" if 1 < x <= 3, beats "q":
             "quote"

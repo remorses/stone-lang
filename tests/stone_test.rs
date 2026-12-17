@@ -230,7 +230,7 @@ test "every field counts":
 }
 
 #[test]
-fn symbolic_test_and_standalone_explore_headers_and_soft_keywords() {
+fn symbolic_test_headers_and_soft_keywords() {
     let src = r#"
 def weekly_pay(hours: Number, rate: Money) -> Money:
     assume hours >= 0
@@ -242,8 +242,6 @@ def weekly_pay(hours: Number, rate: Money) -> Money:
 
 test "45 hours at $20":
     assert weekly_pay(45, $20) == $950
-    assert weekly_range(45) == $950
-    assert inferred_range(40) == $800
 
 test covers_straight_time(hours: Number, rate: Money):
     assume 0 <= hours <= 168
@@ -261,23 +259,11 @@ test explore(x: Int):
 test straight_only(hours: Number):
     assume 40 <= hours <= 45
     assert weekly_pay(hours, $20) == hours * $20
-
-explore weekly_range(hours: Number) -> Money:
-    assume 40 <= hours <= 45
-    return weekly_pay(hours, $20)
-
-def call_before_inferred(h: Number) -> Money:
-    assume 40 <= h <= 45
-    return inferred_range(h)
-
-explore inferred_range(hours: Number):
-    assume 40 <= hours <= 45
-    return weekly_pay(hours, $20)
 "#;
     let c = compile_sources(&[("pay", src)]);
     assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
 
-    // Parser dump distinguishes def, test name(...), explore name(...), and quoted test "...".
+    // Parser dump distinguishes def, test name(...), and quoted test "...".
     let mut sm = stone::diag::SourceMap::default();
     let fid = sm.add("pay.stone", src);
     let (module, pdiags) = stone::parser::parse(src, fid);
@@ -287,31 +273,21 @@ explore inferred_range(hours: Number):
     assert!(ast_dump.contains("test covers_straight_time(hours: Number, rate: Money)"), "{ast_dump}");
     assert!(ast_dump.contains("test zero_arg_property()"), "{ast_dump}");
     assert!(ast_dump.contains("test explore(x: Int)"), "{ast_dump}");
-    assert!(ast_dump.contains("explore weekly_range(hours: Number) -> Money"), "{ast_dump}");
-    assert!(ast_dump.contains("explore inferred_range(hours: Number)"), "{ast_dump}");
 
     // IR dump reflects new headers.
     let ir_dump = stone::typeck::dump(&c.program);
     assert!(ir_dump.contains("test pay.covers_straight_time(hours: Number, rate: Money)"), "{ir_dump}");
-    assert!(ir_dump.contains("explore pay.weekly_range(hours: Number) -> Money"), "{ir_dump}");
-    assert!(ir_dump.contains("explore pay.inferred_range(hours: Number) -> Money"), "{ir_dump}");
 
-    // Concrete tests run only quoted cases; callable explore works from eval::call too.
+    // Concrete tests run only quoted cases.
     assert_eq!(c.program.tests.len(), 1);
     eval::run_test(&c.program, &c.program.tests[0]).unwrap();
-    let fid = c.program.find_func("pay.weekly_range").expect("callable explore");
-    let h = stone::value::from_json(&c.program, &stone::ir::Type::Number, &serde_json::json!(45)).unwrap();
-    let (val, _) = eval::call(&c.program, fid, vec![h]).unwrap();
-    assert_eq!(stone::value::to_json(&c.program, &stone::ir::Type::Money, &val), serde_json::json!("950"));
 
-    // Symbolic checker proves properties, respects @expect, and explores both objectives.
+    // Symbolic checker proves properties and respects @expect.
     let a = analyze(&c.program, &Options::default());
     assert!(a.diagnostics.iter().all(|d| !d.is_error()), "{}", c.sources.render(&a.diagnostics));
     assert!(a.findings.iter().any(|f| f.func == "pay.covers_straight_time" && f.status == stone::analysis::Status::Proved));
     assert!(a.findings.iter().any(|f| f.func == "pay.zero_arg_property" && f.status == stone::analysis::Status::Proved));
     assert!(a.findings.iter().any(|f| f.func == "pay.explore" && f.status == stone::analysis::Status::Proved));
-    assert!(a.findings.iter().any(|f| f.func == "pay.weekly_range" && f.kind == "explore"));
-    assert!(a.findings.iter().any(|f| f.func == "pay.inferred_range" && f.kind == "explore"));
 
     // Soft keywords remain usable as constants, functions, fields, and parameters.
     let soft = r#"
@@ -350,28 +326,21 @@ def old_obj(x: Int) -> Int:
     assert!(c.has_errors());
     let rendered = c.sources.render(&c.diagnostics);
     assert!(rendered.contains("test old_prop(...):"), "{rendered}");
-    assert!(rendered.contains("explore old_obj(...):"), "{rendered}");
+    assert!(rendered.contains("unknown decorator `@explore`"), "{rendered}");
 
     let bad_syntax = r#"
 test bad_at(x: Int) at date(2025, 1, 1):
     assert x == x
 
-explore bad_exp_at(x: Int) -> Int at date(2025, 1, 1):
-    return x
-
 @expect("gap", "no")
 test "decorated concrete":
     assert True
-
-test explore range_bad(x: Int) -> Int:
-    return x
 "#;
     let c = compile_sources(&[("bad_syn", bad_syntax)]);
     assert!(c.has_errors());
     let rendered = c.sources.render(&c.diagnostics);
     assert!(rendered.contains("`at` is only allowed on quoted concrete"), "{rendered}");
     assert!(rendered.contains("decorators are not allowed on concrete `test` cases"), "{rendered}");
-    assert!(rendered.contains("explore range_bad"), "{rendered}");
 
     let bad_typeck = r#"
 def init() -> Int:
@@ -383,10 +352,6 @@ def step(s: Int, e: Int) -> Int:
 @invariant(init=init, step=step)
 test bad_inv(s: Int):
     assert s >= 0
-
-@invariant(init=init, step=step)
-explore bad_exp_inv(s: Int) -> Int:
-    return s
 
 test bad_ret(x: Int) -> Int:
     assert x == x
@@ -607,10 +572,6 @@ for x in ["a", "b"]:
 for a, b in [(1, 2), 3]:
     test "non tuple":
         assert a == b
-
-for x in [1]:
-    explore bad_inside(n: Int) -> Int:
-        return n
 "#;
     let c = compile_sources(&[("err_syn", bad_loop_syntax)]);
     assert!(c.has_errors());
@@ -619,7 +580,6 @@ for x in [1]:
     assert!(r.contains("quoted concrete"), "{r}");
     assert!(r.contains("must be quoted strings"), "{r}");
     assert!(r.contains("must be a tuple"), "{r}");
-    assert!(r.contains("`explore` is not allowed inside a `for` loop"), "{r}");
 
     let timeless_header = r#"
 @in_force(since=date(2025, 1, 1))
@@ -717,4 +677,32 @@ fn generated_bindings_keep_their_scope_and_optional_type() {
             eval::run_test(&c.program, test).unwrap();
         }
     }
+}
+
+#[test]
+fn removed_explore_syntax_rejected_and_identifier_preserved() {
+    for (name, src, expected) in [
+        ("typed", "explore bounds(x: Int) -> Int:\n    return x\n", "expected `from`, `class`, `def`, `test`, `for`, `assert`, a decorator or `NAME = value`, found `explore`"),
+        ("inferred", "explore bounds(x: Int):\n    return x\n", "expected `from`, `class`, `def`, `test`, `for`, `assert`, a decorator or `NAME = value`, found `explore`"),
+        ("decorated", "@in_force(since=date(2025, 1, 1))\nexplore bounds(x: Int) -> Int:\n    return x\n", "expected `def`, `test` or a constant after the decorators, found `explore`"),
+        ("test_explore", "test explore bounds(x: Int):\n    assert x == x\n", "expected `(`, found `bounds`"),
+    ] {
+        let c = compile_sources(&[(name, src)]);
+        assert!(c.has_errors(), "{name} should fail to parse");
+        let r = c.sources.render(&c.diagnostics);
+        assert!(r.contains("[syntax]"), "{name}: {r}");
+        assert!(r.contains(expected), "{name}: {r}");
+        assert!(!r.contains("write standalone `explore"), "{name}: {r}");
+    }
+
+    let ident_fn = r#"
+def explore(x: Int) -> Int:
+    return x + 1
+
+test "call def explore":
+    assert explore(2) == 3
+"#;
+    let c = compile_sources(&[("ident2", ident_fn)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    eval::run_test(&c.program, &c.program.tests[0]).unwrap();
 }

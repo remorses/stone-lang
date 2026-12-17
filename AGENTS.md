@@ -21,7 +21,7 @@ Stone exists to **formalize real law** and identify textual or logical defects t
 
 Tommy made or approved each of these. Do not change one without asking.
 
-- **Python syntax, few constructs.** `def`, `class`, `if`, `match`, decorators, `assert`. Soft keywords: `match case rule beats test explore`. Prefer a decorator, a builtin or an existing keyword over new syntax (`docs/plan-v0.2.md` rule).
+- **Python syntax, few constructs.** `def`, `class`, `if`, `match`, decorators, `assert`. Soft keywords: `match case rule beats test`. Prefer a decorator, a builtin or an existing keyword over new syntax (`docs/plan-v0.2.md` rule).
 - **Not added on purpose:** methods, inheritance, run-time loops, `while`, exceptions, f-strings, Lean dependent types, tactics, hand-written proofs, Lean-style syntax macros.
 - **Copy designs from reference repos, do not invent.** Cedar (evaluator next to SymCC, Lean spec), Ruff (lexer with INDENT/DEDENT, recursive descent plus Pratt). See `docs/references.md`. Catala inspired default logic and `test` blocks; Zig inspired comptime.
 - **Zig comptime, limited.** Module constants, generated cases and rule tables (`for row in TABLE: rule row.cite ...`) expand at build time. The checker and the trace always see the expanded rules, each with its own cite. Generators stay pure and always finish.
@@ -32,13 +32,13 @@ Tommy made or approved each of these. Do not change one without asking.
 - **Laws change other laws.** `@amends(target)` lives in the amending law's file. `prior` reads the target's value without the amendment. Law in time: `@in_force` versions, `today()`, `--at`, `@repeals`.
 - **Module path = file path** under the root. **Every pack is its own module root.** `run` and `check` compile the named files, their imports and every amendment of them; errors elsewhere do not stop them.
 - **Checker soundness.** An approximation may only add behaviors, so `proved` stays sound. `unknown` is never success. A property fails on unaccepted callee errors.
-- **Solver.** Stone sends SMT-LIB text, so a solver switch is cheap. Z3 was chosen because one tool covers linear and nonlinear arithmetic and optimization (`explore`), with an MIT license. Z3 5.4.1 is statically linked in the binary (`z3-sys` `vendored`) and runs in isolated `stone __solve` child processes, with a deterministic `--rlimit` (default 40M) deciding results and `--timeout` (default 30 s) as a safety net.
+- **Solver.** Stone sends SMT-LIB text, so a solver switch is cheap. Z3 was chosen because one tool covers linear and nonlinear arithmetic, with an MIT license. Z3 5.4.1 is statically linked in the binary (`z3-sys` `vendored`) and runs in isolated `stone __solve` child processes, with a deterministic `--rlimit` (default 40M) deciding results and `--timeout` (default 30 s) as a safety net.
 
 ## What exists
 
 - **Compiler** (Rust, one file per phase, see Architecture). CLI: `stone run`, `stone check`, `stone test`.
 - **v0.1:** rules, `beats`, `else`, units, records, enums, `Optional`, lists, dicts, `match`, imports, `@amends`, `assume`, `test`, norms (`must`, `may`, `must_not`).
-- **v0.2:** `@in_force` versions, `today()`, `--at`, `@repeals`, record invariants, `replace()`, `is None` narrowing, `in`, `**`, dict literals, rule tables, list comprehensions, `+` on lists and text, multi-target `@amends`, `explore`, Money in cents, `months_between`, `end_of_month`, trace with arguments. Soundness fixes and analysis of named files only (one file: 273 s to 0.02 s).
+- **v0.2:** `@in_force` versions, `today()`, `--at`, `@repeals`, record invariants, `replace()`, `is None` narrowing, `in`, `**`, dict literals, rule tables, list comprehensions, `+` on lists and text, multi-target `@amends`, Money in cents, `months_between`, `end_of_month`, trace with arguments. Soundness fixes and analysis of named files only (one file: 273 s to 0.02 s).
 - **v0.3:** `test` blocks with `stone test` and `fails()`, messages on `assert`/`assume`/invariants, `prior` in amendments, `sorted`, `min`/`max` with `key=`, `next`, `zip`, `enumerate`, `reduce`, restricted `lambda`, `@expect(kind, reason)` (`stone check` fails on any unexpected finding). Fact date range: input dates and `today()` in 1900-01-01 to 2199-12-31, computed dates free (spec section 3, Dates).
 - **Flaws in called law** (docs/spec.md section 9): a property or `@invariant` does not fail on an error that an `@expect` of the function holding it accepts, or that the property's own `@expect(kind, reason)` accepts; it prints `expected <kind> in `<callee>`, reached from `<property>``. `stone run` still fails on such facts and quotes the law's reason; a program decides the case with a reading (`@amends` in its own root).
 - **Examples** (`examples/`): Italian IRES, US SALT cap, US Code faults, GDPR, theft sentencing, lease, escrow. Acceptance example: `examples/contracts/ca_lease/` (California lease, 59 runs, every feature but `@repeals`, walkthrough in its README). Math: `examples/math/` (IMO 2000 P2 proved for every input; sum of squares only up to n = 7, because induction is out of reach).
@@ -79,6 +79,14 @@ Tommy made or approved each of these. Do not change one without asking.
 - **Commits.** End the message with `Discord: https://discord.com/channels/1422625037164351591/1579971185213444170`. Push only when asked.
 - **Tommy's preferences:** short replies in lists, not tables. Use the `astra` agent, not `gpt`, for complex code tasks.
 
+### Standard library (`std/law`)
+
+- **Contracts pick the law; `std/law` provides building blocks.** Do not add mandatory `applies`/`required`/`complies` APIs, shared cross-statute mega-types, generic `Violation` structs or jurisdiction-wide review modules. Let each contract decide which statutes govern it and import the specific thresholds, dates, calculations and rules it needs.
+- **Return statutory values and rules, not just pass/fail booleans.** Prefer direct statutory outputs (`exempt_salary_floor`, `final_wages_due`, `vacation_payout`, `duration`, `consideration_period`, `earliest_effective_date`, `nonexempt_wages_due`) that a contract can plug into `beats`/`@amends` overrides and `Norm` schedules. When a module exports a defect breakdown (`*Defects`), also export a direct boolean summary so callers do not unpack every field.
+- **Preserve statutory conditions and exceptions with minimal inputs.** Keep real statutory scope and exceptions inside `std/law` (§16601 business sale, §202(a) 72-hour notice, §541.601 HCE, §626(f) group disclosures), while factoring out reusable core calculations (such as FLSA regular rate and overtime against an explicit wage floor) so callers do not fabricate unrelated records to reuse one formula.
+- **Use domain-specific names for flat imports.** Stone imports into one flat namespace (`from ... import ...`, no `as`). Name exported functions, types and constants for their legal concept (`ca_wage_year_in_scope`, `arbitration_meets_minimums`, `release_meets_minimums`, `REVOCATION_DAYS`) rather than generic verbs (`applies`, `complies`, `valid`, `in_scope`).
+- **Pair every new `std/law` module with an example contract in the same change.** Whenever you implement a new law in `std/law`, find and codify a realistic example contract under `examples/` (or a realistic policy/scenario when the statute does not govern contracts) that imports and uses it, with runnable `test` blocks and `stone check` coverage, so the API is proved against real caller usage before merging.
+
 ### Workers formalizing laws
 
 Stone is still evolving. Record language problems in the pack's `ISSUES.md`.
@@ -114,7 +122,7 @@ Stone is still evolving. Record language problems in the pack's `ISSUES.md`.
 
 - `build.rs` indexes `std/**/*.stone` into the binary. `loader.rs` resolves `std.*` under any project root. Import paths match repository paths: `std.law.us.ca.lab.s515` is `std/law/us/ca/lab/s515.stone`. Keep reusable laws in `std/law/` and contract scenarios in `examples/`. `stone std [module]` lists paths or prints source.
 - `diag.rs`: `Span`, `Diagnostic`, `SourceMap::render` (ariadne, no colors). Every phase reports `Diagnostic`s; none panics on bad input.
-- `test "label"` and top-level `for` rows compile to concrete `Program.tests` for `stone test`. `test name(...)` and `explore name(...)` use function IR for `stone check`. Only objectives are callable from Stone. Keep `@invariant` on `def`.
+- `test "label"` and top-level `for` rows compile to concrete `Program.tests` for `stone test`. A named `test` uses function IR for `stone check`. Stone code cannot call it. Keep `@invariant` on `def`.
 - `ast.rs`: untyped syntax tree. `ir.rs`: typed core IR; the only input of `eval` and `smt`.
 - `eval.rs` and `smt.rs` implement the same semantics twice (concrete and symbolic), like Cedar's evaluator and SymCC. Keep them in sync: a rule group must mean the same in both (docs/spec.md section 5).
 - The compiler validates call cycles after merging amendments. The checker analyzes definitions in the named files and encodes imported calls as needed.

@@ -24,12 +24,6 @@ test gap_on_c_one(b: Number):
     assert 1 - lhs(1 / b, b, 1) == (b - 1) ** 2
 
 
-explore distance_to_equality_on_c_one(b: Number):
-    # On c = 1 and a = 1/b, the gap is this distance squared.
-    assume b > 0
-    return abs(b - 1)
-
-
 # Runs converted from runs.json.
 
 test "imo2000-p2.equality lhs":

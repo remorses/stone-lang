@@ -35,7 +35,7 @@ Files use the extension `.stone`. A file is a module; its dotted path is its pat
 
 - **Indentation** delimits blocks (spaces only, tabs are an error). Newlines inside `()`, `[]`, `{}` are ignored. Comments start with `#`.
 - **Identifiers**: `[A-Za-z_][A-Za-z0-9_]*`.
-- **Keywords**: `class def return if elif else assert assume from import and or not True False None pass for in is lambda`. **Soft keywords** `match case rule beats test explore` are keywords only where a statement, item or clause can start with them, so `case` or `test` can still name a parameter or field (`def limit(case: Case)`).
+- **Keywords**: `class def return if elif else assert assume from import and or not True False None pass for in is lambda`. **Soft keywords** `match case rule beats test` are keywords only where a statement, item or clause can start with them, so `case` or `test` can still name a parameter or field (`def limit(case: Case)`).
 - One simple statement may follow `:` on the same line (`case _: return $0`). Adjacent strings join. Trailing commas are allowed.
 - **Literals**:
 
@@ -73,10 +73,6 @@ assert LIMIT > $0, "limit must be positive"     # checked when the module compil
 
 test below_cap(x: Money):                       # symbolic property (section 11)
     assert min(x, LIMIT) <= LIMIT
-
-explore capped(x: Money):                       # find both bounds (section 9)
-    assume x >= $0
-    return min(x, LIMIT)
 
 @invariant(init=init, step=step, depth=4)       # state-machine invariant (section 12)
 @amends(target)                                 # adds this function's rules to `target` (another law)
@@ -396,8 +392,7 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
 4. Every **missing dict key** and **list index out of range** the solver can reach (a gap in the facts), and every record built in code that can break an **invariant**.
 5. Every property: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error that no `@expect` accepts (see "Flaws in the law you call" below). A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
 6. Every `@invariant` function (section 12): proves state-machine safety by induction (base case + inductive step) or checks bounded traces up to `depth` events (`depth=k` on the decorator or `--depth k` on the CLI).
-7. Every `explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
-8. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
+7. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
 
 Results are `proved`, `failed` (with a witness and failure details) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
 
@@ -541,7 +536,7 @@ The work limit decides answers, so the same query gives the same answer on every
 
 **Cache.** Each answer is stored under a key: a hash of the Z3 version, the solver settings (`--rlimit`) and the SMT-LIB script (without its timeout line). The next run reads the answer instead of solving the query again, so a check after a small edit solves only the queries that changed. The default directory is `$XDG_CACHE_HOME/stone`, else `~/.cache/stone`, shared by every checkout. `--cache dir` picks another directory, `--no-cache` always runs Z3. Answers stopped by `--timeout` or a crashed worker are never cached; answers stopped by `--rlimit` are. Delete the directory to clear it.
 
-**Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished, `explore` asks twice), so units are never split. A unit's ID is its qualified name, like `us.usc.t26.s164.salt_cap` (`#2`, `#3` for later units with the same name).
+**Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished), so units are never split. A unit's ID is its qualified name, like `us.usc.t26.s164.salt_cap` (`#2`, `#3` for later units with the same name).
 
 ```bash
 stone check us/ --shard 0/4 --json out/shard-0.json    # one machine per shard, 0/4 to 3/4
@@ -558,16 +553,6 @@ stone check --merge out/*.json                          # the unsharded report a
 A directory on the command line stands for every `.stone` file in it.
 
 The checker models up to three items per symbolic list input by default. Longer inputs can make a comprehension, concatenation or aggregate `unknown`. A check can use `assume len(xs) <= 3` when that bound fits the law. Constant rule tables expand in full.
-
-### Explore a result
-
-```stone
-explore worst_increase(l: Lease):
-    assume l.rent <= $10_000
-    return max_increase(l)
-```
-
-`explore` accepts `Int`, `Number`, `Money`, `Percent`, and `Date` results. You can omit the return type when the function ends in `return expr`. Recursive functions need an explicit type. An `assume` restricts the inputs. The bounds cover inputs for which the function returns a value.
 
 ## 10. Law in time
 
@@ -631,9 +616,8 @@ The header determines which command runs the declaration:
 
 - **`test "label":`** runs once under `stone test`. A quoted label is separate from the module's function names.
 - **`test name(x: Type):`** declares a property for `stone check`. Parentheses are required even for zero inputs. A property can restrict symbolic inputs with `assume` and check them with `assert`. It has no return type, returns or rules. Stone code cannot call or amend it. Use `@expect` for accepted findings (section 9) and `--at` to fix the symbolic date.
-- **`explore name(x: Type):`** declares a callable objective. Calling it computes one result. `stone check` also finds both bounds (section 9). Use an explicit result type for versions, recursion or amendment targets.
 
-Named properties and objectives follow function naming rules. Only quoted cases support `at`, `fails` and direct norm equality. All three are type-checked on every compile of their module.
+Named properties follow function naming rules. Only quoted cases support `at`, `fails` and direct norm equality. Both forms are type-checked on every compile of their module.
 
 ### Quoted cases
 
@@ -690,7 +674,7 @@ def no_duplicate_notifications(s: State):
 ```
 
 - **Defaults**: `@invariant` without `init=` or `step=` looks up functions named `init` and `step` in the current module. Explicit `init=` and `step=` may name any function in scope or a qualified `module.function`.
-- **Restrictions**: like a named property, an `@invariant` has no return type, no `return`, no rules, cannot be called or amended, and cannot be combined with `test`, `explore`, `@amends`, `@repeals`, or versions.
+- **Restrictions**: like a named property, an `@invariant` has no return type, no `return`, no rules, cannot be called or amended, and cannot be combined with `test`, `@amends`, `@repeals`, or versions.
 - **Induction (no `depth=`)**: `stone check` verifies the base case (`init`) and the inductive step (`Inv(c, s) => Inv(c, step(c, s, ev))`). If both are `unsat`, the invariant is **proved** for traces of any length. If `init` breaks it, `stone check` reports `[invariant-failed]` at step `0`. If the inductive step fails, `stone check` shows the counterexample `state`, `event`, and `next` state and notes that the state may be unreachable so the invariant may need strengthening. When `--depth k` is passed on the CLI, `stone check` also searches traces of length `1..=k` from `init` to distinguish a real reachable bug (reporting the shortest trace) from an un-strengthened invariant.
 - **Bounded traces (`depth=k`, `0 <= k <= 32`)**: `stone check` checks traces of exact length `0, 1, ..., k` in order and stops at the **shortest** length that violates the invariant, printing a numbered list of events and states (`0. init -> ...`, `1. ev = ... -> ...`). If all depths `0..=k` are `unsat`, the finding is proved for `bounded (depth k)`. `--depth m` on the CLI overrides `k`.
 - **Norm lifecycle and deadlines**: `Norm` values start `pending` and transition via `fulfill(n)`, `breach(n)`, and `excuse(n)`. In JSON output, `"status"` is omitted when `pending` and emitted as `"fulfilled"`, `"breached"`, or `"excused"` otherwise. Both `eval` and `smt` encode `n.by`, `n.action`, `n.kind`, `is_pending`, `is_fulfilled`, `is_breached`, `is_excused`, and `is_overdue(n, on)`, so contract deadline invariants (`assert not is_overdue(s.payment, s.last_on)`) work in both induction and bounded traces.

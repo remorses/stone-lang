@@ -23,7 +23,7 @@
 //!
 //! Every script goes through one `Solver`: recorded answers (`--merge`), else the cache, else z3.
 //! A **unit** (one function or constant with all its questions) is the shard granularity, because
-//! its queries depend on each other (`Query::after`, refine, polish, explore).
+//! its queries depend on each other (`Query::after`, refine, polish).
 //!
 //! ```text
 //! script ──record_key(z3 version, settings, script)──▶ replay (--merge) │ cache dir │ z3 worker
@@ -33,7 +33,7 @@
 
 use crate::diag::{Diagnostic, Span};
 use crate::ir::{self, ConstId, Expr, ExprKind, Func, FuncId, Lit, Program, RecordId, Stmt, Type};
-use crate::smt::{self, Answer, ErrorKind, MVal, Model, OptBound, SymFunc, TermId};
+use crate::smt::{self, Answer, ErrorKind, MVal, Model, SymFunc, TermId};
 use num_traits::Signed;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -84,14 +84,6 @@ pub enum Status {
     /// dead rules (their failure is that no input exists).
     Failed { witness: String },
     Unknown { reason: String },
-    Explored(Extremum),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Extremum {
-    Finite { value: String, witness: String },
-    Unbounded,
-    NoReturn,
 }
 
 /// One verification question and its outcome (a property, a rule group conflict/gap check, ...).
@@ -226,12 +218,8 @@ pub fn analyze_files(program: &Program, options: &Options, selected: impl Fn(cra
     tracing::Span::current().record("units", units.len()).record("queries", queries.len());
     let solver = Solver::new(options);
     let outcomes = tracing::info_span!("solve", queries = queries.len()).in_scope(|| solve(&mut units, &queries, &solver));
-    let extrema: Vec<_> = tracing::info_span!("explore").in_scope(|| units.iter_mut().map(|unit| {
-        let cost_index = unit.cost_index;
-        unit.sym.objective.is_some().then(|| [false, true].map(|maximize| explore(program, unit, cost_index, maximize, &solver)))
-    }).collect());
-    for (unit, extremes) in units.iter().zip(extrema) {
-        report(program, unit, &outcomes, extremes, &mut out);
+    for unit in &units {
+        report(program, unit, &outcomes, &mut out);
     }
     tracing::info_span!("invariants").in_scope(|| {
         for (cost_index, (def, _)) in mine.iter().enumerate() {
@@ -303,12 +291,6 @@ pub fn render_findings(findings: &[Finding]) -> String {
             Status::Failed { witness } if witness.is_empty() => "failed".to_string(),
             Status::Failed { witness } => format!("failed: {witness}"),
             Status::Unknown { reason } => format!("unknown: {reason}"),
-            Status::Explored(Extremum::Finite { value, witness }) if witness.is_empty() => {
-                format!("explored: {value} (no inputs)")
-            }
-            Status::Explored(Extremum::Finite { value, witness }) => format!("explored: {value} (witness: {witness})"),
-            Status::Explored(Extremum::Unbounded) => "explored: unbounded".into(),
-            Status::Explored(Extremum::NoReturn) => "explored: no inputs return a value".into(),
         };
         out.push_str(&format!("{} {} {}: {status}\n", f.kind, f.func, f.subject));
     }
@@ -919,82 +901,11 @@ fn dump_script(options: &Options, name: &str, script: &str) {
     }
 }
 
-fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, solver: &Solver) -> Status {
-    let options = solver.options;
-    let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an `explore` function");
-    let mut asserts = unit.sym.axioms.clone();
-    asserts.extend(unit.sym.definitions.iter().map(|d| d.axiom));
-    asserts.push(returned);
-    let unknown = |reason: &str| Status::Unknown { reason: reason.into() };
-    let name = if maximize { "maximum" } else { "minimum" };
-    if unit.sym.terms.as_bool(returned) == Some(false) {
-        return Status::Explored(Extremum::NoReturn);
-    }
-    let script = unit.sym.terms.optimize_script(&asserts, &unit.leaves, options.timeout_ms, objective, maximize);
-    dump_script(options, &format!("explore-u{index}-{name}"), &script);
-    let (answer, bound) = match solver.run(index, &script).output {
-        Ok(output) => smt::parse_optimize(&output, unit.leaves.len()),
-        Err(reason) => (Answer::Unknown(reason), None),
-    };
-    let values = match answer {
-        Answer::Sat(values) => values,
-        Answer::Unsat => return Status::Explored(Extremum::NoReturn),
-        Answer::Unknown(reason) => return unknown(&reason),
-    };
-    let mut model = match classify(unit, &unit.leaves, unit.sym.approx.len(), &asserts, values) {
-        Ok(model) => model,
-        Err(Classified::Bad(reason)) => return unknown(&reason),
-        Err(Classified::Approximate(reasons)) => return unknown(&format!("the solver's model needs {}", reasons.join(" and "))),
-    };
-    let verify = |unit: &Unit, asserts: &[TermId]| {
-        let script = unit.sym.terms.script(asserts, &[], options.timeout_ms);
-        dump_script(options, &format!("explore-u{index}-{name}-verify"), &script);
-        ask(solver, index, &script, 0)
-    };
-    match bound {
-        Some(OptBound::Finite(bound)) => {
-            // Optimize sometimes returns a feasible model rather than an optimum.
-            if model.eval(&unit.sym.terms, objective) != Some(MVal::Num(bound.clone())) {
-                return unknown("the solver's model does not attain the reported bound");
-            }
-            let terms = &mut unit.sym.terms;
-            let limit = terms.num(terms.sort(objective), bound);
-            asserts.push(if maximize { terms.lt(limit, objective) } else { terms.lt(objective, limit) });
-            match verify(unit, &asserts) {
-                Answer::Unsat => {
-                    let value = unit.sym.render_val(program, &mut model, &smt::Val::Prim(objective), &ty);
-                    let witness = unit.sym.witness(program, &mut model);
-                    Status::Explored(Extremum::Finite { value, witness })
-                }
-                Answer::Sat(_) => unknown("another input improves on the solver's reported bound"),
-                Answer::Unknown(reason) => unknown(&reason),
-            }
-        }
-        Some(OptBound::Infinite { positive }) if positive == maximize => {
-            let terms = &mut unit.sym.terms;
-            if !terms.is_linear(asserts.iter().copied().chain([objective])) {
-                return unknown("the solver's unbounded result is not reliable outside linear arithmetic");
-            }
-            if !unit.sym.approx.is_empty() {
-                asserts.push(terms.or(unit.sym.approx.iter().map(|p| p.reached)));
-                match verify(unit, &asserts) {
-                    Answer::Unsat => {}
-                    Answer::Sat(_) => return unknown("the result may be unbounded only because of an approximation"),
-                    Answer::Unknown(reason) => return unknown(&reason),
-                }
-            }
-            Status::Explored(Extremum::Unbounded)
-        }
-        Some(OptBound::Open) => unknown("the solver reported an open bound, not an attained optimum"),
-        _ => unknown("could not read the solver's objective bound"),
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Findings and diagnostics
 // ---------------------------------------------------------------------------------------------
 
-fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<[Status; 2]>, out: &mut Analysis) {
+fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], out: &mut Analysis) {
     let f = &unit.owner;
     let name = &f.name;
     let push = |out: &mut Analysis, kind: &'static str, subject: String, span: Span, status: Status, diag: Option<Diagnostic>| {
@@ -1212,11 +1123,6 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], extrema: Option<
                 push(out, "check", "check".into(), span, status, diag);
             }
             Question::Accepted { sites, q } => report_accepted(program, f, sym, sites, &outcomes[*q], out),
-        }
-    }
-    if let Some(extrema) = extrema {
-        for (subject, status) in ["minimum", "maximum"].into_iter().zip(extrema) {
-            push(out, "explore", subject.into(), f.span, status, None);
         }
     }
 }

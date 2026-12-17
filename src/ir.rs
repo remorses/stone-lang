@@ -51,7 +51,6 @@ pub struct Program {
     pub assertions: Vec<ModuleAssert>,
     pub funcs: Vec<Func>,
     pub tests: Vec<Test>,
-    pub explores: std::collections::HashSet<FuncId>,
 }
 
 impl Program {

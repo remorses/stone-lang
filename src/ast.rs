@@ -91,8 +91,6 @@ pub enum FuncKind {
     Def,
     /// `test name(...):`
     Property,
-    /// `explore name(...):`
-    Explore,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -101,7 +99,7 @@ pub struct FuncDef {
     pub decorators: Vec<Decorator>,
     pub name: Ident,
     pub params: Vec<Param>,
-    /// `None` when there is no `-> Type` (`test` properties, `@invariant` or inferred `explore`).
+    /// `None` when there is no `-> Type` (`test` properties or `@invariant`).
     pub ret: Option<TypeExpr>,
     pub doc: Option<String>,
     pub body: Vec<Stmt>,

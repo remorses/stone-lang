@@ -102,9 +102,3 @@ test clause_6_within_rent_cap(lowest: Money, change: Number):
     Raising the lowest rent by 10% is lawful only when the CPI rose 5% or more."""
     assume lowest > $0 and change >= 0
     assert lowest * MAX_INCREASE <= increase_cap(lowest, change)
-
-
-explore largest_raise_for_maya(change: Number):
-    """The legal increase on Maya's $2,800 for any yearly CPI change from -5% to +15%."""
-    assume -0.05 <= change <= 0.15
-    return increase_cap($2_800, change)

@@ -7,7 +7,7 @@ icon: "lucide:square-terminal"
 prompt: |
   Write the CLI reference for Stone v0.2 from @/src/main.rs and @/docs/spec.md sections 8, 9, and 10.
   Document stone run, stone check, --at YYYY-MM-DD, entry-closure compilation, named-files-only checking,
-  solver limits, SMT-LIB dumps, proved check list, explore lines, grouped trace output, and exit codes.
+  solver limits, SMT-LIB dumps, proved check list, grouped trace output, and exit codes.
 ---
 
 Use **`stone run`** to evaluate a function, `stone check` to verify properties and `stone test` to run examples.
@@ -67,7 +67,7 @@ Because `--trace` prints to **stderr** and JSON prints to **stdout**, you can pi
 
 ## `stone check`
 
-Verify rule groups, runtime error reachability, preconditions, class invariants, temporal validity, properties, and `explore` extrema. **Z3** is built into Stone.
+Verify rule groups, runtime error reachability, preconditions, class invariants, temporal validity, and properties. **Z3** is built into Stone.
 
 ```bash
 stone check <file.stone|dir>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
@@ -100,15 +100,11 @@ stone check --merge <result.json>... [--json file]
 1. All Error and Warning diagnostics in the named files: findings without a matching `@expect`, and unused `@expect`s.
 2. One ``expected <kind> in `<function>` (<file>:<line>): <reason>`` line for each accepted finding.
 3. One `proved: <name>` line for each proved property.
-4. One `explore <func> minimum/maximum: ...` line for each `explore` query.
-5. The summary line, with the expected and unexpected findings:
+4. A summary with the expected and unexpected findings. For example, `stone check pay.stone` from the quickstart prints:
 
 ```text
-explore increase.increase_range minimum: explored: $25 (witness: l = Lease(rent=$500, subsidized=True))
-explore increase.increase_range maximum: explored: $400 (witness: l = Lease(rent=$4,000, subsidized=False))
-explore increase.unbounded_rent minimum: explored: $50 (witness: rent = $500)
-explore increase.unbounded_rent maximum: explored: unbounded
-8 queries: 4 proved, 0 failed, 0 unknown, 4 explored; 0 expected, 0 unexpected
+proved: covers_straight_time
+7 queries: 7 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
 ## `stone test`
@@ -221,6 +217,6 @@ strada traces stats -p local-stone --root stone --since 1h
 
 | Code | Meaning                                                                                                                                                                                                         |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success (`stone run` returned a value; `stone check` proved every unexcused property and every failed or unknown finding has a matching `@expect`; `[spent-amendment]` warnings and `explore` results exit `0`) |
+| `0`  | Success (`stone run` returned a value; `stone check` proved every unexcused property and every failed or unknown finding has a matching `@expect`; `[spent-amendment]` warnings exit `0`) |
 | `1`  | Compile error, runtime error, bad JSON input, a finding without `@expect` or an unused `@expect` in `stone check`, or `--merge` results that do not fit together                                                |
 | `2`  | Invalid CLI usage, bad `--at` date, or unknown option (`-h` / `--help` exits `2`)                                                                                                                               |

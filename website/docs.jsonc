@@ -82,8 +82,8 @@
             "pages": [
               "docs/guides/preconditions",
               "docs/guides/checks",
+              "docs/guides/z3-testing",
               "docs/guides/state-machines",
-              "docs/guides/explore",
               "docs/guides/duties",
               "docs/guides/contracts",
               "docs/guides/checking"

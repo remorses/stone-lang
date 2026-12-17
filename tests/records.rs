@@ -762,10 +762,6 @@ def make(r: Money) -> Lease:
 
 test made(r: Money):
     assert make(r).rent > $0
-
-explore rent_floor(l: Lease) -> Money:
-    assume l.rent <= $1000
-    return l.rent
 "#;
 
 #[test]
@@ -805,8 +801,6 @@ fn merged_features() {
     dead-rule law.limit rule "c": proved
     invariant law.make record: failed: r = $0
     check law.made check: failed: r = $0
-    explore law.rent_floor minimum: explored: $0.01 (witness: l = Lease(rent=$0.01))
-    explore law.rent_floor maximum: explored: $1,000 (witness: l = Lease(rent=$1,000))
 
     [dead-rule] Error: rule "b" of `limit` can never win
         ╭─[ law.stone:17:5 ]

@@ -2,13 +2,13 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Diagnostic codes reference"
 sidebarTitle: Diagnostic codes
-description: "Complete table of every compile-time, runtime, and Z3 checker diagnostic code in Stone v0.2, including time, invariant, and explore diagnostics."
+description: "Complete table of every compile-time, runtime, and Z3 checker diagnostic code in Stone v0.2, including time and invariant diagnostics."
 icon: "lucide:alert-triangle"
 prompt: |
   Write the Diagnostic codes reference for Stone v0.2 from @/src/diag.rs, @/src/typeck.rs,
   @/src/eval.rs, @/src/smt.rs, and @/src/analysis.rs. Include repealed, repealed-reference,
   version-gap, version-overlap, version, spent-amendment, in-force, repeal, invariant,
-  explore, compile-time cycle, and the 1024 runtime recursion limit.
+  compile-time cycle, and the 1024 runtime recursion limit.
 ---
 
 Every phase of Stone reports structured diagnostics formatted as `[code] Severity: message` with source spans and notes.
@@ -23,7 +23,7 @@ Errors during lexing, parsing, module loading, and type checking stop both `ston
 | `import-cycle`    | Error    | Circular `from ... import ...` chain between modules                                                                                                                                                                    |
 | `cycle`           | Error    | **Mutual recursion** (`a -> b -> a`, including across merged `@amends`) or invalid self-recursion without a guarded decreasing `Int` argument                                                                           |
 | `name`            | Error    | Unknown identifier/module/field/variant/decorator, duplicate top-level definition (non-versioned), rebinding a local variable, or ambiguous bare enum variant                                                           |
-| `type`            | Error    | Type or unit mismatch, invalid currency mix in one module, invalid literal `date(...)`, calling a `test`/`explore` function, record self-containment, invalid `**` or `is` usage, or invalid comparison                 |
+| `type`            | Error    | Type or unit mismatch, invalid currency mix in one module, invalid literal `date(...)`, calling a named property, record self-containment, invalid `**` or `is` usage, or invalid comparison                 |
 | `match`           | Error    | Missing enum variants, optional cases or integer fallback, overlapping alternatives, unreachable cases or invalid patterns                                                                                              |
 | `rule`            | Error    | `beats` references a cite missing in the merged rule group, more than one `else` rule, `rule` inside `test`, non-constant citation in a rule loop, or user function called in a rule table/citation                     |
 | `amend`           | Error    | `@amends` targets a function without a rule group, targets a property, invariant or another amendment, signature mismatch with any target, calling an `@amends` function directly, or combining incompatible decorators |
@@ -56,8 +56,7 @@ Emitted by `src/analysis.rs` after compilation succeeds. Every failed or unknown
 | `range`              | Error           | Reachable out-of-range argument to `range`, `round`/`floor`/`ceil` digits, or `add_months`                                                                       | Constrain bounds with `assume`                                                                          |
 | `assert`             | Error           | Reachable failing `assert` inside a regular (non-`test`) function                                                                                                | Fix logic or strengthen precondition                                                                    |
 | `constant`           | Error           | Reachable runtime error while evaluating a module constant                                                                                                       | Fix constant expression                                                                                 |
-| `explore`            | Info (`stdout`) | Minimum/maximum results for `explore` functions (`explored: <val>`, `explored: unbounded`, or `no inputs return a value`)                                        | Printed directly before the summary line                                                                |
-| `unknown`            | Error           | Z3 timed out or hit a symbolic bound (`list_items = 3`, `unroll = 8`, non-linear `explore`, or unencoded `Norm`)                                                 | Increase `--timeout`, add `assume len(xs) <= 3`, keep `explore` linear, or `@expect("unknown", reason)` |
+| `unknown`            | Error           | Z3 timed out or hit a symbolic bound (`list_items = 3`, `unroll = 8`, or unencoded `Norm`)                                                 | Increase `--timeout`, add `assume len(xs) <= 3`, or `@expect("unknown", reason)` |
 | `unused-expect`      | Error           | An `@expect(kind, reason)` matched no finding of its item                                                                                                        | Remove the `@expect`: the finding is gone                                                               |
 
 ## Runtime diagnostics (`stone run` and `stone test`)

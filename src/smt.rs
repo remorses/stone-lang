@@ -587,17 +587,9 @@ impl Terms {
     /// A complete script: declarations, one `define-fun` per reachable compound term, the
     /// asserts, `check-sat` and `get-value` of `values`.
     pub fn script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32) -> String {
-        self.query_script(asserts, values, timeout_ms, None)
-    }
-
-    pub(crate) fn optimize_script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32, objective: TermId, maximize: bool) -> String {
-        self.query_script(asserts, values, timeout_ms, Some((objective, maximize)))
-    }
-
-    fn query_script(&self, asserts: &[TermId], values: &[TermId], timeout_ms: u32, objective: Option<(TermId, bool)>) -> String {
         let mut out = String::new();
         let _ = writeln!(out, "(set-option :timeout {timeout_ms})");
-        let order = self.post_order(asserts.iter().chain(values).copied().chain(objective.map(|(t, _)| t)));
+        let order = self.post_order(asserts.iter().chain(values).copied());
         let mut declared = HashSet::new();
         for &t in &order {
             match self.node(t) {
@@ -633,30 +625,23 @@ impl Terms {
         // State floor monotonicity directly so Z3 need not rediscover it by integer search.
         // Cap the pairs when recursion or aggregates produce many floors.
         const MAX_ORDERED_FLOORS: usize = 16;
-        if objective.is_none() && floors.len() <= MAX_ORDERED_FLOORS {
+        if floors.len() <= MAX_ORDERED_FLOORS {
             for (i, (a, x)) in floors.iter().enumerate() {
                 for (b, y) in &floors[i + 1..] {
                     let _ = writeln!(out, "(assert (and (=> (<= {x} {y}) (<= {a} {b})) (=> (<= {y} {x}) (<= {b} {a}))))");
                 }
             }
         }
-        if let Some((t, maximize)) = objective {
-            let op = if maximize { "maximize" } else { "minimize" };
-            let _ = writeln!(out, "({op} {})", self.atom(t));
-        }
         // z3's default strategy picks nlsat for real arithmetic, its strength, but for integers
         // (dates, enums, cents) mixed with nonlinear terms it runs slow preprocessing
         // (ctx-simplify) and often times out where the plain SMT core answers at once.
         let integers = order.iter().any(|&t| self.sort(t) == Sort::Int);
-        if integers && objective.is_none() {
+        if integers {
             out.push_str("(check-sat-using (then simplify solve-eqs smt))\n");
         } else {
             out.push_str("(check-sat)\n");
         }
         out.push_str("(get-info :reason-unknown)\n");
-        if objective.is_some() {
-            out.push_str("(get-objectives)\n");
-        }
         if !values.is_empty() {
             let atoms: Vec<String> = values.iter().map(|&t| self.atom(t)).collect();
             let _ = writeln!(out, "(get-value ({}))", atoms.join(" "));
@@ -664,7 +649,8 @@ impl Terms {
         out
     }
 
-    /// Optimize can report infinity even for bounded nonlinear objectives.
+    /// Whether every term reachable from `roots` is linear arithmetic.
+    #[cfg(test)]
     pub(crate) fn is_linear(&self, roots: impl Iterator<Item = TermId>) -> bool {
         self.post_order(roots).into_iter().all(|t| match self.node(t) {
             Node::App(Op::Mul, args) => args.iter().filter(|a| self.as_num(**a).is_none()).count() <= 1,
@@ -816,63 +802,6 @@ pub enum Answer {
     Sat(Vec<Option<MVal>>),
     Unsat,
     Unknown(String),
-}
-
-pub(crate) enum OptBound {
-    Finite(BigRational),
-    Infinite { positive: bool },
-    Open,
-}
-
-/// The answer and objective bound of an `optimize_script` output.
-pub(crate) fn parse_optimize(stdout: &str, values: usize) -> (Answer, Option<OptBound>) {
-    let output = parse_sexps(stdout);
-    let bound = output.iter().find_map(|s| {
-        let Sexp::List(items) = s else { return None };
-        let [Sexp::Atom(head), Sexp::List(pair)] = items.as_slice() else { return None };
-        let [_, bound] = pair.as_slice() else { return None };
-        if head != "objectives" {
-            return None;
-        }
-        if let Some(MVal::Num(r)) = mval(bound) {
-            return Some(OptBound::Finite(r));
-        }
-        if has_atom(bound, "epsilon") {
-            return Some(OptBound::Open);
-        }
-        match bound {
-            Sexp::Atom(a) if a == "oo" => Some(OptBound::Infinite { positive: true }),
-            Sexp::List(items) if matches!(items.as_slice(),
-                [Sexp::Atom(op), num, Sexp::Atom(oo)] if op == "*" && oo == "oo"
-                    && matches!(mval(num), Some(MVal::Num(n)) if n == -BigRational::one())
-            ) => Some(OptBound::Infinite { positive: false }),
-            _ => None,
-        }
-    });
-    let answer = decode_answer(&output, values, stdout);
-    if matches!(answer, Answer::Sat(_)) {
-        for item in &output {
-            if matches!(item, Sexp::Atom(s) if s == "timeout") {
-                return (Answer::Unknown("timeout".into()), None);
-            }
-            if let Sexp::List(items) = item
-                && let [Sexp::Atom(head), Sexp::Str(reason) | Sexp::Atom(reason)] = items.as_slice()
-                && head == ":reason-unknown"
-                && !matches!(reason.as_str(), "" | "unknown" | "no reason given")
-            {
-                return (Answer::Unknown(reason.clone()), None);
-            }
-        }
-    }
-    (answer, bound)
-}
-
-fn has_atom(s: &Sexp, name: &str) -> bool {
-    match s {
-        Sexp::Atom(a) => a == name,
-        Sexp::List(items) => items.iter().any(|s| has_atom(s, name)),
-        _ => false,
-    }
 }
 
 /// Z3's output for one script, run in a fresh context: in the worker `exe`, else in this process.
@@ -1052,7 +981,7 @@ fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
                         reason = r.clone();
                     }
                 }
-                Some(Sexp::Atom(head)) if head == "objectives" || head == ":rlimit" => {}
+                Some(Sexp::Atom(head)) if head == ":rlimit" => {}
                 _ if status == Some("sat") => {
                     let pairs: Option<Vec<Option<MVal>>> = items
                         .iter()
@@ -1725,7 +1654,6 @@ pub struct SymFunc {
     /// Axioms that hold for any input: a query needs one only when it reads what it is about.
     pub definitions: Vec<Definition>,
     pub list_items: u32,
-    pub(crate) objective: Option<(TermId, TermId, Type)>,
     pub trace: Option<SymTrace>,
 }
 
@@ -1789,12 +1717,8 @@ pub fn compile(program: &Program, func: FuncId, cfg: &Config) -> SymFunc {
         cx.add_err(out);
     }
     let tt = cx.t.bool(true);
-    let (result, returned) = cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
-    let objective = program.explores.contains(&func).then(|| {
-        cx.path = returned;
-        (cx.prim_of(&result, &f.ret), returned, f.ret.clone())
-    });
-    cx.finish(params, objective, None)
+    cx.scoped(tt, &f.ret, |cx| cx.block(&f.body));
+    cx.finish(params, None)
 }
 
 /// Compile a constant's expression, to find its errors (spec section 2: evaluated at build time).
@@ -1807,7 +1731,7 @@ pub fn compile_const(program: &Program, id: ConstId, cfg: &Config) -> SymFunc {
         let v = cx.expr(&info.value);
         cx.ret(v);
     });
-    cx.finish(vec![], None, None)
+    cx.finish(vec![], None)
 }
 
 /// Compile a bounded trace of exact length `depth` (0 = base case `init`) for `@invariant` function `inv_id`.
@@ -1890,7 +1814,7 @@ pub fn compile_invariant_bmc(program: &Program, inv_id: FuncId, depth: u32, cfg:
         steps,
         is_induction: false,
     };
-    cx.finish(params, None, Some(trace))
+    cx.finish(params, Some(trace))
 }
 
 /// Compile the inductive step `Inv(c, s) => Inv(c, step(c, s, ev))` for `@invariant` function `inv_id`.
@@ -2002,11 +1926,11 @@ pub fn compile_invariant_step(program: &Program, inv_id: FuncId, cfg: &Config) -
         steps: vec![(None, s_val), (Some(ev_val), s_next_out)],
         is_induction: true,
     };
-    cx.finish(params, None, Some(trace))
+    cx.finish(params, Some(trace))
 }
 
 impl Ctx<'_> {
-    fn finish(self, params: Vec<(String, Type)>, objective: Option<(TermId, TermId, Type)>, trace: Option<SymTrace>) -> SymFunc {
+    fn finish(self, params: Vec<(String, Type)>, trace: Option<SymTrace>) -> SymFunc {
         let mut cx = self;
         cx.calendar_order();
         SymFunc {
@@ -2020,7 +1944,6 @@ impl Ctx<'_> {
             axioms: cx.axioms,
             definitions: cx.definitions,
             list_items: cx.cfg.list_items,
-            objective,
             trace,
         }
     }
@@ -4766,7 +4689,7 @@ impl<'p> Ctx<'p> {
                 self.axioms.push(axiom);
                 // Items past the length are never read, so any value fits them: when the list is
                 // nonempty, item 0 shows that some value satisfies the invariants. Guarding each item
-                // by `i < len` instead made an `explore` over a list of records `unknown`.
+                // by `i < len` instead complicates solver queries over lists of records.
                 let nonempty = self.t.lt(zero, len);
                 let present = self.t.and([*present, nonempty]);
                 let items = (0..self.cfg.list_items).map(|i| child(format!("{name}[{i}]"), elem, present)).collect();

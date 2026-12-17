@@ -96,7 +96,6 @@ struct FuncSlot<'a> {
     module: usize,
     amends: Vec<&'a ast::Expr>,
     targets: Vec<FuncId>,
-    state: FuncState,
     in_force: Option<&'a ast::Decorator>,
     repeals: Option<&'a ast::Expr>,
     invariant: Option<&'a ast::Decorator>,
@@ -110,13 +109,6 @@ struct Decorations<'a> {
     repeals: Option<&'a ast::Expr>,
     invariant: Option<&'a ast::Decorator>,
     expects: Vec<ir::Expect>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum FuncState {
-    Todo,
-    Busy,
-    Done,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -284,7 +276,7 @@ impl<'a> Checker<'a> {
                     }
                     ast::Item::Func(f) => {
                         let id = FuncId(self.p.funcs.len() as u32);
-                        let Decorations { is_check, amends, in_force, repeals, invariant, expects } = self.decorators(f, id);
+                        let Decorations { is_check, amends, in_force, repeals, invariant, expects } = self.decorators(f);
                         self.p.funcs.push(ir::Func {
                             id,
                             name: f.name.name.clone(),
@@ -303,7 +295,7 @@ impl<'a> Checker<'a> {
                             expects,
                             span: f.span,
                         });
-                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], state: FuncState::Todo, in_force, repeals, invariant });
+                        self.funcs.push(FuncSlot { def: f, module: mi, amends, targets: vec![], in_force, repeals, invariant });
                         self.beats.push(vec![]);
                         // A second `def` of a name is a version; `resolve_time` checks it.
                         match self.own[mi].get(&f.name.name) {
@@ -345,9 +337,8 @@ impl<'a> Checker<'a> {
         self.own[mi].insert(name.name.clone(), (def, name.span));
     }
 
-    fn decorators(&mut self, f: &'a ast::FuncDef, id: FuncId) -> Decorations<'a> {
+    fn decorators(&mut self, f: &'a ast::FuncDef) -> Decorations<'a> {
         let mut is_check = f.kind == ast::FuncKind::Property;
-        let mut explore = (f.kind == ast::FuncKind::Explore).then_some(f.name.span);
         let mut amends = vec![];
         let mut in_force = None;
         let mut repeals = None;
@@ -357,10 +348,6 @@ impl<'a> Checker<'a> {
                 "check" => {
                     self.err("syntax", format!("`@check` was removed; write `test {}(...):` instead", f.name.name), d.span);
                     is_check = true;
-                }
-                "explore" => {
-                    self.err("syntax", format!("`@explore` was removed; write `explore {}(...):` instead", f.name.name), d.span);
-                    explore = Some(d.span);
                 }
                 "invariant" if invariant.is_some() => self.err("syntax", "`@invariant` is given twice", d.span),
                 "invariant" => invariant = Some(d),
@@ -394,14 +381,6 @@ impl<'a> Checker<'a> {
         if is_check && invariant.is_some() {
             self.err("type", "a `test` property cannot have `@invariant`; use `def` with `@invariant`", f.name.span);
             invariant = None;
-        }
-        if let Some(span) = explore {
-            if is_prop || !amends.is_empty() || repeals.is_some() {
-                self.err("type", "`explore` cannot be combined with `test`, `@invariant`, `@amends` or `@repeals`", span);
-                invariant = None;
-            } else {
-                self.p.explores.insert(id);
-            }
         }
         if is_prop && !amends.is_empty() {
             let what = if is_check { "a `test` property" } else { "an `@invariant` function" };
@@ -678,7 +657,6 @@ impl<'a> Checker<'a> {
             } else {
                 match &def.ret {
                     Some(t) => self.resolve_type(mi, t),
-                    None if self.p.explores.contains(&self.p.funcs[fi].id) => Type::Error,
                     None => {
                         self.err("type", format!("`{}` needs a return type: `-> Type`", def.name.name), def.name.span);
                         Type::Error
@@ -702,15 +680,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn is_inferred_explore(&self, fi: usize) -> bool {
-        self.p.explores.contains(&self.p.funcs[fi].id) && self.funcs[fi].def.ret.is_none()
-    }
-
     fn check_amendment(&mut self, fi: usize, t: FuncId) {
-        if self.is_inferred_explore(t.0 as usize) {
-            self.err("amend", format!("`{}` is an `explore` without a return type; add `-> Type` to amend it", self.p.funcs[t.0 as usize].name), self.funcs[fi].def.name.span);
-            return;
-        }
         let (a, tf) = (&self.p.funcs[fi], &self.p.funcs[t.0 as usize]);
         let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
         let (a_sig, t_sig) = (sig(a), sig(tf));
@@ -883,12 +853,6 @@ impl<'a> Checker<'a> {
                 return;
             }
         }
-        for &fi in group {
-            if self.is_inferred_explore(fi) {
-                self.err("version", format!("versioned `explore` `{name}` needs an explicit return type: `-> Type`"), self.funcs[fi].def.name.span);
-                ok = false;
-            }
-        }
         let sig = |f: &ir::Func| -> (Vec<Type>, Type) { (f.locals[..f.params.len()].iter().map(|l| l.ty.clone()).collect(), f.ret.clone()) };
         let first_sig = sig(&self.p.funcs[first]);
         for &fi in &group[1..] {
@@ -989,14 +953,6 @@ impl<'a> Checker<'a> {
             let (Some(init), Some(step)) = (init_id, step_id) else { continue };
             if init.0 as usize == fi || step.0 as usize == fi {
                 self.err("invariant", "an `@invariant` function cannot be its own `init` or `step`", d.span);
-                continue;
-            }
-            if self.is_inferred_explore(init.0 as usize) {
-                self.err("invariant", format!("`init` function `{}` needs an explicit return type: `-> Type`", self.p.func(init).name), d.span);
-                continue;
-            }
-            if self.is_inferred_explore(step.0 as usize) {
-                self.err("invariant", format!("`step` function `{}` needs an explicit return type: `-> Type`", self.p.func(step).name), d.span);
                 continue;
             }
             let sig = |f: &ir::Func| -> (Vec<Type>, Type) {
@@ -1125,17 +1081,12 @@ impl<'a> Checker<'a> {
     // ------------------------------------------------------------ functions
 
     fn lower_func(&mut self, fi: usize) {
-        if self.funcs[fi].state != FuncState::Todo {
-            return;
-        }
-        self.funcs[fi].state = FuncState::Busy;
         let (def, mi) = (self.funcs[fi].def, self.funcs[fi].module);
         let f = &self.p.funcs[fi];
-        let explore = self.p.explores.contains(&f.id);
         let ctx = if f.is_property() || self.funcs[fi].invariant.is_some() { Ctx::Check } else { Ctx::Func };
         let params: HashMap<String, LocalId> = f.params.iter().map(|l| (f.locals[l.0 as usize].name.clone(), *l)).collect();
         let mut b = Body { module: mi, ctx, ret: f.ret.clone(), locals: f.locals.clone(), scopes: vec![params], rows: vec![], at_start: true, narrow: vec![], in_amendment: false };
-        let mut body = if f.is_amendment {
+        let body = if f.is_amendment {
             self.lower_amendment_body(&mut b, fi, def)
         } else {
             let (block, done) = self.lower_body(&mut b, fi, &def.body);
@@ -1144,48 +1095,10 @@ impl<'a> Checker<'a> {
             }
             block
         };
-        if explore {
-            if def.ret.is_none() {
-                if matches!(def.body.last(), Some(ast::Stmt::Return { .. }))
-                    && let Some(ir::Stmt::Return(value)) = body.last()
-                {
-                    b.ret = value.ty.clone();
-                    self.convert_returns(&mut body, &b.ret);
-                } else {
-                    self.err("return", "`explore` needs a final `return` or an explicit return type", def.name.span);
-                }
-            }
-            if !has_error(&b.ret) && !is_numeric(&b.ret) && b.ret != Type::Date {
-                self.err("type", "`explore` must return Int, Number, Money, Percent or Date", def.name.span);
-            }
-        }
         let f = &mut self.p.funcs[fi];
         f.ret = b.ret;
         f.body = body;
         f.locals = b.locals;
-        self.funcs[fi].state = FuncState::Done;
-    }
-
-    fn convert_returns(&mut self, block: &mut ir::Block, ty: &Type) {
-        for stmt in block {
-            match stmt {
-                ir::Stmt::Return(value) if !can_convert(value, ty) => {
-                    let msg = format!("expected `{}`, found `{}`", self.ty_name(ty), self.ty_name(&value.ty));
-                    self.err("type", msg, value.span);
-                }
-                ir::Stmt::Return(value) if value.ty != *ty => *value = convert(value.clone(), ty),
-                ir::Stmt::If { then, else_, .. } => {
-                    self.convert_returns(then, ty);
-                    self.convert_returns(else_, ty);
-                }
-                ir::Stmt::Match { arms, .. } => {
-                    for arm in arms {
-                        self.convert_returns(&mut arm.body, ty);
-                    }
-                }
-                _ => {}
-            }
-        }
     }
 
     /// A function body: statements, or bindings followed by a rule group.
@@ -3107,15 +3020,6 @@ impl<'a> Checker<'a> {
             self.err("type", format!("a constant cannot call `{name}`, which has parameters"), span);
             return error_expr(span);
         }
-        let fi = f.0 as usize;
-        if self.p.explores.contains(&f) && self.funcs[fi].def.ret.is_none() {
-            if self.funcs[fi].state == FuncState::Busy {
-                self.err("type", format!("recursive calls to `{name}` need an explicit return type"), span);
-                return error_expr(span);
-            }
-            self.lower_func(fi);
-        }
-        let func = self.p.func(f);
         let params: Vec<(String, Type)> = func.params.iter().map(|l| func.local(*l)).map(|l| (l.name.clone(), l.ty.clone())).collect();
         let ret = func.ret.clone();
         let names: Vec<&str> = params.iter().map(|(n, _)| n.as_str()).collect();
@@ -4485,8 +4389,6 @@ pub fn dump(p: &ir::Program) -> String {
         }
         if f.is_check {
             writeln!(out, "test {}({}){flags}", f.qualified, params.join(", ")).ok();
-        } else if p.explores.contains(&f.id) {
-            writeln!(out, "explore {}({}) -> {}{flags}", f.qualified, params.join(", "), type_name(p, &f.ret)).ok();
         } else {
             writeln!(out, "def {}({}) -> {}{flags}", f.qualified, params.join(", "), type_name(p, &f.ret)).ok();
         }

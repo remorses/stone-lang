@@ -127,7 +127,7 @@ Ranked by how often the packs hit them. Each reuses an existing keyword, operato
 | 3 | 13-field records rebuilt by hand to change one field | `replace(t, magi=$1)` | one builtin |
 | 4 | Bracket tables written as one rule per row | **comptime rule loops**: `for b in BRACKETS: rule b.cite if b.low <= x < b.high: return b.rate` at the top of a rule group; unrolled at build time into ordinary rules, each with its own cite | none (a `for` over a constant) |
 | 5 | Witnesses like `$2708722/255`, amounts with fractions of a cent | Money inputs are whole cents; `floor(x, 2)` and `round(x, 2)` truncate to cents | none |
-| 6 | "What is the worst marginal rate?" found by editing a bound by hand | **`explore`**: a function that returns a number; `stone check` reports its minimum and maximum with witnesses (Z3 Optimize) | one decorator |
+| 6 | Check a proposed marginal tax rate | Compare the tax increase with the rate times the raise in a named property. A counterexample disproves the bound. | none |
 | 7 | A `test` proved while a called function fails | soundness fix: errors of callees under the check's assumptions fail the check | none |
 | 8 | Missing `in` for enums and lists | `filing in [JOINT, SURVIVING]` | existing operator |
 | 9 | Witness shows `$` in euro laws, eval prints `26900` | one value formatter with the module's currency everywhere | none |

@@ -1489,30 +1489,8 @@ def use_ratio(r: Ratio) -> Int:
 }
 
 #[test]
-fn regression_typeck_explore_dict_keys_timeless_and_optional_join() {
-    // 1. explore without -> Type cannot silently bypass @in_force / @repeals / @invariant / @amends.
-    let bad_explore_versions = r#"
-@in_force(until=date(2025, 1, 1))
-explore f(x: Int):
-    return x
-
-@in_force(since=date(2025, 1, 1))
-explore f(x: Int):
-    return $10
-"#;
-    assert!(stone::compile_sources(&[("ex_ver", bad_explore_versions)]).has_errors());
-
-    let bad_explore_repeals = r#"
-def law() -> Int:
-    return 1
-
-@repeals(law)
-explore end_law():
-    return $1
-"#;
-    assert!(stone::compile_sources(&[("ex_rep", bad_explore_repeals)]).has_errors());
-
-    // 2. Non-primitive / Optional dict keys are rejected at type-check time.
+fn regression_typeck_dict_keys_timeless_and_optional_join() {
+    // 1. Non-primitive / Optional dict keys are rejected at type-check time.
     let bad_dict_keys = r#"
 class Pos:
     x: Int
@@ -1527,7 +1505,7 @@ def g(d: dict[Optional[Int], Int]) -> Int:
     let cd = stone::compile_sources(&[("bad_dict", bad_dict_keys)]);
     assert!(cd.diagnostics.iter().filter(|d| d.is_error()).count() >= 2, "{:?}", cd.diagnostics);
 
-    // 3. Record invariant using today() cannot be constructed in a constant.
+    // 2. Record invariant using today() cannot be constructed in a constant.
     let bad_const_rec = r#"
 class Dated:
     d: Date
@@ -1537,7 +1515,7 @@ D = Dated(d=date(2025, 1, 1))
 "#;
     assert!(stone::compile_sources(&[("timed_rec", bad_const_rec)]).has_errors());
 
-    // 4. join(Optional[Int], Number) gives a clear mismatch instead of `expected Optional[Number], found Optional[Int]`.
+    // 3. join(Optional[Int], Number) gives a clear mismatch instead of `expected Optional[Number], found Optional[Int]`.
     let opt_join = r#"
 def f(x: Optional[Int], c: Bool) -> Optional[Number]:
     return x if c else 1.5

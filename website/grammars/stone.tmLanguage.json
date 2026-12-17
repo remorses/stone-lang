@@ -67,7 +67,7 @@
     "definitions": {
       "patterns": [
         {
-          "match": "^\\s*(def|test|explore)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "match": "^\\s*(def|test)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
           "captures": {
             "1": { "name": "keyword.control.stone" },
             "2": { "name": "entity.name.function.stone" }

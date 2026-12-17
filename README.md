@@ -300,7 +300,6 @@ The packs cover US tax, labor, benefits and US Code faults, work and commercial 
 | Property | `test name(a: Taxpayer): assume ...; assert ...` |
 | State machine | `@invariant(init=init, step=step) def name(s: State): assert ...` |
 | Accepted finding | `@expect("gap", "neither rule covers July 18, 1982")` above a `def` or `rule` |
-| Find bounds | `explore amounts(hours: Number): return weekly_pay(hours, $20)` |
 | Test case | `test "name" at date(2025, 4, 15): assert f(x) == $10` |
 | Change by another law | `@amends(debt_limit)` |
 | Units | `$40_000`, `$7.25`, `150%`, `date(2025, 4, 15)`, `add_months(d, 3)` |

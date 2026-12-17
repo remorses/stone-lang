@@ -129,7 +129,7 @@ Combine **`@in_force(since=..., until=...)`** with `@amends(target)` when an ame
 
 The type checker enforces strict invariants so amendments stay safe across files:
 
-- **Target must have a rule group** — You cannot amend a plain `if`/`return` function, a `test` or `explore` function, or another `@amends` function (amend the base target directly).
+- **Target must have a rule group** — You cannot amend a plain `if`/`return` function, a named property, or another `@amends` function (amend the base target directly).
 - **Exact signature match** — The amending function must have the exact same parameter types and return type as every target. Parameter names are remapped by position.
 - **Rule group only** — The body of an `@amends` function may contain only a rule group (no leading statements or bare `return`).
 - **Not callable** — Calling `cares_act(c)` directly is an `[amend]` compile error; always call `debt_limit(c)`.

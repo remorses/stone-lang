@@ -57,8 +57,6 @@ When `stone check` runs on a property:
    - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness and the evaluated comparison, sub-values, and winning rule cites/quotes that caused the failure.
    - **`unknown`** — The solver timed out or hit a symbolic bound (such as lists longer than 3 items).
 
-Need to discover the minimum or maximum of a function rather than test a fixed bound? Use [`explore`](./explore.mdx).
-
 <Aside>
 <Info>
 A property may have **zero parameters** — for instance, checking that a constant bracket table has no gaps between consecutive rows (see `examples/us/usc/t20/s6335.stone`).
@@ -116,3 +114,5 @@ The check compares **adjacent ranges**. The omission is in the wording of this f
 - **No `rule` statements** — `test` bodies use local bindings, `if`, `match`, `assume`, and `assert`.
 - **Not callable** — Another function cannot call a property, and `@amends` cannot target one.
 - **Multiple `assert`s** — A single `test` may contain several `assert` statements; if any fails, Stone points directly at the failing `assert` line.
+
+See [Z3 testing best practices](./z3-testing.mdx) for choosing justified `assume` bounds, catching empty domains, and keeping solver checks fast.

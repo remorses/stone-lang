@@ -560,19 +560,15 @@ fn check_plan(plan: &Plan, compiled: stone::Compiled, entries: &[PathBuf], optio
             println!("proved: {short}");
         }
     }
-    let explores: Vec<_> = findings.iter().filter(|f| f.kind == "explore").cloned().collect();
-    print!("{}", analysis::render_findings(&explores));
     let count = |f: fn(&analysis::Status) -> bool| findings.iter().filter(|x| f(&x.status)).count();
     let proved = count(|s| matches!(s, analysis::Status::Proved));
     let failed = count(|s| matches!(s, analysis::Status::Failed { .. }));
     let unknown = count(|s| matches!(s, analysis::Status::Unknown { .. }));
-    let explored = count(|s| matches!(s, analysis::Status::Explored(_)));
-    let summary = if explored > 0 { format!(", {explored} explored") } else { String::new() };
     let expected = result.expected.len();
     let unexpected = failed + unknown - expected;
     let unused = diags.iter().filter(|d| d.code == "unused-expect").count();
     let unused = if unused > 0 { format!(", {unused} unused @expect") } else { String::new() };
-    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown{summary}; {expected} expected, {unexpected} unexpected{unused}", findings.len());
+    println!("{} queries: {proved} proved, {failed} failed, {unknown} unknown; {expected} expected, {unexpected} unexpected{unused}", findings.len());
     if diags.iter().any(|d| d.is_error()) { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
 
@@ -646,7 +642,7 @@ fn result_header(plan: &Plan, o: &analysis::Options) -> serde_json::Value {
 }
 
 fn finding_json(sources: &stone::diag::SourceMap, f: &analysis::Finding) -> serde_json::Value {
-    use analysis::{Extremum, Status};
+    use analysis::Status;
     let (line, column) = sources.line_col(f.span.file, f.span.start);
     let mut v = serde_json::json!({
         "kind": f.kind, "func": f.func, "subject": f.subject,
@@ -659,12 +655,6 @@ fn finding_json(sources: &stone::diag::SourceMap, f: &analysis::Finding) -> serd
         Status::Proved => ("proved", None),
         Status::Failed { witness } => ("failed", Some(("witness", witness.clone()))),
         Status::Unknown { reason } => ("unknown", Some(("reason", reason.clone()))),
-        Status::Explored(Extremum::Finite { value, witness }) => {
-            v["witness"] = witness.as_str().into();
-            ("explored", Some(("value", value.clone())))
-        }
-        Status::Explored(Extremum::Unbounded) => ("explored", Some(("value", "unbounded".into()))),
-        Status::Explored(Extremum::NoReturn) => ("explored", Some(("value", "no inputs return a value".into()))),
     };
     v["status"] = status.into();
     if let Some((key, text)) = detail {

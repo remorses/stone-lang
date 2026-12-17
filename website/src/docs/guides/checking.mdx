@@ -2,18 +2,18 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Reading stone check results and fixing faults"
 sidebarTitle: Reading stone check
-description: "Understand every stone check finding — conflict, gap, dead-rule, missing-key, check-failed, precondition, invariant, time faults, cycle, and explore."
+description: "Understand every stone check finding — conflict, gap, dead-rule, missing-key, check-failed, precondition, invariant, time faults, and cycles."
 icon: "lucide:search-check"
 prompt: |
   Write the guide on reading stone check output for Stone v0.2 from @/src/analysis.rs,
   @/docs/spec.md sections 9 and 10, and @/website/snippets/checking/faults.stone.
   Cover proved check listings, dead-rule beater reporting, compile-time cycle errors,
-  named-files-only checking, invariant, time findings, and explore results.
+  named-files-only checking, invariants and time findings.
 ---
 
 When you run **`stone check <file>`**, Stone compiles the entry closure (the named files, their imports, and amendments/repeals targeting them), checks for **compile-time cycles**, and analyzes **definitions in the named files** with Z3 (inlining callees only as needed).
 
-At the end, `stone check` lists every **proved `test` by name**, prints any **`explore` bounds**, and finishes with a summary line:
+At the end, `stone check` lists every **proved `test` by name** and finishes with a summary line:
 
 ```text
 proved: tax_is_monotone
@@ -267,10 +267,9 @@ When functions use `@in_force` or `@repeals`, `stone check` checks temporal cons
 
 See [Law in time](./law-in-time.mdx) for details on fixing time findings.
 
-## Call-graph `[cycle]`, `[unknown]`, and `explore`
+## Call-graph `[cycle]` and `[unknown]`
 
 - **`[cycle]`** — **Mutual recursion** (`ping -> pong -> ping`, including through merged `@amends`) is now rejected at **compile time** before Z3 or `stone run` starts. Direct self-recursion must pass a strictly decreasing `Int` argument (`n - 1`) under a guarded branch.
-- **`[unknown]`** — An error emitted when Z3 times out or hits a symbolic bound (symbolic list inputs default to **3 items**; recursion unrolls **8 times**). Constant rule tables expand in full. Increase `--timeout <ms>`, add `assume len(xs) <= 3` when appropriate, or accept it with `@expect("unknown", reason)`.
-- **`explore`** — `explore` functions print minimum and maximum bounds with witnesses (`explored: $25`, `explored: unbounded`, or `unknown`), counted as `N explored` in the summary. See [Exploring values](./explore.mdx).
+- **`[unknown]`** — An error emitted when Z3 times out or hits a symbolic bound (symbolic list inputs default to **3 items**; recursion unrolls **8 times**). Constant rule tables expand in full. Increase `--timeout <ms>`, add `assume len(xs) <= 3` when appropriate, or accept it with `@expect("unknown", reason)`. See [Z3 testing best practices](./z3-testing.mdx#handle-slow-or-unknown-checks).
 
 See the complete list of codes in [Diagnostic codes](../reference/diagnostics.mdx).

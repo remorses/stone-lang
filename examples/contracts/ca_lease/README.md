@@ -550,10 +550,10 @@ stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone us/ca/civ/s1946_2.s
   contracts/ca_lease/lease.stone contracts/ca_lease/california.stone contracts/ca_lease/move_out.stone
 ```
 
-Without `--at`, every date of application from 1900 to 2200 is checked, and a witness shows the day it needs as `today() = ...`. Every finding below is a real problem of the text, so each has an `@expect(kind, reason)` in the code: `stone check` prints it as one `expected` line with its reason and witness, and exits with 0.
+Without `--at`, every date of application from 1900 to 2199 is checked, and a witness shows the day it needs as `today() = ...`. Every finding below is a real problem of the text, so each has an `@expect(kind, reason)` in the code: `stone check` prints it as one `expected` line with its reason and witness, and exits with 0.
 
 ```
-223 queries: 202 proved, 16 failed, 1 unknown, 4 explored; 17 expected, 0 unexpected
+228 queries: 211 proved, 16 failed, 1 unknown; 17 expected, 0 unexpected
 ```
 
 ### Conflict: two exceptions of §1950.5(c) are not ranked
@@ -620,30 +620,6 @@ The non-refundable fees and the 30-day return are void for every possible tenanc
 
 `law_never_raises_security` needs `assume not advance_payment(security(l))`. Without it the check **fails**: v0.2 counts an error a callee can reach (here the conflict above) as a failure of the check. v0.1 reported the same check proved.
 
-### Explore: the largest raise and the worst refund
-
-`explore` reports the minimum and maximum of a result, with the inputs that reach each:
-
-```python
-explore largest_raise_for_maya(change: Number):
-    assume -0.05 <= change <= 0.15
-    return increase_cap($2_800, change)
-```
-
-```
-explore contracts.ca_lease.california.largest_raise_for_maya minimum: explored: $0 (witness: change = -0.05)
-explore contracts.ca_lease.california.largest_raise_for_maya maximum: explored: $280 (witness: change = 0.05)
-```
-
-On Maya's $2,800, the legal raise is never more than $280 (10%), reached once the CPI rose 5% or more; it is $0 when prices fell 5%. `worst_refund` asks what Maya gets back from her $6,250 when the statement has at most three claims of up to $1,000 each, whatever the court finds:
-
-```
-explore contracts.ca_lease.move_out.worst_refund minimum: explored: $3,250 (witness: ..., m = MoveOut(vacated=2026-03-31, security_paid=$6,250, deductions=[Deduction(kind=UNPAID_RENT, what="", amount=$1,000, reasonable=$1,000.01, necessary=False), Deduction(kind=UNPAID_RENT, what="", amount=$1,000, reasonable=$1,000.01, necessary=False), Deduction(kind=PROFESSIONAL_CLEANING, what="", amount=$1,000, reasonable=$1,000.01, necessary=True)], late_payments=[], bad_faith=False), today() = 2026-03-31)
-explore contracts.ca_lease.move_out.worst_refund maximum: explored: $6,250 (witness: ..., m = MoveOut(vacated=2026-03-31, security_paid=$6,250, deductions=[], late_payments=[], bad_faith=False), today() = 2026-03-31)
-```
-
-(The `l = Lease(...)` part of each witness is cut here.)
-
 ### Unknown
 
 One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether the `min` in `lowest_rent` can see an empty list (the list is the window periods plus the current rent, never empty, but the solver models at most 3 history items).
@@ -652,7 +628,6 @@ One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether t
 
 | | v0.1 | v0.2 |
 | --- | --- | --- |
-| queries | 207-208: 170-173 proved, 13 failed, 21-25 unknown | 222: 200 proved, 16 failed, 2 unknown, 4 explored |
 | time | 43-50 s (the whole examples root) | about 20 s (the named files) |
 | dead-rule questions of §1946.2, `relocation`, Lease §6 and §8 | unknown (date arithmetic, `Norm` values) | decided; only the rent cap rule of `max_new_rent` is still unknown |
 | precondition questions (`rent_known`, `realistic`) | unknown (lists longer than 3 items) | gone: invariants and today() replace them |
@@ -686,7 +661,6 @@ One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether t
 | rule table (comptime loop) | `cause_kind` over `CAUSES` |
 | list comprehension, `+` on lists | `lowest_rent`, `duties` |
 | `replace` | `settle_if_bad_faith` |
-| `explore` | `largest_raise_for_maya`, `worst_refund` |
 | Money in cents | `floor(..., 2)` in `max_rent`; inputs in whole cents |
 | `months_between`, `end_of_month` | `lease_max_rent`, `twelve_months`, `new_building`, `count` in `max_rent`; `final_rent_due` |
 | multi-target `@amends` | `nothing_nonrefundable` on `cleaning_fee_kept` and `pet_fee_kept` |

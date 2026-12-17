@@ -30,7 +30,6 @@ stone                  command, files
    │  └─ query         unit, label              (solver threads)
    │     └─ solver.answer   source=z3|cache|replay, rlimit, bytes
    │        └─ solver.worker  rlimit            (`stone __solve` child process, via TRACEPARENT)
-   ├─ explore
    └─ invariants
 ```
 
@@ -51,7 +50,7 @@ SELECT SpanName,
        round((toUnixTimestamp64Nano(Timestamp) - (SELECT min(toUnixTimestamp64Nano(Timestamp)) FROM otel_traces WHERE TraceId = 'X')) / 1e6, 1) AS start_ms,
        round(Duration / 1e6, 1) AS ms
 FROM otel_traces
-WHERE TraceId = 'X' AND SpanName IN ('compile', 'load', 'typecheck', 'call_graph', 'analyze', 'encode', 'plan', 'solve', 'explore', 'invariants')
+WHERE TraceId = 'X' AND SpanName IN ('compile', 'load', 'typecheck', 'call_graph', 'analyze', 'encode', 'plan', 'solve', 'invariants')
 ORDER BY Timestamp
 LIMIT 20
 ```
@@ -66,7 +65,6 @@ analyze     9.4       367.8
 encode      9.6       21.3
 plan        30.9      0.6
 solve       31.5      310.7
-explore     342.3     0
 invariants  375.5     0
 ```
 

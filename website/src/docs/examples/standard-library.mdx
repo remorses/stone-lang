@@ -32,6 +32,6 @@ stone test policy/layoffs/tests.stone
 
 - **Worker status:** `stone check policy/worker_status` finds a bakery that treats a cake decorator as a contractor without checking whether the work is outside its usual business.
 - **Noncompetes:** `stone check contracts/noncompete` finds a paid one-month restriction that passes the modeled Italian requirements but is void in California.
-- **Severance and salary:** `stone check contracts/employment --at 2026-01-01` finds a 21-day form used where 45 days are required. It also finds the minimum salary for the modeled executive.
+- **Severance:** `stone check contracts/employment --at 2026-01-01` finds a 21-day form used where 45 days are required.
 
 Run **`stone test contracts/employment/tests.stone`** for the five case variants. Stone checks the encoded facts, not raw contract prose. Read [how to import a law](../guides/modules.mdx) to use the same rules in your project.

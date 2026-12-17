@@ -461,7 +461,7 @@ stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone \
 ```
 
 ```text
-223 queries: 202 proved, 16 failed, 1 unknown, 4 explored; 17 expected, 0 unexpected
+228 queries: 211 proved, 16 failed, 1 unknown; 17 expected, 0 unexpected
 ```
 
 The command prints one `expected` line per finding; the summary line is shown here. Every finding has an `@expect` with its reason in the file, so `0 unexpected` and the exit code is `0`.
@@ -482,16 +482,5 @@ The command prints one `expected` line per finding; the summary line is shown he
 Notice `law_never_raises_security` requires `assume not advance_payment(security(l))`. In Stone v0.2, a `test` fails if any callee can hit a conflict, gap, or precondition error — so excluding the unranked §1950.5(c)(2) conflict is required before Z3 will mark the property proved.
 </Tip>
 </Aside>
-
-### Exploring extremes with `explore`
-
-Two `explore` queries compute exact minimum and maximum bounds with concrete witnesses:
-
-```text
-explore contracts.ca_lease.california.largest_raise_for_maya minimum: explored: $0 (witness: change = -0.05)
-explore contracts.ca_lease.california.largest_raise_for_maya maximum: explored: $280 (witness: change = 0.05)
-explore contracts.ca_lease.move_out.worst_refund minimum: explored: $3,250 (witness: ..., m = MoveOut(vacated=2026-03-31, security_paid=$6,250, deductions=[Deduction(kind=UNPAID_RENT, what="", amount=$1,000, reasonable=$1,000.01, necessary=False), Deduction(kind=PROFESSIONAL_CLEANING, what="", amount=$1,000, reasonable=$1,000.01, necessary=True), Deduction(kind=PROFESSIONAL_CLEANING, what="", amount=$1,000, reasonable=$1,000.01, necessary=True)], late_payments=[], bad_faith=False), today() = 2026-03-31)
-explore contracts.ca_lease.move_out.worst_refund maximum: explored: $6,250 (witness: ..., m = MoveOut(vacated=2026-03-31, security_paid=$6,250, deductions=[], late_payments=[], bad_faith=False), today() = 2026-03-31)
-```
 
 One query remains `unknown`: emptiness of `min` in `lowest_rent` (bounded list encoding), accepted with `@expect("unknown", ...)`. For the full list of legal simplifications and statutory citations, see [examples/contracts/ca_lease/README.md](https://github.com/remorses/stone-lang/blob/main/examples/contracts/ca_lease/README.md).

@@ -28,7 +28,7 @@ Rule: keep the language small. Prefer a decorator, a builtin or an existing keyw
 10. **Optional narrowing**: `x != None and x > y` and `if x is not None:` narrow the type (contracts-commercial, it-civil: 12 helper functions). **Done**, with `is None` / `is not None`: spec section 3, Optional narrowing.
 11. **`in`** for enums and lists: `filing in [JOINT, SURVIVING]`. **Done** (`in`, `not in`, any list of an equality type, dict keys).
 12. **Done: comptime rule loops**. `for row in TABLE: rule row.cite if ...: return ...` expands at build time.
-13. **Done: `explore`.** Report the minimum and maximum of a returned value with witnesses (Z3 Optimize).
+13. **Removed: `explore`.** No law pack used it. Check a proposed bound with a named property.
 14. **Done: shared amendments** (contracts-work). `@amends(pay, bonus)` applies one statute to named clauses with matching signatures. Each target resolves its own `beats` cites.
 15. **Lists**: done for comprehensions `[e for x in xs if c]` and `+` on lists and text. Open: `fold` for running balances over dated events (contracts-work, contracts-commercial).
 16. **Partially done** (`docs/plan-state-machines.md`, `docs/spec.md` section 12): Norm lifecycle (`pending`, `fulfilled`, `breached`, `excused` via `fulfill`/`breach`/`excuse`, `is_pending`/`is_fulfilled`/`is_breached`/`is_excused`/`is_overdue`, readable `n.by`/`n.action`/`n.kind` in `eval` and Z3) and state-machine invariants (`@invariant` induction + bounded traces). Still open: first-class daily penalties.

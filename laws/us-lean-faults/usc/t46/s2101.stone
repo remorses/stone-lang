@@ -56,16 +56,14 @@ def uninspected_passenger_vessel(v: Vessel) -> Bool:
         return False
 
 
-@check
-def one_tonnage_never_qualifies(v: Vessel):
+test one_tonnage_never_qualifies(v: Vessel):
     """A vessel measured only under section 14502 is never an uninspected passenger vessel."""
     assume v.regulatory_tons > 0 and 0 <= v.passengers_for_hire <= v.passengers
     assume v.convention_tons == None
     assert not uninspected_passenger_vessel(v)
 
 
-@check
-def qualifying_vessel_carries_at_most_6(v: Vessel):
+test qualifying_vessel_carries_at_most_6(v: Vessel):
     """Under the literal "and", the 12-passenger limit of (A) never matters."""
     assume v.regulatory_tons > 0 and 0 <= v.passengers_for_hire <= v.passengers
     assume uninspected_passenger_vessel(v)
@@ -73,8 +71,7 @@ def qualifying_vessel_carries_at_most_6(v: Vessel):
 
 
 @expect("check-failed", "46 U.S.C. 2101(55) joins (A) and (B) with and, so a large charter vessel with 7 to 12 passengers is left out; only two-tonnage vessels qualify")
-@check
-def large_charter_with_12_passengers_qualifies(v: Vessel):
+test large_charter_with_12_passengers_qualifies(v: Vessel):
     """What (A) is written for: an uninspected vessel of 100 tons or more chartered with crew, 7 to 12 passengers."""
     assume v.uninspected and v.chartered_with_crew
     assume v.regulatory_tons >= 100 and v.convention_tons == None

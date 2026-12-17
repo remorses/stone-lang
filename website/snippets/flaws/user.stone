@@ -3,15 +3,13 @@
 from law.tax import Loss, carried, rate
 
 
-@check
-def sold_losses_are_blocked(l: Loss):
+test sold_losses_are_blocked(l: Loss):
     assume l.sold
     assert not carried(l)
 
 
 @expect("gap", "this program files only 2025 returns and later")
-@check
-def rate_is_positive(year: Int):
+test rate_is_positive(year: Int):
     assert rate(year) > 0%
 
 

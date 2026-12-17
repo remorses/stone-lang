@@ -153,8 +153,7 @@ def caller(x: Money) -> Money:
 def make_lease(r: Money) -> Lease:
     return Lease(rent=r)
 
-@check
-def bounded(x: Int):
+test bounded(x: Int):
     assert x < 10, "x must stay under ten"
 "#;
     let out = check(src);
@@ -207,9 +206,9 @@ def bounded(x: Int):
         │ Note 3: witness: r = $0
     ────╯
     [check-failed] Error: check `bounded` fails
-        ╭─[ law.stone:18:5 ]
+        ╭─[ law.stone:17:5 ]
         │
-     18 │     assert x < 10, "x must stay under ten"
+     17 │     assert x < 10, "x must stay under ten"
         │     ───────────────────┬──────────────────  
         │                        ╰──────────────────── this assert fails
         │ 
@@ -225,8 +224,7 @@ def bounded(x: Int):
 #[test]
 fn check_computed_message() {
     let src = r#"
-@check
-def check_prefix(tag: Text):
+test check_prefix(tag: Text):
     assume tag == "AB12"
     assert False, "failed rule: " + tag
 "#;
@@ -302,30 +300,24 @@ def rate(x: Int) -> Money:
         "for fewer than ten, the base tier applies"
         return €50
 
-@check
-def covered():
+test covered():
     assert saldo() >= €0, "art. 81 c. 3 Cost.: every new cost needs coverage"
 
-@check
-def covered_direct():
+test covered_direct():
     assert saldo_direct() >= €0
 
-@check
-def tier_cap(x: Int):
+test tier_cap(x: Int):
     assert rate(x) <= €100
 
-@check
-def all_positive():
+test all_positive():
     xs = [10, 20, -5, 30]
     assert all(x > 0 for x in xs)
 
-@check
-def compound_logic(a: Bool, b: Bool, n: Int):
+test compound_logic(a: Bool, b: Bool, n: Int):
     assume a and not b and n == 15
     assert not a or b
 
-@check
-def chained_bounds(n: Int):
+test chained_bounds(n: Int):
     assume n == 15
     assert 0 <= n <= 10
 
@@ -392,8 +384,7 @@ def dict_literal_miss(k: Int) -> Int:
     d = {1: 10, 2: 20}
     return d[k]
 
-@check
-def callee_conflict_in_check(x: Int):
+test callee_conflict_in_check(x: Int):
     assume x == 5
     assert conflict_quotes(x) == $100
 "#;

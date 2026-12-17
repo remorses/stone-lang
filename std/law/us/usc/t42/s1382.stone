@@ -37,8 +37,7 @@ def last_numbered_paragraph(year: Int) -> Int:
 
 
 @expect("check-failed", "Neither §411(a)(11) nor the editor's (15) immediately precedes the unnumbered text since 2007. SSA SI 00820.210 still excludes the optional methods.")
-@check
-def optional_method_locator(year: Int):
+test optional_method_locator(year: Int):
     """Structural check only, separate from the employee payment calculation."""
     assume 2006 <= year <= 2026
     anchor = last_numbered_paragraph(year)
@@ -74,23 +73,20 @@ def payment(wages: Money, cash: Money, home: Money) -> Money:
         return ceil(rate, 2)
 
 
-@check
-def gradual_offset(wages: Money, extra: Money, cash: Money, home: Money):
+test gradual_offset(wages: Money, extra: Money, cash: Money, home: Money):
     assume wages >= $0 and extra >= $0 and cash >= $0 and home >= $0
     loss = federal_rate(wages, cash, home) - federal_rate(wages + extra, cash, home)
     assert $0 <= loss <= extra / 2
 
 
 @expect("check-failed", "SSA keeps half cents in countable wages. The $1 minimum disappears when countable income reaches the $994 federal rate.")
-@check
-def more_wages_preserve_total(wages: Money):
+test more_wages_preserve_total(wages: Money):
     assume wages >= $0 and floor(wages, 2) == wages
     assert payment(wages, $0, $0) <= $0.01 + payment(wages + $0.01, $0, $0)
 
 
 @expect("check-failed", "One more dollar in cash above the inclusive resource limit costs the entire monthly benefit.")
-@check
-def more_savings_preserve_total(cash: Money):
+test more_savings_preserve_total(cash: Money):
     assume cash >= $0 and floor(cash) == cash
     assert payment($0, cash, $0) <= $1 + payment($0, cash + $1, $0)
 

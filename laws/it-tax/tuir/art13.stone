@@ -107,16 +107,14 @@ def employee_detraction(w: Worker) -> Money:
     return €0
 
 
-@check
-def full_year_bounded(rc: Money):
+test full_year_bounded(rc: Money):
     """The full-year amount is never negative and never above €3,100 (lett. b at €15,000.01)."""
     assume rc >= €0
     assert €0 <= full_year_amount(rc) <= €3_100
 
 
 @expect("check-failed", "Lett. a) gives up to €1,955 until €15,000, lett. b) up to €3,100 just above, and the €65 of c. 1.1 stops: the detraction is not decreasing in income.")
-@check
-def detraction_falls_with_income(x: Money, y: Money):
+test detraction_falls_with_income(x: Money, y: Money):
     """A drafter's expectation: a higher income never gets a larger detraction. Fails twice:
     lett. a) gives €1,955 up to €15,000, lett. b) up to €3,100 just above; and the €65 of c. 1.1."""
     assume €0 <= x <= y
@@ -124,8 +122,7 @@ def detraction_falls_with_income(x: Money, y: Money):
 
 
 @expect("check-failed", "For a short job the minimum of lett. a) (€690, or €1,380 for a fixed term) is not reduced for the days worked and stops at €15,000, while lett. b) is reduced by the days worked.")
-@check
-def no_drop_at_15000(a: Worker, b: Worker):
+test no_drop_at_15000(a: Worker, b: Worker):
     """€1 more income never costs more than €1 of detraction. Fails for short jobs: the €690
     minimum stops at €15,000, while lett. b) is reduced by the days worked."""
     assume realistic(a) and realistic(b) and a.days == b.days and a.fixed_term == b.fixed_term
@@ -134,8 +131,7 @@ def no_drop_at_15000(a: Worker, b: Worker):
     assert comma_1(b) >= comma_1(a) - €1
 
 
-@check
-def falls_above_15000(x: Money, y: Money):
+test falls_above_15000(x: Money, y: Money):
     """Above €15,000 the amount of comma 1 only falls."""
     assume €15_000 < x <= y
     assert full_year_amount(x) >= full_year_amount(y)

@@ -47,16 +47,14 @@ def comma_390(f: Fringe) -> Money:
 
 
 @expect("check-failed", "Above €1,000 or €2,000, the entire annual benefit enters taxable pay, not just the excess (art. 51 c. 3, c. 390 and circolare 4/E 2025, pp. 44-45). This measures taxable income, not tax due.")
-@check
-def one_euro_more_never_taxes_more_than_one_euro(a: Fringe, b: Fringe):
+test one_euro_more_never_taxes_more_than_one_euro(a: Fringe, b: Fringe):
     assume in_force(a.year) and b.year == a.year and b.children == a.children and b.money == a.money
     assume a.goods <= b.goods <= a.goods + €1
     assert taxable(b) <= taxable(a) + €1
 
 
 @expect("check-failed", "When the only declared dependent child exceeds €2,840.51 of annual income (€4,000 through age 24), the parent's limit falls to €1,000. Benefits above €1,000 through €2,000 become taxable in full, irrespective of the child tax credit (circolare 4/E 2025, pp. 43-45).")
-@check
-def child_income_never_taxes_the_parent(goods: Money, age: Int, x: Money, y: Money):
+test child_income_never_taxes_the_parent(goods: Money, age: Int, x: Money, y: Money):
     """A child's raise of at most €1 never makes the parent's fringe benefits taxable."""
     assume €0 <= goods and 0 <= age and €0 <= x < y <= x + €1
     assume dependent_child(age, x)

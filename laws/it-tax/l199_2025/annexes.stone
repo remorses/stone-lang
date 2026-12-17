@@ -46,8 +46,7 @@ assert €101_885_000 - doctors() == €1, "III: doctors, unallocated euros chan
 assert €41_615_000 - staff() == €1, "III: other staff, unallocated euros changed"
 
 @expect("check-failed", "Annex III: each column sums to €1 below its printed total, possibly rounding.")
-@check
-def regional_caps_exhaust_c361():
+test regional_caps_exhaust_c361():
     assert doctors() + staff() == C361, "2026: regional caps total €143,499,998, not €143,500,000"
 
 # Cc. 616-618, allegato VI: limits by earthquake vs limits by year, not a payment schedule.
@@ -62,8 +61,7 @@ YEAR_CAPS = €251_710_000 + (2036 - 2028 + 1) * €152_110_000
 assert YEAR_CAPS - event_caps() == €30_000, "c. 616: annual headroom over the six event caps"
 
 @expect("check-failed", "The six caps bind €30,000 before the 2027-36 annual maxima. Neither is a duty to spend.")
-@check
-def reconstruction_can_use_full_authorization():
+test reconstruction_can_use_full_authorization():
     assert event_caps() >= YEAR_CAPS, "VI: €1,620,670,000 by event vs €1,620,700,000 by year"
 
 # C. 640, allegato VII: payments to the State, not appropriations.
@@ -86,8 +84,7 @@ PRINTED = €31_392_827_004.56
 assert repayments() - PRINTED == €0.01, "VII: excess over printed total changed"
 
 @expect("check-failed", "The 26 annual payments in VII exceed Totale by one cent.")
-@check
-def repayments_match_total():
+test repayments_match_total():
     assert repayments() == PRINTED, "VII: €31,392,827,004.57 vs €31,392,827,004.56"
 
 # C. 642(c)-(e), allegato VIII: initial split of the transferable pool each year 2026-30.

@@ -69,8 +69,7 @@ def useful_life_naive(v: Vehicle) -> UsefulLife:
         return UsefulLife(years=11, miles=120_000, test_years=7, test_miles=90_000)
 
 
-@check
-def six_thousand_pound_truck_gets_10_years(v: Vehicle, s: Standard):
+test six_thousand_pound_truck_gets_10_years(v: Vehicle, s: Standard):
     """At exactly 6,000 lbs. only the section 7521(g) standards apply, so only (A)."""
     assume v.diesel and v.kind == Kind.LIGHT_DUTY_TRUCK and v.gvwr == 6_000
     assume standard_covers(s, v)

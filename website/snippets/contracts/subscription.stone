@@ -36,11 +36,9 @@ def state_after(p: Plan, events: list[Event], n: Int) -> State:
 def final_state(p: Plan, events: list[Event]) -> State:
     return state_after(p, events, len(events))
 
-@check
-def cancelled_stays_cancelled(p: Plan, ev: Event):
+test cancelled_stays_cancelled(p: Plan, ev: Event):
     assert step(p, CANCELLED, ev) == CANCELLED
 
-@check
-def late_payment_cannot_activate(p: Plan, ev: Event):
+test late_payment_cannot_activate(p: Plan, ev: Event):
     assume ev.on > p.trial_ends
     assert step(p, TRIAL, ev) != ACTIVE

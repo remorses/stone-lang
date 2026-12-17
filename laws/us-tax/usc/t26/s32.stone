@@ -166,30 +166,26 @@ def earn_more(w: Worker, earned: Money, investment: Money) -> Worker:
         claims_911=w.claims_911, nonresident_alien=w.nonresident_alien, lived_apart_from_spouse=w.lived_apart_from_spouse)
 
 
-@check
-def never_above_maximum(w: Worker):
+test never_above_maximum(w: Worker):
     assume plausible(w)
     assert eitc(w) <= credit_percentage(w.children) * earned_income_amount(w.children)
 
 
-@check
-def one_more_dollar_earned_costs_at_most_21_06_cents(w: Worker, d: Money):
+test one_more_dollar_earned_costs_at_most_21_06_cents(w: Worker, d: Money):
     """Phase-out never takes more than the highest phaseout percentage of a raise."""
     assume plausible(w) and d > $0
     assert eitc(w) - eitc(earn_more(w, d, $0)) <= 21.06% * d
 
 
 @expect("check-failed", "26 U.S.C. 32(i)(1) is a cliff: at $11,950 of disqualified income one more cent removes the whole credit")
-@check
-def one_more_dollar_of_interest_costs_at_most_21_06_cents(w: Worker, d: Money):
+test one_more_dollar_of_interest_costs_at_most_21_06_cents(w: Worker, d: Money):
     """Fails: the (i)(1) cliff. At $11,950 of disqualified income one more cent removes the whole credit."""
     assume plausible(w) and d > $0
     assert eitc(w) - eitc(earn_more(w, $0, d)) <= 21.06% * d
 
 
 @expect("check-failed", "Rev. Proc. 2024-40 rounds the maximum credit, so its completed phaseout amount leaves cents of credit that 32(a) formula still pays")
-@check
-def zero_at_completed_phaseout(w: Worker):
+test zero_at_completed_phaseout(w: Worker):
     """Fails by cents: the Rev. Proc. derives these amounts from the maximum credit rounded to dollars."""
     assume plausible(w) and eligible(w) and not treated_as_married(w)
     assume max(w.agi, w.earned_income) >= completed_phaseout_amount(w)
@@ -197,8 +193,7 @@ def zero_at_completed_phaseout(w: Worker):
 
 
 @expect("check-failed", "32(b)(2)(B) raises the joint phaseout start by only $7,120 for 2025, so marrying can cost credit (EITC marriage penalty)")
-@check
-def marriage_never_costs_credit(a: Worker, b: Worker):
+test marriage_never_costs_credit(a: Worker, b: Worker):
     """Two unmarried workers never lose credit by marrying and filing jointly. Fails: the
     (b)(2)(B) joint increase ($7,120 for 2025) is much less than a second phaseout amount."""
     assume plausible(a) and plausible(b) and eligible(a) and eligible(b)

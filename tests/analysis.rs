@@ -28,27 +28,22 @@ def positive(x: Int) -> Int:
 def indirect(x: Int) -> Int:
     return positive(x)
 
-@check
-def conflict(x: Int):
+test conflict(x: Int):
     assume x == 6
     assert rate(x) == 3
 
-@check
-def gap(x: Int):
+test gap(x: Int):
     assume x == 0
     assert length(x) == 3
 
-@check
-def missing(d: dict[Int, Int]):
+test missing(d: dict[Int, Int]):
     assert lookup(d) == lookup(d)
 
-@check
-def precondition(x: Int):
+test precondition(x: Int):
     assume x == 0
     assert indirect(x) == indirect(x)
 
-@check
-def safe(x: Int):
+test safe(x: Int):
     assume x > 6
     assert rate(x) == 1 and indirect(x) > 0
 "#)]);
@@ -93,12 +88,10 @@ def fee(x: Money) -> Money:
     rule "fee" if x != €0.01:
         return €1
 
-@check
-def is_whole_cent(x: Money):
+test is_whole_cent(x: Money):
     assert x <= €0 or x >= €0.01
 
-@check
-def directional_rounding(x: Money):
+test directional_rounding(x: Money):
     assume x == -€0.01
     assert floor(x / 3, 2) == -€0.01
     assert ceil(x / 3, 2) == €0
@@ -154,7 +147,8 @@ impl B {
 
     fn func(&mut self, name: &str, params: &[(&str, Type)], ret: Type) -> FuncId {
         let id = FuncId(self.p.funcs.len() as u32);
-        let span = self.at("", &format!("def {name}("));
+        let keyword = if ret == Type::Unit { "test" } else { "def" };
+        let span = self.at("", &format!("{keyword} {name}("));
         let locals = params.iter().map(|(n, t)| Local { name: n.to_string(), ty: t.clone(), span }).collect();
         self.p.funcs.push(Func {
             id,
@@ -346,8 +340,7 @@ def rate(c: Company) -> Percent:
     rule \"65\" if c.financial, beats \"77.1\":
         return 27.5%
 
-@check
-def rate_is_bounded(c: Company):
+test rate_is_bounded(c: Company):
     assert rate(c) <= 30%
 "
     );
@@ -580,8 +573,7 @@ def worst_if_any(p: Person) -> Money:
         return last_loss(p)
     return $0
 
-@check
-def losses_sum_positive(p: Person):
+test losses_sum_positive(p: Person):
     assume all(x >= $0 for x in p.losses)
     assert sum(x for x in p.losses) >= $0
 ";
@@ -680,11 +672,11 @@ def losses_sum_positive(p: Person):
         │ Note 2: witness: p = Person(income={}, losses=[])
     ────╯
     [unknown] Error: could not decide check `losses_sum_positive`
-        ╭─[ law.stone:25:1 ]
+        ╭─[ law.stone:24:1 ]
         │
-     25 │ def losses_sum_positive(p: Person):
-        │ ────────────┬───────────  
-        │             ╰───────────── not verified
+     24 │ test losses_sum_positive(p: Person):
+        │ ────────────┬────────────  
+        │             ╰────────────── not verified
         │ 
         │ Note: a witness may need lists longer than 3 items
     ────╯
@@ -697,8 +689,7 @@ fn dates_and_add_months() {
 def renew(d: Date) -> Date:
     return add_months(d, 1)
 
-@check
-def end_of_february(d: Date):
+test end_of_february(d: Date):
     assume d == date(2024, 1, 31)
     assert add_months(d, 1) == date(2024, 2, 29) and year(d) == 2024 and month(d) == 1 and day(d) == 31
 ";
@@ -709,7 +700,7 @@ def end_of_february(d: Date):
 
     let feb = b.check("end_of_february", &[("d", Type::Date)]);
     let part = |op: Builtin, n: i64| bin(BinOp::Eq, builtin(op, vec![d()], Type::Int), int(n));
-    let next = spanned(builtin(Builtin::AddMonths, vec![d(), int(1)], Type::Date), b.at("def end_of_february(", "add_months(d, 1)"));
+    let next = spanned(builtin(Builtin::AddMonths, vec![d(), int(1)], Type::Date), b.at("test end_of_february(", "add_months(d, 1)"));
     let cond = bin(
         BinOp::And,
         bin(BinOp::And, bin(BinOp::Eq, next, date(2024, 2, 29)), part(Builtin::Year, 2024)),
@@ -733,8 +724,7 @@ def end_of_february(d: Date):
 #[test]
 fn solver_work_limit_reports_unknown() {
     let c = stone::compile_sources(&[("law", "
-@check
-def square_is_not_negative(x: Int):
+test square_is_not_negative(x: Int):
     assert x * x >= 0
 ")]);
     assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
@@ -788,8 +778,7 @@ def salt_cap(t: Taxpayer, year: Int) -> Money:
     rule \"(6)(B)\":
         return half_if_separate(t, reduced_limit(t, year))
 
-@check
-def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
+test separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     assume year >= 2025
     if a.filing == b.filing == MARRIED_SEPARATE:
         joint = Taxpayer(filing=JOINT, magi=a.magi + b.magi)
@@ -935,9 +924,9 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
         │ Note 2: witness: year = 0
     ────╯
     [check-failed] Error: check `separate_never_beats_joint` fails
-        ╭─[ law.stone:45:9 ]
+        ╭─[ law.stone:44:9 ]
         │
-     45 │         assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
+     44 │         assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
         │         ────────────┬───────────  
         │                     ╰───────────── this assert fails
         │ 
@@ -957,16 +946,13 @@ fn soundness_regressions() {
     let src = "
 BAD = $1 / 0
 
-@check
-def uses_bad(x: Money):
+test uses_bad(x: Money):
     assert BAD == $0
 
-@check
-def tail(x: Int):
+test tail(x: Int):
     assert min(i for i in range(0, 65) if i < 0) < 0
 
-@check
-def irrational(x: Number):
+test irrational(x: Number):
     assert x * x != 2
 
 def rounded(x: Percent) -> Percent:
@@ -1037,9 +1023,9 @@ def stuck(x: Int) -> Int:
     dead-rule law.stuck rule "b": failed
 
     [cycle] Error: the recursive call of `stuck` always runs; put it under an `if` or a rule with a condition so a base case can stop it
-        ╭─[ law.stone:26:16 ]
+        ╭─[ law.stone:23:16 ]
         │
-     26 │         return stuck(x - 1)
+     23 │         return stuck(x - 1)
         │                ──────┬─────  
         │                      ╰─────── recursive call
     ────╯
@@ -1053,11 +1039,11 @@ def stuck(x: Int) -> Int:
        │ Note: division: $1 / $0
     ───╯
     [check-failed] Error: check `uses_bad` fails
-       ╭─[ law.stone:5:1 ]
+       ╭─[ law.stone:4:1 ]
        │
-     5 │ def uses_bad(x: Money):
+     4 │ test uses_bad(x: Money):
        │
-       ├─[ law.stone:5:1 ]
+       ├─[ law.stone:4:1 ]
        │
      2 │ BAD = $1 / 0
        │ ──────┬─────  
@@ -1068,36 +1054,36 @@ def stuck(x: Int) -> Int:
        │ Note 2: witness: x = $0
     ───╯
     [unknown] Error: could not decide empty (min/max) in `tail`
-        ╭─[ law.stone:10:12 ]
-        │
-     10 │     assert min(i for i in range(0, 65) if i < 0) < 0
-        │            ─────┬─────  
-        │                 ╰─────── not verified
-        │ 
-        │ Note: a witness may need lists longer than 3 items
-    ────╯
-    [unknown] Error: could not decide check `tail`
-       ╭─[ law.stone:9:1 ]
+       ╭─[ law.stone:8:12 ]
        │
-     9 │ def tail(x: Int):
-       │ ────┬────  
-       │     ╰────── not verified
+     8 │     assert min(i for i in range(0, 65) if i < 0) < 0
+       │            ─────┬─────  
+       │                 ╰─────── not verified
+       │ 
+       │ Note: a witness may need lists longer than 3 items
+    ───╯
+    [unknown] Error: could not decide check `tail`
+       ╭─[ law.stone:7:1 ]
+       │
+     7 │ test tail(x: Int):
+       │ ─────┬────  
+       │      ╰────── not verified
        │ 
        │ Note: a witness may need lists longer than 3 items
     ───╯
     [unknown] Error: could not decide check `irrational`
-        ╭─[ law.stone:13:1 ]
+        ╭─[ law.stone:10:1 ]
         │
-     13 │ def irrational(x: Number):
-        │ ───────┬───────  
-        │        ╰───────── not verified
+     10 │ test irrational(x: Number):
+        │ ────────┬───────  
+        │         ╰───────── not verified
         │ 
         │ Note: the solver's model has values that are not rational numbers
     ────╯
     [range] Error: a value can be out of range in `rounded`
-        ╭─[ law.stone:17:12 ]
+        ╭─[ law.stone:14:12 ]
         │
-     17 │     return round(x, 9223372036854775807)
+     14 │     return round(x, 9223372036854775807)
         │            ──────────────┬──────────────  
         │                          ╰──────────────── here
         │ 
@@ -1106,9 +1092,9 @@ def stuck(x: Int) -> Int:
         │ Note 2: witness: x = 0%
     ────╯
     [dead-rule] Error: rule "b" of `stuck` can never win
-        ╭─[ law.stone:27:5 ]
+        ╭─[ law.stone:24:5 ]
         │
-     27 │     rule "b" else:
+     24 │     rule "b" else:
         │     ──────┬──────  
         │           ╰──────── another rule always applies
     ────╯
@@ -1133,8 +1119,7 @@ fn constant_month_and_day_fold() {
     // `date(y, 6, 30)` is valid for every year in range: its month and day stay constants, so
     // `add_months` and `month` need no division of the month, only of the year.
     let c = stone::compile_sources(&[("law", r#"
-@check
-def next_month(y: Int):
+test next_month(y: Int):
     assume 2000 <= y <= 2100
     assert month(add_months(date(y, 6, 30), 1)) == 7
     assert day(add_months(date(y, 1, 31), 1)) >= 28
@@ -1155,8 +1140,7 @@ def next_month(y: Int):
 fn timeout_is_reported_as_timeout() {
     // The integer strategy reports a timeout as `canceled`; the note says `timeout` either way.
     let c = stone::compile_sources(&[("law", r#"
-@check
-def fermat(x: Int, y: Int, z: Int):
+test fermat(x: Int, y: Int, z: Int):
     assume x > 0 and y > 0 and z > 0
     assert x ** 3 + y ** 3 != z ** 3
 "#)]);

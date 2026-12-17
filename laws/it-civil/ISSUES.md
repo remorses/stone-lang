@@ -16,7 +16,7 @@ class Family:
     parents: Int        # 0, 1 or 2
 
 def each_parent(f: Family) -> Number:
-    assume 0 <= f.parents <= 2       # repeated in every caller and every @check
+    assume 0 <= f.parents <= 2       # repeated in every caller and every test
     return 1 / 2 if f.parents == 2 else 1
 ```
 
@@ -101,8 +101,7 @@ included), and cache proved queries by a hash of their SMT text.
 ## 7. Nonlinear interest formulas time out unless the year is fixed
 
 ```python
-@check
-def one_year(c: Claim, y: Int):
+test one_year(c: Claim, y: Int):
     assume ... and year(c.start) <= y <= year(c.end) and 2025 <= y <= 2026
     assert interest_in_year(c, y) <= legal_rate(y) * c.capital   # unknown: timeout
 ```
@@ -140,8 +139,7 @@ def g(n: Int) -> Int:
     else:
         return g(n - 1)
 
-@check
-def far():
+test far():
     assert g(30) == 0       # unknown: "recursion deeper than 8 calls"
 ```
 

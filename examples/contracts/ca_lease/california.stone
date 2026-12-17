@@ -79,37 +79,32 @@ def rent_overcharge(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
     return overcharge_damages(max_new_rent(l, inc, cpi), inc.new_rent)
 
 
-@check
-def law_never_raises_security(l: Lease):
+test law_never_raises_security(l: Lease):
     """Without the advance payment conflict of §1950.5(c) (see `stone check`), the law never asks
     for more than the lease. With it, the check fails: the conflict is an error the law can reach."""
     assume not advance_payment(security(l))
     assert security_due(l) <= security_demanded(l)
 
 
-@check
-def nothing_kept_as_nonrefundable(l: Lease):
+test nothing_kept_as_nonrefundable(l: Lease):
     assert cleaning_fee_kept(l) == $0 and pet_fee_kept(l) == $0
 
 
-@check
-def late_fee_void_without_proof(l: Lease, days_late: Int):
+test late_fee_void_without_proof(l: Lease, days_late: Int):
     """Orozco v. Casimiro: no proof that the damage was impracticable to fix, no late fee."""
     assume not l.late_fee_estimate.impracticable
     assert late_fee(l, days_late) == $0
 
 
 @expect("check-failed", "Lease §6 allows 10% a year but §1947.12(a)(1) allows 5% plus the CPI change, so §6 is lawful only when the CPI rose 5% or more.")
-@check
-def clause_6_within_rent_cap(lowest: Money, change: Number):
+test clause_6_within_rent_cap(lowest: Money, change: Number):
     """Expected to fail: Lease §6 allows 10% a year, §1947.12(a)(1) allows 5% plus the CPI change.
     Raising the lowest rent by 10% is lawful only when the CPI rose 5% or more."""
     assume lowest > $0 and change >= 0
     assert lowest * MAX_INCREASE <= increase_cap(lowest, change)
 
 
-@explore
-def largest_raise_for_maya(change: Number):
+explore largest_raise_for_maya(change: Number):
     """The legal increase on Maya's $2,800 for any yearly CPI change from -5% to +15%."""
     assume -0.05 <= change <= 0.15
     return increase_cap($2_800, change)

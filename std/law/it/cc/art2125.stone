@@ -28,8 +28,7 @@ def duration(p: Noncompete) -> Int:
         return min(p.months, 60 if p.dirigente else 36)
 
 
-@check
-def classification_changes_only_long_bans(p: Noncompete):
+test classification_changes_only_long_bans(p: Noncompete):
     ordinary = duration(replace(p, dirigente=False))
     executive = duration(replace(p, dirigente=True))
     assert ordinary == min(executive, 36)

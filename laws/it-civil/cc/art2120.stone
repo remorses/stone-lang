@@ -101,8 +101,7 @@ def max_advance(fund: Money, service_months: Int) -> Money:
         return €0
 
 
-@check
-def quota_is_positive(y: ServiceYear):
+test quota_is_positive(y: ServiceYear):
     """The 0.50% contribution never eats the whole quota (1/13.5 is about 7.4%)."""
     assume plausible(y) and y.pay > €0
     assert quota(y) > €0
@@ -110,15 +109,13 @@ def quota_is_positive(y: ServiceYear):
 
 
 @expect("check-failed", "Art. 2120 c. 4 says \"incrementato\", but a price fall over 2% (index_end below index_start) makes the revaluation rate negative; the formalization keeps that.")
-@check
-def revaluation_never_negative(y: ServiceYear):
+test revaluation_never_negative(y: ServiceYear):
     """Fails: a fall of prices over 2% makes the rate negative though c. 4 says "incrementato"."""
     assume plausible(y)
     assume y.index_end >= 0.97 * y.index_start       # at most a 3% fall: deflation seen in Europe
     assert revaluation_rate(y) >= 0
 
 
-@check
-def fund_grows_when_prices_do_not_fall(fund: Money, y: ServiceYear):
+test fund_grows_when_prices_do_not_fall(fund: Money, y: ServiceYear):
     assume plausible(y) and fund >= €0 and y.index_end >= y.index_start
     assert step(fund, y) >= fund

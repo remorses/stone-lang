@@ -622,11 +622,10 @@ The non-refundable fees and the 30-day return are void for every possible tenanc
 
 ### Explore: the largest raise and the worst refund
 
-`@explore` reports the minimum and maximum of a result, with the inputs that reach each:
+`explore` reports the minimum and maximum of a result, with the inputs that reach each:
 
 ```python
-@explore
-def largest_raise_for_maya(change: Number):
+explore largest_raise_for_maya(change: Number):
     assume -0.05 <= change <= 0.15
     return increase_cap($2_800, change)
 ```
@@ -674,7 +673,7 @@ One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether t
 | imports across modules | `us.ca.civ.*` statutes, `contracts.ca_lease.*` lease |
 | `@amends` | 7 amendments in `california.stone` |
 | `assume` preconditions | `deposit_deadline`, `return_deadline`, `settle`, `duties`: the date of application is after the move-out; `final_rent_due`, `relocation` |
-| `@check` | 14 proved, 3 failed with witnesses |
+| `test` | 14 proved, 3 failed with witnesses |
 | norms | `must` with `by` and `else_` (deposit return, relocation), `must_not`, `may` |
 | aggregates | `sum` (deductions, late fees), `any` (wear and tear), `all` (claims reasonable), `count` (increments), `min` (lowest rent) |
 | conflict, gap, dead rule, missing key | see "Checking" |
@@ -687,7 +686,7 @@ One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether t
 | rule table (comptime loop) | `cause_kind` over `CAUSES` |
 | list comprehension, `+` on lists | `lowest_rent`, `duties` |
 | `replace` | `settle_if_bad_faith` |
-| `@explore` | `largest_raise_for_maya`, `worst_refund` |
+| `explore` | `largest_raise_for_maya`, `worst_refund` |
 | Money in cents | `floor(..., 2)` in `max_rent`; inputs in whole cents |
 | `months_between`, `end_of_month` | `lease_max_rent`, `twelve_months`, `new_building`, `count` in `max_rent`; `final_rent_due` |
 | multi-target `@amends` | `nothing_nonrefundable` on `cleaning_fee_kept` and `pet_fee_kept` |

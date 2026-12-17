@@ -96,14 +96,12 @@ def duties(l: Lease, m: MoveOut) -> list[Norm]:
     return [d.norm for d in candidates if d.applies]
 
 
-@check
-def deduction_never_above_claim(l: Lease, d: Deduction):
+test deduction_never_above_claim(l: Lease, d: Deduction):
     """The landlord never keeps more for an item than it claimed, nor a negative amount."""
     assert $0 <= deduction(l, d) <= d.amount
 
 
-@explore
-def worst_refund(l: Lease, m: MoveOut):
+explore worst_refund(l: Lease, m: MoveOut):
     """Maya paid $6,250 and left on 31 March 2026. With at most three claims of up to $1,000 each
     and no late fees, what is the smallest and the largest refund, whatever the court finds?"""
     assume date(2026, 3, 31) <= m.vacated <= today()

@@ -63,14 +63,12 @@ def prefetto_appeal_admissible(t: TrafficTicket) -> Bool:
         return t.days_since_service <= 60
 
 
-@check
-def prior_filing_bars_other_route(t: TrafficTicket):
+test prior_filing_bars_other_route(t: TrafficTicket):
     assert not t.prior_gdp_appeal or not prefetto_appeal_admissible(t)
     assert not t.prior_prefetto_appeal or not gdp_appeal_admissible(t)
 
 
-@check
-def foreign_resident_remedies_share_60_day_window(t: TrafficTicket):
+test foreign_resident_remedies_share_60_day_window(t: TrafficTicket):
     assume t.resides_abroad
     assume not t.already_paid_reduced and not t.prior_prefetto_appeal and not t.prior_gdp_appeal
     assert gdp_appeal_admissible(t) == (t.days_since_service <= 60)

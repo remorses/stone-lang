@@ -58,8 +58,7 @@ def eligible(r: Employer, w: Worker) -> Bool:
         return False
 
 
-@check
-def worksite_count_is_redundant(w: Worker):
+test worksite_count_is_redundant(w: Worker):
     """29 CFR 825.110(a)(3) states the test with the 75-mile count alone. They agree because the
     worksite is within 75 miles of itself; without that assumption a worksite of 60 with 40
     employees within 75 miles is a witness."""
@@ -67,7 +66,6 @@ def worksite_count_is_redundant(w: Worker):
     assert small_worksite(w) == (w.employees_within_75_miles < 50)
 
 
-@check
-def public_agency_is_always_covered(r: Employer):
+test public_agency_is_always_covered(r: Employer):
     assume r.public_agency
     assert covered_employer(r)

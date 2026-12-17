@@ -55,21 +55,18 @@ def reconcile(year: Int, income: Int, advance: Money) -> Settlement:
 
 
 @expect("check-failed", "2025 Form 8962 table 5 stops capping repayment at 400%. Section 36B(c)(1)(E) extends eligibility, not that cap.")
-@check
-def repayment_rises_by_at_most_one_dollar_2025(income: Int):
+test repayment_rises_by_at_most_one_dollar_2025(income: Int):
     assume 60090 <= income <= 60389
     assert reconcile(2025, income + 1, $7200).repayment <= reconcile(2025, income, $7200).repayment + $1
 
 
 @expect("check-failed", "Section 36B(c)(1)(A) again caps eligibility in 2026. Draft Worksheet 2 enters 401 for any income over four times poverty, before truncation.")
-@check
-def repayment_rises_by_at_most_one_dollar_2026(income: Int):
+test repayment_rises_by_at_most_one_dollar_2026(income: Int):
     assume 62444 <= income <= 62755
     assert reconcile(2026, income + 1, $7200).repayment <= reconcile(2026, income, $7200).repayment + $1
 
 
-@check
-def full_reconciliation_2026(income: Int, advance: Money):
+test full_reconciliation_2026(income: Int, advance: Money):
     assume 62444 <= income <= 62756
     assume $0 <= advance <= $9600
     result = reconcile(2026, income, advance)

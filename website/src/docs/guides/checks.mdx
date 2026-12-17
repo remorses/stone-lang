@@ -1,17 +1,17 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "Proving legal properties with @check"
-sidebarTitle: Properties with @check
-description: "Write @check properties with assume and assert to verify monotonicity, caps, fairness, and statutory invariants with Z3."
+title: "Proving legal properties with test"
+sidebarTitle: Properties with test
+description: "Write test properties with assume and assert to verify monotonicity, caps, fairness, and statutory invariants with Z3."
 icon: "lucide:check-circle"
 prompt: |
-  Write the Properties with @check guide from @/docs/spec.md sections 2, 4, and 9,
+  Write the Properties with test guide from @/docs/spec.md sections 2, 4, and 9,
   and @/website/snippets/checks/brackets.stone. Use @/website/snippets/checks/budget.stone
-  for module assertions. Explain @check, assume, assert,
+  for module assertions. Explain test, assume, assert,
   how Z3 searches for counterexamples, and how to read proved vs check-failed outputs.
 ---
 
-Even when a statute has **no conflicts and no gaps**, it can still produce unintended cliffs, marriage penalties, or negative payouts. A **`@check` function** states an invariant that must hold for **every possible input** and asks Z3 to prove it or return a counterexample.
+Even when a statute has **no conflicts and no gaps**, it can still produce unintended cliffs, marriage penalties, or negative payouts. A **named property** states an invariant that must hold for **every possible input** and asks Z3 to prove it or return a counterexample.
 
 ```stone title="brackets.stone"
 def bracket_tax(income: Money) -> Money:
@@ -21,13 +21,11 @@ def bracket_tax(income: Money) -> Money:
     rule "tier 2" if income > $20_000:
         return $2_000 + 20% * (income - $20_000)
 
-@check
-def tax_is_monotone(a: Money, b: Money):
+test tax_is_monotone(a: Money, b: Money):
     assume $0 <= a <= b
     assert bracket_tax(a) <= bracket_tax(b)
 
-@check
-def tax_never_exceeds_income(income: Money):
+test tax_never_exceeds_income(income: Money):
     assume income >= $0
     assert bracket_tax(income) <= income
 ```
@@ -44,11 +42,11 @@ proved: tax_never_exceeds_income
 8 queries: 8 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
-Z3 lists every **proved `@check` by name** alongside the rule group's conflict, gap, and dead-rule checks across **all non-negative `Money` values**.
+Z3 lists every **proved `test` by name** alongside the rule group's conflict, gap, and dead-rule checks across **all non-negative `Money` values**.
 
-## How `@check` works
+## How a named property works
 
-When `stone check` runs on a `@check` function:
+When `stone check` runs on a property:
 
 1. Every parameter becomes an **unconstrained symbolic variable** of its type (satisfying all class invariants, with `Money` in whole cents).
 2. Every `assume` statement restricts the search space to inputs where the condition is true. A runtime error while evaluating an `assume` also fails the check.
@@ -57,13 +55,25 @@ When `stone check` runs on a `@check` function:
    - **`sat`** — Z3 found a counterexample; Stone reports **`[check-failed]`** with a concrete witness and the evaluated comparison, sub-values, and winning rule cites/quotes that caused the failure.
    - **`unknown`** — The solver timed out or hit a symbolic bound (such as lists longer than 3 items).
 
-Need to discover the minimum or maximum of a function rather than test a fixed bound? Use [`@explore`](./explore.mdx).
+Need to discover the minimum or maximum of a function rather than test a fixed bound? Use [`explore`](./explore.mdx).
 
 <Aside>
 <Info>
-A `@check` function may have **zero parameters** — for instance, checking that a constant bracket table has no gaps between consecutive rows (see `examples/us/usc/t20/s6335.stone`).
+A property may have **zero parameters** — for instance, checking that a constant bracket table has no gaps between consecutive rows (see `examples/us/usc/t20/s6335.stone`).
 </Info>
 </Aside>
+
+## Generate concrete cases
+
+Use a **top-level loop** when you know each expected result. Use the `bracket_tax` rule above:
+
+```stone
+for income, expected in [($20_000, $2_000), ($25_000, $3_000)]:
+    test "bracket tax":
+        assert bracket_tax(income) == expected
+```
+
+**`stone test`** runs the cases separately. Use `--filter 'bracket tax [1]'` for the second row. Stone expands the rows at compile time. **`stone check`** verifies named properties over all allowed inputs, including incomes you did not list.
 
 ## Check fixed totals at compile time
 
@@ -88,9 +98,9 @@ In real statutes and contracts, five property patterns uncover the most bugs:
 - **State-machine finality** — Once `COMPLETE` or `REFUNDED`, no later event can change state or issue a second payout.
 - **Compliance with higher law** — A contract clause overridden by mandatory law never pays less than the collective agreement minimum.
 
-## Syntax rules for `@check`
+## Syntax rules for properties
 
-- **No return type** — Write `def name(...):` with no `-> Type` and no `return` statement.
-- **No `rule` statements** — `@check` bodies use local bindings, `if`, `match`, `assume`, and `assert`.
-- **Not callable** — Another function cannot call a `@check` function, and `@amends` cannot target one.
-- **Multiple `assert`s** — A single `@check` may contain several `assert` statements; if any fails, Stone points directly at the failing `assert` line.
+- **No return type** — Write `test name(...):` with no `-> Type` and no `return` statement.
+- **No `rule` statements** — `test` bodies use local bindings, `if`, `match`, `assume`, and `assert`.
+- **Not callable** — Another function cannot call a property, and `@amends` cannot target one.
+- **Multiple `assert`s** — A single `test` may contain several `assert` statements; if any fails, Stone points directly at the failing `assert` line.

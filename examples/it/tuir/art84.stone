@@ -157,8 +157,7 @@ def deduction(c: Company) -> Use:
                       pool(c, ORDINARY, False) + hit_ordinary)
 
 
-@check
-def losses_never_exceed_income(income: Money, startup: Money, ordinary: Money):
+test losses_never_exceed_income(income: Money, startup: Money, ordinary: Money):
     """The losses used in a period never exceed that period's taxable income."""
     assume income >= €0 and startup >= €0 and ordinary >= €0
     u = use_losses(income, startup, ordinary)

@@ -6,7 +6,7 @@ description: "Declare valid input domains with assume so Z3 skips impossible inp
 icon: "lucide:filter"
 prompt: |
   Write the Preconditions with assume guide from @/docs/spec.md section 4, @/examples/README.md,
-  and @/website/snippets/preconditions/discount.stone. Explain assume in regular functions vs @check,
+  and @/website/snippets/preconditions/discount.stone. Explain assume in regular functions vs test,
   how callers are checked by Z3, and runtime [assume] errors.
 ---
 
@@ -53,10 +53,10 @@ Run `stone check discount.stone`:
 
 The meaning of `assume` depends on where it appears:
 
-| Context                                 | During `stone check`                                                                    | During `stone run`                                    |
-| --------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Regular function (`def f(...) -> T`)    | Assumed true inside `f`; **every caller of `f`** must prove it holds (`[precondition]`) | Checked at runtime; fails with `[assume]` if violated |
-| Property function (`@check def p(...)`) | Restricts the symbolic inputs Z3 explores when testing `assert`                         | `@check` functions are not called at runtime          |
+| Context                              | During `stone check`                                                                    | During `stone run`                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Regular function (`def f(...) -> T`) | Assumed true inside `f`; **every caller of `f`** must prove it holds (`[precondition]`) | Checked at runtime; fails with `[assume]` if violated |
+| Property function (`test p(...)`)    | Restricts the symbolic inputs Z3 explores when testing `assert`                         | Stone functions cannot call properties                  |
 
 <Aside>
 <Warning>
@@ -68,7 +68,7 @@ Passing a bad input to `stone run` — such as `"price": -50` in the `discount.i
 
 When a constraint belongs to a **record type itself** (such as `rent > $0` or `start <= end`), write `assume` directly inside the `class` body so you never have to repeat it on every function — see [Invariants and records](./invariants.mdx).
 
-Use function-level `assume` preconditions for **relationships between parameters** (such as `0 <= k <= l.term_months`) or domain rules specific to one function. When a `@check` calls a function whose precondition can fail, `stone check` fails the `@check` as well.
+Use function-level `assume` preconditions for **relationships between parameters** (such as `0 <= k <= l.term_months`) or domain rules specific to one function. When a `test` calls a function whose precondition can fail, `stone check` fails the `test` as well.
 
 ## Good precondition hygiene
 

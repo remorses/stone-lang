@@ -169,8 +169,7 @@ def relocation(p: Property, t: Termination) -> Optional[Norm]:
 
 
 @expect("check-failed", "12 months of occupancy are not enough: exemptions of (e) remain, for example (e)(7) for a certificate of occupancy in the last 15 years.")
-@check
-def every_long_tenancy_needs_cause(p: Property, t: Termination):
+test every_long_tenancy_needs_cause(p: Property, t: Termination):
     """Expected to fail: 12 months of occupancy are not enough; the exemptions of (e) remain."""
     assume AB1482_OPERATIVE <= today() < SUNSET and today() < t.tenancy_ends
     assume twelve_months(t)
@@ -178,8 +177,7 @@ def every_long_tenancy_needs_cause(p: Property, t: Termination):
     assert just_cause_required(p, t)
 
 
-@check
-def no_cause_notice_needs_exemption(p: Property, t: Termination):
+test no_cause_notice_needs_exemption(p: Property, t: Termination):
     """A notice without just cause is valid only when just cause is not required."""
     assume AB1482_OPERATIVE <= today() < SUNSET
     assume t.cause == NO_CAUSE

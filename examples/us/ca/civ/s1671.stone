@@ -35,14 +35,12 @@ def enforceable(kind: ContractKind, e: Estimate) -> Bool:
         return e.impracticable and e.reasonable_endeavor
 
 
-@check
-def dwelling_fee_needs_impracticability(e: Estimate):
+test dwelling_fee_needs_impracticability(e: Estimate):
     """Orozco: without proof that damage was impracticable to fix, a residential late fee is void."""
     assume not e.impracticable
     assert not enforceable(DWELLING_LEASE, e)
 
 
-@check
-def commercial_fee_valid_unless_unreasonable(e: Estimate):
+test commercial_fee_valid_unless_unreasonable(e: Estimate):
     assume not e.unreasonable_when_made
     assert enforceable(OTHER, e)

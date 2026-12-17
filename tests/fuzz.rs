@@ -66,7 +66,7 @@ const TOKENS: &[&str] = &[
     "\n", "    ", "  ", "\t", "\r\n", "rule", "\"r1\"", "\"r2\"", "'q'", "\"\"\"doc\"\"\"", "if", "elif", "else",
     "beats", "prior", "match", "case", "_", "None", "True", "False", "return", "pass", "assert", "assume",
     "test", "at", "fails", "for", "in", "not", "and", "or", "is", "lambda", "class", "Enum", "from", "import",
-    "@check", "@explore", "@amends", "@in_force", "@repeals", "@invariant", "@expect",
+    "explore", "@amends", "@in_force", "@repeals", "@invariant", "@expect",
     "Int", "Number", "Money", "Percent", "Bool", "Text", "Date", "Norm", "list", "dict", "Optional",
     "0", "1", "-1", "42", "999999999999999999999", "1.5", "0.005", "$10", "€10", "€0.05", "$0", "50%", "100%",
     "+", "-", "*", "/", "**", "==", "!=", "<", "<=", ">", ">=",
@@ -405,8 +405,7 @@ fn gen_case(rng: &mut Rng, family: ExprFamily) -> GeneratedCase {
         return round((a + b) / {denom}, {digits})
     return floor(a / {denom}) + ceil(b / {denom})
 
-@check
-def prop(x: Int, y: Int):
+test prop(x: Int, y: Int):
     assume -10 <= x <= 10
     assume -10 <= y <= 10
     assert target(x, y) {check_op} {bound}
@@ -452,8 +451,7 @@ def prop(x: Int, y: Int):
         "third clause"
         return {v3}
 {else_rule}
-@check
-def prop(x: Int, y: Int):
+test prop(x: Int, y: Int):
     assume -6 <= x <= 6
     assume -6 <= y <= 6
     assert target(x, y) >= {bound}
@@ -485,8 +483,7 @@ def prop(x: Int, y: Int):
                 r#"def target(xs: list[Int]) -> Int:
     {body}
 
-@check
-def prop(xs: list[Int]):
+test prop(xs: list[Int]):
     assume len(xs) <= 3
     assert target(xs) >= {bound}
 "#
@@ -521,8 +518,7 @@ def prop(xs: list[Int]):
                 r#"def target(d: Date) -> Int:
     {body}
 
-@check
-def prop(d: Date):
+test prop(d: Date):
     assume date(2020, 1, 1) <= d <= date(2028, 12, 31)
     assert target(d) {op} {bound}
 "#
@@ -560,8 +556,7 @@ def target(x: Int, m: Money) -> Box:
     base = Box(a=x, b=m)
     return replace(base, a=base.a + {delta}, b=base.b + ${k})
 
-@check
-def prop(x: Int, m: Money):
+test prop(x: Int, m: Money):
     assume 0 <= x <= 10
     assume $0 <= m <= $20
     r = target(x, m)
@@ -615,8 +610,7 @@ def prop(x: Int, m: Money):
                 r#"def target({params}) -> Int:
     {body}
 
-@check
-def prop({params}):
+test prop({params}):
     assert target({args}) >= {bound}
 "#
             );
@@ -638,8 +632,7 @@ def prop({params}):
     rule "c" else:
         return may("tenant", "wait")
 
-@check
-def prop(x: Int):
+test prop(x: Int):
     n = target(x)
     assert n.action == "pay" or n.action == "wait" or n.action == "notify"
 "#
@@ -667,8 +660,7 @@ def prop(x: Int):
                 r#"def target(x: Int, y: Int) -> Number:
     {body}
 
-@check
-def prop(x: Int, y: Int):
+test prop(x: Int, y: Int):
     assume -8 <= x <= 8
     assume -8 <= y <= 8
     assert target(x, y) >= {bound}
@@ -728,8 +720,7 @@ def prop(x: Int, y: Int):
                 r#"def target({params}) -> Int:
     {body}
 
-@check
-def prop({params}):
+test prop({params}):
     assert target({args}) >= {bound}
 "#
             );
@@ -750,8 +741,7 @@ def prop({params}):
                 r#"def target(xs: list[Int]) -> Int:
     {body}
 
-@check
-def prop(xs: list[Int]):
+test prop(xs: list[Int]):
     assert target(xs) >= {bound}
 "#
             );
@@ -799,8 +789,7 @@ def patch(x: Int) -> Int:
 def target(x: Int) -> Int:
     return base(x)
 
-@check
-def prop(x: Int):
+test prop(x: Int):
     assume -5 <= x <= 12
     assert target(x) >= {bound}
 "#
@@ -975,7 +964,7 @@ fn check_differential_case(case: &GeneratedCase, seed: u64, idx: usize) {
     let target_q = compiled.program.funcs[target_id.0 as usize].qualified.clone();
     let check_q = compiled.program.funcs[check_id.0 as usize].qualified.clone();
 
-    // 1. Soundness of Proved on `@check`: NO valid concrete input at ANY date may fail in `eval`.
+    // 1. Soundness of Proved on properties: NO valid concrete input at ANY date may fail in `eval`.
     let prop_findings: Vec<_> = outcome.findings.iter().filter(|f| f.func == check_q).collect();
     let prop_proved = !prop_findings.is_empty() && prop_findings.iter().all(|f| f.status == Status::Proved);
     if prop_proved {
@@ -1087,7 +1076,7 @@ fn check_differential_case(case: &GeneratedCase, seed: u64, idx: usize) {
                     .collect();
                 if let (Some(args), Some(val_lit)) = (arg_lits, value_to_stone(&compiled.program, &target_fn.ret, &val)) {
                     let eq_src = format!(
-                        "{}\n\n@check\ndef __concrete_eq__():\n    assert {}({}) == {val_lit}\n",
+                        "{}\n\ntest __concrete_eq__():\n    assert {}({}) == {val_lit}\n",
                         case.src,
                         case.target_fn,
                         args.join(", ")
@@ -1337,8 +1326,7 @@ class OnlyAfter2025:
     x: Int
     assume today() >= date(2025, 1, 1)
 
-@check
-def bug(xs: list[OnlyAfter2025]):
+test bug(xs: list[OnlyAfter2025]):
     n = sum(r.x for r in xs)
     assert today() >= date(2025, 1, 1)
 "#;
@@ -1379,8 +1367,7 @@ class Ratio:
     b: Int
     assume a / b > 0
 
-@check
-def prop(opt: Optional[Ratio]):
+test prop(opt: Optional[Ratio]):
     match opt:
         case None:
             assert True
@@ -1397,21 +1384,18 @@ def prop(opt: Optional[Ratio]):
 #[test]
 fn regression_symbolic_dict_iteration_and_money_keys() {
     let src = r#"
-@check
-def sorted_len_nonneg(d: dict[Int, Int]):
+test sorted_len_nonneg(d: dict[Int, Int]):
     assert len(sorted(d)) >= 0
 
 def first_key(x: Int) -> Int:
     d = {x: 1}
     return min(k for k in d)
 
-@check
-def key_present(d: dict[Int, Int]):
+test key_present(d: dict[Int, Int]):
     assume 1 in d
     assert any(k == 1 for k in d)
 
-@check
-def whole_cent_keys(d: dict[Money, Int]):
+test whole_cent_keys(d: dict[Money, Int]):
     assert not ($0.005 in d)
 "#;
     let c = stone::compile_sources(&[("dicts", src)]);
@@ -1436,8 +1420,7 @@ def f(x: Int) -> Int:
         return year(date(2025, 1, 1) + floor(1 / x))
     return 0
 
-@check
-def prop(x: Int):
+test prop(x: Int):
     assert f(x) > 0
 "#;
     let c = stone::compile_sources(&[("civil_div", src)]);
@@ -1507,16 +1490,14 @@ def use_ratio(r: Ratio) -> Int:
 
 #[test]
 fn regression_typeck_explore_dict_keys_timeless_and_optional_join() {
-    // 1. @explore without -> Type cannot silently bypass @in_force / @repeals / @invariant / @amends.
+    // 1. explore without -> Type cannot silently bypass @in_force / @repeals / @invariant / @amends.
     let bad_explore_versions = r#"
-@explore
 @in_force(until=date(2025, 1, 1))
-def f(x: Int):
+explore f(x: Int):
     return x
 
-@explore
 @in_force(since=date(2025, 1, 1))
-def f(x: Int):
+explore f(x: Int):
     return $10
 "#;
     assert!(stone::compile_sources(&[("ex_ver", bad_explore_versions)]).has_errors());
@@ -1525,9 +1506,8 @@ def f(x: Int):
 def law() -> Int:
     return 1
 
-@explore
 @repeals(law)
-def end_law():
+explore end_law():
     return $1
 "#;
     assert!(stone::compile_sources(&[("ex_rep", bad_explore_repeals)]).has_errors());

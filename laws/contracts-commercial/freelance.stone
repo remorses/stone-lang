@@ -157,15 +157,13 @@ def professional_in_breach(a: Agreement, on: Date) -> Bool:
 
 
 @expect("unknown", "the check quantifies over the milestones list in both breach tests; a witness may need lists longer than 3 items (the 3-milestone case is covered by every_pair_has_an_excuse)")
-@check
-def never_both_in_breach(a: Agreement, on: Date):
+test never_both_in_breach(a: Agreement, on: Date):
     """With §7, at most one party is in breach on any day."""
     assume sane(a, on)
     assert not (client_in_breach(a, on) and professional_in_breach(a, on))
 
 
-@check
-def every_pair_has_an_excuse(a: Agreement, m: Milestone, x: Milestone, on: Date):
+test every_pair_has_an_excuse(a: Agreement, m: Milestone, x: Milestone, on: Date):
     """The list-free core of `never_both_in_breach`: a late fee `m` and a late delivery `x`
     always excuse one of the two (§7), whatever the dates."""
     assume sane(a, on)

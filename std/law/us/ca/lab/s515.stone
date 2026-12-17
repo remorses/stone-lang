@@ -26,7 +26,6 @@ def exempt_salary_floor(y: Int) -> Money:
         return 2 * minimum_wage(y) * 40 * 52
 
 
-@check
-def exempt_floor_rises(a: Int, b: Int):
+test exempt_floor_rises(a: Int, b: Int):
     assume 2025 <= a <= b <= 2027
     assert exempt_salary_floor(a) <= exempt_salary_floor(b)

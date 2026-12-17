@@ -58,8 +58,7 @@ def parking_fee(v: Visit) -> Money:
     assume v.hours >= 0
     return min(hourly_rate(v) * v.hours, $18)
 
-@check
-def fee_never_exceeds_daily_cap(v: Visit):
+test fee_never_exceeds_daily_cap(v: Visit):
     assume v.hours >= 0
     assert parking_fee(v) <= $18
 ```
@@ -68,7 +67,7 @@ Notice the three **core primitives** in one short file:
 
 - **Explicit exceptions** — `beats "§4.1"` states that Sunday and resident rules override the standard rate instead of relying on branch order.
 - **Preconditions** — `assume v.hours >= 0` documents the valid input domain for `parking_fee`.
-- **Properties** — `@check` asks Z3 to prove that no valid visit ever exceeds the $18 daily cap.
+- **Properties** — `test` asks Z3 to prove that no valid visit ever exceeds the $18 daily cap.
 
 ## 3. Run on JSON facts with `--trace`
 
@@ -140,7 +139,7 @@ PASS tests "parking.weekday parking_fee"
 
 ## 4. Check the law and read a witness
 
-Run `stone check` to verify every rule group and `@check` function across **all possible inputs**:
+Run `stone check` to verify every rule group and named property across **all possible inputs**:
 
 ```bash
 stone check parking.stone
@@ -151,7 +150,7 @@ proved: fee_never_exceeds_daily_cap
 6 queries: 6 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
 
-`stone check` exits with `1` when a `@check` is not proved or a finding is not accepted by an `@expect(kind, reason)` (see [Reading stone check](./guides/checking.mdx)), so it works as a test in CI.
+`stone check` exits with `1` when a `test` is not proved or a finding is not accepted by an `@expect(kind, reason)` (see [Reading stone check](./guides/checking.mdx)), so it works as a test in CI.
 
 Now see what happens when a rule is **missing an exception**. If you remove `beats "§4.1"` from rule `"§4.2"`, two rules apply on a Sunday without a resident permit and return different values (`$3` vs `$0`). `stone check` catches the **conflict** immediately and prints a concrete **witness**:
 

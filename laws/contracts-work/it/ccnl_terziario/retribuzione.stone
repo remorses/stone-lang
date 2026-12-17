@@ -195,15 +195,13 @@ def mesi_interi(hire: Date, fine: Optional[Date], da: Date) -> Int:
                  if hire <= add_months(da, k) and in_servizio_fino(fine, add_months(da, k + 1) - 1))
 
 
-@check
-def minimo_never_falls(l: Level, a: Date, b: Date):
+test minimo_never_falls(l: Level, a: Date, b: Date):
     """No tranche lowers a minimum: a later date never pays less."""
     assume FIRST_TABLE <= a <= b
     assert minimo(l, a) <= minimo(l, b)
 
 
-@check
-def surcharge_at_most_half(s: Straordinario):
+test surcharge_at_most_half(s: Straordinario):
     assume s.ora_settimanale > 40
     assume not (s.festivo and s.notturno)
     assert 15% <= maggiorazione(s) <= 50%

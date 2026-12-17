@@ -155,22 +155,19 @@ def intestate_cass_su_4847_2013(e: SpouseEstate) -> IntestateAllocation:
 
 
 @expect("check-failed", "Art. 540 c. 2 names no charge against ascendants. With art. 544 and no children, the named shares cover only three quarters of the estate.")
-@check
-def named_shares_cover_home_rights(e: SpouseEstate):
+test named_shares_cover_home_rights(e: SpouseEstate):
     a = reserve_allocation_literal(e)
     assert a.unassigned_charge == €0
 
 
-@check
-def reserve_accounting_balances(e: SpouseEstate):
+test reserve_accounting_balances(e: SpouseEstate):
     a = reserve_allocation_literal(e)
     assert total_reserved_allocated(a) == e.net_estate
     assert a.home_rights + a.unassigned_charge == e.home_rights
     assert a.unassigned_charge == max(€0, e.home_rights + a.ascendants_residual - e.net_estate)
 
 
-@check
-def su_4847_2013_balances_when_rights_fit_estate(e: SpouseEstate):
+test su_4847_2013_balances_when_rights_fit_estate(e: SpouseEstate):
     """Under Cass. SU 4847/2013, allocated value equals the estate whenever home_rights <= net_estate."""
     a = intestate_cass_su_4847_2013(e)
     assert a.home_rights + a.spouse_share + a.others_share == e.net_estate

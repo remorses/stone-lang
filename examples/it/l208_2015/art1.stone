@@ -22,14 +22,12 @@ def comma_65(c: Company) -> Percent:
         return IRES_RATE + 3.5%
 
 
-@check
-def rate_is_bounded(c: Company):
+test rate_is_bounded(c: Company):
     """No company pays more than the old 27.5% rate."""
     assert ires_rate(c) <= 27.5%
 
 
-@check
-def banks_pay_more(bank: Company, other: Company):
+test banks_pay_more(bank: Company, other: Company):
     """From 2017 a bank never pays a lower rate than an ordinary company."""
     assume bank.credit_or_financial and bank.period >= 2017
     assume not other.credit_or_financial

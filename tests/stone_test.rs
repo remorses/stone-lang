@@ -228,3 +228,493 @@ test "every field counts":
         eval::run_test(&c.program, t).unwrap_or_else(|e| panic!("{}", c.sources.render(std::slice::from_ref(e.diagnostic()))));
     }
 }
+
+#[test]
+fn symbolic_test_and_standalone_explore_headers_and_soft_keywords() {
+    let src = r#"
+def weekly_pay(hours: Number, rate: Money) -> Money:
+    assume hours >= 0
+    assume rate >= $0
+    rule "straight" if hours <= 40:
+        return hours * rate
+    rule "overtime" if hours > 40:
+        return 40 * rate + (hours - 40) * rate * 1.5
+
+test "45 hours at $20":
+    assert weekly_pay(45, $20) == $950
+    assert weekly_range(45) == $950
+    assert inferred_range(40) == $800
+
+test covers_straight_time(hours: Number, rate: Money):
+    assume 0 <= hours <= 168
+    assume rate >= $7.25
+    assert weekly_pay(hours, rate) >= hours * rate
+
+test zero_arg_property():
+    assert weekly_pay(40, $20) == $800
+
+test explore(x: Int):
+    assume x >= 0
+    assert x + 1 > x
+
+@expect("check-failed", "overtime exceeds straight pay")
+test straight_only(hours: Number):
+    assume 40 <= hours <= 45
+    assert weekly_pay(hours, $20) == hours * $20
+
+explore weekly_range(hours: Number) -> Money:
+    assume 40 <= hours <= 45
+    return weekly_pay(hours, $20)
+
+def call_before_inferred(h: Number) -> Money:
+    assume 40 <= h <= 45
+    return inferred_range(h)
+
+explore inferred_range(hours: Number):
+    assume 40 <= hours <= 45
+    return weekly_pay(hours, $20)
+"#;
+    let c = compile_sources(&[("pay", src)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+
+    // Parser dump distinguishes def, test name(...), explore name(...), and quoted test "...".
+    let mut sm = stone::diag::SourceMap::default();
+    let fid = sm.add("pay.stone", src);
+    let (module, pdiags) = stone::parser::parse(src, fid);
+    assert!(pdiags.is_empty());
+    let ast_dump = stone::parser::dump(&module);
+    assert!(ast_dump.contains("test \"45 hours at $20\""), "{ast_dump}");
+    assert!(ast_dump.contains("test covers_straight_time(hours: Number, rate: Money)"), "{ast_dump}");
+    assert!(ast_dump.contains("test zero_arg_property()"), "{ast_dump}");
+    assert!(ast_dump.contains("test explore(x: Int)"), "{ast_dump}");
+    assert!(ast_dump.contains("explore weekly_range(hours: Number) -> Money"), "{ast_dump}");
+    assert!(ast_dump.contains("explore inferred_range(hours: Number)"), "{ast_dump}");
+
+    // IR dump reflects new headers.
+    let ir_dump = stone::typeck::dump(&c.program);
+    assert!(ir_dump.contains("test pay.covers_straight_time(hours: Number, rate: Money)"), "{ir_dump}");
+    assert!(ir_dump.contains("explore pay.weekly_range(hours: Number) -> Money"), "{ir_dump}");
+    assert!(ir_dump.contains("explore pay.inferred_range(hours: Number) -> Money"), "{ir_dump}");
+
+    // Concrete tests run only quoted cases; callable explore works from eval::call too.
+    assert_eq!(c.program.tests.len(), 1);
+    eval::run_test(&c.program, &c.program.tests[0]).unwrap();
+    let fid = c.program.find_func("pay.weekly_range").expect("callable explore");
+    let h = stone::value::from_json(&c.program, &stone::ir::Type::Number, &serde_json::json!(45)).unwrap();
+    let (val, _) = eval::call(&c.program, fid, vec![h]).unwrap();
+    assert_eq!(stone::value::to_json(&c.program, &stone::ir::Type::Money, &val), serde_json::json!("950"));
+
+    // Symbolic checker proves properties, respects @expect, and explores both objectives.
+    let a = analyze(&c.program, &Options::default());
+    assert!(a.diagnostics.iter().all(|d| !d.is_error()), "{}", c.sources.render(&a.diagnostics));
+    assert!(a.findings.iter().any(|f| f.func == "pay.covers_straight_time" && f.status == stone::analysis::Status::Proved));
+    assert!(a.findings.iter().any(|f| f.func == "pay.zero_arg_property" && f.status == stone::analysis::Status::Proved));
+    assert!(a.findings.iter().any(|f| f.func == "pay.explore" && f.status == stone::analysis::Status::Proved));
+    assert!(a.findings.iter().any(|f| f.func == "pay.weekly_range" && f.kind == "explore"));
+    assert!(a.findings.iter().any(|f| f.func == "pay.inferred_range" && f.kind == "explore"));
+
+    // Soft keywords remain usable as constants, functions, fields, and parameters.
+    let soft = r#"
+explore = 10
+test = 20
+
+class Item:
+    explore: Int
+    test: Int
+
+def use_soft(explore: Int, test: Int) -> Int:
+    it = Item(explore=explore, test=test)
+    return it.explore + it.test
+
+test "soft names":
+    assert explore + test == 30
+    assert use_soft(1, 2) == 3
+"#;
+    let c2 = compile_sources(&[("soft", soft)]);
+    assert!(!c2.has_errors(), "{}", c2.sources.render(&c2.diagnostics));
+    eval::run_test(&c2.program, &c2.program.tests[0]).unwrap();
+}
+
+#[test]
+fn removed_decorators_and_invalid_header_diagnostics() {
+    let old = r#"
+@check
+def old_prop(x: Int):
+    assert x == x
+
+@explore
+def old_obj(x: Int) -> Int:
+    return x
+"#;
+    let c = compile_sources(&[("old", old)]);
+    assert!(c.has_errors());
+    let rendered = c.sources.render(&c.diagnostics);
+    assert!(rendered.contains("test old_prop(...):"), "{rendered}");
+    assert!(rendered.contains("explore old_obj(...):"), "{rendered}");
+
+    let bad_syntax = r#"
+test bad_at(x: Int) at date(2025, 1, 1):
+    assert x == x
+
+explore bad_exp_at(x: Int) -> Int at date(2025, 1, 1):
+    return x
+
+@expect("gap", "no")
+test "decorated concrete":
+    assert True
+
+test explore range_bad(x: Int) -> Int:
+    return x
+"#;
+    let c = compile_sources(&[("bad_syn", bad_syntax)]);
+    assert!(c.has_errors());
+    let rendered = c.sources.render(&c.diagnostics);
+    assert!(rendered.contains("`at` is only allowed on quoted concrete"), "{rendered}");
+    assert!(rendered.contains("decorators are not allowed on concrete `test` cases"), "{rendered}");
+    assert!(rendered.contains("explore range_bad"), "{rendered}");
+
+    let bad_typeck = r#"
+def init() -> Int:
+    return 0
+
+def step(s: Int, e: Int) -> Int:
+    return s + e
+
+@invariant(init=init, step=step)
+test bad_inv(s: Int):
+    assert s >= 0
+
+@invariant(init=init, step=step)
+explore bad_exp_inv(s: Int) -> Int:
+    return s
+
+test bad_ret(x: Int) -> Int:
+    assert x == x
+
+test concrete_only_in_prop(x: Int):
+    assert fails(1 / 0)
+
+def call_prop(x: Int) -> Int:
+    y = bad_ret(x)
+    return x
+
+@in_force(until=date(2025, 1, 1))
+test ver_prop(x: Int):
+    assert x == x
+
+@in_force(since=date(2025, 1, 1))
+test ver_prop(x: Int):
+    assert x == x
+"#;
+    let c = compile_sources(&[("bad_ty", bad_typeck)]);
+    assert!(c.has_errors());
+    let rendered = c.sources.render(&c.diagnostics);
+    assert!(rendered.contains("@invariant"), "{rendered}");
+    assert!(rendered.contains("do not return a value"), "{rendered}");
+    assert!(rendered.contains("fails"), "{rendered}");
+    assert!(rendered.contains("cannot be called"), "{rendered}");
+    assert!(rendered.contains("cannot have versions"), "{rendered}");
+}
+
+#[test]
+fn test_loop_single_and_tuple_generation() {
+    let src = r#"
+class Case:
+    hours: Number
+    want: Money
+
+CASES = [
+    Case(hours=40, want=$800),
+    Case(hours=45, want=$950),
+]
+
+@in_force(until=date(2025, 1, 1))
+def rate() -> Money:
+    return $20
+
+@in_force(since=date(2025, 1, 1))
+def rate() -> Money:
+    return $25
+
+def weekly_pay(hours: Number) -> Money:
+    r = rate()
+    rule "straight" if hours <= 40:
+        return hours * r
+    rule "overtime" if hours > 40:
+        return 40 * r + (hours - 40) * r * 1.5
+
+def opt_or_zero(x: Optional[Int]) -> Int:
+    match x:
+        case None:
+            return 0
+        case v:
+            return v
+
+def flaky(n: Int) -> Int:
+    rule "a" if n > 0: return 1
+    rule "b" if n > 0: return 2
+
+for c in CASES:
+    test "const table" at date(2024, 6, 1):
+        assert weekly_pay(c.hours) == c.want
+
+for n in [42]:
+    test "singleton":
+        assert n == 42
+
+for d, hours, want in [
+    (date(2024, 12, 31), 40, $800),
+    (date(2025, 1, 1), 40.5, $1_018.75),
+]:
+    test "dated pay" at d:
+        assert weekly_pay(hours) == want
+    test "positive pay" at d:
+        assert weekly_pay(hours) > $0
+
+for x, want in [(None, 0), (5, 5)]:
+    test "optional tuple":
+        assert opt_or_zero(x) == want
+
+for n, kind in [(0, "gap"), (1, "conflict")]:
+    test "fails kind":
+        assert fails(flaky(n), kind)
+"#;
+    let c = compile_sources(&[("gen", src)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    let names: Vec<&str> = c.program.tests.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "const table [0]",
+            "const table [1]",
+            "singleton [0]",
+            "dated pay [0]",
+            "positive pay [0]",
+            "dated pay [1]",
+            "positive pay [1]",
+            "optional tuple [0]",
+            "optional tuple [1]",
+            "fails kind [0]",
+            "fails kind [1]",
+        ]
+    );
+    for t in &c.program.tests {
+        eval::run_test(&c.program, t).unwrap_or_else(|e| panic!("test {:?} failed: {}", t.name, c.sources.render(std::slice::from_ref(e.diagnostic()))));
+    }
+
+    // AST dump shows for loop clearly.
+    let mut sm = stone::diag::SourceMap::default();
+    let fid = sm.add("gen.stone", src);
+    let (module, pdiags) = stone::parser::parse(src, fid);
+    assert!(pdiags.is_empty());
+    let ast_dump = stone::parser::dump(&module);
+    assert!(ast_dump.contains("for c in CASES"), "{ast_dump}");
+    assert!(ast_dump.contains("for d, hours, want in [("), "{ast_dump}");
+}
+
+#[test]
+fn test_loop_errors_duplicates_arity_empty_nesting_timeless_and_limit() {
+    let empty_and_arity = r#"
+EMPTY: list[Int] = []
+NUMS = [1, 2]
+
+for x in []:
+    test "empty inline":
+        assert True
+
+for x in EMPTY:
+    test "empty const":
+        assert True
+
+for a, b in []:
+    test "empty tuples":
+        assert True
+
+for a, b in NUMS:
+    test "not inline tuples":
+        assert a == b
+
+for a, b in [(1, 2), ("oops", 3)]:
+    test "wrong column type":
+        assert True
+
+for a, b in [(1, 2), (3,)]:
+    test "arity mismatch":
+        assert a == b
+"#;
+    let c = compile_sources(&[("err1", empty_and_arity)]);
+    assert!(c.has_errors());
+    let r = c.sources.render(&c.diagnostics);
+    assert!(r.contains("cannot be empty"), "{r}");
+    assert!(r.contains("inline list of tuples"), "{r}");
+    assert!(r.contains("values for loop variable `a` have different types"), "{r}");
+    assert!(r.contains("row 1 has 1 value, but `for` has 2 variables"), "{r}");
+
+    let dup_typeck = r#"
+test "clash [0]":
+    assert True
+
+for x in [1, 2]:
+    test "clash":
+        assert x > 0
+
+for x in [1, 2]:
+    test "same":
+        assert x > 0
+    test "same":
+        assert x > 0
+
+for x in [1, 2]:
+    test "cross":
+        assert x > 0
+
+for x in [3, 4]:
+    test "cross":
+        assert x > 0
+
+for x, x in [(1, 2)]:
+    test "dup var":
+        assert x == 1
+
+for x in [1]:
+    test "rebind":
+        x = 2
+        assert x == 2
+"#;
+    let c = compile_sources(&[("err_dup", dup_typeck)]);
+    assert!(c.has_errors());
+    let r = c.sources.render(&c.diagnostics);
+    assert!(r.contains("test \"clash [0]\" is defined twice"), "{r}");
+    assert!(r.contains("test \"same\" is defined twice in this loop"), "{r}");
+    assert!(r.contains("test \"cross [0]\" is defined twice"), "{r}");
+    assert!(r.contains("loop variable `x` is defined twice"), "{r}");
+    assert!(r.contains("`x` is already bound"), "{r}");
+
+    let bad_loop_syntax = r#"
+for x in [1]:
+    for y in [2]:
+        test "nested":
+            assert x + y == 3
+
+for x in [1]:
+    test prop(n: Int):
+        assert n == n
+
+for x in ["a", "b"]:
+    test x:
+        assert True
+
+for a, b in [(1, 2), 3]:
+    test "non tuple":
+        assert a == b
+
+for x in [1]:
+    explore bad_inside(n: Int) -> Int:
+        return n
+"#;
+    let c = compile_sources(&[("err_syn", bad_loop_syntax)]);
+    assert!(c.has_errors());
+    let r = c.sources.render(&c.diagnostics);
+    assert!(r.contains("nested `for` loops are not supported"), "{r}");
+    assert!(r.contains("quoted concrete"), "{r}");
+    assert!(r.contains("must be quoted strings"), "{r}");
+    assert!(r.contains("must be a tuple"), "{r}");
+    assert!(r.contains("`explore` is not allowed inside a `for` loop"), "{r}");
+
+    let timeless_header = r#"
+@in_force(since=date(2025, 1, 1))
+def dated() -> Int:
+    return 1
+
+class DatedRec:
+    x: Int
+    assume today() >= date(2025, 1, 1)
+
+for d in [today()]:
+    test "today in header":
+        assert True
+
+for x in [dated()]:
+    test "dated in header":
+        assert x == 1
+
+for r in [DatedRec(x=1)]:
+    test "dated rec in header":
+        assert r.x == 1
+"#;
+    let c = compile_sources(&[("err_time", timeless_header)]);
+    assert!(c.has_errors());
+    let r = c.sources.render(&c.diagnostics);
+    assert!(r.contains("today()"), "{r}");
+    assert!(r.contains("date of application"), "{r}");
+
+    let no_general_tuples = r#"
+X = (1, 2)
+"#;
+    let c = compile_sources(&[("err_tup", no_general_tuples)]);
+    assert!(c.has_errors());
+    let r = c.sources.render(&c.diagnostics);
+    assert!(r.contains("tuples are not supported"), "{r}");
+
+    // Limit: 1024 generated cases per module allowed, 1025 rejected.
+    let ok_1024 = r#"
+for x in range(0, 1024):
+    test "ok":
+        assert x >= 0
+"#;
+    let c = compile_sources(&[("ok1024", ok_1024)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    assert_eq!(c.program.tests.len(), 1024);
+
+    let over_1024 = r#"
+for x in range(0, 1025):
+    test "too many":
+        assert x >= 0
+"#;
+    let c = compile_sources(&[("over1024", over_1024)]);
+    assert!(c.has_errors());
+    let r = c.sources.render(&c.diagnostics);
+    assert!(r.contains("1024"), "{r}");
+
+    let over_across_two = r#"
+for x in range(0, 600):
+    test "first":
+        assert x >= 0
+
+for x in range(0, 425):
+    test "second":
+        assert x >= 0
+"#;
+    let c = compile_sources(&[("over2", over_across_two)]);
+    assert!(c.has_errors());
+    let r = c.sources.render(&c.diagnostics);
+    assert!(r.contains("1024"), "{r}");
+}
+
+#[test]
+fn generated_bindings_keep_their_scope_and_optional_type() {
+    for source in [
+        r#"for n in [must(j, "pay") for i, j in enumerate([2])]:
+    test "norm":
+        saved = 99
+        assert n == must(2, "pay")
+        assert saved == 99
+"#,
+        r#"for x in [None, 42]:
+    test "optional":
+        if x is not None:
+            assert x + 1 == 43
+"#,
+        r#"for x, expected in [(None, 0), (42, 43)]:
+    test "reverse":
+        if None != x:
+            assert x + 1 == expected
+"#,
+    ] {
+        let c = compile_sources(&[("rows", source)]);
+        assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+        for test in &c.program.tests {
+            eval::run_test(&c.program, test).unwrap();
+        }
+    }
+}

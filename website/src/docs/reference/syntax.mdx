@@ -31,9 +31,9 @@ These **20 words** are reserved everywhere and cannot be used as identifiers:
 
 ### Soft keywords
 
-These **4 words** are keywords only where a statement or rule clause expects them, so `case` or `rule` can still name parameters (`def limit(case: Case)`):
+These **six words** are keywords only where a statement or rule clause expects them, so `case` or `rule` can still name parameters (`def limit(case: Case)`):
 
-`match` `case` `rule` `beats`
+`match` `case` `rule` `beats` `test` `explore`
 
 ## Literals
 
@@ -68,8 +68,8 @@ Item order inside a module does not matter. Names must be unique per module, **e
 | Constant           | `NAME = expr`                                | Build-time constant (cannot call parameterized functions, aggregates, `today()`, or windowed functions) |
 | Function           | `def name(p: Type, ...) -> Type:`            | Pure function over facts                                                                                |
 | Versioned function | `@in_force(since=, until=)` above `def`      | Function active only in its time window                                                                 |
-| Property           | `@check` above `def name(p: Type, ...):`     | Z3-verified property (no return type)                                                                   |
-| Exploration        | `@explore` above `def name(p: Type, ...):`   | Z3 Optimize min/max search with witnesses                                                               |
+| Property           | `test name(p: Type, ...):`     | Z3-verified property (no return type)                                                                   |
+| Exploration        | `explore name(p: Type, ...):`   | Z3 Optimize min/max search with witnesses                                                               |
 | Amendment          | `@amends(t1, t2)` above `def`                | Merges a rule group into one or more targets                                                            |
 | Repeal             | `@repeals(target)` above `def f() -> Date:`  | Ends all versions of `target` from the returned date                                                    |
 | Expected finding   | `@expect("gap", "reason")` above `def`, a constant or a `rule` | Accepts one kind of `stone check` finding on that item, with the reason        |
@@ -83,20 +83,20 @@ You can use aggregates and call functions with concrete arguments. Neither expre
 
 ## Statements
 
-| Statement                                 | Behavior                                                                                                                                                                                   |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `x = expr`                                | Bind a local variable. **Each name is bound once per function** (no reassignment).                                                                                                         |
-| `return expr`                             | Return a value. Every path in a value-returning function must end in `return` or a rule group.                                                                                             |
-| `if c:` / `elif c:` / `else:`             | Ordered conditional branching (narrows `Optional` paths).                                                                                                                                  |
-| `match e:` / `case P:`                    | Exhaustive [match](../guides/match.mdx) on enums, `Int` or `Optional[T]`. Group variants or integer literals with `\|`. An `Int` match needs `case _:`.                                    |
-| `rule "cite":`                            | Unconditional rule in a rule group.                                                                                                                                                        |
-| `rule "cite" if c:`                       | Conditional rule (narrows `Optional` paths in its body).                                                                                                                                   |
-| `rule "cite" if c, beats "a", "b":`       | Conditional rule overriding every rule in the group cited `"a"` or `"b"`.                                                                                                                  |
-| `rule "cite" else:`                       | Fallback rule (at most one per group), used when no non-`else` rule applies.                                                                                                               |
-| `for row in TABLE:` (inside a rule group) | Compile-time rule loop expanding its `rule` statements once per row of a nonempty constant `list[T]`.                                                                                      |
-| `assert c`                                | Must hold. In `@check`, the property to prove; in regular functions, a runtime check (`[assert]`).                                                                                         |
-| `assume c`                                | In `@check`/`@explore`: restricts symbolic inputs. In regular functions: precondition checked on callers and at runtime (`[assume]`). In a `class` body: record invariant (`[invariant]`). |
-| `pass`                                    | No-op statement.                                                                                                                                                                           |
+| Statement                                 | Behavior                                                                                                                                                                                              |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x = expr`                                | Bind a local variable. **Each name is bound once per function** (no reassignment).                                                                                                                    |
+| `return expr`                             | Return a value. Every path in a value-returning function must end in `return` or a rule group.                                                                                                        |
+| `if c:` / `elif c:` / `else:`             | Ordered conditional branching (narrows `Optional` paths).                                                                                                                                             |
+| `match e:` / `case P:`                    | Exhaustive [match](../guides/match.mdx) on enums, `Int` or `Optional[T]`. Group variants or integer literals with `\|`. An `Int` match needs `case _:`.                                               |
+| `rule "cite":`                            | Unconditional rule in a rule group.                                                                                                                                                                   |
+| `rule "cite" if c:`                       | Conditional rule (narrows `Optional` paths in its body).                                                                                                                                              |
+| `rule "cite" if c, beats "a", "b":`       | Conditional rule overriding every rule in the group cited `"a"` or `"b"`.                                                                                                                             |
+| `rule "cite" else:`                       | Fallback rule (at most one per group), used when no non-`else` rule applies.                                                                                                                          |
+| `for row in TABLE:` (inside a rule group) | Compile-time rule loop expanding its `rule` statements once per row of a nonempty constant `list[T]`.                                                                                                 |
+| `assert c`                                | Must hold. In named properties, the property to prove; in regular functions, a runtime check (`[assert]`).                                                                                            |
+| `assume c`                                | In named properties and `explore`: restricts symbolic inputs. In regular functions: precondition checked on callers and at runtime (`[assume]`). In a `class` body: record invariant (`[invariant]`). |
+| `pass`                                    | No-op statement.                                                                                                                                                                                      |
 
 ## Expressions and precedence
 

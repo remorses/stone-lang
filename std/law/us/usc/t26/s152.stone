@@ -60,8 +60,7 @@ def claims(days: Int, a_nights: Int, b_nights: Int, a_agi: Int, b_agi: Int, sign
 
 
 @expect("check-failed", "§152(c)(4)(B)(ii) has no further discriminator when both parents have the same residence time and AGI.")
-@check
-def competing_claims_have_one_winner(a_agi: Int, b_agi: Int):
+test competing_claims_have_one_winner(a_agi: Int, b_agi: Int):
     assume 20000 <= a_agi <= 35000 and 20000 <= b_agi <= 35000
     result = claims(366, 366, 366, a_agi, b_agi, False, False)
     assert result.child_tax_credit in [Parent.A, Parent.B]

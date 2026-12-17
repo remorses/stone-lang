@@ -47,7 +47,7 @@ us/contracts/offer_letter.stone        the offer letter; the statutes beat §4(c
 | Laws that override clauses (`beats`) | art. 2077 c.c. beats §3 and §5 | Lab. Code §515(a) beats §2, §227.3 beats §4(c), B&P §16600.5(a) beats §8 |
 | Outcomes | `retribuzione`, `tredicesima`, `quattordicesima`, `tfr`, `straordinario`, `preavviso`, `ferie`, `permessi`, `malattia` | `settlement`, `pto_payout`, `severance`, `bonus`, `exempt`, `late_final_pay_penalty`, `vested` |
 | Current duties (`list[Norm]`) | `doveri(c, on)` | `duties_while_employed`, `duties_on_separation` |
-| Properties (`@check`) | pay never below the CCNL minimum, trial never longer than the CCNL | vested ≤ grant, vesting monotone, non-compete never enforceable, PTO ≤ cap |
+| Properties (`test`) | pay never below the CCNL minimum, trial never longer than the CCNL | vested ≤ grant, vesting monotone, non-compete never enforceable, PTO ≤ cap |
 
 The Italian contract is drafted with two clauses the CCNL overrides: §3 pays € 1,850 a month, which the 1 February 2027 tranche overtakes (IV level minimum € 1,858.75), and §5 sets a trial period of 90 working days, above the 60 of art. 121. The offer letter has a PTO forfeiture clause (§4(c)) and a nationwide 12-month non-compete (§8).
 

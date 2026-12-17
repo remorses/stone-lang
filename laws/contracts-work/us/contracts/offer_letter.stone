@@ -179,29 +179,25 @@ def duties_on_separation(o: Offer, uses: list[PtoUse], s: Separation) -> list[No
                 return [wages, nc, may(o.employee, "work for a competitor at once (§16600)")]
 
 
-@check
-def noncompete_never_enforceable(o: Offer):
+test noncompete_never_enforceable(o: Offer):
     """For an employee who did not sell a business to the company, §8 never binds."""
     assume not o.sold_business_to_company
     assert not noncompete_enforceable(o)
 
 
 @expect("check-failed", "real: §16601 keeps a non-compete given by a seller of the business, so it is not never enforceable for every employee")
-@check
-def noncompete_never_enforceable_any_facts(o: Offer):
+test noncompete_never_enforceable_any_facts(o: Offer):
     """Expected to fail: §16601 keeps a non-compete given by a seller of the business."""
     assert not noncompete_enforceable(o)
 
 
-@check
-def pto_never_above_cap(o: Offer, before: Number, used: Number):
+test pto_never_above_cap(o: Offer, before: Number, used: Number):
     """One month never takes the balance above the cap or below zero (induction step)."""
     assume 0 <= o.pto_hours_per_month and 0 <= before <= o.pto_cap_hours
     assume 0 <= used <= min(before + o.pto_hours_per_month, o.pto_cap_hours)
     assert 0 <= pto_step(o, before, used) <= o.pto_cap_hours
 
 
-@check
-def exempt_only_above_floor(o: Offer, on: Date):
+test exempt_only_above_floor(o: Offer, on: Date):
     assume 2025 <= year(on) <= 2027
     assert not exempt(o, on) or o.salary >= exempt_salary_floor(year(on))

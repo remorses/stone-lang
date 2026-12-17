@@ -11,7 +11,7 @@ prompt: |
   bounded traces (depth=k and --depth k), norm deadline properties, and stone run --replay.
 ---
 
-Pure `@check` functions prove properties of a single call. Contracts and distributed systems also evolve over **sequences of events** — payments, deliveries, deadlines, worker retries, and crashes. Stone checks them with **`@invariant`** over ordinary `init` and `step` functions, inspired by TLA+ and Apalache without untyped set theory, fairness, or temporal logic.
+Pure properties prove properties of a single call. Contracts and distributed systems also evolve over **sequences of events** — payments, deliveries, deadlines, worker retries, and crashes. Stone checks them with **`@invariant`** over ordinary `init` and `step` functions, inspired by TLA+ and Apalache without untyped set theory, fairness, or temporal logic.
 
 ## Declaring a state machine
 

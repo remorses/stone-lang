@@ -1,16 +1,16 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "Finding minimums and maximums with @explore"
+title: "Finding minimums and maximums with explore"
 sidebarTitle: Exploring values
-description: "Use @explore to ask Z3 Optimize for the global minimum and maximum of a numeric or Date function along with concrete witnesses."
+description: "Use explore to ask Z3 Optimize for the global minimum and maximum of a numeric or Date function along with concrete witnesses."
 icon: "lucide:compass"
 prompt: |
   Write the Exploring values guide from @/docs/spec.md section 9 (Explore a result),
   @/src/analysis.rs, and @/website/snippets/explore/increase.stone.
-  Show @explore with finite bounds and witnesses, unbounded results, and solver limits.
+  Show explore with finite bounds and witnesses, unbounded results, and solver limits.
 ---
 
-`@check` verifies a bound you already guessed. **`@explore`** goes the other direction: give it a function returning a number, money amount, percentage, or date, and **`stone check` uses Z3 Optimize to discover the exact minimum and maximum values** together with a concrete witness for each.
+`test` verifies a bound you already guessed. **`explore`** goes the other direction: give it a function returning a number, money amount, percentage, or date, and **`stone check` uses Z3 Optimize to discover the exact minimum and maximum values** together with a concrete witness for each.
 
 ```stone title="increase.stone"
 class Lease:
@@ -24,12 +24,10 @@ def max_increase(l: Lease) -> Money:
     rule "standard" else:
         return min(l.rent * 10%, $400)
 
-@explore
-def increase_range(l: Lease):
+explore increase_range(l: Lease):
     return max_increase(l)
 
-@explore
-def unbounded_rent(rent: Money):
+explore unbounded_rent(rent: Money):
     assume rent >= $500
     return rent * 10%
 ```
@@ -48,9 +46,9 @@ explore increase.unbounded_rent maximum: explored: unbounded
 8 queries: 4 proved, 0 failed, 0 unknown, 4 explored; 0 expected, 0 unexpected
 ```
 
-## How `@explore` reports results
+## How `explore` reports results
 
-Each `@explore` function generates **two optimization queries** — `minimum` and `maximum` — over all inputs that satisfy parameter types, class invariants, `assume` statements, and return without a runtime error.
+Each `explore` function generates **two optimization queries** — `minimum` and `maximum` — over all inputs that satisfy parameter types, class invariants, `assume` statements, and return without a runtime error.
 
 | Outcome                              | Meaning                                                                                             |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
@@ -65,10 +63,10 @@ Each `@explore` function generates **two optimization queries** — `minimum` an
 </Info>
 </Aside>
 
-## Rules for `@explore` functions
+## Rules for `explore` functions
 
 - **Supported return types** — `Int`, `Number`, `Money`, `Percent`, and `Date`.
 - **Optional return annotation** — You may omit `-> Type` when the function ends in `return expr` (recursive functions still require an explicit return type).
-- **Restricting the domain** — Use `assume` statements inside the `@explore` function (or class invariants on its parameters) to bound the realistic search region.
-- **Not callable** — Like `@check`, an `@explore` function cannot be called by other functions or targeted by `@amends`.
-- **Exit code** — `@explore` queries are informational (counted as `N explored` in the summary) and do not cause `stone check` to fail unless another error occurs.
+- **Restricting the domain** — Use `assume` statements inside the `explore` function (or class invariants on its parameters) to bound the realistic search region.
+- **Calls**: `unbounded_rent($500)` computes one value. Only `stone check` searches for bounds. An objective with a rule group needs an explicit return type to accept amendments.
+- **Exit code**: an explored result is informational. An unexpected `unknown` or runtime finding fails `stone check`.

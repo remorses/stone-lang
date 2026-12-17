@@ -147,8 +147,7 @@ def substitute_legacy(reserve: Money, legacy: Money, renounces: Bool, supplement
         return max(legacy, reserve)
 
 
-@check
-def reserve_within_estate(f: Family):
+test reserve_within_estate(f: Family):
     """The reserved quotas never exceed the whole, and at least a quarter stays available."""
     assume realistic(f)
     assert spouse_reserve(f) + children_reserve(f) + ascendants_reserve(f) <= 1
@@ -156,8 +155,7 @@ def reserve_within_estate(f: Family):
 
 
 @expect("check-failed", "Art. 556 builds the asse from relictum, debts and donations; debts above them make it negative, so the reserved quotas exceed it.")
-@check
-def reserve_never_exceeds_estate(f: Family, e: Estate):
+test reserve_never_exceeds_estate(f: Family, e: Estate):
     """Fails: debts larger than relictum and donations make the asse of art. 556 negative."""
     assume realistic(f)
     assume e.relictum >= €0 and e.debts >= €0 and e.donations >= €0
@@ -165,8 +163,7 @@ def reserve_never_exceeds_estate(f: Family, e: Estate):
     assert r.spouse + f.children * r.each_child + r.ascendants <= mass(e)
 
 
-@check
-def reserve_never_exceeds_solvent_estate(f: Family, e: Estate):
+test reserve_never_exceeds_solvent_estate(f: Family, e: Estate):
     assume realistic(f)
     assume e.relictum >= e.debts and e.debts >= €0 and e.donations >= €0
     r = reserved(f, e)
@@ -174,8 +171,7 @@ def reserve_never_exceeds_solvent_estate(f: Family, e: Estate):
     assert r.available >= €0
 
 
-@check
-def intestate_share_covers_reserve(f: Family):
+test intestate_share_covers_reserve(f: Family):
     """Without a will and without donations no legittimario needs the azione di riduzione."""
     assume realistic(f)
     assert spouse_share(f) >= spouse_reserve(f)

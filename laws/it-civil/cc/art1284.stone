@@ -108,15 +108,13 @@ def interest(c: Claim) -> Money:
     return sum(interest_in_year(c, y) for y in range(year(c.start), year(c.end) + 1))
 
 
-@check
-def legal_rate_in_force_is_bounded(year: Int):
+test legal_rate_in_force_is_bounded(year: Int):
     """No decree since 1997 set the rate above 5% or below zero."""
     assume 1997 <= year <= 2030
     assert 0% <= legal_rate(year) <= 5%
 
 
-@check
-def one_year_of_legal_interest(c: Claim, y: Int):
+test one_year_of_legal_interest(c: Claim, y: Int):
     """Legal interest for the days of 2026 never exceeds that year's rate on the capital.
     Only one year: with the year free the solver times out (see ISSUES.md)."""
     assume realistic(c) and not c.has_agreed_rate and c.judicial_demand == None

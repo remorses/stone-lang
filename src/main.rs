@@ -4,7 +4,7 @@
 //!   stone check <file.stone|dir>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
 //!               [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
 //!   stone check --merge <result.json>... [--json file]
-//!   stone test [file.stone...] [--root dir] [--filter text]
+//!   stone test [file.stone...] [--root dir] [--filter text]   Run concrete test cases
 
 use stone::{analysis, eval, value};
 use std::collections::HashMap;
@@ -18,7 +18,7 @@ usage:
   stone check <file.stone|dir>... [--root dir] [--timeout ms] [--rlimit n] [--depth k] [--dump-smt dir] [--at YYYY-MM-DD]
               [--shard i/n] [--timings file] [--json file] [--cache dir] [--no-cache]
   stone check --merge <result.json>... [--json file]
-  stone test [file.stone...] [--root dir] [--filter text]
+  stone test [file.stone...] [--root dir] [--filter text]   Run concrete test cases
   (run, check and test take --profile)
   stone std [module|keyword]      List, search or read standard library modules
 
@@ -40,7 +40,7 @@ usage:
 --merge    print the report of the --json files of all shards, as one unsharded run would
 --cache    directory of cached solver answers (default: $XDG_CACHE_HOME/stone or ~/.cache/stone)
 --no-cache always ask the solver
---filter   run only tests whose name contains this text
+--filter   run only concrete test cases whose name contains this text
 --profile  record phases, files, functions and solver queries as spans in the local Strada
            project local-stone (start it with `strada dev`); prints the trace to open
 ";

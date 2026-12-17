@@ -79,23 +79,20 @@ def pay_duty(e: Employee, employer: Text, on: Date, hours: Number, paid: Money) 
                     else_=2 * shortfall(e, on, hours, paid))
 
 
-@check
-def youth_wage_never_above_standard(e: Employee, on: Date):
+test youth_wage_never_above_standard(e: Employee, on: Date):
     """(g) only ever lowers the floor."""
     assume in_scope(on)
     assert minimum_wage(e, on) <= standard_rate(on)
 
 
-@check
-def rate_never_falls(a: Date, b: Date):
+test rate_never_falls(a: Date, b: Date):
     """The federal minimum wage only goes up over time."""
     assume in_scope(a) and in_scope(b)
     assume a <= b
     assert standard_rate(a) <= standard_rate(b)
 
 
-@check
-def adult_gets_standard_rate(e: Employee, on: Date):
+test adult_gets_standard_rate(e: Employee, on: Date):
     """Nobody aged 20 or more is paid the youth wage."""
     assume in_scope(on)
     assume on >= add_months(e.birth, YOUTH_AGE_MONTHS)

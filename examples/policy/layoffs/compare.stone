@@ -23,15 +23,13 @@ def compare(staff: Int, losses: Int) -> Coverage:
 
 
 @expect("check-failed", "At a 200-person site, California counts 50 layoffs but federal WARN needs 66.")
-@check
-def federal_screen_is_enough(losses: Int):
+test federal_screen_is_enough(losses: Int):
     assume 0 <= losses <= 200
     result = compare(200, losses)
     assert not result.california or result.federal
 
 
-@check
-def california_catches_federal_cases_at_one_site(staff: Int, losses: Int):
+test california_catches_federal_cases_at_one_site(staff: Int, losses: Int):
     assume 0 <= losses <= staff
     result = compare(staff, losses)
     assert not result.federal or result.california

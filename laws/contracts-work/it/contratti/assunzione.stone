@@ -164,21 +164,18 @@ def doveri(c: Contratto, on: Date) -> list[Norm]:
     ]
 
 
-@check
-def pay_never_below_ccnl_minimum(c: Contratto, d: Date):
+test pay_never_below_ccnl_minimum(c: Contratto, d: Date):
     """Contratto §3 plus art. 2077 c.c.: pay is never below the CCNL minimum and seniority."""
     assume realistic(c) and c.assunzione <= d
     assert retribuzione(c, d) >= minimo(c.livello, d) + importo_scatto(c.livello) * scatti(c.assunzione, d)
 
 
-@check
-def trial_never_longer_than_ccnl(c: Contratto):
+test trial_never_longer_than_ccnl(c: Contratto):
     assume c.prova.unit == prova_massima(c.livello).unit
     assert prova(c).amount <= prova_massima(c.livello).amount
 
 
-@check
-def overtime_pays_more_than_an_hour(c: Contratto, d: Date, s: Straordinario):
+test overtime_pays_more_than_an_hour(c: Contratto, d: Date, s: Straordinario):
     """An overtime hour pays at least the 15% surcharge over the ordinary hour (art. 149)."""
     assume realistic(c) and c.assunzione <= d and c.retribuzione_pattuita >= €0
     assume s.ora_settimanale > 40 and not (s.festivo and s.notturno)

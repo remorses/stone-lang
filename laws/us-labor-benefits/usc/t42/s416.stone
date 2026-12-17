@@ -58,19 +58,16 @@ def retirement_age(p: Person) -> Int:
     return retirement_age_for(year_attaining_62(p))
 
 
-@check
-def retirement_age_between_65_and_67(y: Int):
+test retirement_age_between_65_and_67(y: Int):
     assert 780 <= retirement_age_for(y) <= 804
 
 
-@check
-def later_cohort_never_retires_earlier(a: Int, b: Int):
+test later_cohort_never_retires_earlier(a: Int, b: Int):
     assume a <= b
     assert retirement_age_for(a) <= retirement_age_for(b)
 
 
-@check
-def younger_never_retire_earlier(a: Person, b: Person):
+test younger_never_retire_earlier(a: Person, b: Person):
     """Born later, full retirement age never lower."""
     assume realistic(a) and realistic(b)
     assume a.birth <= b.birth

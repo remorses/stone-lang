@@ -74,8 +74,7 @@ def exempt(w: WhiteCollar) -> Bool:
         return True
 
 
-@check
-def low_salary_never_exempt_by_salary(w: WhiteCollar):
+test low_salary_never_exempt_by_salary(w: WhiteCollar):
     """Below $455 a week (the lowest level outside American Samoa) and with no bonus, an employee
     with ordinary exempt duties is never exempt."""
     assume w.duties == EXEMPT
@@ -85,8 +84,7 @@ def low_salary_never_exempt_by_salary(w: WhiteCollar):
     assert not exempt(w)
 
 
-@check
-def no_duties_no_exemption(w: WhiteCollar):
+test no_duties_no_exemption(w: WhiteCollar):
     """However high the pay, without exempt duties there is no exemption (541.2: "A job title
     alone is insufficient")."""
     assume w.duties == NONE

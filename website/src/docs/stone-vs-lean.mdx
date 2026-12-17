@@ -22,7 +22,7 @@ For laws and contracts, **Stone finds errors** automatically; **Lean proves clai
 | Finding rule conflicts                | Must suspect it and write a theorem                  | Automatic for every rule group, with a witness            |
 | Finding gaps                          | Model `Option` by hand, suspect it, prove it         | Automatic for every rule group, with a witness            |
 | Dead rules, missing keys, div-by-zero | Not checked unless proved by hand                    | Automatic                                                 |
-| Properties                            | Theorem + tactic proof (`omega`, `decide`)           | `@check` + `assert`; Z3 proves it or prints a witness     |
+| Properties                            | Theorem + tactic proof (`omega`, `decide`)           | `test` + `assert`; Z3 proves it or prints a witness       |
 | Money, percent, dates                 | `Rat`/`Int` by hand, no built-in units               | `$40_000`, `24%`, `date(2025, 4, 15)`, `add_months`       |
 | Amending another law                  | Edit the function or wire hooks manually             | `@amends(target)` in the amending law's file              |
 | Running a case                        | `#eval` without explanation                          | `stone run --trace` with winning cites and quotes         |

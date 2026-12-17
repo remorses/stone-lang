@@ -49,8 +49,7 @@ def night_surcharge(f: Fine) -> Money:
     rule "195 c. 2-bis" if f.at_night, beats "195 c. 1":
         return prior * 4 / 3
 
-@check
-def night_is_one_third_more(f: Fine):
+test night_is_one_third_more(f: Fine):
     if f.at_night:
         assert night_fine(f) == f.amount * 4 / 3
     else:
@@ -85,8 +84,7 @@ def cap_amend(income: Money, vip: Bool) -> Money:
     rule "cap" if prior > $1_000, beats "base", "vip":
         return $1_000
 
-@check
-def capped(income: Money, vip: Bool):
+test capped(income: Money, vip: Bool):
     assume income >= $0
     assert tax(income, vip) <= $1_000
     if vip and income == $8_000:
@@ -149,8 +147,7 @@ def holiday_double(x: Money, night: Bool, holiday: Bool) -> Money:
     rule "holiday" if holiday, beats "base", "night":
         return prior * 2
 
-@check
-def both_apply(x: Money):
+test both_apply(x: Money):
     assume x > $0
     assert fee(x, True, True) == (x + $10) * 2
     assert fee(x, False, True) == x * 2
@@ -177,8 +174,7 @@ def ten_percent_raise(x: Money) -> Money:
     rule "2025 raise", beats "contract":
         return prior * 110%
 
-@check
-def raises(x: Money):
+test raises(x: Money):
     if today() >= date(2025, 1, 1):
         assert pay(x) == x * 110% and bonus(x) == x * 2 * 110%
     else:

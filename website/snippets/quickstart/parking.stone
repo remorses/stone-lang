@@ -25,7 +25,6 @@ def parking_fee(v: Visit) -> Money:
     assume v.hours >= 0
     return min(hourly_rate(v) * v.hours, $18)
 
-@check
-def fee_never_exceeds_daily_cap(v: Visit):
+test fee_never_exceeds_daily_cap(v: Visit):
     assume v.hours >= 0
     assert parking_fee(v) <= $18

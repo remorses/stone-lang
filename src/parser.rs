@@ -260,17 +260,42 @@ impl Parser<'_> {
             T::Class => self.class(),
             T::At => {
                 let decorators = self.decorators()?;
-                if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) {
-                    return self.constant(decorators).map(Item::Const);
+                self.decorated_item(decorators)
+            }
+            _ => self.decorated_item(Vec::new()),
+        }
+    }
+
+    fn decorated_item(&mut self, decorators: Vec<Decorator>) -> PResult<Item> {
+        let has_dec = !decorators.is_empty();
+        if self.at(T::Def) {
+            return self.func(decorators, FuncKind::Def).map(Item::Func);
+        }
+        if self.at_soft("test") && !matches!(self.nth(1), T::Assign | T::Colon) {
+            if self.nth(1) == T::String {
+                if has_dec {
+                    self.error_at(decorators[0].span, "decorators are not allowed on concrete `test` cases");
                 }
-                self.func(decorators).map(Item::Func)
+                return self.test_def().map(Item::Test);
             }
-            T::Def => self.func(Vec::new()).map(Item::Func),
-            _ if self.at_name() && self.text(self.tok().span) == "test" && !matches!(self.nth(1), T::Assign | T::Colon) => {
-                self.test_def().map(Item::Test)
+            return self.func(decorators, FuncKind::Property).map(Item::Func);
+        }
+        if self.at_soft("explore") && !matches!(self.nth(1), T::Assign | T::Colon) {
+            return self.func(decorators, FuncKind::Explore).map(Item::Func);
+        }
+        if self.at(T::For) {
+            if has_dec {
+                self.error_at(decorators[0].span, "decorators are not allowed on a `for` loop");
             }
-            _ if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) => self.constant(Vec::new()).map(Item::Const),
-            _ => Err(self.expected("`from`, `class`, `def`, `test`, `assert`, a decorator or `NAME = value`")),
+            return self.test_loop().map(Item::TestLoop);
+        }
+        if self.at_name() && matches!(self.nth(1), T::Assign | T::Colon) {
+            return self.constant(decorators).map(Item::Const);
+        }
+        if has_dec {
+            Err(self.expected("`def`, `test`, `explore` or a constant after the decorators"))
+        } else {
+            Err(self.expected("`from`, `class`, `def`, `test`, `explore`, `for`, `assert`, a decorator or `NAME = value`"))
         }
     }
 
@@ -278,6 +303,10 @@ impl Parser<'_> {
     /// names wherever a name is expected (`def f(case: Case)`, `case.filed`).
     fn at_name(&self) -> bool {
         matches!(self.kind(), T::Name | T::Match | T::Case | T::Rule | T::Beats)
+    }
+
+    fn at_soft(&self, kw: &str) -> bool {
+        self.at_name() && self.text(self.tok().span) == kw
     }
 
     fn ident(&mut self, what: &str) -> PResult<Ident> {
@@ -396,10 +425,23 @@ impl Parser<'_> {
         Ok(decorators)
     }
 
-    fn func(&mut self, decorators: Vec<Decorator>) -> PResult<FuncDef> {
+    fn func(&mut self, decorators: Vec<Decorator>, kind: FuncKind) -> PResult<FuncDef> {
         let start = decorators.first().map_or(self.tok().span, |d| d.span);
-        self.expect(T::Def, "`def` or a constant after the decorators")?;
-        let name = self.ident("a function name")?;
+        self.bump();
+        let what = match kind {
+            FuncKind::Def => "a function name",
+            FuncKind::Property => "a property name or test string",
+            FuncKind::Explore => "an explore name",
+        };
+        let name = self.ident(what)?;
+        if kind == FuncKind::Property && name.name == "explore" && self.at_name() {
+            let target = self.ident("an explore name")?;
+            self.error_at(
+                name.span.to(target.span),
+                format!("write standalone `explore {}(...):` instead of `test explore {}(...):`", target.name, target.name),
+            );
+            return Err(Failed);
+        }
         self.expect(T::LParen, "`(`")?;
         let mut params = Vec::new();
         while !self.eat(T::RParen) {
@@ -413,16 +455,21 @@ impl Parser<'_> {
             }
         }
         let ret = if self.eat(T::Arrow) { Some(self.type_expr()?) } else { None };
+        if kind != FuncKind::Def && self.at_soft("at") {
+            let at_span = self.bump().span;
+            let _ = self.expr();
+            self.error_at(at_span, "`at` is only allowed on quoted concrete `test \"...\"` cases; use `stone check --at YYYY-MM-DD` for symbolic checks");
+        }
         self.expect(T::Colon, "`:`")?;
         let (doc, body) = self.suite(true)?;
         let span = self.span_from(start);
-        Ok(FuncDef { decorators, name, params, ret, doc: doc.map(|d| d.value), body, span })
+        Ok(FuncDef { kind, decorators, name, params, ret, doc: doc.map(|d| d.value), body, span })
     }
 
     fn test_def(&mut self) -> PResult<TestDef> {
         let start = self.bump().span;
         let name = self.strlit("a test name string, like `test \"case\":`")?;
-        let at = if self.at_name() && self.text(self.tok().span) == "at" {
+        let at = if self.at_soft("at") {
             self.bump();
             Some(self.expr()?)
         } else {
@@ -432,6 +479,90 @@ impl Parser<'_> {
         let (doc, body) = self.suite(true)?;
         let span = self.span_from(start);
         Ok(TestDef { name, at, doc: doc.map(|d| d.value), body, span })
+    }
+
+    fn test_loop(&mut self) -> PResult<TestLoop> {
+        let start = self.bump().span;
+        let paren = self.eat(T::LParen);
+        let mut vars = vec![self.ident("a loop variable name")?];
+        while self.eat(T::Comma) {
+            if paren && self.at(T::RParen) {
+                break;
+            }
+            vars.push(self.ident("a loop variable name")?);
+        }
+        if paren {
+            self.expect(T::RParen, "`)`")?;
+        }
+        self.expect(T::In, "`in`")?;
+        let iter = if vars.len() > 1 && self.at(T::LBracket) {
+            self.tuple_list()?
+        } else {
+            TestLoopIter::Expr(self.expr()?)
+        };
+        self.expect(T::Colon, "`:`")?;
+        let mut tests = Vec::new();
+        let mut body_errors = false;
+        if self.open_block() {
+            self.block_lines(|p| {
+                if p.at_soft("test") && p.nth(1) == T::String {
+                    tests.push(p.test_def()?);
+                    return Ok(());
+                }
+                body_errors = true;
+                if p.at(T::For) {
+                    return Err(p.error_here("nested `for` loops are not supported; use one top-level `for` loop"));
+                }
+                if p.at(T::At) {
+                    return Err(p.error_here("decorators are not allowed inside a `for` test loop"));
+                }
+                if p.at_soft("test") {
+                    let msg = if p.nth(2) == T::LParen {
+                        "a `for` loop may contain only quoted concrete `test \"...\":` cases, not symbolic properties"
+                    } else {
+                        "test names in a `for` loop must be quoted strings, like `test \"case\":`"
+                    };
+                    return Err(p.error_here(msg));
+                }
+                if p.at_soft("explore") {
+                    return Err(p.error_here("`explore` is not allowed inside a `for` loop; define it at top level"));
+                }
+                Err(p.error_here("a top-level `for` loop may contain only quoted `test \"...\":` blocks"))
+            });
+        }
+        let span = self.span_from(start);
+        if tests.is_empty() && !body_errors {
+            self.error_at(span, "a top-level `for` loop must contain at least one `test \"...\":` block");
+        }
+        Ok(TestLoop { vars, iter, tests, span })
+    }
+
+    /// `[(e1, e2), ...]` as the iterable of a multi-variable top-level test loop.
+    fn tuple_list(&mut self) -> PResult<TestLoopIter> {
+        let start = self.bump().span;
+        let mut rows = Vec::new();
+        while !self.eat(T::RBracket) {
+            if !self.at(T::LParen) {
+                let item = self.expr()?;
+                self.error_at(item.span, "each item in a multi-variable `for` loop must be a tuple like `(a, b)`");
+                return Err(Failed);
+            }
+            let row_start = self.bump().span;
+            let mut items = Vec::new();
+            while !self.eat(T::RParen) {
+                items.push(self.expr()?);
+                if !self.eat(T::Comma) {
+                    self.expect(T::RParen, "`,` or `)`")?;
+                    break;
+                }
+            }
+            rows.push(TupleRow { items, span: self.span_from(row_start) });
+            if !self.eat(T::Comma) {
+                self.expect(T::RBracket, "`,` or `]`")?;
+                break;
+            }
+        }
+        Ok(TestLoopIter::Tuples { rows, span: self.span_from(start) })
     }
 
     fn type_expr(&mut self) -> PResult<TypeExpr> {
@@ -1064,23 +1195,47 @@ fn dump_item(out: &mut String, item: &Item) {
         }
         Item::Func(f) => {
             dump_decorators(out, 0, &f.decorators);
+            let kw = match f.kind {
+                FuncKind::Def => "def",
+                FuncKind::Property => "test",
+                FuncKind::Explore => "explore",
+            };
             let params: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name.name, ty(&p.ty))).collect();
             let ret = f.ret.as_ref().map_or(String::new(), |t| format!(" -> {}", ty(t)));
-            line(out, 0, format!("def {}({}){}", f.name.name, params.join(", "), ret));
+            line(out, 0, format!("{kw} {}({}){}", f.name.name, params.join(", "), ret));
             if let Some(doc) = &f.doc {
                 line(out, 1, format!("doc {doc:?}"));
             }
             dump_stmts(out, 1, &f.body);
         }
-        Item::Test(t) => {
-            let at = t.at.as_ref().map_or(String::new(), |e| format!(" at {}", expr(e)));
-            line(out, 0, format!("test {:?}{at}", t.name.value));
-            if let Some(doc) = &t.doc {
-                line(out, 1, format!("doc {doc:?}"));
+        Item::Test(t) => dump_test(out, 0, t),
+        Item::TestLoop(l) => {
+            let vars = names(&l.vars);
+            let iter = match &l.iter {
+                TestLoopIter::Expr(e) => expr(e),
+                TestLoopIter::Tuples { rows, .. } => {
+                    let rs: Vec<String> = rows
+                        .iter()
+                        .map(|r| format!("({})", r.items.iter().map(expr).collect::<Vec<_>>().join(", ")))
+                        .collect();
+                    format!("[{}]", rs.join(", "))
+                }
+            };
+            line(out, 0, format!("for {vars} in {iter}"));
+            for t in &l.tests {
+                dump_test(out, 1, t);
             }
-            dump_stmts(out, 1, &t.body);
         }
     }
+}
+
+fn dump_test(out: &mut String, depth: usize, t: &TestDef) {
+    let at = t.at.as_ref().map_or(String::new(), |e| format!(" at {}", expr(e)));
+    line(out, depth, format!("test {:?}{at}", t.name.value));
+    if let Some(doc) = &t.doc {
+        line(out, depth + 1, format!("doc {doc:?}"));
+    }
+    dump_stmts(out, depth + 1, &t.body);
 }
 
 fn dump_decorators(out: &mut String, depth: usize, decorators: &[Decorator]) {

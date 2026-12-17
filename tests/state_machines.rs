@@ -294,8 +294,7 @@ def fixed_deadlines(c: Contract, s: State):
     assert s.duty.by is not None and s.duty.by == c.due
     assert not is_overdue(s.duty, s.now), "duty left pending past its deadline"
 
-@check
-def inspect_norm_always_true(c: Contract, paid: Bool, excused: Bool):
+test inspect_norm_always_true(c: Contract, paid: Bool, excused: Bool):
     assert inspect_norm(c, paid, excused)
 "#;
     let compiled = stone::compile_sources(&[("m", src)]);
@@ -421,9 +420,8 @@ def too_deep(n: Int, s: S):
 def returns_value(n: Int, s: S) -> Bool:
     return True
 
-@check
 @invariant(init=init, step=good_step)
-def both_decorators(n: Int, s: S):
+test invariant_on_property(n: Int, s: S):
     assert True
 
 @invariant(init=init, step=good_step)
@@ -437,12 +435,12 @@ def caller(n: Int, s: S) -> Bool:
     let compiled = stone::compile_sources(&[("m", src)]);
     let errs: Vec<_> = compiled.diagnostics.iter().filter(|d| d.is_error()).map(|d| format!("[{}] {}", d.code, d.message)).collect();
     assert_snapshot!(errs.join("\n"), @"
-    [type] a function cannot be both `@check` and `@invariant`
+    [type] a `test` property cannot have `@invariant`; use `def` with `@invariant`
     [type] `@invariant` functions do not return a value; remove `-> ...`
     [invariant] `step` function `bad_step` must have signature `(Int, S, Event) -> S` to match `init` function `init`
     [invariant] invariant `mismatched_inv` must take parameters `(Int, S)` to match `init` function `init`
     [invariant] `depth=99` exceeds the maximum bounded trace depth of 32
-    [return] `@check` functions do not return a value
+    [return] `test` properties do not return a value
     [type] `good_inv` is a `@invariant` function and cannot be called
     ");
 }

@@ -2,9 +2,9 @@
 
 Found on 2026-12-13 with `stone check` and `stone run` (debug build). Ranked: the first ones give wrong answers or crash; the last ones are friction. Each repro is a whole file: put it alone in an empty folder and run the command shown (every `.stone` under the folder is loaded, so a broken file anywhere breaks every command).
 
-## 1. A `@check` is proved when the function it calls fails
+## 1. A `test` is proved when the function it calls fails
 
-A rule group that has a conflict or a gap for some input has no value there. A `@check` over those inputs is reported **proved**, whatever it asserts:
+A rule group that has a conflict or a gap for some input has no value there. A `test` over those inputs is reported **proved**, whatever it asserts:
 
 ```python
 def rate(x: Int) -> Int:
@@ -21,14 +21,12 @@ def length(x: Int) -> Int:
         return 2
 
 
-@check
-def six_gives_three(x: Int):
+test six_gives_three(x: Int):
     assume x == 6
     assert rate(x) == 3            # rate(6) is a conflict at run time
 
 
-@check
-def zero_gives_three(x: Int):
+test zero_gives_three(x: Int):
     assume x == 0
     assert length(x) == 3          # length(0) is a gap at run time
 ```
@@ -41,9 +39,9 @@ def zero_gives_three(x: Int):
 
 **Expected**: both checks fail, with witnesses `x = 6` and `x = 0` and a note that the call fails there ("`rate` has a conflict"). A drafter reads "proved" as "holds for every case", and here no case satisfies the assert. The group findings are still printed, but a reader of a long report sees the check line, and `checks.json` records the check as proved.
 
-**Proposal**: in a `@check`, treat a failing call (gap, conflict, precondition, missing key, invalid date) as a failed assert. The SMT side already builds the `failed` guard of every group (`smt.rs`, `gap_guard`/`conflict_guard`); the check query can assert `not failed` as part of the property instead of assuming it. If vacuous-by-design checks are wanted, make that explicit: `assume ok(rate(x))`.
+**Proposal**: in a `test`, treat a failing call (gap, conflict, precondition, missing key, invalid date) as a failed assert. The SMT side already builds the `failed` guard of every group (`smt.rs`, `gap_guard`/`conflict_guard`); the check query can assert `not failed` as part of the property instead of assuming it. If vacuous-by-design checks are wanted, make that explicit: `assume ok(rate(x))`.
 
-**Met in**: `usc/t25/s3803.stone`. A check "with limited damage, the number of lives alone picks one class" was proved while `risk_hazard` has a conflict at 6 lives. **Workaround**: no `@check` calls a function with a known conflict; the six-lives case is shown by a run instead.
+**Met in**: `usc/t25/s3803.stone`. A check "with limited damage, the number of lives alone picks one class" was proved while `risk_hazard` has a conflict at 6 lives. **Workaround**: no `test` calls a function with a known conflict; the six-lives case is shown by a run instead.
 
 ## 2. Mutual recursion overflows the interpreter's stack
 
@@ -83,15 +81,13 @@ Without the `rule` lines the same file gives `[recursion] Error: recursion deepe
 The checker decides `add_months` and `date(y, m, d)` alone, but times out as soon as an offer date is compared with two shifted report dates:
 
 ```python
-@check
-def described_offer_is_within_the_year(offer: Date, report: Date):
+test described_offer_is_within_the_year(offer: Date, report: Date):
     assume date(2001, 1, 1) <= report <= date(2200, 12, 31)
     assume add_months(report, -6) <= offer and offer < report
     assert add_months(report, -12) <= offer            # true: unknown (timeout)
 
 
-@check
-def offer_in_some_annual_report(offer: Date, month: Int, day: Int):
+test offer_in_some_annual_report(offer: Date, month: Int, day: Int):
     assume 2001 <= year(offer) <= 2199
     assume 1 <= month <= 12 and 1 <= day <= 28
     assert any(add_months(date(y, month, day), -6) <= offer and offer < date(y, month, day) for y in [year(offer), year(offer) + 1])
@@ -107,12 +103,10 @@ Statutes often define two terms through each other (lean-us-law lists 25 such fa
 **Workaround** (`usc/t42/s19502.stone`): a hand-written `eligible_if(l, assumed: Bool)` that evaluates (4) with the landlord's own status taken as `assumed`, and two checks:
 
 ```python
-@check
-def some_reading_is_consistent(l: Landlord):
+test some_reading_is_consistent(l: Landlord):
     assert eligible_if(l, True) or not eligible_if(l, False)        # failed: 10 properties
 
-@check
-def at_most_one_reading_is_consistent(l: Landlord):
+test at_most_one_reading_is_consistent(l: Landlord):
     assert not (eligible_if(l, True) and not eligible_if(l, False))  # proved
 ```
 
@@ -120,7 +114,7 @@ This only works because the unknown is one `Bool`, and the code must restate (4)
 
 ## 5. Preconditions must be copied into every caller; records cannot carry invariants
 
-A precondition holds only for the function that states it. Every caller and every `@check` must repeat it, or the checker reports a `precondition` finding:
+A precondition holds only for the function that states it. Every caller and every `test` must repeat it, or the checker reports a `precondition` finding:
 
 ```python
 class Shift:
@@ -156,7 +150,7 @@ Laws about shifts, opening hours and quiet hours use windows that wrap around mi
 
 ## 7. One witness per finding, and no way to aim it
 
-A rule-group conflict is reported once, with whichever witness the solver finds first. For 25 U.S.C. 3803 it reports "1 life, extensive property damage" (the overlap of the two "or" branches), not the "six lives" case that the reader needs to see. Asking for the second case is impossible: a `@check` over the conflicting function is vacuous (issue 1), and the group cannot be restricted from outside.
+A rule-group conflict is reported once, with whichever witness the solver finds first. For 25 U.S.C. 3803 it reports "1 life, extensive property damage" (the overlap of the two "or" branches), not the "six lives" case that the reader needs to see. Asking for the second case is impossible: a `test` over the conflicting function is vacuous (issue 1), and the group cannot be restricted from outside.
 
 **Proposal**: report one witness per pair of conflicting rules, and allow a check to assert that a call succeeds: `assert ok(risk_hazard(d))` with `assume d.damage == LIMITED` would fail with witness `lives_at_risk = 6`. **Workaround**: a run case (`usc/t25/s3803.six-lives.json`).
 
@@ -218,7 +212,7 @@ Faults that are about words, not logic, are also out of reach: 42 U.S.C. 3154g(a
 
 | Workaround | Where | Issue |
 | --- | --- | --- |
-| No `@check` over a function with a known conflict; runs show the conflict cases | `usc/t25/s3803.stone` | 1, 7 |
+| No `test` over a function with a known conflict; runs show the conflict cases | `usc/t25/s3803.stone` | 1, 7 |
 | Literal circular functions kept for the `cycle` finding but not run | `usc/t42/s19502.stone` | 2 |
 | Report date and `add_months(report, -12)` instead of `date(y, m, d)` and `year()` | `usc/t12/s635i_3.stone` | 3 |
 | `eligible_if(l, assumed)` restates (4) to test both readings | `usc/t42/s19502.stone` | 4 |

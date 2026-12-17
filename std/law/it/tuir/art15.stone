@@ -72,8 +72,7 @@ def untapered_credit(expenses: Money) -> Money:
     return rate() * expenses
 
 
-@check
-def taper_falls_with_income(x: Money, y: Money):
+test taper_falls_with_income(x: Money, y: Money):
     assume €0 <= x <= y
     assert taper(x) >= taper(y)
     assert 0 <= taper(y) <= 1

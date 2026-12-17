@@ -23,14 +23,14 @@ The tables below are tested. Each run is a `test` block in the `tests.stone` of 
 | `it/tuir/art77.stone` | Art. 77 TUIR, IRES 24% | constants, one rule |
 | `it/l208_2015/art1.stone` | L. 208/2015 art. 1 c. 65, +3.5 points for banks | `@amends` from another law |
 | `it/tuir/art84.stone` | Art. 84 TUIR, loss carry-forward | `beats`, `Optional`, `dict`, aggregates, conflict, missing key |
-| `us/usc/t26/s164.stone` | 26 U.S.C. 164(b)(6)-(7), SALT cap | enum, recursion on `year - 1`, failing `@check` |
+| `us/usc/t26/s164.stone` | 26 U.S.C. 164(b)(6)-(7), SALT cap | enum, recursion on `year - 1`, failing `test` |
 | `us/usc/t16/s5502.stone` | 16 U.S.C. 5502(6), vessel length | gap on one day |
-| `us/usc/t20/s6335.stone` | 20 U.S.C. 6335(c)(1)(C), weighted child count | constant table, `@check` with no inputs |
+| `us/usc/t20/s6335.stone` | 20 U.S.C. 6335(c)(1)(C), weighted child count | constant table, `test` with no inputs |
 | `us/usc/t10/s1370.stone` | 10 U.S.C. 1370(f), reopening of retired grades | shared rules reused by a "deemed reference" |
 | `us/usc/t10/s1370a.stone` | 10 U.S.C. 1370a(g) | contradiction between (g)(1) and (g)(2) |
 | `contracts/lease.stone` | Italian 4+4 residential lease | `must`, `may`, `must_not`, month arithmetic (art. 2963 c.c.) |
 | `contracts/escrow.stone` | Escrow sale, after Solidity escrow contracts | state machine, fold by recursion, invariants |
-| `it/cp/art624.stone` | Codice penale art. 624-625, theft | sentence range, failing `@check` |
+| `it/cp/art624.stone` | Codice penale art. 624-625, theft | sentence range, failing `test` |
 | `eu/gdpr/art33.stone` | GDPR art. 33 and 83(4) | `Optional[Norm]`, deadlines, fines |
 | `us/ca/civ/s1950_5.stone` | Cal. Civ. Code 1950.5, deposit cap (AB 12 from 2024-07-01), deductions, 21 days | two versions with `@in_force`, `today()`, runs and checks `--at` a date |
 | `contracts/ca_lease/` + `us/ca/civ/` | California lease with §§1950.5, 1947.12, 1946.2, 1671 | the v0.2 acceptance example: every feature, walkthrough in `contracts/ca_lease/README.md` |

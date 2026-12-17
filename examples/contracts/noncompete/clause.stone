@@ -27,15 +27,13 @@ def compare(p: Noncompete) -> Comparison:
 
 
 @expect("check-failed", "A paid, limited ban can pass art. 2125 unchanged and still be void in California.")
-@check
-def same_result_for_short_bans(months: Int, compensation_agreed: Bool, area_limited: Bool):
+test same_result_for_short_bans(months: Int, compensation_agreed: Bool, area_limited: Bool):
     assume 1 <= months <= 36
     result = compare(replace(DRAFT, months=months, compensation_agreed=compensation_agreed, area_limited=area_limited))
     assert (result.italy_months == 0) == result.california_void
 
 
-@check
-def shortening_cannot_cure_missing_compensation(p: Noncompete, months: Int):
+test shortening_cannot_cure_missing_compensation(p: Noncompete, months: Int):
     assume not p.compensation_agreed
     assume p.months is not None and 0 < months < p.months
     result = compare(replace(p, months=months))

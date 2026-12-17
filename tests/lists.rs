@@ -46,15 +46,13 @@ def sort_ints(xs: list[Int]) -> list[Int]:
 def sort_events(es: list[Event], desc: Bool) -> list[Text]:
     return [e.label for e in sorted(es, key=lambda e: e.day, reverse=desc)]
 
-@check
-def concrete_five():
+test concrete_five():
     ys = sorted(FIXED)
     assert len(ys) == 5 and ys[0] == 1 and ys[4] == 5
     zs = sorted(FIXED, reverse=True)
     assert zs[0] == 5 and zs[4] == 1
 
-@check
-def symbolic_sorted_is_ordered(xs: list[Int]):
+test symbolic_sorted_is_ordered(xs: list[Int]):
     assume len(xs) <= 3
     ys = sorted(xs)
     assert len(ys) == len(xs)
@@ -64,8 +62,7 @@ def symbolic_sorted_is_ordered(xs: list[Int]):
         assert ys[1] <= ys[2]
     assert sum(y for y in ys) == sum(x for x in xs)
 
-@check
-def stable_ties(a: Text, b: Text):
+test stable_ties(a: Text, b: Text):
     es = [Event(label=a, day=date(2025, 1, 1), amount=$10), Event(label=b, day=date(2025, 1, 1), amount=$20)]
     asc = sorted(es, key=lambda e: e.day)
     desc = sorted(es, key=lambda e: e.day, reverse=True)
@@ -96,8 +93,7 @@ def stable_ties(a: Text, b: Text):
 #[test]
 fn sorted_large_symbolic_list_reports_unknown() {
     let src = r#"
-@check
-def big_symbolic(a: Int, b: Int, c: Int, d: Int, e: Int):
+test big_symbolic(a: Int, b: Int, c: Int, d: Int, e: Int):
     ys = sorted([a, b, c, d, e])
     assert ys[0] <= ys[4]
 "#;
@@ -121,14 +117,12 @@ def highest(bids: list[Bid]) -> Bid:
 def smallest_int(xs: list[Int]) -> Int:
     return min(xs)
 
-@check
-def cheapest_is_lowest(bids: list[Bid]):
+test cheapest_is_lowest(bids: list[Bid]):
     assume 1 <= len(bids) <= 3
     winner = cheapest(bids)
     assert all(winner.price <= b.price for b in bids)
 
-@check
-def tie_picks_first(a: Text, b: Text):
+test tie_picks_first(a: Text, b: Text):
     bids = [Bid(vendor=a, price=$100), Bid(vendor=b, price=$100)]
     assert cheapest(bids).vendor == a
     assert highest(bids).vendor == a
@@ -170,12 +164,10 @@ def indexed_sum(xs: list[Int]) -> Int:
 def first_mismatch_index(xs: list[Int], ys: list[Int]) -> Int:
     return next((i for i, d in enumerate([a - b for a, b in zip(xs, ys)]) if d != 0), -1)
 
-@check
-def zip_truncates(a: Int, b: Int, c: Int):
+test zip_truncates(a: Int, b: Int, c: Int):
     assert dot([a, b, c], [2, 3]) == a * 2 + b * 3
 
-@check
-def enumerate_and_next_short_circuit(xs: list[Int]):
+test enumerate_and_next_short_circuit(xs: list[Int]):
     assume len(xs) == 2 and xs[0] == 5 and xs[1] == 0
     # Short-circuiting means `1 / x` is never evaluated on `xs[1] == 0`.
     assert next((10 / x for x in xs if x >= 0), 0.0) == 2
@@ -213,8 +205,7 @@ def pto_balance(events: list[PtoEvent], start: Number) -> Number:
     ordered = sorted(events, key=lambda e: e.day)
     return reduce(lambda acc, e: step(acc, e), ordered, start)
 
-@check
-def balance_stays_within_cap(events: list[PtoEvent], start: Number):
+test balance_stays_within_cap(events: list[PtoEvent], start: Number):
     assume 0 <= start <= CAP and len(events) <= 3
     b = pto_balance(events, start)
     assert 0 <= b <= CAP

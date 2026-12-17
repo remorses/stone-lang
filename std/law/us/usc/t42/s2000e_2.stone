@@ -37,7 +37,6 @@ def unlawful_refusal(e: Employer, basis: Basis, motivating_factor: Bool, necessa
         return False
 
 
-@check
-def race_and_color_have_no_exception(e: Employer, basis: Basis):
+test race_and_color_have_no_exception(e: Employer, basis: Basis):
     assume covered(e) and basis in [RACE, COLOR]
     assert unlawful_refusal(e, basis, True, True)

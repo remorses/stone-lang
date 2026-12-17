@@ -76,8 +76,7 @@ def silence_is_approval(p: PermitProcedure, decision_communicated_on: Optional[D
         return decision_communicated_on is None or decision_communicated_on > decision_deadline(p)
 
 
-@check
-def observations_extend_suspension_by_response_time(p: PermitProcedure):
+test observations_extend_suspension_by_response_time(p: PermitProcedure):
     assume p.preavviso_sent and p.observations_submitted_on_day is not None
     silent = replace(p, observations_submitted_on_day=None)
     assert decision_deadline(p) == decision_deadline(silent) + p.observations_submitted_on_day

@@ -1621,7 +1621,7 @@ pub struct Site {
     /// The function whose body holds the site (the caller, for a precondition): its `@expect`s
     /// accept the site when a property reaches it (docs/spec.md section 9).
     pub owner: Option<FuncId>,
-    /// Also report this site as a standalone finding outside a `@check`.
+    /// Also report this site as a standalone finding outside a property.
     pub report: bool,
     /// Structured values for explaining why this site failed on a witness.
     pub detail: Option<SiteDetail>,
@@ -4766,7 +4766,7 @@ impl<'p> Ctx<'p> {
                 self.axioms.push(axiom);
                 // Items past the length are never read, so any value fits them: when the list is
                 // nonempty, item 0 shows that some value satisfies the invariants. Guarding each item
-                // by `i < len` instead made an `@explore` over a list of records `unknown`.
+                // by `i < len` instead made an `explore` over a list of records `unknown`.
                 let nonempty = self.t.lt(zero, len);
                 let present = self.t.and([*present, nonempty]);
                 let items = (0..self.cfg.list_items).map(|i| child(format!("{name}[{i}]"), elem, present)).collect();

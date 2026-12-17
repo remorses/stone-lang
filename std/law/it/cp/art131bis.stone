@@ -70,8 +70,7 @@ def eligible_for_131bis(o: OffenseForTenuita) -> Bool:
         return False
 
 
-@check
-def post_cartabia_monotonic_in_minimum(a: OffenseForTenuita, b: OffenseForTenuita):
+test post_cartabia_monotonic_in_minimum(a: OffenseForTenuita, b: OffenseForTenuita):
     assume today() >= date(2022, 12, 30)
     assume not a.fine_only and not b.fine_only
     assume not a.sports_event_offense and not b.sports_event_offense

@@ -45,8 +45,7 @@ def receives_allocation(j: Jurisdiction) -> Bool:
 
 
 @expect("check-failed", "42 U.S.C. 12747(b)(3) keeps $500,000 before July 11, 2026: $0 gets an allocation, $500,000 does not (lean-us-law gap)")
-@check
-def larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
+test larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
     """Two jurisdictions alike except for the amount: the one with more need keeps its allocation."""
     assume FY2026 <= a.allocated_on
     assume $0 <= a.formula_amount <= b.formula_amount
@@ -54,8 +53,7 @@ def larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
     assert not receives_allocation(a) or receives_allocation(b)
 
 
-@check
-def participating_always_receives_after_amendment(j: Jurisdiction):
+test participating_always_receives_after_amendment(j: Jurisdiction):
     """From July 11, 2026 every participating jurisdiction (not a lapsed consortium) is covered."""
     assume AMENDMENT_DAY <= j.allocated_on
     assume j.formula_amount >= $0
@@ -64,8 +62,7 @@ def participating_always_receives_after_amendment(j: Jurisdiction):
 
 
 @expect("check-failed", "Before July 11, 2026 the $750,000 threshold does not apply, so a participating jurisdiction at $500,000 gets nothing (lean-us-law gap)")
-@check
-def participating_always_receives_before_amendment(j: Jurisdiction):
+test participating_always_receives_before_amendment(j: Jurisdiction):
     """The same property before July 11, 2026: it fails between $500,000 and $750,000."""
     assume FY2026 <= j.allocated_on < AMENDMENT_DAY
     assume j.formula_amount >= $0

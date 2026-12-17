@@ -69,7 +69,7 @@ The same shape appears for the TFR fund (yearly revaluation), the escrow example
 balance = fold(pto_step(o, acc, e) for e in events, start=0)
 ```
 
-**Workaround**: recursion on a month index, plus a separate `@check` on the step (`pto_never_above_cap`, proved).
+**Workaround**: recursion on a month index, plus a separate `test` on the step (`pto_never_above_cap`, proved).
 
 ## 3. Obligations have no lifecycle
 

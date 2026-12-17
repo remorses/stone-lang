@@ -100,16 +100,14 @@ def standard_deduction(f: Filer, year: Int) -> Money:
         return $0
 
 
-@check
-def never_below_dependent_floor(f: Filer):
+test never_below_dependent_floor(f: Filer):
     """Anyone who may take it gets at least $1,350 (the 2025 (c)(5)(A) floor)."""
     assume f.earned_income >= $0
     assume not f.nonresident_alien and not (f.filing == MARRIED_SEPARATE and f.spouse_itemizes)
     assert standard_deduction(f, 2025) >= $1_350
 
 
-@check
-def joint_is_twice_single(f: Filer, g: Filer):
+test joint_is_twice_single(f: Filer, g: Filer):
     """(c)(2)(A): a couple filing jointly gets twice the single basic amount."""
     assume f.filing == JOINT and g.filing == SINGLE
     assume not f.dependent_of_another and not g.dependent_of_another

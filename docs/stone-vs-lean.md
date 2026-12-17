@@ -15,7 +15,7 @@ description: What Stone gives a law drafter compared with plain Lean 4, shown on
 | Finding a conflict between two paragraphs | you must suspect it and write a theorem | automatic for every rule group, with a witness |
 | Finding a gap (no paragraph applies) | you model `Option` by hand, suspect it, prove it | automatic, with a witness |
 | Dead rules, missing facts, division by zero | not checked unless you write theorems | automatic |
-| Properties ("separate never beats joint") | theorem + proof (tactics, `omega`, `decide`) | `@check` + `assert`; the solver proves it or prints a counterexample |
+| Properties ("separate never beats joint") | theorem + proof (tactics, `omega`, `decide`) | `test` + `assert`; the solver proves it or prints a counterexample |
 | Money, percent, dates | `Rat`/`Int` by hand, no units, dates by hand | `$40_000`, `24%`, `date(2025, 4, 15)`, `add_months`; unit errors are type errors |
 | Amendments by another law | edit the function or wire it by hand | `@amends(ires_rate)` in the amending law's file |
 | Running a case | `#eval`, no explanation | `stone run`: the outcome plus the rules that decided it, with quotes |
@@ -109,7 +109,7 @@ In plain Lean each line of that table is a theorem someone had to think of first
 
 ## 4. Where Lean is still better (honestly)
 
-- **Trust.** A Lean proof is checked by a small kernel. A Stone "proved" trusts Z3 and our compiler, which is not verified. Bugs are possible: one pack found that a `@check` was reported proved when the function it calls had a conflict (being fixed).
+- **Trust.** A Lean proof is checked by a small kernel. A Stone "proved" trusts Z3 and our compiler, which is not verified. Bugs are possible: one pack found that a `test` was reported proved when the function it calls had a conflict (being fixed).
 - **Unbounded reasoning.** Stone models lists up to 3 items and unrolls recursion 8 times; beyond that it says `unknown`. Lean proves facts for every list length and every year by induction.
 - **Hard arithmetic.** Z3 times out on some `floor` and date formulas (a handful of ~560 queries in our packs). Lean with `omega`, `decide` and Mathlib can push through with a human.
 - **Libraries and ecosystem.** Mathlib, 10 years of tooling, a large community.
@@ -129,8 +129,8 @@ Ranked by how often the packs hit them. Each reuses an existing keyword, operato
 | 3 | 13-field records rebuilt by hand to change one field | `replace(t, magi=$1)` | one builtin |
 | 4 | Bracket tables written as one rule per row | **comptime rule loops**: `for b in BRACKETS: rule b.cite if b.low <= x < b.high: return b.rate` at the top of a rule group; unrolled at build time into ordinary rules, each with its own cite | none (a `for` over a constant) |
 | 5 | Witnesses like `$2708722/255`, amounts with fractions of a cent | Money inputs are whole cents; `floor(x, 2)` and `round(x, 2)` truncate to cents | none |
-| 6 | "What is the worst marginal rate?" found by editing a bound by hand | **`@explore`**: a function that returns a number; `stone check` reports its minimum and maximum with witnesses (Z3 Optimize) | one decorator |
-| 7 | A `@check` proved while a called function fails | soundness fix: errors of callees under the check's assumptions fail the check | none |
+| 6 | "What is the worst marginal rate?" found by editing a bound by hand | **`explore`**: a function that returns a number; `stone check` reports its minimum and maximum with witnesses (Z3 Optimize) | one decorator |
+| 7 | A `test` proved while a called function fails | soundness fix: errors of callees under the check's assumptions fail the check | none |
 | 8 | Missing `in` for enums and lists | `filing in [JOINT, SURVIVING]` | existing operator |
 | 9 | Witness shows `$` in euro laws, eval prints `26900` | one value formatter with the module's currency everywhere | none |
 | 10 | `stone check file` solves every file under the root | analyze only the named files and what they call | none |

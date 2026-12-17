@@ -105,8 +105,7 @@ def oltre_comporto(eventi: list[Malattia], k: Int) -> Bool:
     return giorni_prima(eventi, k) + eventi[k].giorni > COMPORTO
 
 
-@check
-def never_more_than_full_pay(base: Money, j: Int, carenza: Percent, prima: Int):
+test never_more_than_full_pay(base: Money, j: Int, carenza: Percent, prima: Int):
     """INPS and employer together never pay more than the daily pay, nor less than nothing."""
     assume base >= €0 and j >= 1 and prima >= 0 and 0% <= carenza <= 100%
     q = giorno(base, j, carenza, prima)
@@ -114,7 +113,6 @@ def never_more_than_full_pay(base: Money, j: Int, carenza: Percent, prima: Int):
     assert q.inps + q.datore <= base
 
 
-@check
-def employer_pays_whole_carenza_of_first_event(base: Money, prima: Int):
+test employer_pays_whole_carenza_of_first_event(base: Money, prima: Int):
     assume base >= €0 and prima >= 0 and prima + 3 <= COMPORTO
     assert giorno(base, 1, 100%, prima).datore == base

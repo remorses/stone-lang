@@ -1,48 +1,18 @@
 ---
 $schema: https://holocron.so/frontmatter.json
-title: "Decorators: @check, @explore, @amends, @in_force, @repeals"
-sidebarTitle: Decorators
-description: "Complete Stone v0.2 reference for all five decorators — @check, @explore, @amends, @in_force, and @repeals — with signatures and rules."
+title: "Decorators for laws and verification"
+sidebarTitle: "Decorators"
+description: "Apply amendments, dates, repeals, state invariants and expected findings to Stone declarations."
 icon: "lucide:at-sign"
 prompt: |
-  Write the Decorators reference for Stone v0.2 from @/docs/spec.md sections 2, 5, 9, and 10,
-  and @/src/typeck.rs. Document @check, @explore, @amends (including multi-target and dated),
-  @in_force(since=, until=), and @repeals(target).
+  Explain the five decorators in @/docs/spec.md and @/src/typeck.rs, with examples of valid targets.
 ---
 
-Stone v0.2 has **five built-in decorators**: **`@check`**, **`@explore`**, **`@amends`**, **`@in_force`**, and **`@repeals`**. Any other decorator name is a compile-time `[name]` error.
+Use **[named tests](../guides/checks.mdx)** for properties and **[explore](../guides/explore.mdx)** for bounds. These declarations replace the old verification decorators.
 
-## `@check`
+## `@expect(kind, reason)`
 
-Marks a top-level function as a **formal property** verified by Z3 during `stone check`.
-
-```stone
-@check
-def rate_is_bounded(c: Company):
-    assume c.net_income >= €0
-    assert 24% <= tax_rate(c) <= 27.5%
-```
-
-- **Arguments** — None (`@check(...)` is a `[syntax]` error).
-- **Signature** — Zero or more typed parameters, **no return type** (`-> ...` is a `[type]` error).
-- **Body** — Local bindings, `if`/`elif`/`else`, `match`, `assume`, `assert`, `pass`. No `return` (`[return]`) and no `rule` (`[rule]`).
-- **Verification** — Fails if any input satisfies all `assume`s and either breaks an `assert` or triggers a reachable runtime error (including callee conflicts, gaps, preconditions, invariants, or errors inside an `assume`). Proved checks print `proved: <name>`.
-- **Callable?** — No. Cannot be called or amended.
-
-## `@explore`
-
-Asks Z3 Optimize for the **global minimum and maximum** of a returned value, printing witnesses for finite optima and `unbounded` for unbounded linear directions.
-
-```stone
-@explore
-def increase_range(l: Lease):
-    return max_increase(l)
-```
-
-- **Arguments** — None.
-- **Return type** — Must evaluate to `Int`, `Number`, `Money`, `Percent`, or `Date`. You may omit `-> Type` when the function ends in `return expr` (recursive functions need an explicit return type).
-- **Domain** — `assume` statements and class invariants restrict the explored inputs; bounds cover inputs for which the function returns without runtime error.
-- **Callable?** — No. Cannot be called or amended.
+Put **`@expect`** above the declaration that owns a finding. For example, put `@expect("check-failed", "reason")` above a named property. Explain the reason in the source. An unused expectation fails a full check. See [Checking](../guides/checking.mdx).
 
 ## `@amends(target, ...)`
 
@@ -56,7 +26,7 @@ def statutory_floor(agreed: Money) -> Money:
 ```
 
 - **Arguments** — One or more positional function references (imported names or qualified module paths like `statute.base.debt_limit`).
-- **Valid targets** — Every target must be a regular function containing a rule group (not a plain function, `@check`, `@explore`, or another `@amends`).
+- **Valid targets** — Every target must be a function with a rule group and an explicit result type. Properties, invariants and amendments cannot be targets.
 - **Signature match** — Parameter types (in order) and return type must match **every** target. Parameters are bound by position.
 - **Body constraint** — Rule group only (including optional comptime `for` rule loops).
 - **Priority resolution** — `beats` cites are resolved independently inside each target's merged rule group.

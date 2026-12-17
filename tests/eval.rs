@@ -583,7 +583,7 @@ fn index_assert_and_assume_errors() {
     let xs1 = at(ex(ExprKind::Index { base: Box::new(xs), index: Box::new(int(1)) }, Type::Int), 11);
     let lookup = at(ex(ExprKind::Index { base: Box::new(d), index: Box::new(xs1) }, Type::Money), 22);
     let f = p.func("f", vec![("xs", list_ty(Type::Int)), ("d", dict_ty(Type::Int, Type::Money))], 2, Type::Money, vec![ret(lookup)]);
-    // @check def c(x: Int): assume x > 0; assert x < 10
+    // test c(x: Int): assume x > 0; assert x < 10
     let x = || local(0, Type::Int);
     let check = p.func(
         "c",

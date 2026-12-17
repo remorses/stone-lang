@@ -79,16 +79,14 @@ def salt_deduction(t: Taxpayer, year: Int) -> Money:
     assume year >= 2018
     return min(max(t.salt_paid, $0), salt_cap(t, year))
 
-@check
-def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
+test separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     assume a.filing == MARRIED_SEPARATE and b.filing == MARRIED_SEPARATE
     assume 2025 <= year <= 2029
     assume a.magi >= $0 and b.magi >= $0
     joint = Taxpayer(filing=JOINT, magi=a.magi + b.magi, salt_paid=a.salt_paid + b.salt_paid)
     assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
 
-@check
-def cap_floor(t: Taxpayer, year: Int):
+test cap_floor(t: Taxpayer, year: Int):
     assume year >= 2025
     assert salt_cap(t, year) >= half_if_separate(t, $10_000)
 ```

@@ -109,14 +109,12 @@ def substitute_tax(b: Business) -> Optional[Money]:
     return None
 
 
-@check
-def never_above_revenue(b: Business):
+test never_above_revenue(b: Business):
     assume realistic(b)
     assert taxable(b) <= 86% * revenue(b)
 
 
-@check
-def over_100k_is_out(b: Business):
+test over_100k_is_out(b: Business):
     assume realistic(b)
     assume revenue(b) > €100_000
     assert substitute_tax(b) == None

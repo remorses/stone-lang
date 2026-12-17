@@ -26,8 +26,7 @@ def tfr_dopo_un_anno(fondo: Money, istat: Percent, retribuzione_annua: Money) ->
     return fondo + fondo * tasso_rivalutazione(istat) + tfr_quota(retribuzione_annua)
 
 
-@check
-def tfr_never_shrinks(fondo: Money, istat: Percent, r: Money):
+test tfr_never_shrinks(fondo: Money, istat: Percent, r: Money):
     """With prices not falling more than 2% a year, the fund never shrinks."""
     assume fondo >= €0 and r >= €0 and istat >= -2%
     assert tfr_dopo_un_anno(fondo, istat, r) >= fondo

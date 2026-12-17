@@ -26,8 +26,7 @@ def definition(letter: Text) -> Definition:
 
 
 @expect("check-failed", "§3(L) points to Division in §2(D), not Emergency in §2(E).")
-@check
-def refusal_exception_resolves(requested_hours: Int):
+test refusal_exception_resolves(requested_hours: Int):
     assume 0 <= requested_hours <= 168
     if requested_hours > 72:
         assert definition("D") == Definition.EMERGENCY

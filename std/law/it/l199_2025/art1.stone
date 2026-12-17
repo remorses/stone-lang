@@ -23,8 +23,7 @@ def saving(income: Money) -> Money:
     return gross_tax(2025, income) - gross_tax(2026, income)
 
 
-@check
-def saving_is_440_above_50000(x: Money):
+test saving_is_440_above_50000(x: Money):
     """The cut saves 2% of the €22,000 band: €440 for every income above €50,000."""
     assume x >= €50_000
     assert saving(x) == €440

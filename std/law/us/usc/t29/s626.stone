@@ -82,8 +82,7 @@ def passes_screen(d: ReleaseDefects) -> Bool:
                 or d.too_little_time or d.invalid_revocation or d.missing_disclosures or d.eeoc_interference)
 
 
-@check
-def group_form_covers_individual_minimums(r: Release):
+test group_form_covers_individual_minimums(r: Release):
     """Hold readability and all other facts fixed. This does not decide actual consent."""
     assume passes_screen(release_defects(r, True))
     assert passes_screen(release_defects(r, False))

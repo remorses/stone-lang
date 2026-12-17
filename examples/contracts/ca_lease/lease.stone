@@ -135,6 +135,5 @@ def deduction(l: Lease, d: Deduction) -> Money:
         return d.amount
 
 
-@check
-def late_fee_within_cap(l: Lease, days_late: Int):
+test late_fee_within_cap(l: Lease, days_late: Int):
     assert late_fee(l, days_late) <= l.late_cap

@@ -41,13 +41,11 @@ def prova(c: Contratto) -> Durata:
         "Le clausole difformi dei contratti individuali [...] sono sostituite di diritto da quelle del contratto collettivo"
         return prova_massima(c.livello)
 
-@check
-def pay_never_below_ccnl_minimum(c: Contratto, d: Date):
+test pay_never_below_ccnl_minimum(c: Contratto, d: Date):
     assume realistic(c) and c.assunzione <= d
     assert retribuzione(c, d) >= minimo(c.livello, d) + importo_scatto(c.livello) * scatti(c.assunzione, d)
 
-@check
-def trial_never_longer_than_ccnl(c: Contratto):
+test trial_never_longer_than_ccnl(c: Contratto):
     assume c.prova.unit == prova_massima(c.livello).unit
     assert prova(c).amount <= prova_massima(c.livello).amount
 ```
@@ -116,7 +114,7 @@ The same file also computes 13th and 14th monthly salaries (`tredicesima`, `quat
 
 ## Checking properties
 
-`assunzione.stone` defines three `@check` properties verifying that:
+`assunzione.stone` defines three properties verifying that:
 
 - **`pay_never_below_ccnl_minimum`** — monthly pay on any valid date is at least the CCNL minimum plus seniority steps.
 - **`trial_never_longer_than_ccnl`** — the enforceable trial period never exceeds `prova_massima` for the employee's level.

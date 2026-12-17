@@ -189,14 +189,12 @@ def duties(s: Subscription, on: Date) -> list[Optional[Norm]]:
     return [pay(s, on), suspension(s, on), sla_exit if may_terminate_for_sla(s) else None]
 
 
-@check
-def suspension_only_against_a_breach(s: Subscription, on: Date):
+test suspension_only_against_a_breach(s: Subscription, on: Date):
     """Whenever the provider may suspend, the customer is in breach."""
     assume len(s.invoices) <= 3
     assert not may_suspend(s, on) or customer_in_breach(s, on)
 
 
 @expect("check-failed", "A suspension before an invoice is 30 days past due is a provider breach while the unpaid invoice is a customer breach: both parties are in breach, and art. 1460 c.c. leaves the excuse to a court.")
-@check
-def never_both_in_breach(s: Subscription, on: Date):
+test never_both_in_breach(s: Subscription, on: Date):
     assert not (customer_in_breach(s, on) and provider_in_breach(s, on))

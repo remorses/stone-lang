@@ -175,8 +175,7 @@ def power(f: Number, n: Int) -> Number:
         return 1
     return power(f, n - 1) * f
 
-@check
-def grows(n: Int):
+test grows(n: Int):
     assume 0 <= n <= 9
     assert power(2, n) >= 1
 ```

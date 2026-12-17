@@ -80,8 +80,7 @@ def review(a: Agreement, group: Bool, served: Number) -> Review:
                   arbitration=arbitration_defects(a.arbitration), release=release_defects(a.release, group))
 
 
-@check
-def manager_terms_pass(group: Bool, served: Number):
+test manager_terms_pass(group: Bool, served: Number):
     assume 2025 <= year(today()) <= 2027 and 0 <= served <= 1
     d = review(agreement(group), group, served)
     assert not d.federal_overtime_exclusion_invalid and not d.california_salary_floor_failed
@@ -91,21 +90,18 @@ def manager_terms_pass(group: Bool, served: Number):
 
 
 @expect("check-failed", "An individual form gives only 21 days. A group termination program requires 45 under §626(f)(1)(F)(ii).")
-@check
-def reuse_individual_form(group: Bool):
+test reuse_individual_form(group: Bool):
     assert not release_defects(separation_form(False), group).too_little_time
 
 
-@explore
-def qualifying_salary(salary: Money) -> Money:
+explore qualifying_salary(salary: Money) -> Money:
     """Search fixed salaries under both laws for this executive. Pass --at to fix the year."""
     assume 2025 <= year(today()) <= 2027
     assume exempt(federal_job(replace(agreement(False), annual_compensation=salary))) and salary >= exempt_salary_floor(year(today()))
     return salary
 
 
-@check
-def narrow_bans_are_still_void(months: Int):
+test narrow_bans_are_still_void(months: Int):
     assume months > 0 and 2025 <= year(today()) <= 2027
     offer = replace(agreement(False), former_client_ban_months=months)
     assert review(offer, False, 1).void_restraint

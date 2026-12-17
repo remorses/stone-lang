@@ -18,15 +18,13 @@ def comma_3(year: Int) -> Percent:
         return 33%
 
 
-@check
-def brackets_rise(year: Int):
+test brackets_rise(year: Int):
     """Each bracket's rate is above the one before, in every year."""
     assume in_scope(year)
     assert rate_a(year) < rate_b(year) < rate_c(year)
 
 
-@check
-def cut_never_raises_tax(x: Money):
+test cut_never_raises_tax(x: Money):
     """The 2026 amendment never makes anyone pay more than in 2025, and saves at most €440."""
     assume x >= €0
     assert gross_tax(2026, x) <= gross_tax(2025, x)

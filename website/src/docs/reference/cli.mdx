@@ -41,7 +41,7 @@ stone run <file.stone> <function> [--input facts.json] [--root dir] [--trace] [-
 | `--input <path>`    | `{}` (empty object)     | Path to a JSON file mapping each parameter name to its value                                                                                                                                 |
 | `--root <dir>`      | `.` (current directory) | Root directory for module paths (`a/b.stone` → `a.b`). Compiles the entry closure: requested file, its imports, and any `@amends`/`@repeals` targeting included modules (plus their imports) |
 | `--trace`           | off                     | Print every evaluated rule group (with call arguments, active `@in_force` window, applicable cites, winning cites, quotes, and grouping counts for identical calls) to **stderr**            |
-| `--at <YYYY-MM-DD>` | current UTC date        | Date of application returned by `today()` and used to select `@in_force` versions and evaluate `@repeals`; must be in `1900-01-01..=2199-12-31`                                             |
+| `--at <YYYY-MM-DD>` | current UTC date        | Date of application returned by `today()` and used to select `@in_force` versions and evaluate `@repeals`; must be in `1900-01-01..=2199-12-31`                                              |
 
 ### Output streams
 
@@ -67,7 +67,7 @@ Because `--trace` prints to **stderr** and JSON prints to **stdout**, you can pi
 
 ## `stone check`
 
-Verify rule groups, runtime error reachability, preconditions, class invariants, temporal validity, `@check` properties, and `@explore` extrema. **Z3** is built into Stone.
+Verify rule groups, runtime error reachability, preconditions, class invariants, temporal validity, properties, and `explore` extrema. **Z3** is built into Stone.
 
 ```bash
 stone check <file.stone|dir>... [--root dir] [--timeout ms] [--rlimit n] [--dump-smt dir] [--at YYYY-MM-DD]
@@ -77,21 +77,21 @@ stone check --merge <result.json>... [--json file]
 
 ### Arguments and flags
 
-| Flag / Arg          | Default                 | Description                                                                                                                    |
-| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `<file.stone>...`   | required (1+)           | One or more `.stone` files to analyze (only definitions in these named files are analyzed; callees are encoded only as needed). A directory stands for every `.stone` file in it |
-| `--root <dir>`      | `.` (current directory) | Module root; compiles only the entry closure (errors in unrelated modules under `--root` do not stop the check)                |
-| `--timeout <ms>`    | `30000` (30 seconds)    | Wall-clock safety limit per query. `0` disables it.                                                                            |
-| `--rlimit <n>`      | `40000000`              | Z3 work units per query, independent of machine speed. `0` disables it.                                                        |
-| `--dump-smt <dir>`  | not set                 | Save generated SMT-LIB scripts to a directory. The scripts include the timeout, but not the work limit.                        |
-| `--at <YYYY-MM-DD>` | any day in `1900..2199` | Pin `today()` to a single date instead of checking across all dates from `1900-01-01` to `2199-12-31`                          |
-| `--cache <dir>`     | `$XDG_CACHE_HOME/stone`, else `~/.cache/stone` | Directory of cached solver answers                                                                      |
-| `--no-cache`        | off                     | Always run Z3                                                                                                                  |
-| `--shard <i/n>`     | not set                 | Solve only shard `i` of `n` (0-based). Whole functions and checks, split by a hash of their name                               |
-| `--timings <file>`  | not set                 | A `--json` result of an earlier run: balance `--shard` by the work of each function. Ignored if the file does not exist        |
-| `--json <file>`     | not set                 | Write the result: versions, options, findings, solver answers and work per function                                            |
-| `--merge`           | off                     | The arguments are `--json` results of every shard; print the report of one unsharded run                                       |
-| `--profile`         | off                     | Record phases, files, functions and solver queries as spans in the local Strada project `local-stone`, then print the trace to open (see [Profiling](#profiling)). Also on `run` and `test` |
+| Flag / Arg          | Default                                        | Description                                                                                                                                                                                 |
+| ------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<file.stone>...`   | required (1+)                                  | One or more `.stone` files to analyze (only definitions in these named files are analyzed; callees are encoded only as needed). A directory stands for every `.stone` file in it            |
+| `--root <dir>`      | `.` (current directory)                        | Module root; compiles only the entry closure (errors in unrelated modules under `--root` do not stop the check)                                                                             |
+| `--timeout <ms>`    | `30000` (30 seconds)                           | Wall-clock safety limit per query. `0` disables it.                                                                                                                                         |
+| `--rlimit <n>`      | `40000000`                                     | Z3 work units per query, independent of machine speed. `0` disables it.                                                                                                                     |
+| `--dump-smt <dir>`  | not set                                        | Save generated SMT-LIB scripts to a directory. The scripts include the timeout, but not the work limit.                                                                                     |
+| `--at <YYYY-MM-DD>` | any day in `1900..2199`                        | Pin `today()` to a single date instead of checking across all dates from `1900-01-01` to `2199-12-31`                                                                                       |
+| `--cache <dir>`     | `$XDG_CACHE_HOME/stone`, else `~/.cache/stone` | Directory of cached solver answers                                                                                                                                                          |
+| `--no-cache`        | off                                            | Always run Z3                                                                                                                                                                               |
+| `--shard <i/n>`     | not set                                        | Solve only shard `i` of `n` (0-based). Whole functions and checks, split by a hash of their name                                                                                            |
+| `--timings <file>`  | not set                                        | A `--json` result of an earlier run: balance `--shard` by the work of each function. Ignored if the file does not exist                                                                     |
+| `--json <file>`     | not set                                        | Write the result: versions, options, findings, solver answers and work per function                                                                                                         |
+| `--merge`           | off                                            | The arguments are `--json` results of every shard; print the report of one unsharded run                                                                                                    |
+| `--profile`         | off                                            | Record phases, files, functions and solver queries as spans in the local Strada project `local-stone`, then print the trace to open (see [Profiling](#profiling)). Also on `run` and `test` |
 
 ### Output format
 
@@ -99,8 +99,8 @@ stone check --merge <result.json>... [--json file]
 
 1. All Error and Warning diagnostics in the named files: findings without a matching `@expect`, and unused `@expect`s.
 2. One ``expected <kind> in `<function>` (<file>:<line>): <reason>`` line for each accepted finding.
-3. One `proved: <name>` line for each proved `@check` function.
-4. One `explore <func> minimum/maximum: ...` line for each `@explore` query.
+3. One `proved: <name>` line for each proved property.
+4. One `explore <func> minimum/maximum: ...` line for each `explore` query.
 5. The summary line, with the expected and unexpected findings:
 
 ```text
@@ -117,7 +117,7 @@ explore increase.unbounded_rent maximum: explored: unbounded
 stone test [file.stone...] [--root dir] [--filter text]
 ```
 
-Runs the `test` blocks of the named files (default: every `.stone` file under `--root`) and prints one `PASS` or `FAIL` line per test, then `N passed, M failed`. It exits with `1` when a test fails. Expected outputs of a law live in `test` blocks; expected findings live in `@expect` decorators, checked by `stone check`.
+Runs the **quoted cases**, including generated rows, of the named files (default: every `.stone` file under `--root`) and prints one `PASS` or `FAIL` line per test, then `N passed, M failed`. It exits with `1` when a test fails. Expected outputs of a law live in `test` blocks; expected findings live in `@expect` decorators, checked by `stone check`.
 
 ## Answer cache
 
@@ -219,8 +219,8 @@ strada traces stats -p local-stone --root stone --since 1h
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                           |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success (`stone run` returned a value; `stone check` proved every `@check` and every failed or unknown finding has a matching `@expect`; `[spent-amendment]` warnings and `@explore` results exit `0`) |
-| `1`  | Compile error, runtime error, bad JSON input, a finding without `@expect` or an unused `@expect` in `stone check`, or `--merge` results that do not fit together                                 |
-| `2`  | Invalid CLI usage, bad `--at` date, or unknown option (`-h` / `--help` exits `2`)                                                                                                                 |
+| Code | Meaning                                                                                                                                                                                                         |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success (`stone run` returned a value; `stone check` proved every unexcused property and every failed or unknown finding has a matching `@expect`; `[spent-amendment]` warnings and `explore` results exit `0`) |
+| `1`  | Compile error, runtime error, bad JSON input, a finding without `@expect` or an unused `@expect` in `stone check`, or `--merge` results that do not fit together                                                |
+| `2`  | Invalid CLI usage, bad `--at` date, or unknown option (`-h` / `--help` exits `2`)                                                                                                                               |

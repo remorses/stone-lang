@@ -65,8 +65,7 @@ def ex_officio_art646(m: Misappropriation) -> Bool:
         return False
 
 
-@check
-def deposito_necessario_with_incapable_victim_is_ex_officio(m: Misappropriation):
+test deposito_necessario_with_incapable_victim_is_ex_officio(m: Misappropriation):
     assume m.deposito_necessario and m.victim_incapable
     assert ex_officio_art646(m)
 

@@ -89,8 +89,7 @@ def enhanced_fine(d: DuiFact) -> FineRange:
         return FineRange(min_fine=acc_min, max_fine=acc_max, is_criminal=b.is_criminal)
 
 
-@check
-def higher_bac_never_lowers_fine(a: DuiFact, b: DuiFact):
+test higher_bac_never_lowers_fine(a: DuiFact, b: DuiFact):
     assume a.category == b.category
     assume a.caused_accident == b.caused_accident
     assume a.at_night == b.at_night
@@ -99,8 +98,7 @@ def higher_bac_never_lowers_fine(a: DuiFact, b: DuiFact):
     assert enhanced_fine(a).max_fine <= enhanced_fine(b).max_fine
 
 
-@check
-def night_increase_starts_above_080(d: DuiFact):
+test night_increase_starts_above_080(d: DuiFact):
     assume d.category == DriverCategory.ORDINARY and not d.caused_accident
     day = enhanced_fine(replace(d, at_night=False))
     night = enhanced_fine(replace(d, at_night=True))

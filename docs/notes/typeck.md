@@ -15,7 +15,7 @@ Facts about the IR that `typeck` guarantees, plus small proposals. No change to 
 - `Rule::beats` never contains the rule's own index (two rules with the same cite do not beat themselves).
 - `else` rules have `cond: None`, `is_else: true`, and no `beats`. At most one per group (after amendments).
 - Amendments: their rules are appended to the target's group, with locals renamed (parameters by position, other locals appended to the target's `locals`). The amendment `Func` keeps `is_amendment: true` and an **empty body**; skip it in analysis.
-- `Stmt::Assume` appears anywhere in `@check` functions, and only before any other statement in other functions (preconditions).
+- `Stmt::Assume` appears anywhere in properties, and only before any other statement in other functions (preconditions).
 - `Type::Error` and the placeholder expression `Lit::Bool(false)` typed `Error` only exist when diagnostics have errors.
 
 ## Proposals

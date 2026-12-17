@@ -116,19 +116,16 @@ def quota_rol(hire: Date, mese: Date) -> Percent:
         return 50%
 
 
-@check
-def dimissioni_never_longer(l: Level, f: Fascia):
+test dimissioni_never_longer(l: Level, f: Fascia):
     """The worker who resigns never owes more notice than the employer who dismisses."""
     assert preavviso_dimissioni(l, f) <= preavviso_licenziamento(l, f)
 
 
-@check
-def notice_grows_with_seniority(l: Level, hire: Date, a: Date, b: Date):
+test notice_grows_with_seniority(l: Level, hire: Date, a: Date, b: Date):
     assume a <= b
     assert preavviso_licenziamento(l, fascia(hire, a)) <= preavviso_licenziamento(l, fascia(hire, b))
     assert preavviso_dimissioni(l, fascia(hire, a)) <= preavviso_dimissioni(l, fascia(hire, b))
 
 
-@check
-def notice_starts_within_16_days(given: Date):
+test notice_starts_within_16_days(given: Date):
     assert given <= decorrenza_preavviso(given) <= given + 16

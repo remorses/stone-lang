@@ -39,7 +39,6 @@ def integrative(w: Worker) -> Money:
         return €0
 
 
-@check
-def at_most_1200(w: Worker):
+test at_most_1200(w: Worker):
     assume realistic(w)
     assert €0 <= integrative(w) <= €1_200

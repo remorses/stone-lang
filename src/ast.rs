@@ -21,6 +21,7 @@ pub enum Item {
     Assert(Box<Stmt>),
     Func(FuncDef),
     Test(TestDef),
+    TestLoop(TestLoop),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,12 +85,23 @@ pub struct ConstDef {
     pub span: Span,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuncKind {
+    /// `def name(...):`
+    Def,
+    /// `test name(...):`
+    Property,
+    /// `explore name(...):`
+    Explore,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuncDef {
+    pub kind: FuncKind,
     pub decorators: Vec<Decorator>,
     pub name: Ident,
     pub params: Vec<Param>,
-    /// `None` when there is no `-> Type` (only for `@check` functions).
+    /// `None` when there is no `-> Type` (`test` properties, `@invariant` or inferred `explore`).
     pub ret: Option<TypeExpr>,
     pub doc: Option<String>,
     pub body: Vec<Stmt>,
@@ -106,7 +118,37 @@ pub struct TestDef {
     pub span: Span,
 }
 
-/// `@check`, `@amends(target)` or `@expect(kind, reason)`.
+/// Top-level `for x in xs:` or `for a, b in [(...), ...]:` generating concrete `test` blocks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestLoop {
+    pub vars: Vec<Ident>,
+    pub iter: TestLoopIter,
+    pub tests: Vec<TestDef>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TestLoopIter {
+    Expr(Expr),
+    Tuples { rows: Vec<TupleRow>, span: Span },
+}
+
+impl TestLoopIter {
+    pub fn span(&self) -> Span {
+        match self {
+            TestLoopIter::Expr(e) => e.span,
+            TestLoopIter::Tuples { span, .. } => *span,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TupleRow {
+    pub items: Vec<Expr>,
+    pub span: Span,
+}
+
+/// `@amends(target)`, `@in_force(...)`, `@repeals(target)`, `@invariant(...)` or `@expect(kind, reason)`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decorator {
     pub name: Ident,

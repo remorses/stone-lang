@@ -18,7 +18,7 @@ Proposals for files I do not own, and facts other phases should know.
    label. analysis.rs sets label texts itself for now.
 2. **ir.rs / typeck**: `RuleGroup::span` should cover the whole group (first `rule` to the end of the
    last body); conflict and gap diagnostics point at it.
-3. **ir.rs**: preconditions are leading `Stmt::Assume`s. I treat every `assume` in a non-`@check`
+3. **ir.rs**: preconditions are leading `Stmt::Assume`s. I treat every `assume` in a non-`test`
    function as a precondition, wherever it is. A `Func::preconditions: Vec<Expr>` (or a typeck
    error for a non-leading `assume`) would make the rule explicit.
 4. **ir.rs**: the currency symbol is not in the IR, so witnesses always print `$`. Add

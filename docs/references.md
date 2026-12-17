@@ -347,7 +347,7 @@ Mapping to Stone:
 | `verify_never_errors` | "rule never overflows / divides by 0 / reads missing" |
 | `verify_matches_disjoint(r1,r2)` | rule conflict: SAT means a case where both fire |
 | `verify_always_matches`, `verify_always_allows` | gap check: negate "some rule fires" and look for SAT |
-| `@check` property | `phi(term)` over the decision term, assert `not(phi)`; SAT gives the counterexample |
+| `test` property | `phi(term)` over the decision term, assert `not(phi)`; SAT gives the counterexample |
 | `Decision::Unknown` | report "unknown" (timeout), never "ok" |
 
 Also `symccopt/` is an optimized variant that precompiles policies once (`compiled_policies.rs`) and reuses them across queries. Not needed for v1.
@@ -556,7 +556,7 @@ For Stone:
 - `def` vs `fn` was retired by an accepted proposal (`$MOD/Mojo/proposals/fn-to-def-migration.md`, 23 Feb 2026): `fn` goes away, `def` becomes non-raising, `def raises` is the raising form. Stdlib already uses `def` everywhere (for example `$MOD/Mojo/stdlib/std/collections/optional.mojo`: `def __init__(out self)`). For Stone: one keyword `def`, and effects/partiality are marked explicitly in the signature.
 - `struct` is a nominal value type with generic params in square brackets and trait list in parens: `struct Optional[T: AnyType](...)`, `struct EmptyOptionalError[T: AnyType](...)`. Methods are plain `def` inside. Copy: `[T: Trait]` generics, structs for records.
 - `var` declares a mutable binding with a scope: `var a = Optional(1)`, `var b = Optional[Int](None)`. Design doc: `$MOD/Mojo/proposals/variable-bindings.md` (Python has no declarations or block scopes; Mojo adds them). Stone laws are mostly pure, so it can skip `var` and keep immutable `x = expr` or `let`.
-- Argument conventions are written before the name: `out self`, `mut writer`, and `raises` after the parameter list (`def foo(x: Int) raises -> Int`). Typed raises is also proposed (`proposals/typed-raises.md`). Useful idea for Stone: show partiality in the type or signature (for example `def f(x: int) -> int` can fail on overflow, checked by SMT with `@check`).
+- Argument conventions are written before the name: `out self`, `mut writer`, and `raises` after the parameter list (`def foo(x: Int) raises -> Int`). Typed raises is also proposed (`proposals/typed-raises.md`). Useful idea for Stone: show partiality in the type or signature (for example `def f(x: int) -> int` can fail on overflow, checked by SMT with `test`).
 
 ---
 
@@ -568,7 +568,7 @@ For Stone:
 4. Type check: `fn check(&self, e, errors: &mut Vec<TypeError>) -> Typed` with a recovery type on failure. Errors are structs with a span. Add flow-sensitive "known present" facts (Cedar capabilities) only if Stone has optional values.
 5. Core IR + concrete interpreter: `Result<Value, EvalError>` with exact short-circuit. Stamp spans in one wrapper.
 6. SymCC: copy Cedar's `Term`, `TermType`, `Op`, factory smart constructors, and the `compile(expr, env) -> Term<Option<T>>` shape. Use 64-bit `BitVec` for ints with `bvs{add,sub,mul}o` overflow guards. Write the `Encoder` (memoized `define-fun` per term) and a `Solver` that spawns `z3 -in` with piped stdio, reads `sat|unsat|unknown`, then `get-model`.
-7. Queries: `Asserts` = assumptions + `not(property)`. Unsat means holds. Conflict = `and(fires(r1), fires(r2))` sat. Gap = `not(or(fires...))` sat. `@check` = `not(phi(decision))` sat. Fold `true`/`false` asserts before calling Z3. Treat `unknown` as its own result. Re-evaluate the model with the concrete interpreter as a self-check (differential test: interpreter vs. Z3 model).
+7. Queries: `Asserts` = assumptions + `not(property)`. Unsat means holds. Conflict = `and(fires(r1), fires(r2))` sat. Gap = `not(or(fires...))` sat. `test` = `not(phi(decision))` sat. Fold `true`/`false` asserts before calling Z3. Treat `unknown` as its own result. Re-evaluate the model with the concrete interpreter as a self-check (differential test: interpreter vs. Z3 model).
 8. Error types: `thiserror` + `miette::Diagnostic`, one enum per phase, each carries a span.
 
 Fragile or unverified:

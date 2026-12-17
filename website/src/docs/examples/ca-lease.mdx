@@ -479,13 +479,13 @@ The command prints one `expected` line per finding; the summary line is shown he
 
 <Aside>
 <Tip>
-Notice `law_never_raises_security` requires `assume not advance_payment(security(l))`. In Stone v0.2, a `@check` fails if any callee can hit a conflict, gap, or precondition error — so excluding the unranked §1950.5(c)(2) conflict is required before Z3 will mark the property proved.
+Notice `law_never_raises_security` requires `assume not advance_payment(security(l))`. In Stone v0.2, a `test` fails if any callee can hit a conflict, gap, or precondition error — so excluding the unranked §1950.5(c)(2) conflict is required before Z3 will mark the property proved.
 </Tip>
 </Aside>
 
-### Exploring extremes with `@explore`
+### Exploring extremes with `explore`
 
-Two `@explore` queries compute exact minimum and maximum bounds with concrete witnesses:
+Two `explore` queries compute exact minimum and maximum bounds with concrete witnesses:
 
 ```text
 explore contracts.ca_lease.california.largest_raise_for_maya minimum: explored: $0 (witness: change = -0.05)

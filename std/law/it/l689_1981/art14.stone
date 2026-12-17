@@ -63,13 +63,11 @@ def collection_expires_on(violation_date: Date) -> Date:
         return add_months(violation_date, 60)
 
 
-@check
-def reduced_payment_never_exceeds_maximum(f: AdminFine):
+test reduced_payment_never_exceeds_maximum(f: AdminFine):
     assert reduced_payment(f) <= f.max_fine
 
 
-@check
-def reduced_payment_below_minimum_exactly_for_narrow_bands(f: AdminFine):
+test reduced_payment_below_minimum_exactly_for_narrow_bands(f: AdminFine):
     assume f.min_fine is not None
     assert (reduced_payment(f) < f.min_fine) == (f.max_fine < 3 * f.min_fine)
 

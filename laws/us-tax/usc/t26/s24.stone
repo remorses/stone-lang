@@ -99,20 +99,17 @@ def total(f: Family) -> Money:
     return c.nonrefundable + c.refundable
 
 
-@check
-def never_above_the_credit(f: Family):
+test never_above_the_credit(f: Family):
     assume plausible(f)
     assert $0 <= total(f) <= credit_amount(f)
 
 
-@check
-def refund_capped_per_child(f: Family):
+test refund_capped_per_child(f: Family):
     assume plausible(f)
     assert child_tax_credit(f).refundable <= f.qualifying_children * $1_700
 
 
-@check
-def more_income_never_more_credit(f: Family, g: Family):
+test more_income_never_more_credit(f: Family, g: Family):
     """Only MAGI differs: the phase-out never raises the credit."""
     assume plausible(f) and plausible(g)
     assume g.filing == f.filing and g.qualifying_children == f.qualifying_children and g.other_dependents == f.other_dependents
@@ -123,8 +120,7 @@ def more_income_never_more_credit(f: Family, g: Family):
 
 
 @expect("check-failed", "24(b)(1) reduces the credit by $50 per $1,000 of MAGI or fraction thereof, so one cent over the threshold costs $50 (notch)")
-@check
-def one_more_dollar_costs_at_most_a_dollar(f: Family, g: Family):
+test one_more_dollar_costs_at_most_a_dollar(f: Family, g: Family):
     """Fails: "(or fraction thereof)" makes a $50 notch. One cent over $200,000 costs $50."""
     assume plausible(f) and plausible(g)
     assume g.filing == f.filing and g.qualifying_children == f.qualifying_children and g.other_dependents == f.other_dependents
@@ -134,8 +130,7 @@ def one_more_dollar_costs_at_most_a_dollar(f: Family, g: Family):
     assert total(f) - total(g) <= g.magi - f.magi
 
 
-@check
-def low_earners_get_no_refund(f: Family):
+test low_earners_get_no_refund(f: Family):
     """Below $2,500 of earned income only the 3-or-more-children rule can refund anything."""
     assume plausible(f) and f.earned_income <= $2_500 and f.qualifying_children < 3
     assert child_tax_credit(f).refundable == $0

@@ -1,5 +1,5 @@
 //! Runs `stone check` on every module root (`examples/`, `std/` and each pack under `laws/`): it must
-//! succeed. Every `@check` must be proved and every finding must match an `@expect` with its
+//! succeed. Every property must be proved and every finding must match an `@expect` with its
 //! reason, so the expectations live in the `.stone` files (docs/spec.md section 9).
 //!
 //! Solver answers come from the shared cache (`default_cache_dir`) when the same script was

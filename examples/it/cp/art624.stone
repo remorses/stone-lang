@@ -68,8 +68,7 @@ def ex_officio(t: Theft) -> Bool:
         return True
 
 
-@check
-def more_circumstances_never_lower_prison(a: Theft, b: Theft):
+test more_circumstances_never_lower_prison(a: Theft, b: Theft):
     assume aggravating_625(a) <= aggravating_625(b)
     assume a.art61_circumstance == b.art61_circumstance
     assert sentence(a).min_months <= sentence(b).min_months
@@ -77,8 +76,7 @@ def more_circumstances_never_lower_prison(a: Theft, b: Theft):
 
 
 @expect("check-failed", "One art. 625 c. 1 circumstance has a minimum fine of 927 euro, two have 206 euro (c. 2): L. 103/2017 raised the fines of c. 1 only.")
-@check
-def more_circumstances_never_lower_fine(a: Theft, b: Theft):
+test more_circumstances_never_lower_fine(a: Theft, b: Theft):
     """Fails: one circumstance costs at least €927, two cost at least €206."""
     assume aggravating_625(a) <= aggravating_625(b)
     assume a.art61_circumstance == b.art61_circumstance

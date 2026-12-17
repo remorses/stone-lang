@@ -35,7 +35,6 @@ def limit(year: Int, on: Date) -> Money:
         return €2_000_000
 
 
-@check
-def never_below_the_2001_limit(year: Int, on: Date):
+test never_below_the_2001_limit(year: Int, on: Date):
     assume year >= 2001 and on < REPEALED_FROM
     assert limit(year, on) >= round(€1_000_000_000 / 1936.27, 2)

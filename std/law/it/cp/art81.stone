@@ -64,8 +64,7 @@ def continuazione_range(c: Continuazione) -> PenaltyRange:
     )
 
 
-@check
-def continuazione_range_is_nonempty(c: Continuazione):
+test continuazione_range_is_nonempty(c: Continuazione):
     r = continuazione_range(c)
     assert r.min_months <= r.max_months
 

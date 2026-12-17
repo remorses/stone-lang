@@ -73,8 +73,7 @@ def pia(aime: Money, year: Int) -> Money:
         return to_dime_below(pia_formula(floor(aime), bend_points(year)))
 
 
-@check
-def bend_points_match_ssa(year: Int):
+test bend_points_match_ssa(year: Int):
     """The formula gives the bend points SSA published."""
     assume 2023 <= year <= 2026
     b = bend_points(year)
@@ -82,16 +81,14 @@ def bend_points_match_ssa(year: Int):
     assert b.second == ($6_721 if year == 2023 else $7_078 if year == 2024 else $7_391 if year == 2025 else $7_749)
 
 
-@check
-def pia_monotone_in_aime(a: Money, b: Money, year: Int):
+test pia_monotone_in_aime(a: Money, b: Money, year: Int):
     """More earnings never give a smaller PIA."""
     assume 2023 <= year <= 2026
     assume $0 <= a <= b
     assert pia(a, year) <= pia(b, year)
 
 
-@check
-def pia_never_above_aime(aime: Money, year: Int):
+test pia_never_above_aime(aime: Money, year: Int):
     assume 2023 <= year <= 2026
     assume aime >= $0
     assert pia(aime, year) <= aime

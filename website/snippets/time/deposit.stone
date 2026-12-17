@@ -25,7 +25,6 @@ def months_elapsed(l: Lease) -> Int:
 def next_statement_date(l: Lease) -> Date:
     return end_of_month(today())
 
-@check
-def ab12_caps_at_one_month(l: Lease):
+test ab12_caps_at_one_month(l: Lease):
     assume today() >= date(2024, 7, 1)
     assert deposit_cap(l) == l.rent

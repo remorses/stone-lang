@@ -31,8 +31,7 @@ def comma_65(c: Company) -> Percent:
     rule "L. 208/2015, art. 1, c. 65" if c.credit_or_financial and c.period >= 2017, beats "77.1":
         return IRES_RATE + 3.5%
 
-@check
-def rate_is_bounded(c: Company):
+test rate_is_bounded(c: Company):
     assert ires_rate(c) <= 27.5%
 ```
 
@@ -148,7 +147,7 @@ Z3 is compiled into the `stone` binary, so there is nothing else to install. The
 | --- | --- | --- | --- | --- |
 | Built for | math proofs | concurrent and distributed systems | programs that hold and move money on a blockchain | laws and contracts |
 | Who reads it | mathematicians | systems engineers | smart contract developers | lawyers, drafters, programmers |
-| How it finds errors | you state a theorem, then prove it | the model checker tests the invariants you write on every reachable state of a finite model | tests, audits, the compiler's optional SMTChecker for `assert` and overflow | the solver checks every rule group for conflicts, gaps and dead rules, plus every `@check` |
+| How it finds errors | you state a theorem, then prove it | the model checker tests the invariants you write on every reachable state of a finite model | tests, audits, the compiler's optional SMTChecker for `assert` and overflow | the solver checks every rule group for conflicts, gaps and dead rules, plus every named property |
 | Legal exceptions and amendments | by hand with `if` | by hand | by hand | `rule`, `beats`, `@amends`, `@in_force` |
 | Money, percent, dates | by hand | by hand | integers, block timestamps | built-in types with units |
 | Trust | small proof-checking kernel | the model checker | the deployed code is the contract | Z3 plus an unverified compiler |
@@ -184,7 +183,7 @@ test "art77.bank ires":
 
 ## Check a law (the drafter)
 
-`stone check` turns every rule group, run-time error and `@check` property into a question for Z3. Each answer is `proved`, `failed` with a concrete case, or `unknown`.
+`stone check` turns every rule group, run-time error and `test` property into a question for Z3. Each answer is `proved`, `failed` with a concrete case, or `unknown`.
 
 ```
 $ stone check us/usc/t26/s164.stone
@@ -234,7 +233,7 @@ Details and a GitHub Actions example: [CLI reference](https://stonelang.org/docs
 
 - **Drafting a law or an amendment.** Write the change with `@amends` in its own file and check that it does not conflict with the article it changes or leave a gap.
 - **Reviewing a contract before signing.** The [California manager agreement](examples/contracts/employment/README.md) checks a severance release against the ADEA and keeps Edwards (non-compete), Armendariz (arbitration) and Oubre (release) as regression tests.
-- **Tax and benefit rules as code.** A calculator runs the same file the checker proved. `@check` and `@explore` find cliffs and marriage penalties, like the EITC findings above.
+- **Tax and benefit rules as code.** A calculator runs the same file the checker proved. `test` and `explore` find cliffs and marriage penalties, like the EITC findings above.
 - **Compliance with deadlines.** A function returns the duties that apply on a date, with their deadlines and fines ([GDPR art. 33](examples/eu/gdpr/art33.stone)).
 - **Auditing existing law.** Encode the text as written and let the solver list its faults ([US Code](laws/us-lean-faults/README.md), [Italian tax](laws/it-tax/README.md)).
 
@@ -281,7 +280,7 @@ Today there are 8 packs: Italian tax, civil, and penal and administrative law; U
 | Legal case | `rule "(7)(A)(iii)" if 2026 < year < 2030, beats "(7)(A)(iv)":` |
 | Exhaustive choice | `match` on enums, `Int` or `Optional`. Group alternatives with `case RACE \| COLOR:` |
 | Duty | `return must(c, "notify the authority", by=deadline, else_=fine)` |
-| Property | `@check def name(a: Taxpayer): assume ...; assert ...` |
+| Property | `test name(a: Taxpayer): assume ...; assert ...` |
 | State machine | `@invariant(init=init, step=step) def name(s: State): assert ...` |
 | Accepted finding | `@expect("gap", "the text leaves 2018 to 2024 open")` above a `def` or `rule` |
 | Test case | `test "name" at date(2025, 4, 15): assert f(x) == $10` |

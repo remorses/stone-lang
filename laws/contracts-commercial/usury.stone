@@ -38,14 +38,12 @@ def default_threshold(tegm: Percent, surcharge: Percent, signed: Date) -> Percen
         return threshold(tegm + surcharge, signed)
 
 
-@check
-def margin_at_most_eight_points(tegm: Percent, signed: Date):
+test margin_at_most_eight_points(tegm: Percent, signed: Date):
     assume tegm >= 0% and signed >= AMENDMENT
     assert tegm <= threshold(tegm, signed) <= tegm + MAX_MARGIN
 
 
-@check
-def default_threshold_not_lower(tegm: Percent, surcharge: Percent, signed: Date):
+test default_threshold_not_lower(tegm: Percent, surcharge: Percent, signed: Date):
     """A default surcharge never lowers the threshold."""
     assume tegm >= 0% and surcharge >= 0%
     assert default_threshold(tegm, surcharge, signed) >= threshold(tegm, signed)

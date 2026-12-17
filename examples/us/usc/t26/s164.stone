@@ -86,8 +86,7 @@ def salt_deduction(t: Taxpayer, year: Int) -> Money:
 
 
 @expect("check-failed", "The 10,000 floor of (7)(B)(iii) and the halved threshold apply per return, so two separate returns can give a larger total cap than one joint return.")
-@check
-def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
+test separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     """A married couple never gets a larger total cap by filing two separate returns."""
     assume a.filing == MARRIED_SEPARATE and b.filing == MARRIED_SEPARATE
     assume 2025 <= year <= 2029
@@ -96,8 +95,7 @@ def separate_never_beats_joint(a: Taxpayer, b: Taxpayer, year: Int):
     assert salt_cap(a, year) + salt_cap(b, year) <= salt_cap(joint, year)
 
 
-@check
-def cap_floor(t: Taxpayer, year: Int):
+test cap_floor(t: Taxpayer, year: Int):
     """From 2025 the cap is never below $10,000 ($5,000 for a separate return)."""
     assume year >= 2025
     assert salt_cap(t, year) >= half_if_separate(t, $10_000)

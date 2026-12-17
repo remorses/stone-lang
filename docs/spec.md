@@ -24,8 +24,7 @@ def ires_rate(c: Company) -> Percent:
 def ires(c: Company) -> Money:
     return ires_rate(c) * c.net_income
 
-@check
-def rate_is_bounded(c: Company):
+test rate_is_bounded(c: Company):
     assert ires_rate(c) <= 30%
 ```
 
@@ -37,7 +36,7 @@ Files use the extension `.stone`. A file is a module; its dotted path is its pat
 
 - **Indentation** delimits blocks (spaces only, tabs are an error). Newlines inside `()`, `[]`, `{}` are ignored. Comments start with `#`.
 - **Identifiers**: `[A-Za-z_][A-Za-z0-9_]*`.
-- **Keywords**: `class def return if elif else assert assume from import and or not True False None pass for in is lambda`. **Soft keywords** `match case rule beats test` are keywords only where a statement, item or clause can start with them, so `case` or `test` can still name a parameter or field (`def limit(case: Case)`).
+- **Keywords**: `class def return if elif else assert assume from import and or not True False None pass for in is lambda`. **Soft keywords** `match case rule beats test explore` are keywords only where a statement, item or clause can start with them, so `case` or `test` can still name a parameter or field (`def limit(case: Case)`).
 - One simple statement may follow `:` on the same line (`case _: return $0`). Adjacent strings join. Trailing commas are allowed.
 - **Literals**:
 
@@ -73,9 +72,14 @@ class Taxpayer:                                 # record (like a dataclass); fie
 LIMIT = $10_000                                 # constant, evaluated at build time
 assert LIMIT > $0, "limit must be positive"     # checked when the module compiles
 
-@check                                          # property checked for every input
+test below_cap(x: Money):                       # symbolic property (section 11)
+    assert min(x, LIMIT) <= LIMIT
+
+explore capped(x: Money):                       # find both bounds (section 9)
+    assume x >= $0
+    return min(x, LIMIT)
+
 @invariant(init=init, step=step, depth=4)       # state-machine invariant (section 12)
-@explore                                        # minimum and maximum of a returned value
 @amends(target)                                 # adds this function's rules to `target` (another law)
 @in_force(since=date(2024, 7, 1))               # when the function is law (section 10)
 @repeals(module.function)                       # on `def f() -> Date`: ends `function` from that date
@@ -94,7 +98,7 @@ A module may start with a docstring. Item order does not matter. Names are uniqu
 
 `assert condition[, message]` at module level requires a `Bool` and an optional `Text` expression. Stone evaluates the condition once per compilation, after it resolves imports, merges amendments and checks call cycles. The message runs only on failure. A false condition (`assert`) or an evaluation error stops compilation for `run`, `check` and `test`, including when the assertion belongs to an imported module.
 
-Module assertions can use aggregates and call functions with concrete arguments. They cannot depend on `today()` or dated laws. They run in the interpreter, without solver queries or `@expect`. Use `@check` for properties over symbolic inputs.
+Module assertions can use aggregates and call functions with concrete arguments. They cannot depend on `today()` or dated laws. They run in the interpreter, without solver queries or `@expect`. Use `test` for properties over symbolic inputs.
 
 For a failed numeric comparison, Stone shows both values and the signed difference (left minus right). With `all(...)`, the diagnostic identifies the first failing binding, such as `year = 2026`.
 
@@ -193,7 +197,7 @@ Every **fact** date lies in **1900-01-01 to 2199-12-31**: input dates at any dep
 - `stone check`: every symbolic input date and `today()` is in the range, so a check needs no `assume date(1900, 1, 1) <= d`. Witnesses show real-looking dates.
 - **Computed dates** (`d + n`, `add_months`, `date(y, m, d)`, literals) may leave the fact range: a lease from 2190 ends in 2220. They must stay in years -9999 to 9999, else the run-time error `date` (and a `date` finding in `stone check`).
 
-The range is the domain of the inputs, like a parameter type. A function's own analysis covers its `Date` parameters in the range only. An error a callee has only for a computed date outside it (`band(hire + 36_500)`) is not a finding of the callee; a `@check` that reaches the call fails, because it inlines the callee. Narrower bounds use invariants or `assume` (`assume date(2018, 5, 25) <= b.aware_on`).
+The range is the domain of the inputs, like a parameter type. A function's own analysis covers its `Date` parameters in the range only. An error a callee has only for a computed date outside it (`band(hire + 36_500)`) is not a finding of the callee; a `test` that reaches the call fails, because it inlines the callee. Narrower bounds use invariants or `assume` (`assume date(2018, 5, 25) <= b.aware_on`).
 
 ## 4. Statements
 
@@ -207,8 +211,8 @@ The range is the domain of the inputs, like a parameter type. A function's own a
 | `rule "cite" if c, beats "c1", "c2":` | a case that wins over the rules cited `c1`, `c2` |
 | `rule "cite":` | a case that always applies |
 | `rule "cite" else:` | applies only when no other rule of the group applies |
-| `assert c[, msg]` | must hold; in `@check` functions it is the property to prove. Optional `msg` (`Text`) appears in run-time errors, `stone check` findings next to the witness, and `stone test` failures |
-| `assume c[, msg]` | in a `@check` function: restricts the inputs considered. At the start of any other function: a **precondition**. The checker assumes it when analyzing the function and reports a call that can break it (with `msg`, if given, next to the witness); running a call that breaks it is an error. In a class body: an **invariant** (section 3). Optional `msg` is any `Text` expression, evaluated only when `c` fails |
+| `assert c[, msg]` | must hold; in properties it is the property to prove. Optional `msg` (`Text`) appears in run-time errors, `stone check` findings next to the witness, and `stone test` failures |
+| `assume c[, msg]` | in a property: restricts the inputs considered. At the start of any other function: a **precondition**. The checker assumes it when analyzing the function and reports a call that can break it (with `msg`, if given, next to the witness); running a call that breaks it is an error. In a class body: an **invariant** (section 3). Optional `msg` is any `Text` expression, evaluated only when `c` fails |
 | `pass` | nothing |
 
 Every path of a function with a return type must end in `return` (or in a rule group). A string literal as the first statement of a function is its docstring; as the first statement of a `rule` block it is the **quote** of the law's words.
@@ -389,9 +393,9 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
    - **gap**: no rule applies and there is no `else`.
    - **dead rule**: a rule can never win. If it is always beaten, the finding names its beaters. Rule return values do not determine deadness.
 4. Every **missing dict key** and **list index out of range** the solver can reach (a gap in the facts), and every record built in code that can break an **invariant**.
-5. Every `@check` function: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error that no `@expect` accepts (see "Flaws in the law you call" below). A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
+5. Every property: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error that no `@expect` accepts (see "Flaws in the law you call" below). A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
 6. Every `@invariant` function (section 12): proves state-machine safety by induction (base case + inductive step) or checks bounded traces up to `depth` events (`depth=k` on the decorator or `--depth k` on the CLI).
-7. Every `@explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
+7. Every `explore` function: the solver searches for the minimum and maximum result and shows inputs that attain each limit. It reports an unbounded direction as `unbounded` and an unattained bound as `unknown`.
 8. Time (section 10): **repealed-reference**, a call that can reach a function not in force at `today()`; **version-gap**, days between the first and last version of a function on which no version is in force. A witness shows `today() = ...` when the law depends on the date.
 
 Results are `proved`, `failed` (with a witness and failure details) or `unknown` (the solver gave up, or the encoding does not cover a construct, such as unbounded lists).
@@ -424,8 +428,8 @@ def cleaning_fee_kept(l: Lease) -> Money:
 
 `stone check` is the test of a law: it exits with 1 unless every finding is expected.
 
-- **Where:** a finding belongs to the narrowest item. A `dead-rule` finding belongs to its rule: write `@expect("dead-rule", reason)` on the line above the `rule` (also inside a rule table loop or an `@amends` function). Every other finding belongs to its function, `@check`, `@invariant` or constant. A rule accepts only `"dead-rule"` and `"unknown"`; a function or constant accepts every kind except `"dead-rule"`. An `@amends` function takes no function-level `@expect`: its conflicts and gaps belong to the target.
-- **Kinds:** the code `stone check` prints in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `assert`, `empty`, `date`, `range`, `precondition`, `invariant`, `repealed-reference`, `constant`, `call`, `check-failed` (a `@check`), `invariant-failed` (an `@invariant`), `version-gap`, `unknown`. Another text is a compile error.
+- **Where:** a finding belongs to the narrowest item. A `dead-rule` finding belongs to its rule: write `@expect("dead-rule", reason)` on the line above the `rule` (also inside a rule table loop or an `@amends` function). Every other finding belongs to its function, named property, `@invariant` or constant. A rule accepts only `"dead-rule"` and `"unknown"`; a function or constant accepts every kind except `"dead-rule"`. An `@amends` function takes no function-level `@expect`: its conflicts and gaps belong to the target.
+- **Kinds:** the code `stone check` prints in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `assert`, `empty`, `date`, `range`, `precondition`, `invariant`, `repealed-reference`, `constant`, `call`, `check-failed` (a `test`), `invariant-failed` (an `@invariant`), `version-gap`, `unknown`. Another text is a compile error.
 - **Reason:** required, a non-empty string literal. For a law it is the analysis of the text: why the finding is real and accepted. Adjacent strings join, so a long reason can span lines inside the parentheses.
 - **Matching:** one `@expect` accepts every finding of its kind on its item. An item can have several `@expect`s. An accepted finding prints one line with its reason instead of its diagnostic, then its witness indented below (`  witness: year = 2018`; `  trace:` for an `@invariant`, `  unknown: <solver note>` for an unknown, `  why: <beating rule>` for a dead rule). Findings of one item with the same kind share a line (`, 2 findings`) and show the first witness:
 
@@ -442,10 +446,10 @@ def cleaning_fee_kept(l: Lease) -> Money:
 
 #### Flaws in the law you call
 
-A program that calls a flawed law still checks cleanly. A `@check` or `@invariant` fails when it can reach a run-time error, in its own body or in a callee, unless an `@expect` accepts that error:
+A program that calls a flawed law still checks cleanly. A property or `@invariant` fails when it can reach a run-time error, in its own body or in a callee, unless an `@expect` accepts that error:
 
 1. **The law's own `@expect`.** An error accepted by an `@expect` of the function that holds it (the caller, for a broken precondition) stays accepted in every property that reaches it, like a Lean theorem that uses a lemma proved with `sorry`.
-2. **The property's `@expect`.** `@expect(kind, reason)` on a `@check` or `@invariant` accepts every error of that kind it reaches, also in callees: use it for a flaw the law does not accept. It wins over the law's `@expect`, so the program's reason is printed.
+2. **The property's `@expect`.** `@expect(kind, reason)` on a property or `@invariant` accepts every error of that kind it reaches, also in callees: use it for a flaw the law does not accept. It wins over the law's `@expect`, so the program's reason is printed.
 
 The property is then checked on every input where no accepted error happens: an error stops the run, so the asserts after it are never reached. A `call` (an approximation of the checker) is never accepted.
 
@@ -460,14 +464,12 @@ def rate(year: Int) -> Percent:      # a gap before 2025, accepted by nobody
         return 24%
 
 # website/snippets/flaws/user.stone
-@check
-def sold_losses_are_blocked(l: Loss):
+test sold_losses_are_blocked(l: Loss):
     assume l.sold
     assert not carried(l)
 
 @expect("gap", "this program files only 2025 returns and later")
-@check
-def rate_is_positive(year: Int):
+test rate_is_positive(year: Int):
     assert rate(year) > 0%
 ```
 
@@ -509,7 +511,7 @@ The work limit decides answers, so the same query gives the same answer on every
 
 **Cache.** Each answer is stored under a key: a hash of the Z3 version, the solver settings (`--rlimit`) and the SMT-LIB script (without its timeout line). The next run reads the answer instead of solving the query again, so a check after a small edit solves only the queries that changed. The default directory is `$XDG_CACHE_HOME/stone`, else `~/.cache/stone`, shared by every checkout. `--cache dir` picks another directory, `--no-cache` always runs Z3. Answers stopped by `--timeout` or a crashed worker are never cached; answers stopped by `--rlimit` are. Delete the directory to clear it.
 
-**Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished, `@explore` asks twice), so units are never split. A unit's ID is its qualified name, like `it.tuir.art84.carried` (`#2`, `#3` for later units with the same name).
+**Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished, `explore` asks twice), so units are never split. A unit's ID is its qualified name, like `it.tuir.art84.carried` (`#2`, `#3` for later units with the same name).
 
 ```bash
 stone check it/ --shard 0/4 --json out/shard-0.json    # one machine per shard, 0/4 to 3/4
@@ -530,13 +532,12 @@ The checker models up to three items per symbolic list input by default. Longer 
 ### Explore a result
 
 ```python
-@explore
-def worst_increase(l: Lease):
+explore worst_increase(l: Lease):
     assume l.rent <= $10_000
     return max_increase(l)
 ```
 
-`@explore` accepts `Int`, `Number`, `Money`, `Percent`, and `Date` results. You can omit the return type when the function ends in `return expr`. Recursive functions need an explicit type. An `assume` restricts the inputs. The bounds cover inputs for which the function returns a value.
+`explore` accepts `Int`, `Number`, `Money`, `Percent`, and `Date` results. You can omit the return type when the function ends in `return expr`. Recursive functions need an explicit type. An `assume` restricts the inputs. The bounds cover inputs for which the function returns a value.
 
 ## 10. Law in time
 
@@ -579,7 +580,7 @@ def postponed() -> Date:
 
 A call evaluates every repeal date of the callee first (their errors are errors of the call), then picks the version whose window contains `today()`. Repeals cannot end each other (`a` repeals `b` and `b` repeals `a` is a type error), and a function has at most one `@repeals`.
 
-The checker analyzes each function, and each version, only on the days it is in force (like an `assume` at its start). So a function whose own window ends before a repeal does not cite a repealed law (dead letter, no finding), and a `@check` that calls a dated function either covers every day with versions or restricts the date: `assume today() >= date(2024, 7, 1)`.
+The checker analyzes each function, and each version, only on the days it is in force (like an `assume` at its start). So a function whose own window ends before a repeal does not cite a repealed law (dead letter, no finding), and a `test` that calls a dated function either covers every day with versions or restricts the date: `assume today() >= date(2024, 7, 1)`.
 
 | Finding | Severity | Condition |
 | --- | --- | --- |
@@ -588,9 +589,17 @@ The checker analyzes each function, and each version, only on the days it is in 
 | **version-overlap** | error (type check) | two versions of a function are in force on the same day |
 | **spent-amendment** | warning (type check) | a dated amendment is in force on a day its target is not (literal windows only) |
 
-## 11. Testing (`test` blocks and `stone test`)
+## 11. Concrete cases and symbolic properties
 
-A `test` block is a top-level concrete test case. `test` is a soft keyword (usable as an identifier elsewhere):
+The header determines which command runs the declaration:
+
+- **`test "label":`** runs once under `stone test`. A quoted label is separate from the module's function names.
+- **`test name(x: Type):`** declares a property for `stone check`. Parentheses are required even for zero inputs. A property can restrict symbolic inputs with `assume` and check them with `assert`. It has no return type, returns or rules. Stone code cannot call or amend it. Use `@expect` for accepted findings (section 9) and `--at` to fix the symbolic date.
+- **`explore name(x: Type):`** declares a callable objective. Calling it computes one result. `stone check` also finds both bounds (section 9). Use an explicit result type for versions, recursion or amendment targets.
+
+Named properties and objectives follow function naming rules. Only quoted cases support `at`, `fails` and direct norm equality. All three are type-checked on every compile of their module.
+
+### Quoted cases
 
 ```python
 test "Maya pays a deposit of one month after AB 12" at date(2024, 8, 15):
@@ -604,10 +613,24 @@ test "two rules apply with no priority":
 - **Name**: a string literal, unique within its module. A test cannot be called or imported.
 - **Date (`at <constant Date expr>`)**: optional; sets `today()` for the entire test. When omitted, the test runs without a clock: timeless code runs deterministically, and reaching `today()` or a dated `@in_force`/`@repeals` law fails with a `no-date` error telling you to add `at date(...)`.
 - **Body**: bindings (`x = ...`), `assert`, `if`, `match`, `pass`, and calls. No parameters, no `return`, no `assume`, no rules.
-- **Norms compare with `==`** inside `test` blocks only: two norms are equal when kind, `who`, action, `by`, `else_` and status are equal (`assert duty(l) == must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50)`). Laws read `n.kind`, `n.action` and `n.by`, so the checker never compares norms.
-- **`fails(expr)` and `fails(expr, "kind")`**: builtin available only inside `test` blocks. Evaluates `expr` and returns `True` when it fails with a run-time error (or specifically with error code `"kind"` when given). Valid error codes match `stone run`: `conflict`, `gap`, `missing-key`, `assert`, `assume`, `invariant`, `repealed`, `division`, `recursion`, `empty`, `date`, `range`, `cycle`. An unknown kind is a type error. Missing `at` (`no-date`) is never swallowed by `fails`.
+- **Norms compare with `==`** inside quoted cases only: two norms are equal when kind, `who`, action, `by`, `else_` and status are equal (`assert duty(l) == must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50)`). Laws read `n.kind`, `n.action` and `n.by`, so the checker never compares norms.
+- **`fails(expr)` and `fails(expr, "kind")`**: builtin available only inside quoted cases. Evaluates `expr` and returns `True` when it fails with a run-time error (or specifically with error code `"kind"` when given). Valid error codes match `stone run`: `conflict`, `gap`, `missing-key`, `assert`, `assume`, `invariant`, `repealed`, `division`, `recursion`, `empty`, `date`, `range`, `cycle`. An unknown kind is a type error. Missing `at` (`no-date`) is never swallowed by `fails`.
 - **`stone test [files...] [--root dir] [--filter text]`**: compiles the requested files (default: every `.stone` file under `--root`), runs matching tests, prints one `PASS` / `FAIL` line per test with diagnostics on failure (including the assert span, message, and the failing comparison, sub-values, callee breakdown, or `all(...)` failing element — the same format `stone run` and `stone check` print), prints `N passed, M failed`, and exits with code 1 if any test fails.
-- `stone run` and `stone check` type-check `test` blocks so tests never rot, but `stone check` does not analyze them symbolically.
+- `stone run` and `stone check` type-check quoted cases so tests never rot, but `stone check` does not analyze them symbolically.
+
+### Generate cases with a table
+
+A top-level `for` expands each quoted case once per row at compile time. For the pay rule above:
+
+```stone
+for hours, expected in [(40, $800), (45, $950)]:
+    test "weekly pay":
+        assert weekly_pay(hours, $20) == expected
+```
+
+The generated labels are `weekly pay [0]` and `weekly pay [1]`. Indices start at zero even for a single row. Labels must remain unique in the module. `stone test --filter 'weekly pay [1]'` runs only the second case. Filtering matches a case-sensitive substring of the full label.
+
+Use one name for a nonempty compile-time list, such as `for year in YEARS:`. For multiple names, supply inline rows of matching width as above. These rows do not introduce a general tuple type. Bindings are local to the row and can appear in the case's `at` date. The loop may contain only quoted cases. Loops cannot nest. A module may generate up to 1,024 cases.
 
 ## 12. State machines and `@invariant`
 
@@ -631,7 +654,7 @@ def no_duplicate_notifications(s: State):
 ```
 
 - **Defaults**: `@invariant` without `init=` or `step=` looks up functions named `init` and `step` in the current module. Explicit `init=` and `step=` may name any function in scope or a qualified `module.function`.
-- **Restrictions**: like `@check`, an `@invariant` has no return type, no `return`, no rules, cannot be called or amended, and cannot be combined with `@check`, `@explore`, `@amends`, `@repeals`, or versions.
+- **Restrictions**: like a named property, an `@invariant` has no return type, no `return`, no rules, cannot be called or amended, and cannot be combined with `test`, `explore`, `@amends`, `@repeals`, or versions.
 - **Induction (no `depth=`)**: `stone check` verifies the base case (`init`) and the inductive step (`Inv(c, s) => Inv(c, step(c, s, ev))`). If both are `unsat`, the invariant is **proved** for traces of any length. If `init` breaks it, `stone check` reports `[invariant-failed]` at step `0`. If the inductive step fails, `stone check` shows the counterexample `state`, `event`, and `next` state and notes that the state may be unreachable so the invariant may need strengthening. When `--depth k` is passed on the CLI, `stone check` also searches traces of length `1..=k` from `init` to distinguish a real reachable bug (reporting the shortest trace) from an un-strengthened invariant.
 - **Bounded traces (`depth=k`, `0 <= k <= 32`)**: `stone check` checks traces of exact length `0, 1, ..., k` in order and stops at the **shortest** length that violates the invariant, printing a numbered list of events and states (`0. init -> ...`, `1. ev = ... -> ...`). If all depths `0..=k` are `unsat`, the finding is proved for `bounded (depth k)`. `--depth m` on the CLI overrides `k`.
 - **Norm lifecycle and deadlines**: `Norm` values start `pending` and transition via `fulfill(n)`, `breach(n)`, and `excuse(n)`. In JSON output, `"status"` is omitted when `pending` and emitted as `"fulfilled"`, `"breached"`, or `"excused"` otherwise. Both `eval` and `smt` encode `n.by`, `n.action`, `n.kind`, `is_pending`, `is_fulfilled`, `is_breached`, `is_excused`, and `is_overdue(n, on)`, so contract deadline invariants (`assert not is_overdue(s.payment, s.last_on)`) work in both induction and bounded traces.

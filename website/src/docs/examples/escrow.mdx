@@ -84,23 +84,19 @@ def state_after(e: Escrow, events: list[Event], n: Int) -> State:
 def final_state(e: Escrow, events: list[Event]) -> State:
     return state_after(e, events, len(events))
 
-@check
-def never_both_released_and_refunded(e: Escrow, s: State, ev: Event):
+test never_both_released_and_refunded(e: Escrow, s: State, ev: Event):
     p = payout(e, s, ev)
     assert p.to_seller == €0 or p.to_buyer == €0
 
-@check
-def complete_stays_complete(e: Escrow, ev: Event):
+test complete_stays_complete(e: Escrow, ev: Event):
     assert next_state(e, COMPLETE, ev) == COMPLETE
     assert payout(e, COMPLETE, ev).to_buyer == €0
 
-@check
-def refunded_stays_refunded(e: Escrow, ev: Event):
+test refunded_stays_refunded(e: Escrow, ev: Event):
     assert next_state(e, REFUNDED, ev) == REFUNDED
     assert payout(e, REFUNDED, ev).to_seller == €0
 
-@check
-def no_refund_before_deadline(e: Escrow, s: State, ev: Event):
+test no_refund_before_deadline(e: Escrow, s: State, ev: Event):
     assume ev.on <= e.deliver_by
     assert next_state(e, s, ev) != REFUNDED or s == REFUNDED
 ```

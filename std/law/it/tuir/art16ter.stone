@@ -172,36 +172,31 @@ def raise_of_one_euro(a: Taxpayer, b: Taxpayer) -> Bool:
 
 
 @expect("check-failed", "C. 1 starts the limit at €75,000 with no phase-in: the full base of €14,000 x coefficient applies from €75,000.01. A household with renovation instalments above the limit loses the excess at once.")
-@check
-def no_cliff_at_75000(a: Taxpayer, b: Taxpayer):
+test no_cliff_at_75000(a: Taxpayer, b: Taxpayer):
     """€1 more income never costs more than €1 of detraction, around €75,000."""
     assume raise_of_one_euro(a, b) and a.income <= €75_000 < b.income
     assert best_order(b) >= best_order(a) - €1
 
 
 @expect("check-failed", "Above €100,000 the base drops from €14,000 to €8,000. With one dependent child and a €9,000 annual instalment at 36%, the credit falls by €1,224.")
-@check
-def no_cliff_at_100000(a: Taxpayer, b: Taxpayer):
+test no_cliff_at_100000(a: Taxpayer, b: Taxpayer):
     assume raise_of_one_euro(a, b) and a.income <= €100_000 < b.income
     assert best_order(b) >= best_order(a) - €1
 
 
 @expect("check-failed", "C. 5-bis takes €440 at once from €200,000.01, with no phase-in. One more euro of income costs up to €440 of detraction.")
-@check
-def no_cliff_at_200000(a: Taxpayer, b: Taxpayer):
+test no_cliff_at_200000(a: Taxpayer, b: Taxpayer):
     assume raise_of_one_euro(a, b) and a.year == 2026 and a.income <= €200_000 < b.income
     assert best_order(b) >= best_order(a) - €1
 
 
-@check
-def reduction_never_negative(year: Int, income: Money, amount: Money):
+test reduction_never_negative(year: Int, income: Money, amount: Money):
     assume 2025 <= year <= 2026 and income >= €0 and amount >= €0
     assert €0 <= after_5bis(year, income, amount) <= amount
 
 
 @expect("check-failed", "L. 199/2025 art. 1 c. 3 cuts gross tax by €440 above €50,000 taxable income. C. 4 reduces only listed credits above €200,000 of reference income. With none, the taxpayer retains the cut.")
-@check
-def rate_cut_taken_back(t: Taxpayer):
+test rate_cut_taken_back(t: Taxpayer):
     """Test full offset where taxable income equals reference income (no other deductions)."""
     assume t.year == 2026 and t.income > €200_000
     a = admitted(t, HIGHEST_RATE_FIRST)
@@ -209,8 +204,7 @@ def rate_cut_taken_back(t: Taxpayer):
     assert before - after_5bis(t.year, t.income, before) == saving(t.income)
 
 
-@check
-def limit_holds(t: Taxpayer):
+test limit_holds(t: Taxpayer):
     """Whatever the order, the admitted expenses stay within the limit."""
     cap = limit(t)
     for_rate = admitted(t, HIGHEST_RATE_FIRST)
@@ -220,8 +214,7 @@ def limit_holds(t: Taxpayer):
         assert for_share.interest + for_share.ordinary + for_share.renovation <= cap
 
 
-@check
-def more_children_never_lower_the_limit(children: Int, disabled: Bool, income: Money):
+test more_children_never_lower_the_limit(children: Int, disabled: Bool, income: Money):
     assume children >= 1 and income > €75_000
     assert coefficient(children, disabled) >= coefficient(children - 1, False)
     assert base_amount(income) * coefficient(children, disabled) >= base_amount(income) * coefficient(children - 1, False)

@@ -135,30 +135,26 @@ def ascendant(income: Money, ascendant_income: Money) -> Money:
 
 
 @expect("check-failed", "Lett. b) adds €10, €20, €30, then €20 and €10 again between €29,000 and €35,200. Above €35,000, €35,100 and €35,200 one more euro of income costs €10 of detraction. The new Testo unico (art. 12 c. 1 lett. b)) keeps the same bands.")
-@check
-def spouse_never_falls_more_than_income(x: Money, y: Money):
+test spouse_never_falls_more_than_income(x: Money, y: Money):
     """A raise of at most €1 never costs more than €1 of spouse detraction."""
     assume €0 < x < y <= x + €1
     assert spouse(y, €0) >= spouse(x, €0) - €1
 
 
-@check
-def child_falls_with_income(x: Money, y: Money, children: Int):
+test child_falls_with_income(x: Money, y: Money, children: Int):
     """The taper starts above zero. At zero c. 4 denies the credit and there is no gross tax."""
     assume €0 < x <= y <= x + €1 and 1 <= children <= 10
     assert child(y, children, 25, False, €0) <= child(x, children, 25, False, €0)
 
 
 @expect("check-failed", "Above €4,000 through age 24 or €2,840.51 thereafter, c. 2 removes the entire annual credit. At €50,000 a parent entitled to the full share loses €449.92 before return rounding.")
-@check
-def child_income_never_costs_parent_more_than_it_earns(income: Money, age: Int, x: Money, y: Money):
+test child_income_never_costs_parent_more_than_it_earns(income: Money, age: Int, x: Money, y: Money):
     """A child's raise of at most €1 never costs the parent more than €1 of detraction."""
     assume €0 <= income <= €50_000 and 21 <= age < 30
     assume €0 <= x < y <= x + €1
     assert child(income, 1, age, False, y) >= child(income, 1, age, False, x) - €1
 
 
-@check
-def ascendant_falls_with_income(x: Money, y: Money):
+test ascendant_falls_with_income(x: Money, y: Money):
     assume €0 < x <= y
     assert ascendant(y, €0) <= ascendant(x, €0)

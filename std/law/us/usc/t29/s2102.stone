@@ -31,8 +31,7 @@ def two_groups(site: Int, first: Int, second: Int, days_apart: Int, distinct: Bo
 
 
 @expect("check-failed", "§2102(d) says exceed. Under §639.5(a)(1)(ii) employers should check whether losses reach the minimum. Exactly 50 over 31 to 90 days separates these readings.")
-@check
-def same_trigger(first: Int, second: Int, days_apart: Int):
+test same_trigger(first: Int, second: Int, days_apart: Int):
     assume 1 <= first < 50 and 1 <= second < 50
     assume days_apart >= 0
     result = two_groups(100, first, second, days_apart, False, True)

@@ -137,15 +137,13 @@ def duties(l: Lease, on: Date) -> list[Norm]:
     ]
 
 
-@check
-def late_fee_within_cap(l: Lease, late: Int):
+test late_fee_within_cap(l: Lease, late: Int):
     """The late fee of one installment never exceeds the cap of Contract §4."""
     assume l.late_fee_cap >= €0
     assert fee_for(l, late) <= l.late_fee_cap
 
 
-@check
-def on_time_costs_nothing(l: Lease):
+test on_time_costs_nothing(l: Lease):
     """Paying on the due date never costs a late fee."""
     assume l.grace_days >= 0
     assert fee_for(l, 0) == €0

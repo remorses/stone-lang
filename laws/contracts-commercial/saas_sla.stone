@@ -71,24 +71,21 @@ def misses(m: Month) -> Bool:
     return credit_rate(m) > 0% and claimed_in_time(m)
 
 
-@check
-def month_credit_within_cap(m: Month, fee: Money, cap: Percent):
+test month_credit_within_cap(m: Month, fee: Money, cap: Percent):
     """A month's credit never exceeds the cap of the Order Form."""
     assume measured(m)
     assume fee >= €0 and 0% <= cap
     assert €0 <= month_credit(m, fee, cap) <= cap * fee
 
 
-@check
-def worse_uptime_never_less_credit(a: Month, b: Month):
+test worse_uptime_never_less_credit(a: Month, b: Month):
     """Fewer minutes up (same month length) never earns a lower rate."""
     assume measured(a) and measured(b) and a.available_minutes == b.available_minutes
     assume a.downtime_minutes >= b.downtime_minutes
     assert credit_rate(a) >= credit_rate(b)
 
 
-@check
-def invoice_period_within_one_month(fee: Money, invoice_months: Int):
+test invoice_period_within_one_month(fee: Money, invoice_months: Int):
     """SLA §2.3: whatever the invoice period, credits never pass one month of fees."""
     assume fee >= €0 and 1 <= invoice_months <= 12
     assert invoice_period_cap(fee, invoice_months) <= fee

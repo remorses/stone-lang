@@ -37,8 +37,7 @@ def tax_rate(c: Company) -> Percent:
 def tax_due(c: Company) -> Money:
     return tax_rate(c) * max(c.net_income, €0)
 
-@check
-def rate_is_bounded(c: Company):
+test rate_is_bounded(c: Company):
     assert 24% <= tax_rate(c) <= 27.5%
 ```
 
@@ -55,7 +54,7 @@ tax.tax_rate(c=Company(net_income=1000000, is_bank=True)) = 27.5%
 "275000"
 ```
 
-Then ask the **checker** to verify every rule group and `@check` property across all possible inputs:
+Then ask the **checker** to verify every rule group and named property across all possible inputs:
 
 ```bash
 stone check tax.stone
@@ -179,13 +178,13 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
 
 ## Compared with Lean, TLA+, and Solidity
 
-|                                 | Lean 4                             | TLA+                                                                                        | Solidity                                                                    | Stone                                                                                       |
-| ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Built for                       | math proofs                        | concurrent and distributed systems                                                          | programs that hold and move money on a blockchain                           | laws and contracts                                                                          |
-| How it finds errors             | you state a theorem, then prove it | the model checker tests the invariants you write on every reachable state of a finite model | tests, audits, the compiler's optional SMTChecker for `assert` and overflow | the solver checks every rule group for conflicts, gaps, and dead rules, plus every `@check` |
-| Legal exceptions and amendments | by hand with `if`                  | by hand                                                                                     | by hand                                                                     | `rule`, `beats`, `@amends`, `@in_force`                                                     |
-| Money, percent, dates           | by hand                            | by hand                                                                                     | integers, block timestamps                                                  | built-in types with units                                                                   |
-| Trust                           | small proof-checking kernel        | the model checker                                                                           | the deployed code is the contract                                           | Z3 plus an unverified compiler                                                              |
+|                                 | Lean 4                             | TLA+                                                                                        | Solidity                                                                    | Stone                                                                                     |
+| ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Built for                       | math proofs                        | concurrent and distributed systems                                                          | programs that hold and move money on a blockchain                           | laws and contracts                                                                        |
+| How it finds errors             | you state a theorem, then prove it | the model checker tests the invariants you write on every reachable state of a finite model | tests, audits, the compiler's optional SMTChecker for `assert` and overflow | the solver checks every rule group for conflicts, gaps, and dead rules, plus every `test` |
+| Legal exceptions and amendments | by hand with `if`                  | by hand                                                                                     | by hand                                                                     | `rule`, `beats`, `@amends`, `@in_force`                                                   |
+| Money, percent, dates           | by hand                            | by hand                                                                                     | integers, block timestamps                                                  | built-in types with units                                                                 |
+| Trust                           | small proof-checking kernel        | the model checker                                                                           | the deployed code is the contract                                           | Z3 plus an unverified compiler                                                            |
 
 **Lean** proves claims you already suspect; Stone finds errors you did not suspect. [lean-us-law](https://github.com/lexifina/lean-us-law) lists about 1,500 logic faults in US law. An LLM found them by reading the text, and Lean only checked the structure. Stone encoded 9 of them from the official text: the solver found 8 with a witness and proved that the ninth is a false alarm. Lean is still better at trust and at induction. See [Stone vs Lean](./docs/stone-vs-lean.mdx).
 
@@ -199,7 +198,7 @@ Every `.stone` file feeds two engines with the **same semantics**: the interpret
 
 - **Drafting a law or an amendment**: write the change with `@amends` in its own file and check that it does not conflict with the article it changes or leave a gap.
 - **Reviewing a contract before signing**: the [California employment example](./docs/examples/employment.mdx) checks a severance release against the ADEA and keeps Edwards (non-compete), Armendariz (arbitration), and Oubre (release) as regression tests.
-- **Tax and benefit rules as code**: a calculator runs the same file the checker proved. `@check` and [`@explore`](./docs/guides/explore.mdx) find cliffs and marriage penalties.
+- **Tax and benefit rules as code**: a calculator runs the same file the checker proved. `test` and [`explore`](./docs/guides/explore.mdx) find cliffs and marriage penalties.
 - **Compliance with deadlines**: a function returns the [duties](./docs/guides/duties.mdx) that apply on a date, with deadlines and fines.
 - **Auditing existing law**: encode the text as written and let the solver list its faults.
 

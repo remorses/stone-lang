@@ -27,8 +27,7 @@ def between_reports(offer: Date, report: Date) -> Bool:
 
 
 @expect("check-failed", "12 U.S.C. 635i-3(g) asks for an annual report but (g)(2)(B) covers only the previous 6 months, so some offers are in no report (lean-us-law gap)")
-@check
-def every_offer_is_reported(offer: Date, report: Date):
+test every_offer_is_reported(offer: Date, report: Date):
     """Every offer made since the previous annual report is described in the next one."""
     assume date(2001, 1, 1) <= report
     assume between_reports(offer, report)

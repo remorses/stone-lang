@@ -31,8 +31,7 @@ def late_charge(inv: Invoice) -> Money:
     rule "art. 6(1), on time" else:
         return €0
 
-@check
-def on_time_pays_zero(inv: Invoice):
+test on_time_pays_zero(inv: Invoice):
     assume inv.amount >= €0 and inv.grace_days >= 0
     assume inv.paid_on <= inv.due_date
     assert late_charge(inv) == €0

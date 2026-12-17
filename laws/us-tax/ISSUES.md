@@ -96,7 +96,7 @@ and `assume cents(i) and cents(d)` in the check. Proposal: built in, on by defau
 ## 4. No way to ask for the worst case: maximum, minimum, smallest witness
 
 The most useful question for a tax drafter is "what is the highest effective marginal rate,
-and where?". A `@check` only answers yes/no for a bound I guess. I found 33.06% by proving
+and where?". A `test` only answers yes/no for a bound I guess. I found 33.06% by proving
 `<= 33.06% * d` and then editing the file to `33.05%` to see it fail
 (`return2025.stone`, `raise_taxed_at_most_33_06_percent_below_200k`).
 
@@ -220,7 +220,7 @@ checker's `precondition` finding does. The codes also differ: `assume` at run ti
 ## 9. `stone check` does not list what it proved
 
 The output lists failures and a count (`158 queries: 149 proved, 9 failed, 0 unknown`). To
-write `checks.json` I had to infer which `@check` functions were proved from the counts.
+write `checks.json` I had to infer which properties were proved from the counts.
 Expected: `--verbose` (one line per query with status) or `--json`.
 
 ## 10. Witnesses print every field of large records

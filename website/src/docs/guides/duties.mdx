@@ -98,4 +98,4 @@ In JSON output, `"status"` is omitted while `pending` and appears as `"fulfilled
 
 ## Checker behavior for `Norm`
 
-Z3 encodes each `Norm`'s `kind`, `action`, `by` deadline, and lifecycle `status` symbolically, so deadline properties (`assert not is_overdue(s.payment, s.last_on)`) and field checks (`n.by == due`) are proved directly in `@check` and `@invariant`. Dead-rule analysis also works on `Norm`-returning rule groups. Polymorphic `who` and `else_` values are preserved at runtime and in JSON, and `Norm` values cannot be compared with `==`.
+Z3 encodes each `Norm`'s `kind`, `action`, `by` deadline, and lifecycle `status` symbolically, so deadline properties (`assert not is_overdue(s.payment, s.last_on)`) and field checks (`n.by == due`) are proved directly in `test` and `@invariant`. Dead-rule analysis also works on `Norm`-returning rule groups. Polymorphic `who` and `else_` values are preserved at runtime and in JSON, and `Norm` values cannot be compared with `==`.

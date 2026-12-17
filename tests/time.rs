@@ -420,7 +420,7 @@ def bad_repeal(x: Int) -> Date:
         │     ──┬──  
         │       ╰──── first defined here
         │ 
-        │ Note: versions of a function need `@in_force(since=..., until=...)` on every `def twice`
+        │ Note: versions of a function need `@in_force(since=..., until=...)` on every definition of `twice`
     ────╯
     [repeal] Error: a `@repeals` function takes no parameters and returns the date of the repeal: `def bad_repeal() -> Date`
         ╭─[ law.stone:36:5 ]
@@ -442,8 +442,7 @@ def last_day(d: Date) -> Date:
 def earliest(a: Date, b: Date) -> Date:
     return min(a, b)
 
-@check
-def month_ends():
+test month_ends():
     assert months_between(date(2025, 1, 31), date(2025, 2, 28)) == 1
     assert months_between(date(2025, 1, 31), date(2025, 2, 27)) == 0
     assert months_between(date(2024, 1, 31), date(2024, 2, 29)) == 1
@@ -453,13 +452,11 @@ def month_ends():
     assert end_of_month(date(2024, 2, 10)) == date(2024, 2, 29)
     assert max(date(2024, 2, 10), date(2023, 1, 1)) == date(2024, 2, 10)
 
-@check
-def end_in_month(d: Date):
+test end_in_month(d: Date):
     assume date(2024, 1, 1) <= d <= date(2024, 12, 31)
     assert d <= end_of_month(d) < d + 31
 
-@check
-def months_in_year(b: Date):
+test months_in_year(b: Date):
     assume date(2025, 1, 1) <= b <= date(2025, 12, 31)
     assert 0 <= months_between(date(2025, 1, 31), b) <= 11
 "#;

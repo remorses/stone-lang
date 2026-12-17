@@ -5,7 +5,7 @@ description: Design for TLA+-style state machine invariants (induction and Apala
 
 # State machines, bounded traces, and norm deadlines
 
-Stone already checks pure decision logic (rule conflicts, gaps, dead rules, preconditions, `@check` properties). Real contracts and distributed systems also evolve over time through sequences of events: payments, deliveries, deadlines, worker retries, and crashes.
+Stone already checks pure decision logic (rule conflicts, gaps, dead rules, preconditions, properties). Real contracts and distributed systems also evolve over time through sequences of events: payments, deliveries, deadlines, worker retries, and crashes.
 
 This plan adds the small, high-payoff subset of TLA+ and Apalache that fits Stone's small, typed design:
 
@@ -72,7 +72,7 @@ A state machine has `m >= 0` constant **context parameters** `C_1, ..., C_m` (fo
 - `init(c_1: C_1, ..., c_m: C_m) -> S`
 - `step(c_1: C_1, ..., c_m: C_m, state: S, event: E) -> S`
 - `@invariant(init=..., step=..., depth=...)`:
-  `def name(c_1: C_1, ..., c_m: C_m, state: S):` (no return type, no `return`, no `rule` statements; cannot be called or amended, like `@check`).
+  `def name(c_1: C_1, ..., c_m: C_m, state: S):` (no return type, no `return`, no `rule` statements; cannot be called or amended, like `test`).
 
 `depth` (optional) is a compile-time `Int` constant in `0..=32`.
 

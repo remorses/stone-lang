@@ -66,8 +66,7 @@ rebuilds that by hand (`client_late`, `professional_excused`, `customer_in_breac
 def duty(due: Date) -> Norm:
     return must("client", "pay", by=due)
 
-@check
-def at_most_one_breach(due: Date, paid: Bool, on: Date):
+test at_most_one_breach(due: Date, paid: Bool, on: Date):
     assert not breached(duty(due), paid, on)      # there is no `breached`
 ```
 
@@ -89,8 +88,7 @@ generator is `unknown`, even a tautology:
 class P:
     a: Bool
 
-@check
-def bounded(xs: list[P]):
+test bounded(xs: list[P]):
     assume len(xs) <= 5
     assert not any(x.a and not x.a for x in xs)
 ```

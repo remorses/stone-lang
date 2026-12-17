@@ -147,8 +147,7 @@ DESIGN_OFFSET = {2026: €0, 2027: €60_000_000}
 assert DESIGN_CAP[2026] == DESIGN_OFFSET[2026 + 1], "cc. 925-926: first use matches the D.L. 104/2023 art. 5 cut"
 
 @expect("check-failed", "Same-year comparison is a false alarm: L. 160/2019 art. 1 c. 204 delays use until the next tax period.")
-@check
-def design_same_year(year: Int):
+test design_same_year(year: Int):
     assume 2026 <= year <= 2027
     assert DESIGN_CAP[year] <= DESIGN_OFFSET[year], "credit ceiling precedes the named offset"
 

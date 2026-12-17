@@ -123,15 +123,13 @@ def lawful_judgment(aggravating: Bool, mitigating: Bool, judgment: Balance, reit
     return not (aggravating and mitigating and reiterated and judgment == Balance.MITIGATING_PREVAIL)
 
 
-@check
-def four_aggravating_reach_the_triple():
+test four_aggravating_reach_the_triple():
     """Art. 66 binds from the 4th circumstance: (4/3)^3 < 3 < (4/3)^4."""
     assert power(4 / 3, 3) < 3
     assert power(4 / 3, 4) > 3
 
 
-@check
-def four_mitigating_reach_the_quarter():
+test four_mitigating_reach_the_quarter():
     """Art. 67 binds from the 4th circumstance: (2/3)^3 > 1/4 > (2/3)^4."""
     assert power(2 / 3, 3) > 1 / 4
     assert power(2 / 3, 4) < 1 / 4

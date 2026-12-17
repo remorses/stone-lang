@@ -3,45 +3,37 @@ use stone::analysis::{Options, Status, analyze};
 #[test]
 fn calendar_inversion_and_bounds() {
     let source = r#"
-@check
-def round_trip(d: Date):
+test round_trip(d: Date):
     assert date(year(d), month(d), day(d)) == d
 
-@check
-def month_order(a: Date, b: Date):
+test month_order(a: Date, b: Date):
     assume a <= b
     months = 12 * (year(b) - year(a)) + month(b) - month(a)
     assert months > 0 or (months == 0 and day(a) <= day(b))
 
-@check
-def leap_centuries(y: Int):
+test leap_centuries(y: Int):
     assume y == -400 or y == 0 or y == 1900 or y == 2000
     d = add_months(date(y, 3, 31), -1)
     assert day(d) == (28 if y == 1900 else 29)
     assert day(d + 1) == 1
 
-@check
-def month_limit(n: Int):
+test month_limit(n: Int):
     assume n == 120001
     assert year(add_months(date(-9000, 1, 1), n)) == 1000
 
-@check
-def upper(n: Int):
+test upper(n: Int):
     assume n == 1
     assert year(date(9999, 12, 31) + n) == 10000
 
-@check
-def lower(n: Int):
+test lower(n: Int):
     assume n == 1
     assert year(date(-9999, 1, 1) - n) == -10000
 
-@check
-def facts_in_range(d: Date):
+test facts_in_range(d: Date):
     assert date(1900, 1, 1) <= d <= date(2199, 12, 31)
     assert date(1900, 1, 1) <= today() <= date(2199, 12, 31)
 
-@check
-def computed_dates_leave_the_fact_range(d: Date):
+test computed_dates_leave_the_fact_range(d: Date):
     assert year(add_months(d, 1200)) >= 2000
 "#;
     let compiled = stone::compile_sources(&[("law", source)]);
@@ -106,38 +98,32 @@ class AfterRange:
     d: Date
     assume d > date(2199, 12, 31)
 
-@check
-def absent_record(h: Optional[Future]):
+test absent_record(h: Optional[Future]):
     if h is not None:
         assert h.d > today()
     assert today() < date(2199, 12, 31)
 
-@check
-def empty_list(hs: list[Future]):
+test empty_list(hs: list[Future]):
     if len(hs) > 0:
         assert hs[0].d > today()
     assert today() < date(2199, 12, 31)
 
-@check
-def missing_key(xs: dict[Int, Future]):
+test missing_key(xs: dict[Int, Future]):
     if 1 in xs:
         assert xs[1].d > today()
     assert today() < date(2199, 12, 31)
 
-@check
-def through_year(h: Optional[NextYear]):
+test through_year(h: Optional[NextYear]):
     if h is not None:
         assert year(h.d) > year(today())
     assert year(today()) < 2199
 
-@check
-def impossible_record(h: Optional[AfterRange]):
+test impossible_record(h: Optional[AfterRange]):
     if h is not None:
         assert h.d > date(2199, 12, 31)
     assert False
 
-@check
-def no_key_after_range(xs: dict[Date, Int]):
+test no_key_after_range(xs: dict[Date, Int]):
     assert date(2200, 1, 1) not in xs
 "#;
     let compiled = stone::compile_sources(&[("law", source)]);

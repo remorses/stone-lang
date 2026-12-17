@@ -59,7 +59,6 @@ def coefficient(code: Int) -> Percent:
         return 67%
 
 
-@check
-def coefficient_range(code: Int):
+test coefficient_range(code: Int):
     assume is_ateco_2007(code)
     assert 40% <= coefficient(code) <= 86%

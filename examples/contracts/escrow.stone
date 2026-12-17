@@ -123,16 +123,14 @@ def no_refund_before_deadline(e: Escrow, s: EscrowState):
         assert s.paid_to_buyer == €0
 
 
-@check
-def complete_stays_complete(e: Escrow, s: EscrowState, ev: Event):
+test complete_stays_complete(e: Escrow, s: EscrowState, ev: Event):
     assume s.status == COMPLETE
     after = step(e, s, ev)
     assert after.status == COMPLETE
     assert after.paid_to_buyer == s.paid_to_buyer
 
 
-@check
-def refunded_stays_refunded(e: Escrow, s: EscrowState, ev: Event):
+test refunded_stays_refunded(e: Escrow, s: EscrowState, ev: Event):
     assume s.status == REFUNDED
     after = step(e, s, ev)
     assert after.status == REFUNDED

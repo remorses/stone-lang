@@ -23,8 +23,7 @@ EDUCATION = {7: "private educational lender", 8: "private education loan"}
 
 
 @expect("check-failed", "Historical: §108(f)(5)(B) cited TILA §140(a)(7) for a loan, but (7) defines the lender and (8) the loan. Pub. L. 119-21 §70119 replaced the reference after 2025.")
-@check
-def private_loan_discharge(year: Int, for_services: Bool):
+test private_loan_discharge(year: Int, for_services: Bool):
     """Pub. L. 117-2 §9675. Services, if any, are for the private lender."""
     assume 2021 <= year <= 2025
     if for_services:
@@ -38,8 +37,7 @@ DISCIPLINE = {"c": "representative practice", "d": "appraiser evidence"}
 
 
 @expect("check-failed", "Ambiguous: §170(f)(11)(E)(iii)(II) still cites 31 USC §330(c) for a practice prohibition. The former appraiser provision moved to (d), but it bars evidence, not practice.")
-@check
-def appraisal_bar(years_since_order: Int):
+test appraisal_bar(years_since_order: Int):
     """Appraiser barred only from presenting evidence. Whole years before appraisal."""
     assume 1 <= years_since_order <= 5
     if years_since_order < 3:
@@ -56,8 +54,7 @@ REASONABLE_CAUSE = {
 
 
 @expect("check-failed", "§163(m) disallows interest by reference to the disclosure test at §6664(d)(2)(A), now (3)(A).")
-@check
-def interest_disclosure_test(interest: Money, disclosed: Bool):
+test interest_disclosure_test(interest: Money, disclosed: Bool):
     """§6601 interest attributable to a §6662A(b) understatement."""
     assume interest >= $0
     if interest > $0 and not disclosed:
@@ -74,8 +71,7 @@ RESEARCH = {
 
 
 @expect("check-failed", "§196(c)(4) excepts credits determined under §280C(c)(3), now controlled groups. Pub. L. 115-97 §13206(d)(2)(C) moved the reduced research election to (c)(2).")
-@check
-def unused_research_credit(unused: Money, elected_reduction: Bool):
+test unused_research_credit(unused: Money, elected_reduction: Bool):
     """§196(b): corporation dissolves with an unused post-2021 research credit."""
     assume unused >= $0
     if unused > $0 and elected_reduction:
@@ -83,8 +79,7 @@ def unused_research_credit(unused: Money, elected_reduction: Bool):
 
 
 @expect("check-failed", "§280C(c)(3) imports (b)(3), an election to reduce the §45C credit. Pub. L. 115-97 §13401(b) moved controlled groups to (b)(4).")
-@check
-def controlled_group_link(members: Int):
+test controlled_group_link(members: Int):
     """Members of one §41(f)(5) controlled group, not unrelated firms."""
     assume members >= 1
     if members > 1:
@@ -101,16 +96,14 @@ CAPITALIZATION = {
 
 
 @expect("check-failed", "Stale text only: §167(g)(8)(C)(ii)(II) points at gross receipts, not §263A(j)(2). Section 167(g)(8)(E) bars elections for tax years beginning after 2010.")
-@check
-def music_exception(simplified: Bool, creative_expenses: Bool, section_197: Bool):
+test music_exception(simplified: Bool, creative_expenses: Bool, section_197: Bool):
     """Audit the clause in isolation, not an available election."""
     if simplified and not creative_expenses and not section_197:
         assert CAPITALIZATION["i(2)"] == "simplified procedures"
 
 
 @expect("check-failed", "§312(n)(1)(C) defines construction period by §263A(f)(4)(B), now wine. The period is at (5)(B).")
-@check
-def construction_period(carrying_charges: Money):
+test construction_period(carrying_charges: Money):
     """Otherwise deductible charges of a corporation building real property."""
     assume carrying_charges >= $0
     if carrying_charges > $0:
@@ -122,8 +115,7 @@ METHODS = {"2(A)": "15 or 20 years", "2(B)": "smart grid", "2(C)": "150%", "3(D)
 
 
 @expect("check-failed", "§168(b)(5) names (2)(D) for the 150% election, but the list ends at (2)(C).")
-@check
-def depreciation_election(straight_line: Bool):
+test depreciation_election(straight_line: Bool):
     """Otherwise eligible class, not subject to mandatory straight line."""
     if straight_line:
         assert METHODS["3(D)"] == "straight line"
@@ -138,8 +130,7 @@ REIT = {
 
 
 @expect("check-failed", "§291(d) looks up a distributed capital gain dividend in the undistributed gains paragraph, §857(b)(3)(C).")
-@check
-def reit_reduction(difference: Money, paid_out_of_difference: Money):
+test reit_reduction(difference: Money, paid_out_of_difference: Money):
     assume $0 <= paid_out_of_difference <= difference
     if paid_out_of_difference > $0:
         assert REIT["C"] == "Definition of capital gain dividend"
@@ -162,8 +153,7 @@ def small_issuer(other: Money, refund: Money, outstanding: Money, days_before: I
 
 
 @expect("check-failed", "§265(b)(3)(C)(ii)(III) cites §149(d)(5), but the definition moved to (2) and the subsection ends at (3).")
-@check
-def refunding_definition(days_before: Int):
+test refunding_definition(days_before: Int):
     assume 0 <= days_before <= 90
     if small_issuer($10_000_000, $1_000_000, $1_000_000, days_before):
         assert 5 in REFUNDING
@@ -185,8 +175,7 @@ def construction_exception(year: Int, units: Int, qualifying_costs: Money, total
 
 
 @expect("check-failed", "Before §70430, §56(a)(3) still cited §460(e)(6) after the definition moved to (5). The new citation is (4).")
-@check
-def amt_contract_reference(year: Int, units: Int):
+test amt_contract_reference(year: Int, units: Int):
     assume year in [2024, 2025, 2026] and units > 0
     printed = 4 if year >= 2026 else 6
     definitions = 4 if year >= 2026 else 5

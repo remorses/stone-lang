@@ -58,8 +58,7 @@ def hourly_pay(rate: Money, s: Shift) -> Money:
 
 
 @expect("check-failed", "The 3 p.m. to midnight and 11 p.m. to 8 a.m. windows overlap, so even an 8 hour shift can have a majority in both under 5343(f)")
-@check
-def eight_hour_shifts_have_one_rate(s: Shift):
+test eight_hour_shifts_have_one_rate(s: Shift):
     """A standard 8-hour shift never has a majority in both windows."""
     assume 0 <= s.start < 1440
     assume s.minutes == 480

@@ -67,8 +67,9 @@
     "definitions": {
       "patterns": [
         {
-          "match": "(\\bdef\\s+)([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*(def|test|explore)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
           "captures": {
+            "1": { "name": "keyword.control.stone" },
             "2": { "name": "entity.name.function.stone" }
           }
         },
@@ -82,7 +83,7 @@
     },
     "keywords": {
       "name": "keyword.control.stone",
-      "match": "\\b(?:class|def|return|if|elif|else|match|case|rule|beats|assert|assume|from|import|and|or|not|pass|for|in|is)\\b"
+      "match": "^\\s*test(?=\\s+['\"])|\\b(?:class|def|return|if|elif|else|match|case|rule|beats|assert|assume|from|import|and|or|not|pass|for|in|is)\\b"
     },
     "booleans": {
       "name": "constant.language.stone",

@@ -9,7 +9,7 @@ prompt: |
   Show the contract code, running amount_owed and duties on lease.march30.json, and stone check output.
 ---
 
-`examples/contracts/lease.stone` models an Italian **"4+4" free-rent residential lease** (L. 431/1998, L. 392/1978, and the Codice civile). It combines **month arithmetic** (`add_months`), **late-fee calculations**, **structured duties** (`must`, `may`, `must_not`), and **`@check` invariants**.
+`examples/contracts/lease.stone` models an Italian **"4+4" free-rent residential lease** (L. 431/1998, L. 392/1978, and the Codice civile). It combines **month arithmetic** (`add_months`), **late-fee calculations**, **structured duties** (`must`, `may`, `must_not`), and **`test` invariants**.
 
 ## Key clauses in `examples/contracts/lease.stone`
 
@@ -64,13 +64,11 @@ def duties(l: Lease, on: Date) -> list[Norm]:
         must(l.landlord, "return the deposit with legal interest (Contract §6)", by=lease_end(l) + 30),
     ]
 
-@check
-def late_fee_within_cap(l: Lease, late: Int):
+test late_fee_within_cap(l: Lease, late: Int):
     assume l.late_fee_cap >= €0
     assert fee_for(l, late) <= l.late_fee_cap
 
-@check
-def on_time_costs_nothing(l: Lease):
+test on_time_costs_nothing(l: Lease):
     assume l.grace_days >= 0
     assert fee_for(l, 0) == €0
 ```
@@ -163,7 +161,7 @@ proved: on_time_costs_nothing
 51 queries: 44 proved, 0 failed, 7 unknown; 7 expected, 0 unexpected
 ```
 
-Both `@check` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 7 `unknown` findings come from `range(0, l.term_months)` and `min` over `l.payments` (exceeding the 3-item symbolic list bound), and from calls that depend on them.
+Both `test` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 7 `unknown` findings come from `range(0, l.term_months)` and `min` over `l.payments` (exceeding the 3-item symbolic list bound), and from calls that depend on them.
 
 <Aside>
 <Note>

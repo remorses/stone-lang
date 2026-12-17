@@ -114,8 +114,7 @@ def recovery_cost(late: Bool) -> Money:
         return €0
 
 
-@check
-def term_never_above_sixty_without_writing(t: Terms):
+test term_never_above_sixty_without_writing(t: Terms):
     """A term longer than 60 days binds only if expressly agreed."""
     assume 0 <= t.payment_days <= 3650
     assert payment_term(t) <= EXPRESS_TERM_DAYS or t.payment_days_express
@@ -127,8 +126,7 @@ def not_negative(rate: Optional[Percent]) -> Bool:
         case r: return r >= 0%
 
 
-@check
-def no_clause_removes_late_interest(t: Terms, reference: Percent):
+test no_clause_removes_late_interest(t: Terms, reference: Percent):
     """Art. 7 c. 3: whatever the contract says, a late payer owes some interest."""
     assume reference >= 0% and not_negative(t.agreed_late_rate)
     assert late_rate(t, reference) > 0%

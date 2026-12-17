@@ -189,8 +189,7 @@ def line_split(paternal_degree: Int, maternal_degree: Int) -> Line:
         return Line(paternal=1 if nearer_paternal else 0, maternal=0 if nearer_paternal else 1)
 
 
-@check
-def shares_sum_to_estate(f: Family):
+test shares_sum_to_estate(f: Family):
     """Every intestate estate is divided exactly, the State included."""
     assume realistic(f)
     s = shares(f)
@@ -199,8 +198,7 @@ def shares_sum_to_estate(f: Family):
             + f.relatives * s.each_relative + s.state) == 1
 
 
-@check
-def no_negative_share(f: Family):
+test no_negative_share(f: Family):
     assume realistic(f)
     s = shares(f)
     assert s.spouse >= 0 and s.each_child >= 0 and s.each_parent >= 0 and s.other_ascendants >= 0

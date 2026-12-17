@@ -35,7 +35,7 @@ pub enum Type {
     Optional(Box<Type>),
     List(Box<Type>),
     Dict(Box<Type>, Box<Type>),
-    /// The result type of `@check` functions.
+    /// The result type of `test` properties and `@invariant` functions.
     Unit,
     /// Placeholder after a type error; never reaches `eval` or `smt`.
     Error,
@@ -77,7 +77,7 @@ impl Program {
             .position(|f| f.qualified == name || (f.name == name && !f.is_amendment))
             .map(|i| FuncId(i as u32))
     }
-    /// Functions marked `@check`.
+    /// Symbolic `test name(...)` properties.
     pub fn checks(&self) -> impl Iterator<Item = &Func> {
         self.funcs.iter().filter(|f| f.is_check)
     }
@@ -211,7 +211,7 @@ impl Func {
     pub fn local(&self, id: LocalId) -> &Local {
         &self.locals[id.0 as usize]
     }
-    /// True for `@check` and `@invariant` property functions.
+    /// True for `test name(...)` properties and `@invariant` functions.
     pub fn is_property(&self) -> bool {
         self.is_check || self.invariant.is_some()
     }

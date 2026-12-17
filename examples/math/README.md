@@ -80,8 +80,7 @@ def lhs(a: Number, b: Number, c: Number) -> Number:
     return (a - 1 + 1 / b) * (b - 1 + 1 / c) * (c - 1 + 1 / a)
 
 
-@check
-def imo2000_p2(a: Number, b: Number, c: Number):
+test imo2000_p2(a: Number, b: Number, c: Number):
     assume a > 0          # Lean ha
     assume b > 0          # Lean hb
     assume c > 0          # Lean hc
@@ -115,8 +114,7 @@ def sum_squares(n: Int) -> Int:
     return sum_squares(n - 1) + n ** 2  # Lean Finset.sum_range_succ
 
 
-@check
-def sum_range_square_mul_six_bounded(n: Int):
+test sum_range_square_mul_six_bounded(n: Int):
     assume n >= 0  # Lean n : ℕ
     assume n <= 7  # Stone needs n + 1 calls, including the base case.
     assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)  # Lean conclusion
@@ -128,9 +126,9 @@ Run from `examples/` after `cargo build`. The failing check and the unknown are 
 
 ```text
 $ ../target/debug/stone check math/imo2000-p2.stone math/sum-of-squares.stone
-expected check-failed in `without_abc_eq_one` (math/imo2000-p2.stone:21): Without abc = 1 the inequality is false, for example at (3, 2, 3) the left side is 70/9: a deliberate check that the assumption is needed.
+expected check-failed in `without_abc_eq_one` (math/imo2000-p2.stone:19): Without abc = 1 the inequality is false, for example at (3, 2, 3) the left side is 70/9: a deliberate check that the assumption is needed.
   witness: a = 128/79, b = 1, c = 3
-expected unknown in `sum_range_square_mul_six_unbounded` (math/sum-of-squares.stone:17): Induction is out of reach: the recursion is unrolled 8 times, so the checker cannot decide the lemma for every n.
+expected unknown in `sum_range_square_mul_six_unbounded` (math/sum-of-squares.stone:16): Induction is out of reach: the recursion is unrolled 8 times, so the checker cannot decide the lemma for every n.
   unknown: a witness may need recursion deeper than 8 calls
 proved: imo2000_p2
 proved: gap_on_c_one

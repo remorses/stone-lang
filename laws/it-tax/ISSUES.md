@@ -51,8 +51,7 @@ def amt(rc: Money) -> Money:
         return €1_910
     return €1_910 * four((€50_000 - rc) / €22_000)
 
-@check
-def mono(x: Money, y: Money):
+test mono(x: Money, y: Money):
     assume €28_000 < x <= y <= €50_000
     assert amt(x) >= amt(y)
 ```
@@ -198,7 +197,7 @@ witness: a = Professional(..., started=1900, ateco=9000, prior_revenue=$0, ...)
 
 - `$` for a euro module (examples `ISSUES.md` #3).
 - `$2983522/351` is €8,500.06: rationals should print as decimals (rounded with a marker if needed).
-- The witness is any point, not the interesting one: `detraction_falls_with_income` gets €0 vs €27,999, though the jump is at €15,000. Workaround: one `@check` per income band with a €1 raise (`combined/employee.stone`), which made the solver land exactly on €8,500, €15,000 and €35,000. Proposal: `@check(minimize=y - x)` (z3 `minimize`), or report several witnesses in different regions.
+- The witness is any point, not the interesting one: `detraction_falls_with_income` gets €0 vs €27,999, though the jump is at €15,000. Workaround: one `test` per income band with a €1 raise (`combined/employee.stone`), which made the solver land exactly on €8,500, €15,000 and €35,000. Proposal: `test(minimize=y - x)` (z3 `minimize`), or report several witnesses in different regions.
 
 ## 10. The trace nests calls under the wrong rule group
 

@@ -71,14 +71,12 @@ def together(ds: list[Deduction]) -> Int:
         return 15
 
 
-@check
-def one_violation_never_takes_more_than_twenty(s: Speeding, l: Licence):
+test one_violation_never_takes_more_than_twenty(s: Speeding, l: Licence):
     """20 points are given at issue (c. 1); 9-bis for a new driver takes all of them."""
     assume violation(s) and l.issued <= s.on
     assert points(s, l) <= 20
 
 
-@check
-def no_points_without_excess_over_ten(s: Speeding, l: Licence):
+test no_points_without_excess_over_ten(s: Speeding, l: Licence):
     assume violation(s) and l.issued <= s.on and band(s) == Band.C7
     assert points(s, l) == 0

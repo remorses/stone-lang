@@ -98,21 +98,18 @@ def weeks_available(r: Request) -> Number:
         return 0
 
 
-@check
-def never_more_than_26_weeks(r: Request):
+test never_more_than_26_weeks(r: Request):
     assume plausible(r)
     assert 0 <= weeks_available(r) <= 26
 
 
-@check
-def ordinary_leave_never_more_than_12(r: Request):
+test ordinary_leave_never_more_than_12(r: Request):
     assume plausible(r)
     assume r.reason != SERVICEMEMBER_CARE
     assert weeks_available(r) <= 12
 
 
-@check
-def fresh_caregiver_gets_26(r: Request):
+test fresh_caregiver_gets_26(r: Request):
     assume plausible(r)
     assume r.reason == SERVICEMEMBER_CARE and r.caregiver_period_start == None
     assume r.used_a1 == 0 and r.used_a3 == 0

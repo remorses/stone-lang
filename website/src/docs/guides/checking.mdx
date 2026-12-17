@@ -8,12 +8,12 @@ prompt: |
   Write the guide on reading stone check output for Stone v0.2 from @/src/analysis.rs,
   @/docs/spec.md sections 9 and 10, and @/website/snippets/checking/faults.stone.
   Cover proved check listings, dead-rule beater reporting, compile-time cycle errors,
-  named-files-only checking, invariant, time findings, and @explore results.
+  named-files-only checking, invariant, time findings, and explore results.
 ---
 
 When you run **`stone check <file>`**, Stone compiles the entry closure (the named files, their imports, and amendments/repeals targeting them), checks for **compile-time cycles**, and analyzes **definitions in the named files** with Z3 (inlining callees only as needed).
 
-At the end, `stone check` lists every **proved `@check` by name**, prints any **`@explore` bounds**, and finishes with a summary line:
+At the end, `stone check` lists every **proved `test` by name**, prints any **`explore` bounds**, and finishes with a summary line:
 
 ```text
 proved: tax_is_monotone
@@ -25,7 +25,7 @@ Every `failed` query produces an error pointing at the exact span, plus a **witn
 
 ## `stone check` is the test: `@expect`
 
-A law can have errors on purpose: Stone encodes the text as written, and a gap in the text is the result. **`@expect(kind, reason)`** accepts one kind of finding on one item and says why. `stone check` exits with `1` unless every `@check` is proved and every failed or unknown finding has a matching `@expect`.
+A law can have errors on purpose: Stone encodes the text as written, and a gap in the text is the result. **`@expect(kind, reason)`** accepts one kind of finding on one item and says why. `stone check` exits with `1` unless every `test` is proved and every failed or unknown finding has a matching `@expect`.
 
 ```stone title="fees.stone"
 @expect("gap", "the clause sets no fee for a payment on the due day; the parties must agree one")
@@ -41,8 +41,7 @@ def late_fee(days_late: Int) -> Money:
         return $0
 
 
-@check
-def fee_is_capped(days_late: Int):
+test fee_is_capped(days_late: Int):
     assume days_late != 0
     assert late_fee(days_late) <= $100
 ```
@@ -58,7 +57,7 @@ proved: fee_is_capped
 7 queries: 5 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
 
-- **Where:** a `dead-rule` belongs to its rule, so its `@expect` goes on the line above the `rule`. Every other finding belongs to its function, `@check`, `@invariant` or constant.
+- **Where:** a `dead-rule` belongs to its rule, so its `@expect` goes on the line above the `rule`. Every other finding belongs to its function, `test`, `@invariant` or constant.
 - **Kinds:** the code in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `precondition`, `invariant`, `check-failed`, `invariant-failed`, `repealed-reference`, `version-gap`, `unknown`, ... (full list in [Diagnostics](/docs/reference/diagnostics)).
 - **Reason:** required. For a law it is the analysis of the text: why the finding is real and accepted.
 - **Unknown:** an `unknown` result is an error unless the item has `@expect("unknown", reason)`.
@@ -80,7 +79,7 @@ proved: fee_is_capped
 
 ## Flaws in the law you call
 
-Real law has flaws, and your program calls it anyway. A `@check` or `@invariant` fails when it can reach a run-time error, also inside a called law. Two kinds of `@expect` let it check cleanly:
+Real law has flaws, and your program calls it anyway. A `test` or `@invariant` fails when it can reach a run-time error, also inside a called law. Two kinds of `@expect` let it check cleanly:
 
 - **The law's `@expect`** stays valid in every property that reaches the error. You do nothing.
 - **Your `@expect(kind, reason)` on the property** accepts a flaw the law does not accept. Your reason wins over the law's.
@@ -107,15 +106,13 @@ def rate(year: Int) -> Percent:
 from law.tax import Loss, carried, rate
 
 
-@check
-def sold_losses_are_blocked(l: Loss):
+test sold_losses_are_blocked(l: Loss):
     assume l.sold
     assert not carried(l)
 
 
 @expect("gap", "this program files only 2025 returns and later")
-@check
-def rate_is_positive(year: Int):
+test rate_is_positive(year: Int):
     assert rate(year) > 0%
 ```
 
@@ -223,9 +220,9 @@ Z3 found a dict and key where `d[k]` has no entry (or a list index `xs[i]` out o
 - **`[precondition]`** — A caller can invoke a function when the callee's `assume` precondition does not hold (`witness: price = -€0.01`). Propagate `assume` to the caller or check the value before calling.
 - **`[invariant]`** — Code constructs a record (`Lease(...)` or `replace(...)`) that can violate one of its class `assume` invariants. Fix the expression or add a precondition guaranteeing the invariant holds.
 
-### `[check-failed]` — `@check` assertion or callee error
+### `[check-failed]` — `test` assertion or callee error
 
-Z3 found inputs satisfying every `assume` in a `@check` that either break an `assert` **or trigger a reachable runtime error** (such as a callee conflict, gap, precondition, or invariant failure — or an error inside an `assume` itself).
+Z3 found inputs satisfying every `assume` in a `test` that either break an `assert` **or trigger a reachable runtime error** (such as a callee conflict, gap, precondition, or invariant failure — or an error inside an `assume` itself).
 
 ```text
 [check-failed] Error: check `broken_property` fails
@@ -235,7 +232,7 @@ Z3 found inputs satisfying every `assume` in a `@check` that either break an `as
 
 For compound expressions, calls, and `all(...)` checks, the `failed:` note also shows the evaluated sub-values, one level of callee locals/sub-values or winning rule cites and quotes, and the failing item of `all(...)` — even for zero-parameter checks.
 
-**How to fix:** Run the witness through `stone run` to decide whether the statute has a genuine bug or the `@check`'s assumptions need tightening. If the error is a flaw of a law you call, accept it or pick a reading ([Flaws in the law you call](#flaws-in-the-law-you-call)).
+**How to fix:** Run the witness through `stone run` to decide whether the statute has a genuine bug or the `test`'s assumptions need tightening. If the error is a flaw of a law you call, accept it or pick a reading ([Flaws in the law you call](#flaws-in-the-law-you-call)).
 
 ## Time and version findings
 
@@ -259,10 +256,10 @@ When functions use `@in_force` or `@repeals`, `stone check` checks temporal cons
 
 See [Law in time](./law-in-time.mdx) for details on fixing time findings.
 
-## Call-graph `[cycle]`, `[unknown]`, and `@explore`
+## Call-graph `[cycle]`, `[unknown]`, and `explore`
 
 - **`[cycle]`** — **Mutual recursion** (`ping -> pong -> ping`, including through merged `@amends`) is now rejected at **compile time** before Z3 or `stone run` starts. Direct self-recursion must pass a strictly decreasing `Int` argument (`n - 1`) under a guarded branch.
 - **`[unknown]`** — An error emitted when Z3 times out or hits a symbolic bound (symbolic list inputs default to **3 items**; recursion unrolls **8 times**). Constant rule tables expand in full. Increase `--timeout <ms>`, add `assume len(xs) <= 3` when appropriate, or accept it with `@expect("unknown", reason)`.
-- **`explore`** — `@explore` functions print minimum and maximum bounds with witnesses (`explored: $25`, `explored: unbounded`, or `unknown`), counted as `N explored` in the summary. See [Exploring values](./explore.mdx).
+- **`explore`** — `explore` functions print minimum and maximum bounds with witnesses (`explored: $25`, `explored: unbounded`, or `unknown`), counted as `N explored` in the summary. See [Exploring values](./explore.mdx).
 
 See the complete list of codes in [Diagnostic codes](../reference/diagnostics.mdx).

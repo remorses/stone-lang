@@ -21,28 +21,24 @@ WEIGHTS = [i * 2 for i in [1, 0, 3] if i > 0]
 def weighted(n: Int) -> Int:
     return WEIGHTS[1] + n
 
-@check
-def independent(n: Int):
+test independent(n: Int):
     assert weighted(n) == n + 6
 
 def tags(xs: list[Text], suffix: Text) -> list[Text]:
     return ["start"] + [x + suffix for x in xs if x != ""] + ["end"]
 
-@check
-def order(a: Text, b: Text):
+test order(a: Text, b: Text):
     assume a != "" and b != ""
     ys = tags([a, "", b], "!")
     assert len(ys) == 4 and ys[1] == a + "!" and ys[2] == b + "!" and ys[3] == "end"
 
-@check
-def packed(xs: list[Text]):
+test packed(xs: list[Text]):
     assume len(xs) <= 3
     ys = tags(xs, "!")
     assert len(ys) == 2 + count(x for x in xs if x != "")
     assert ys[len(ys) - 1] == "end"
 
-@check
-def joined(xs: list[Int], ys: list[Int]):
+test joined(xs: list[Int], ys: list[Int]):
     assume len(xs) <= 3 and len(ys) <= 3
     zs = xs + [0] + ys
     assert zs[len(xs)] == 0
@@ -72,8 +68,7 @@ def floor_2077(amount: Int) -> Int:
         minimum = 10
         return minimum
 
-@check
-def both(p: Int):
+test both(p: Int):
     assert pay(p) >= 10 and bonus(p) >= 10
     assert p < 10 or bonus(p) == p + 1
 
@@ -112,8 +107,7 @@ def rate(income: Money) -> Percent:
         rule "13 " + row.cite if income <= row.upto, beats row.replaces:
             return row.rate
 
-@check
-def edges():
+test edges():
     assert rate($28000) == 23% and rate($50000) == 35% and rate($50001) == 43%
 
 def rates() -> list[Percent]:

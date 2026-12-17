@@ -10,8 +10,7 @@ def startups_too(l: Loss) -> Bool:
         return False
 
 
-@check
-def sold_losses_are_blocked(l: Loss):
+test sold_losses_are_blocked(l: Loss):
     assume l.sold
     assert not carried(l)
 

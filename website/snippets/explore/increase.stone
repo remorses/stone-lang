@@ -9,11 +9,9 @@ def max_increase(l: Lease) -> Money:
     rule "standard" else:
         return min(l.rent * 10%, $400)
 
-@explore
-def increase_range(l: Lease):
+explore increase_range(l: Lease):
     return max_increase(l)
 
-@explore
-def unbounded_rent(rent: Money):
+explore unbounded_rent(rent: Money):
     assume rent >= $500
     return rent * 10%

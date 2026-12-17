@@ -152,22 +152,19 @@ def ex_officio(f: Fraud) -> Bool:
         return True
 
 
-@check
-def frame_is_ordered(f: Fraud):
+test frame_is_ordered(f: Fraud):
     assume plausible(f)
     assert frame(f).min_months <= frame(f).max_months
     assert frame(f).min_fine <= frame(f).max_fine
 
 
-@check
-def reiterated_recidivist_never_below_the_ordinary_minimum(f: Fraud):
+test reiterated_recidivist_never_below_the_ordinary_minimum(f: Fraud):
     """Art. 69 c. 4: at best equivalence, so never under 6 months."""
     assume plausible(f) and reiterated(f)
     assert frame(f).min_months >= 6
 
 
-@check
-def prevalence_of_aggravating_never_lighter(a: Fraud, b: Fraud):
+test prevalence_of_aggravating_never_lighter(a: Fraud, b: Fraud):
     assume plausible(a) and plausible(b)
     assume a.judgment == Balance.AGGRAVATING_PREVAIL and b.judgment == Balance.EQUIVALENT
     assume a.state_victim == b.state_victim and a.imaginary_danger == b.imaginary_danger and a.remote == b.remote
@@ -177,8 +174,7 @@ def prevalence_of_aggravating_never_lighter(a: Fraud, b: Fraud):
     assert frame(a).min_months >= frame(b).min_months
 
 
-@check
-def never_below_a_quarter_of_six_months(f: Fraud):
+test never_below_a_quarter_of_six_months(f: Fraud):
     """Art. 65 and 67 together: the lowest sentence for fraud is 6 months / 4."""
     assume plausible(f)
     assert frame(f).min_months >= 6 / 4

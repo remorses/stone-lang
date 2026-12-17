@@ -91,19 +91,16 @@ def infringes_33_1(b: Breach) -> Bool:
         return False
 
 
-@check
-def on_time_never_infringes(b: Breach):
+test on_time_never_infringes(b: Breach):
     assume in_scope(b)
     assume b.notified_on != None and not late(b)
     assert not infringes_33_1(b)
 
 
-@check
-def fine_cap_at_least_ten_million(o: Organisation):
+test fine_cap_at_least_ten_million(o: Organisation):
     assert max_fine(o) >= €10_000_000
 
 
-@check
-def fine_cap_at_least_two_percent(o: Organisation):
+test fine_cap_at_least_two_percent(o: Organisation):
     assume o.undertaking
     assert max_fine(o) >= 2% * o.turnover

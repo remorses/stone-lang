@@ -33,8 +33,7 @@ def art_649_bis(f: Fraud) -> Bool:
 
 
 @expect("check-failed", "Since D.L. 48/2025 the cited c. 3 is no longer the querela clause, so by the letter a fraud against an incapable victim stays on complaint.")
-@check
-def incapable_victim_ex_officio(f: Fraud):
+test incapable_victim_ex_officio(f: Fraud):
     """What art. 649-bis meant in 2022: fails since 12-4-2025."""
     assume f.victim_incapable
     assert ex_officio(f)

@@ -14,7 +14,6 @@ def late_fee(days_late: Int) -> Money:
         return $0
 
 
-@check
-def fee_is_capped(days_late: Int):
+test fee_is_capped(days_late: Int):
     assume days_late != 0
     assert late_fee(days_late) <= $100

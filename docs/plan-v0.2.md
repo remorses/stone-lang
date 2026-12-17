@@ -10,7 +10,7 @@ Rule: keep the language small. Prefer a decorator, a builtin or an existing keyw
 
 ## Soundness and bugs (fix first)
 
-1. **Done:** A `@check` fails when a reachable call fails, including when a callee precondition fails (us-lean-faults issue 1).
+1. **Done:** A `test` fails when a reachable call fails, including when a callee precondition fails (us-lean-faults issue 1).
 2. **Done:** Reject mutual recursion at compile time, including through rules and amendments. Limit interpreter call depth (us-lean-faults issue 2).
 3. **Done:** Compile the entry files, their imports, and their amendments. Ignore errors in other modules (it-penal-admin).
 
@@ -28,7 +28,7 @@ Rule: keep the language small. Prefer a decorator, a builtin or an existing keyw
 10. **Optional narrowing**: `x != None and x > y` and `if x is not None:` narrow the type (contracts-commercial, it-civil: 12 helper functions). **Done**, with `is None` / `is not None`: spec section 3, Optional narrowing.
 11. **`in`** for enums and lists: `filing in [JOINT, SURVIVING]`. **Done** (`in`, `not in`, any list of an equality type, dict keys).
 12. **Done: comptime rule loops**. `for row in TABLE: rule row.cite if ...: return ...` expands at build time.
-13. **Done: `@explore`.** Report the minimum and maximum of a returned value with witnesses (Z3 Optimize).
+13. **Done: `explore`.** Report the minimum and maximum of a returned value with witnesses (Z3 Optimize).
 14. **Done: shared amendments** (contracts-work). `@amends(pay, bonus)` applies one statute to named clauses with matching signatures. Each target resolves its own `beats` cites.
 15. **Lists**: done for comprehensions `[e for x in xs if c]` and `+` on lists and text. Open: `fold` for running balances over dated events (contracts-work, contracts-commercial).
 16. **Partially done** (`docs/plan-state-machines.md`, `docs/spec.md` section 12): Norm lifecycle (`pending`, `fulfilled`, `breached`, `excused` via `fulfill`/`breach`/`excuse`, `is_pending`/`is_fulfilled`/`is_breached`/`is_excused`/`is_overdue`, readable `n.by`/`n.action`/`n.kind` in `eval` and Z3) and state-machine invariants (`@invariant` induction + bounded traces). Still open: first-class daily penalties.
@@ -42,4 +42,4 @@ Rule: keep the language small. Prefer a decorator, a builtin or an existing keyw
 
 ## Next: end-to-end example
 
-A complete real law or contract in `examples/`, using every feature (rules, beats, else, units, records, enums, Optional, lists, dicts, match, imports, `@amends`, `assume`, `@check`, norms, and the v0.2 features as they land), with runs, checks and a README walkthrough. It is the acceptance test for v0.2.
+A complete real law or contract in `examples/`, using every feature (rules, beats, else, units, records, enums, Optional, lists, dicts, match, imports, `@amends`, `assume`, `test`, norms, and the v0.2 features as they land), with runs, checks and a README walkthrough. It is the acceptance test for v0.2.

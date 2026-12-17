@@ -37,14 +37,12 @@ def ratio(xs: list[Int]) -> Number:
     return 10 / (count(x for x in xs + [1] if x > 0) - 5)
 
 @expect("check-failed", "a fee of $10 is above the cap of the draft")
-@check
-def capped(days: Int):
+test capped(days: Int):
     assume days > 0
     assert fee(days) <= $5
 
 @expect("check-failed", "the fee was once above $10")
-@check
-def bounded(days: Int):
+test bounded(days: Int):
     assume days > 0
     assert fee(days) <= $10
 
@@ -59,9 +57,9 @@ def share(xs: list[Int]) -> Number:
 fn expected_unexpected_and_unused() {
     insta::assert_snapshot!(check_cli("law", LAW, &[]), @r#"
     [division] Error: division by zero can happen in `split`
-        ╭─[ law.stone:36:12 ]
+        ╭─[ law.stone:34:12 ]
         │
-     36 │     return total / parts
+     34 │     return total / parts
         │            ──────┬──────  
         │                  ╰──────── here
         │ 
@@ -70,18 +68,18 @@ fn expected_unexpected_and_unused() {
         │ Note 2: witness: total = $0, parts = 0
     ────╯
     [unknown] Error: could not decide division in `share`
-        ╭─[ law.stone:39:12 ]
+        ╭─[ law.stone:37:12 ]
         │
-     39 │     return 1 / (count(x for x in xs + [1] if x > 0) - 5)
+     37 │     return 1 / (count(x for x in xs + [1] if x > 0) - 5)
         │            ──────────────────────┬──────────────────────  
         │                                  ╰──────────────────────── not verified
         │ 
         │ Note: a witness may need lists longer than 3 items
     ────╯
     [unused-expect] Error: expected a "check-failed" finding here, but `stone check` found none
-        ╭─[ law.stone:29:1 ]
+        ╭─[ law.stone:28:1 ]
         │
-     29 │ @expect("check-failed", "the fee was once above $10")
+     28 │ @expect("check-failed", "the fee was once above $10")
         │ ──────────────────────────┬──────────────────────────  
         │                           ╰──────────────────────────── no such finding
         │ 
@@ -95,7 +93,7 @@ fn expected_unexpected_and_unused() {
       why: rule "b" beats it whenever it applies
     expected unknown in `ratio` (law.stone:21): the count needs lists longer than 3 items
       unknown: a witness may need lists longer than 3 items
-    expected check-failed in `capped` (law.stone:27): a fee of $10 is above the cap of the draft
+    expected check-failed in `capped` (law.stone:26): a fee of $10 is above the cap of the draft
       witness: days = 21
     proved: bounded
     14 queries: 8 proved, 4 failed, 2 unknown; 4 expected, 2 unexpected, 1 unused @expect
@@ -154,7 +152,7 @@ def d(x: Int) -> Int:
     rule "2" else:
         return 2
 
-@check
+@invariant
 LIMIT = $10
 "#;
     let c = stone::compile_sources(&[("law", src)]);
@@ -179,10 +177,10 @@ LIMIT = $10
         │
      14 │ @expect("dead-rule", "the dead rule is below")
     ────╯
-    [name] Error: `@check` does not apply to a constant; only `@expect(kind, reason)` does
+    [name] Error: `@invariant` does not apply to a constant; only `@expect(kind, reason)` does
         ╭─[ law.stone:22:2 ]
         │
-     22 │ @check
+     22 │ @invariant
     ────╯
     [syntax] Error: a rule can only expect "dead-rule" or "unknown"; put `@expect("gap", ...)` on the function
         ╭─[ law.stone:16:13 ]
@@ -233,23 +231,19 @@ fn properties_accept_flaws_of_called_law() {
     let program = r#"
 from law.tax import Loss, carried, rate
 
-@check
-def sold_losses_are_blocked(l: Loss):
+test sold_losses_are_blocked(l: Loss):
     assume l.sold
     assert not carried(l)
 
 @expect("gap", "this program files only 2025 returns and later")
-@check
-def rate_is_positive(year: Int):
+test rate_is_positive(year: Int):
     assert rate(year) > 0%
 
-@check
-def rate_below_half(year: Int):
+test rate_below_half(year: Int):
     assert rate(year) < 50%
 
 @expect("conflict", "a carried loss is never sold")
-@check
-def unsold_losses_are_carried(l: Loss):
+test unsold_losses_are_carried(l: Loss):
     assume not l.sold
     assert carried(l)
 
@@ -269,9 +263,9 @@ def never_negative(c: Count):
     let files = [("law/tax.stone", FLAWED_LAW), ("user.stone", program)];
     insta::assert_snapshot!(stone_in("flawed-law", &files, &["check", "user.stone", "--no-cache"]), @r#"
     [check-failed] Error: check `rate_below_half` fails
-        ╭─[ user.stone:14:1 ]
+        ╭─[ user.stone:12:1 ]
         │
-     14 │ @check
+     12 │ test rate_below_half(year: Int):
         │
         ├─[ law/tax.stone:16:5 ]
         │
@@ -284,9 +278,9 @@ def never_negative(c: Count):
         │ Note 2: witness: year = 0
     ────╯
     [unused-expect] Error: expected a "conflict" finding here, but `stone check` found none
-        ╭─[ user.stone:18:1 ]
+        ╭─[ user.stone:15:1 ]
         │
-     18 │ @expect("conflict", "a carried loss is never sold")
+     15 │ @expect("conflict", "a carried loss is never sold")
         │ ─────────────────────────┬─────────────────────────  
         │                          ╰─────────────────────────── no such finding
         │ 
@@ -320,8 +314,7 @@ def startups_too(l: Loss) -> Bool:
         "reading: comma 3 blocks start-up losses too"
         return False
 
-@check
-def sold_losses_are_blocked(l: Loss):
+test sold_losses_are_blocked(l: Loss):
     assume l.sold
     assert not carried(l)
 "#;
@@ -389,8 +382,7 @@ def guarded(n: Int) -> Bool:
     assume valid(n) or True
     return True
 
-@check
-def guarded_holds(n: Int):
+test guarded_holds(n: Int):
     assert guarded(n)
 "#;
     insta::assert_snapshot!(check_cli("sound", src, &[]), @r#"

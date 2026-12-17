@@ -28,8 +28,7 @@ def schedule(discharged: Date, signed: Date, group: Bool) -> Schedule:
         ], effective_on=last_revocation + 1)
 
 
-@check
-def final_pay_cannot_wait_for_release(discharged: Date, signed: Date, group: Bool):
+test final_pay_cannot_wait_for_release(discharged: Date, signed: Date, group: Bool):
     assume discharged <= signed <= discharged + consideration_period(group)
     plan = schedule(discharged, signed, group)
     assert plan.duties_and_options[0].by == discharged

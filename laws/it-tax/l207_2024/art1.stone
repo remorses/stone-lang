@@ -74,8 +74,7 @@ def comma_12(b: Business) -> Money:
 
 
 @expect("check-failed", "The percentage of c. 4 applies to the whole income, not by bracket, so the exempt sum falls when the wage passes €8,500 or €15,000.")
-@check
-def exempt_sum_grows(a: Worker, b: Worker):
+test exempt_sum_grows(a: Worker, b: Worker):
     """A drafter's expectation: more employment income never lowers the exempt sum. The
     percentage applies to the whole income, not by bracket: fails at €8,500 and €15,000."""
     assume realistic(a) and realistic(b) and a.days == 365 and b.days == 365
@@ -84,14 +83,12 @@ def exempt_sum_grows(a: Worker, b: Worker):
     assert exempt_sum(a) <= exempt_sum(b)
 
 
-@check
-def extra_detraction_capped(w: Worker):
+test extra_detraction_capped(w: Worker):
     assume realistic(w)
     assert €0 <= extra_detraction(w) <= €1_000
 
 
-@check
-def one_measure_only(w: Worker):
+test one_measure_only(w: Worker):
     """Nobody gets both the sum of c. 4 and the detraction of c. 6."""
     assume realistic(w)
     assert exempt_sum(w) == €0 or extra_detraction(w) == €0

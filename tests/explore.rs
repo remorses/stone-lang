@@ -9,8 +9,7 @@ class Lease:
 def forward(l: Lease) -> Money:
     return increase_bounds(l)
 
-@explore
-def increase_bounds(l: Lease):
+explore increase_bounds(l: Lease):
     assume l.rent >= $0
     assume l.rent <= $10_000
     increase = max_increase(l)
@@ -21,29 +20,24 @@ def increase_bounds(l: Lease):
 def max_increase(l: Lease) -> Money:
     return l.rent * 5%
 
-@explore
-def dates(d: Date) -> Date:
+explore dates(d: Date) -> Date:
     assume d >= date(2025, 1, 1)
     assume d < date(2025, 1, 3)
     return d
 
-@explore
-def open_endpoint(x: Number):
+explore open_endpoint(x: Number):
     assume x > 0
     return x
 
-@explore
-def lower_unbounded(x: Int):
+explore lower_unbounded(x: Int):
     assume x < 0
     return x
 
-@explore
-def percent(x: Percent):
+explore percent(x: Percent):
     assume x == 100%
     return x / 3
 
-@explore
-def impossible(x: Int):
+explore impossible(x: Int):
     assume x > 0
     assume x < 0
     return x
@@ -70,14 +64,12 @@ def impossible(x: Int):
 #[test]
 fn optimizer_cannot_turn_approximations_into_extrema() {
     let c = stone::compile_sources(&[("law", r#"
-@explore
-def nonlinear(x: Number):
+explore nonlinear(x: Number):
     assume x >= 0
     assume x <= 1
     return x * x
 
-@explore
-def list_tail(xs: list[Int]):
+explore list_tail(xs: list[Int]):
     assume len(xs) == 1
     return sum(x for x in xs)
 "#)]);
@@ -99,28 +91,21 @@ def list_tail(xs: list[Int]):
 #[test]
 fn invalid_explore_signatures() {
     let c = stone::compile_sources(&[("law", r#"
-@explore(1)
-def invalid_argument():
-    return 1
-
-@explore
-def not_numeric():
+explore not_numeric():
     return True
 
-@explore
-def missing_return(x: Bool):
+explore missing_return(x: Bool):
     if x:
         return 1
 
-@explore
-def inconsistent_returns(x: Bool):
+explore inconsistent_returns(x: Bool):
     if x:
         return "text"
     return 1
 "#)]);
     assert!(c.has_errors());
     let rendered = c.sources.render(&c.diagnostics);
-    for msg in ["takes no arguments", "must return Int, Number, Money, Percent or Date", "needs a final `return`", "expected `Int`, found `Text`"] {
+    for msg in ["must return Int, Number, Money, Percent or Date", "needs a final `return`", "expected `Int`, found `Text`"] {
         assert!(rendered.contains(msg), "{rendered}");
     }
 }

@@ -19,8 +19,7 @@ def term_days(l: Lease, fallback: Date) -> Int:
         return fallback - l.start
     return l.end - l.start
 
-@check
-def renewal_keeps_deposit_lawful(l: Lease, raise_pct: Percent):
+test renewal_keeps_deposit_lawful(l: Lease, raise_pct: Percent):
     assume 0% <= raise_pct <= 10%
     updated = renew(l, l.rent * (100% + raise_pct))
     assert updated.deposit <= updated.rent * 3

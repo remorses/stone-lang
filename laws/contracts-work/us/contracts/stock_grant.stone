@@ -69,33 +69,28 @@ def kept(shares: Int, m: Int, without_cause: Bool) -> Int:
         return vested_by_months(shares, m + 6)
 
 
-@check
-def never_above_grant(shares: Int, m: Int):
+test never_above_grant(shares: Int, m: Int):
     assume shares >= 0 and m >= 0
     assert 0 <= vested_by_months(shares, m) <= shares
 
 
-@check
-def monotone_in_months(shares: Int, a: Int, b: Int):
+test monotone_in_months(shares: Int, a: Int, b: Int):
     assume shares >= 0 and 0 <= a <= b
     assert vested_by_months(shares, a) <= vested_by_months(shares, b)
 
 
-@check
-def months_monotone_in_time(start: Date, a: Date, b: Date):
+test months_monotone_in_time(start: Date, a: Date, b: Date):
     assume a <= b
     assert months_elapsed(start, a) <= months_elapsed(start, b)
 
 
-@check
-def vested_monotone_in_time(g: Grant, a: Date, b: Date):
+test vested_monotone_in_time(g: Grant, a: Date, b: Date):
     """With the two checks above, the composition: later never vests fewer shares."""
     assume a <= b and g.shares >= 0
     assert vested(g, a) <= vested(g, b)
 
 
-@check
-def all_vested_after_four_years(g: Grant, on: Date):
+test all_vested_after_four_years(g: Grant, on: Date):
     assume g.shares >= 0
     assume on >= add_months(g.vesting_start, 48)
     assert vested(g, on) == g.shares

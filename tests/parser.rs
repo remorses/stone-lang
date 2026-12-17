@@ -39,8 +39,7 @@ def ires_rate(c: Company) -> Percent:
 def ires(c: Company) -> Money:
     return ires_rate(c) * c.net_income
 
-@check
-def rate_is_bounded(c: Company):
+test rate_is_bounded(c: Company):
     assert ires_rate(c) <= 30%
 "#;
     assert_eq!(check(&src.replace('\n', "\r\n")), check(src));
@@ -57,8 +56,7 @@ def rate_is_bounded(c: Company):
         return 27.5%
     def ires(c: Company) -> Money
       return (* (call ires_rate c) c.net_income)
-    @check
-    def rate_is_bounded(c: Company)
+    test rate_is_bounded(c: Company)
       assert (cmp (call ires_rate c) <= 30%)
     "#);
 }
@@ -89,7 +87,7 @@ RATE: Percent = 3.5%
 EURO = €500
 CENTS = $1.50
 
-@check
+@in_force(since=START)
 @amends(usc.t11.s1182.debt_limit)
 def name(a: Int, b: list[Money],) -> Optional[Money]:
     """Optional
@@ -115,7 +113,7 @@ def name(a: Int, b: list[Money],) -> Optional[Money]:
     const RATE: Percent = 3.5%
     const EURO = €500
     const CENTS = $1.50
-    @check
+    @in_force(since=START)
     @amends(usc.t11.s1182.debt_limit)
     def name(a: Int, b: list[Money]) -> Optional[Money]
       doc "Optional\ndocstring."
@@ -147,8 +145,7 @@ def f(t: Taxpayer, year: Int) -> Money:
         case _:
             return $7
 
-@check
-def p(t: Taxpayer):
+test p(t: Taxpayer):
     assume t.magi >= $0
     assert f(t, 2025) >= $0
 "#;
@@ -175,8 +172,7 @@ def p(t: Taxpayer):
           return $6
         case _
           return $7
-    @check
-    def p(t: Taxpayer)
+    test p(t: Taxpayer)
       assume (cmp t.magi >= $0)
       assert (cmp (call f t 2025) >= $0)
     ");
@@ -400,7 +396,7 @@ def after() -> Int:
     ! 15:11 syntax: a class can only inherit from `Enum` "Base"
     ! 20:1 syntax: unindent does not match any outer indentation level "    "
     ! 20:14 syntax: tuples are not supported ","
-    ! 22:1 syntax: expected `from`, `class`, `def`, `test`, `assert`, a decorator or `NAME = value`, found `return` "return"
+    ! 22:1 syntax: expected `from`, `class`, `def`, `test`, `explore`, `for`, `assert`, a decorator or `NAME = value`, found `return` "return"
     ! 23:5 syntax: this bracket is never closed "["
     ! 23:10 syntax: expected `,` or `]`, found end of line "\n"
     "#);
@@ -450,7 +446,7 @@ def f(c: Case) -> Money:
 #[test]
 fn node_spans() {
     use stone::ast::{ExprKind, Item, Stmt};
-    let src = "@check\ndef f(c: Case) -> Money:\n    x = (a + b) * f(c, k=1)[0]\n    rule \"r\" if 1 < x <= 3, beats \"q\":\n        \"quote\"\n        return x\n\n# end\n";
+    let src = "explore f(c: Case) -> Money:\n    x = (a + b) * f(c, k=1)[0]\n    rule \"r\" if 1 < x <= 3, beats \"q\":\n        \"quote\"\n        return x\n\n# end\n";
     let (module, diags) = parse(src, FileId(0));
     assert!(diags.is_empty());
     let text = |s: stone::diag::Span| src[s.start as usize..s.end as usize].to_string();
@@ -471,8 +467,7 @@ fn node_spans() {
         }
     }
     insta::assert_snapshot!(out.join("\n---\n"), @r#"
-    @check
-    def f(c: Case) -> Money:
+    explore f(c: Case) -> Money:
         x = (a + b) * f(c, k=1)[0]
         rule "r" if 1 < x <= 3, beats "q":
             "quote"
@@ -527,7 +522,7 @@ fn assert_sane(src: &str) {
 fn garbage_never_panics() {
     const FRAGMENTS: &[&str] = &[
         "def", "f", "(", ")", "[", "]", ":", ",", ".", "\n", "    ", "  ", "\t", "rule", "\"x\"", "'y'", "if", "elif",
-        "else", "beats", "$1_0", "€5", "$", "€", "24%", "1.5", "1_", "'", "\"", "\"\"\"", "@", "check", "class", "Enum",
+        "else", "beats", "$1_0", "€5", "$", "€", "24%", "1.5", "1_", "'", "\"", "\"\"\"", "@", "check", "test", "explore", "class", "Enum",
         "match", "case", "_", "return", "+", "-", "*", "/", "==", "<", ">=", "!=", "not", "and", "or", "for", "in",
         "#c", "\\", "\\\n", "é", "\r\n", "%", "=", "->", "None", "True", "assert", "assume", "pass", "from", "import",
         "x", "Int", "\"a\\", "\\q", "😀",

@@ -52,8 +52,7 @@ Expected: about 0.04 s. Proposal: analyse only the functions of the files named 
 `year(d)` alone is fine; `year(add_months(d, n) - 1)`, which is how "the year in which the individual attains age 62" is written (20 CFR 404.102: an age is reached the day before the birthday), times out even for simple monotonicity and for dead-rule queries of a rule group over it.
 
 ```python
-@check
-def shifted_year_mono(a: Date, b: Date):
+test shifted_year_mono(a: Date, b: Date):
     assume date(1900, 1, 1) <= a <= b <= date(2100, 1, 1)
     assert year(add_months(a, 744) - 1) <= year(add_months(b, 744) - 1)
 ```
@@ -77,8 +76,7 @@ def rate(y: Int) -> Percent:
     else:
         return rate(y - 1) + 1% / 24
 
-@check
-def positive(y: Int):
+test positive(y: Int):
     assume 1986 <= y <= 2004
     assert rate(y) > 0%
 ```

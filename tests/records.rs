@@ -51,8 +51,7 @@ def rate(f: Filing, children: Int) -> Int:
                 case _: return 20
         case JOINT: return 30
 
-@check
-def table(f: Filing, n: Int):
+test table(f: Filing, n: Int):
     assert rate(f, n) == (30 if f == JOINT else (10 if -1 <= n <= 0 else 20))
 "#;
     assert_eq!(run(src, "rate", json!({"f":"SEPARATE","children":0})), "10");
@@ -132,13 +131,11 @@ def last_day(l: Lease) -> Date:
 def raise_rent(l: Lease, by: Money) -> Lease:
     return replace(l, rent=l.rent + by)
 
-@check
-def deposit_bounded(t: Tenant):
+test deposit_bounded(t: Tenant):
     assume len(t.leases) > 0
     assert t.leases[0].deposit <= t.leases[0].rent * 3
 
-@check
-def ends_after_start(l: Lease):
+test ends_after_start(l: Lease):
     assert last_day(l) >= l.start
 "#;
 
@@ -165,10 +162,10 @@ fn invariants_lowered() {
       return ((l.end! - 1) if (l.end != None:Optional[Date]) else (l.start + 365))
     def law.raise_rent(l: Lease, by: Money) -> Lease
       return replace(l, rent=(l.rent + by))
-    def law.deposit_bounded(t: Tenant) -> Unit @check
+    test law.deposit_bounded(t: Tenant)
       assume (len(t.leases) > 0)
       assert (t.leases[0].deposit <= (t.leases[0].rent * 3))
-    def law.ends_after_start(l: Lease) -> Unit @check
+    test law.ends_after_start(l: Lease)
       assert (last_day(l) >= l.start)
     ");
 }
@@ -447,13 +444,11 @@ def unpaid_or_late(i: Invoice) -> Bool:
 def first_paid(xs: list[Invoice]) -> Int:
     return count(x for x in xs if x.paid_on is not None and x.paid_on <= x.due)
 
-@check
-def household_at_least_own_income(p: Person):
+test household_at_least_own_income(p: Person):
     assume p.spouse is None or p.spouse.income >= $0
     assert household(p) >= p.income
 
-@check
-def agreed_rate_wins(i: Invoice, legal: Percent):
+test agreed_rate_wins(i: Invoice, legal: Percent):
     assert rate(i, legal) >= legal
     assert i.agreed is None or rate(i, legal) == max(i.agreed, legal)
 "#;
@@ -489,10 +484,10 @@ fn narrowing_lowered() {
       return ((i.paid_on == None:Optional[Date]) or (i.paid_on! > i.due))
     def law.first_paid(xs: list[Invoice]) -> Int
       return count(x for x in xs if ((x.paid_on != None:Optional[Date]) and (x.paid_on! <= x.due)))
-    def law.household_at_least_own_income(p: Person) -> Unit @check
+    test law.household_at_least_own_income(p: Person)
       assume ((p.spouse == None:Optional[Person]) or (p.spouse!.income >= $0))
       assert (household(p) >= p.income)
-    def law.agreed_rate_wins(i: Invoice, legal: Percent) -> Unit @check
+    test law.agreed_rate_wins(i: Invoice, legal: Percent)
       assert (rate(i, legal) >= legal)
       assert ((i.agreed == None:Optional[Percent]) or (rate(i, legal) == max(i.agreed!, legal)))
     "#);
@@ -600,13 +595,11 @@ def share() -> Percent:
 def notice(deadline: Date) -> Norm:
     return may("customer", "give notice of non-renewal", by=deadline)
 
-@check
-def compound_grows(i: Number):
+test compound_grows(i: Number):
     assume i > 0
     assert compound(i) > 1 + 2 * i
 
-@check
-def pay_positive(f: Filing):
+test pay_positive(f: Filing):
     assert pay(f) >= $100 and total_pay() == $600
 "#;
 
@@ -637,10 +630,10 @@ fn values_lowered() {
       return pow(50%, 2)
     def law.notice(deadline: Date) -> Norm
       return may("customer", "give notice of non-renewal", some(deadline))
-    def law.compound_grows(i: Number) -> Unit @check
+    test law.compound_grows(i: Number)
       assume (i > 0)
       assert (compound(i) > (1 + (2 * i)))
-    def law.pay_positive(f: Filing) -> Unit @check
+    test law.pay_positive(f: Filing)
       assert ((pay(f) >= $100) and (total_pay() == $600))
     "#);
 }
@@ -767,12 +760,10 @@ class Lease:
 def make(r: Money) -> Lease:
     return Lease(rent=r)
 
-@check
-def made(r: Money):
+test made(r: Money):
     assert make(r).rent > $0
 
-@explore
-def rent_floor(l: Lease) -> Money:
+explore rent_floor(l: Lease) -> Money:
     assume l.rent <= $1000
     return l.rent
 "#;
@@ -845,7 +836,7 @@ fn merged_features() {
     [check-failed] Error: check `made` fails
         ╭─[ law.stone:38:1 ]
         │
-     38 │ @check
+     38 │ test made(r: Money):
         │
         ├─[ law.stone:38:1 ]
         │

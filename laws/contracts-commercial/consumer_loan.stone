@@ -171,15 +171,13 @@ def amount_owed(l: Loan, on: Date) -> Money:
             + sum(default_interest(l, k, on) for k in range(0, n)))
 
 
-@check
-def rate_never_above_threshold(l: Loan):
+test rate_never_above_threshold(l: Loan):
     """The interest the borrower owes is never usurious."""
     assume realistic(l)
     assert rate(l) <= threshold(l.tegm, l.signed)
 
 
-@check
-def default_rate_never_above_threshold(l: Loan):
+test default_rate_never_above_threshold(l: Loan):
     """Needs the legal rate below the threshold. Without it, the witness is a usurious loan whose
     fallback, the legal rate of art. 1224, is itself above the threshold (legal rate 100%)."""
     assume realistic(l) and l.legal_rate <= threshold(l.tegm, l.signed)

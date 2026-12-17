@@ -171,28 +171,24 @@ def comma_5_bis_references() -> list[Int]:
 
 
 @expect("check-failed", "C. 3-bis adds €50 above €25,000 through €29,000. The full bonus expires above €29,000.")
-@check
-def pension_never_falls_more_than_income(x: Money, y: Money):
+test pension_never_falls_more_than_income(x: Money, y: Money):
     assume €0 <= x < y <= x + €1
     assert pension(y) >= pension(x) - €1
 
 
 @expect("check-failed", "C. 5-ter adds €50 above €11,000 through €17,000. The full bonus expires above €17,000.")
-@check
-def self_employed_never_falls_more_than_income(x: Money, y: Money):
+test self_employed_never_falls_more_than_income(x: Money, y: Money):
     assume €0 <= x < y <= x + €1
     assert self_employed(y) >= self_employed(x) - €1
 
 
 @expect("check-failed", "C. 1.1 adds €65 above €25,000 through €35,000. The full bonus expires above €35,000, in addition to the base taper.")
-@check
-def employee_never_falls_more_than_income(x: Money, y: Money):
+test employee_never_falls_more_than_income(x: Money, y: Money):
     assume €15_000 < x < y <= x + €1
     assert employee(y) >= employee(x) - €1
 
 
-@check
-def band_edges_meet():
+test band_edges_meet():
     """Where one letter hands over to the next, the amounts meet (no gap, no jump)."""
     assert pension(€8_500) == €1_955 and pension(€8_500.01) <= €1_955
     assert self_employed(€5_500) == €1_265 and self_employed(€5_500.01) <= €1_265

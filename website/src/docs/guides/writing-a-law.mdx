@@ -2,7 +2,7 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Writing a law from a real article"
 sidebarTitle: Writing a law
-description: "Turn a statutory article into a runnable, checkable Stone module: facts as records, clauses as rules with quotes, and expectations as @check."
+description: "Turn a statutory article into a runnable, checkable Stone module: facts as records, clauses as rules with quotes, and expectations as test."
 icon: "lucide:scroll-text"
 prompt: |
   Write the guide on translating a real legal article into Stone from @/docs/spec.md,
@@ -11,7 +11,7 @@ prompt: |
   and adding checks.
 ---
 
-Encoding a legal article in Stone follows a **four-step workflow**: model the facts as records, transcribe each clause as a `rule` with its citation and quote, run concrete test cases, and express your drafting expectations as `@check` properties.
+Encoding a legal article in Stone follows a **four-step workflow**: model the facts as records, transcribe each clause as a `rule` with its citation and quote, run concrete test cases, and express your drafting expectations as named properties.
 
 ## 1. Identify the facts and legal outputs
 
@@ -72,11 +72,10 @@ Notice how `late_charge` stays **close to the statutory wording**:
 
 ## 3. Add a property check
 
-Write a **`@check` function** for every sanity property you expect the article to satisfy. Here, an invoice paid on or before its due date must never owe a late charge.
+Write a **named property** for every sanity property you expect the article to satisfy. Here, an invoice paid on or before its due date must never owe a late charge.
 
 ```stone title="late_fee.stone (continued)"
-@check
-def on_time_pays_zero(inv: Invoice):
+test on_time_pays_zero(inv: Invoice):
     assume inv.amount >= €0 and inv.grace_days >= 0
     assume inv.paid_on <= inv.due_date
     assert late_charge(inv) == €0
@@ -143,7 +142,7 @@ PASS tests "late_fee.overdue late_charge"
 2 passed, 0 failed
 ```
 
-`stone check late_fee.stone` is the other half of the test: it exits with 1 unless every `@check` is proved and every finding is accepted by an `@expect` (see [Checking](/docs/guides/checking)).
+`stone check late_fee.stone` is the other half of the test: it exits with 1 unless every `test` is proved and every finding is accepted by an `@expect` (see [Checking](/docs/guides/checking)).
 
 ## Drafting checklist
 

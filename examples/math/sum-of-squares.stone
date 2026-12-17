@@ -7,16 +7,14 @@ def sum_squares(n: Int) -> Int:
     return sum_squares(n - 1) + n ** 2  # Lean Finset.sum_range_succ
 
 
-@check
-def sum_range_square_mul_six_bounded(n: Int):
+test sum_range_square_mul_six_bounded(n: Int):
     assume n >= 0  # Lean n : ℕ
     assume n <= 7  # Stone needs n + 1 calls, including the base case.
     assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)  # Lean conclusion
 
 
 @expect("unknown", "Induction is out of reach: the recursion is unrolled 8 times, so the checker cannot decide the lemma for every n.")
-@check
-def sum_range_square_mul_six_unbounded(n: Int):
+test sum_range_square_mul_six_unbounded(n: Int):
     assume n >= 0  # Lean n : ℕ; no upper bound in the original lemma
     assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)
 

@@ -51,8 +51,7 @@ def creditable(children: Int, wages: Money, expenses: Money, excluded: Money) ->
         return max($0, min(wages, min(expenses - excluded, remaining_limit(children, excluded))))
 
 
-@check
-def no_double_count(children: Int, wages: Money, expenses: Money, assistance: Money, year: Int):
+test no_double_count(children: Int, wages: Money, expenses: Money, assistance: Money, year: Int):
     assume children in [1, 2] and year in [2025, 2026]
     assume wages >= $0 and $0 <= assistance <= expenses
     exempt = exclusion(year, wages, assistance)
@@ -61,16 +60,14 @@ def no_double_count(children: Int, wages: Money, expenses: Money, assistance: Mo
 
 
 @expect("check-failed", "The 2026 §129 exclusion can exceed the $6,000 §21(c) limit. Draft Form 2441 line 29 stops the calculation, so the credit cannot go negative.")
-@check
-def two_child_limit_nonnegative(year: Int, assistance: Money):
+test two_child_limit_nonnegative(year: Int, assistance: Money):
     assume year in [2025, 2026] and $0 <= assistance <= $7500
     assume floor(assistance) == assistance
     assert remaining_limit(2, exclusion(year, $80_000, assistance)) >= $0
 
 
 @expect("check-failed", "The 2026 single-filer second taper starts just above $75,000. A one-point drop on $6,000 costs $60.")
-@check
-def second_taper_preserves_income(agi: Money):
+test second_taper_preserves_income(agi: Money):
     assume $74_000 <= agi <= $76_000 and floor(agi) == agi
     base = creditable(2, agi, $6000, $0)
     assert credit(2026, agi, base) <= $1 + credit(2026, agi + $1, base)

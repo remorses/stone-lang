@@ -56,8 +56,7 @@ def net_tax(gross: Money, detractions: Money) -> Money:
     return max(gross - max(detractions, €0), €0)
 
 
-@check
-def progressive(year: Int, x: Money, y: Money):
+test progressive(year: Int, x: Money, y: Money):
     """More income never means less gross tax, and the extra tax is at most 43% of the extra income."""
     assume in_scope(year)
     assume €0 <= x <= y
@@ -65,8 +64,7 @@ def progressive(year: Int, x: Money, y: Money):
     assert gross_tax(year, y) - gross_tax(year, x) <= 43% * (y - x)
 
 
-@check
-def average_rate_below_top(year: Int, x: Money):
+test average_rate_below_top(year: Int, x: Money):
     assume in_scope(year)
     assume x >= €0
     assert gross_tax(year, x) <= 43% * x

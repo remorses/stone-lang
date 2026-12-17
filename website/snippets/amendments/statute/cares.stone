@@ -6,6 +6,5 @@ def cares_act(c: Case) -> Money:
         "Temporary debt limit raised to $7,500,000."
         return $7_500_000
 
-@check
-def limit_never_below_base(c: Case):
+test limit_never_below_base(c: Case):
     assert debt_limit(c) >= $2_725_625

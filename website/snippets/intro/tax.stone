@@ -13,6 +13,5 @@ def tax_rate(c: Company) -> Percent:
 def tax_due(c: Company) -> Money:
     return tax_rate(c) * max(c.net_income, €0)
 
-@check
-def rate_is_bounded(c: Company):
+test rate_is_bounded(c: Company):
     assert 24% <= tax_rate(c) <= 27.5%

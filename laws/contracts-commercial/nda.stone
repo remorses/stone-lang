@@ -171,23 +171,20 @@ def duties(n: Nda, on: Date) -> list[Norm]:
     return [keep, give_back, leave] if in_force(n, on) else [keep, give_back]
 
 
-@check
-def public_information_is_free(n: Nda, d: Disclosure):
+test public_information_is_free(n: Nda, d: Disclosure):
     """Disclosing what was already public is never a breach (§3 (a))."""
     assume realistic(n)
     assume public_by(d.info, d.on)
     assert not breach(n, d)
 
 
-@check
-def court_only_lowers_the_penalty(n: Nda, d: Disclosure, reduced_to: Optional[Money]):
+test court_only_lowers_the_penalty(n: Nda, d: Disclosure, reduced_to: Optional[Money]):
     """Art. 1384 c.c. lets the judge diminish the penalty, never raise it."""
     assume realistic(n) and n.penalty >= €0
     assert remedy(n, d, reduced_to).penalty <= n.penalty
 
 
-@check
-def termination_never_ends_secrecy(n: Nda, i: Info, on: Date, ended_on: Date):
+test termination_never_ends_secrecy(n: Nda, i: Info, on: Date, ended_on: Date):
     """§5 survival: terminating the MNDA on any day changes no duty of confidence."""
     assume realistic(n)
     ended = Nda(discloser=n.discloser, recipient=n.recipient, effective=n.effective, term_months=n.term_months,

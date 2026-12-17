@@ -34,8 +34,7 @@ def employer_duty(employer: Text, r: Restraint) -> Optional[Norm]:
         return None
 
 
-@check
-def employee_noncompete_always_void(r: Restraint):
+test employee_noncompete_always_void(r: Restraint):
     """§16600(b)(1): void "no matter how narrowly tailored", unless an exception applies."""
     assume r.restrains_trade and not r.sale_of_business
     assert void(r)

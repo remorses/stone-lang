@@ -196,8 +196,7 @@ def combined(vs: list[Speeding]) -> Fine:
         return Fine(min=worst.min * 4 / 3, max=worst.max * 4 / 3)
 
 
-@check
-def faster_never_cheaper(a: Speeding, b: Speeding):
+test faster_never_cheaper(a: Speeding, b: Speeding):
     assume violation(a) and violation(b) and a.measured_kmh <= b.measured_kmh
     assume a.on == b.on and a.minute == b.minute and a.limit_kmh == b.limit_kmh and a.urban == b.urban
     assume a.second_in_year == b.second_in_year and a.heavy_vehicle == b.heavy_vehicle
@@ -205,8 +204,7 @@ def faster_never_cheaper(a: Speeding, b: Speeding):
     assert fine(a).max <= fine(b).max
 
 
-@check
-def half_the_maximum_is_at_least_the_minimum(s: Speeding):
+test half_the_maximum_is_at_least_the_minimum(s: Speeding):
     """Art. 203 c. 3 (half the maximum after 60 days) never rewards paying late."""
     assume violation(s)
     assert fine(s).max / 2 >= fine(s).min

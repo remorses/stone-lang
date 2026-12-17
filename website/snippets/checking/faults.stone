@@ -34,7 +34,6 @@ def ping(n: Int) -> Int:
 def pong(n: Int) -> Int:
     return ping(n)
 
-@check
-def broken_property(x: Int):
+test broken_property(x: Int):
     assume x >= 0
     assert x < 100

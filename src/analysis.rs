@@ -1,7 +1,7 @@
 //! Static checks over `ir` (docs/spec.md section 9): cycles in the call graph, then for every
 //! function, with its parameters as symbolic inputs (`smt::compile`), z3 queries for rule
 //! conflicts, gaps, dead rules, reachable run-time errors, broken preconditions and failed
-//! `@check` properties. Each failure comes with a witness: concrete inputs.
+//! named properties. Each failure comes with a witness: concrete inputs.
 //!
 //! ```text
 //! Program ──cycles()──────────────────────────────────────────▶ cycle findings
@@ -94,7 +94,7 @@ pub enum Extremum {
     NoReturn,
 }
 
-/// One verification question and its outcome (a `@check`, a rule group conflict/gap check, ...).
+/// One verification question and its outcome (a property, a rule group conflict/gap check, ...).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     /// "check", "conflict", "gap", "dead-rule", "cycle", or an error code: "missing-key",
@@ -109,7 +109,7 @@ pub struct Finding {
     /// Index into `Analysis::diagnostics`: every failed or unknown finding has one, unless an
     /// `@expect` accepts it.
     pub diagnostic: Option<usize>,
-    /// The property (`@check`, `@invariant`) that reached this error of `func`, a callee whose
+    /// The property (`test`, `@invariant`) that reached this error of `func`, a callee whose
     /// `@expect` or the property's own accepts it.
     pub via: Option<String>,
 }
@@ -377,7 +377,7 @@ enum Question {
     Dead { group: usize, rule: usize, applicable: usize, remaining: usize },
     Error { kind: ErrorKind, span: Span, precondition: Option<(FuncId, Span)>, invariant: Option<(RecordId, Span)>, sites: Vec<usize>, q: usize },
     Check { property: usize, errors: usize },
-    /// Errors of one callee function and kind that an `@expect` accepts, reached by a `@check`.
+    /// Errors of one callee function and kind that an `@expect` accepts, reached by a property.
     Accepted { sites: Vec<usize>, q: usize },
 }
 
@@ -465,7 +465,7 @@ fn accepted_sites(program: &Program, property: Option<FuncId>, sym: &SymFunc) ->
     sym.sites.iter().map(|s| property.is_some_and(|p| smt::accepting(program, p, s).is_some())).collect()
 }
 
-/// Accepted errors, one group per function and kind, each asked once to report it. A `@check`
+/// Accepted errors, one group per function and kind, each asked once to report it. A property
 /// reports the errors of its own body with their own questions (`with_own` false).
 fn accepted_groups(sym: &SymFunc, accepted: &[bool], with_own: bool) -> Vec<(Vec<usize>, Vec<TermId>)> {
     let mut groups: Vec<((Option<FuncId>, &str), Vec<usize>, Vec<TermId>)> = Vec::new();
@@ -921,7 +921,7 @@ fn dump_script(options: &Options, name: &str, script: &str) {
 
 fn explore(program: &Program, unit: &mut Unit, index: usize, maximize: bool, solver: &Solver) -> Status {
     let options = solver.options;
-    let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an @explore function");
+    let (objective, returned, ty) = unit.sym.objective.clone().expect("only run for an `explore` function");
     let mut asserts = unit.sym.axioms.clone();
     asserts.extend(unit.sym.definitions.iter().map(|d| d.axiom));
     asserts.push(returned);

@@ -13,6 +13,9 @@ Interference with EEOC rights is flagged separately, not treated as automatic re
 """
 
 
+REVOCATION_DAYS = 7
+
+
 class Release:
     understandable_writing: Bool
     names_adea: Bool
@@ -47,10 +50,17 @@ def consideration_period(group: Bool) -> Int:
         return 45
 
 
+def earliest_effective_date(signed: Date) -> Date:
+    """Earliest date a release signed on `signed` can take effect after the 7-day revocation window."""
+    rule "29 USC §626(f)(1)(G)":
+        "for a period of at least 7 days following the execution of such agreement, the individual may revoke the agreement, and the agreement shall not become effective or enforceable until the revocation period has expired"
+        return signed + REVOCATION_DAYS + 1
+
+
 def invalid_revocation(r: Release) -> Bool:
     rule "29 USC §626(f)(1)(G)":
         "for a period of at least 7 days following the execution of such agreement, the individual may revoke the agreement, and the agreement shall not become effective or enforceable until the revocation period has expired"
-        return r.revocation_days < 7 or not r.effective_after_revocation_period
+        return r.revocation_days < REVOCATION_DAYS or not r.effective_after_revocation_period
 
 
 def missing_reference(r: Release) -> Bool:
@@ -82,7 +92,16 @@ def passes_screen(d: ReleaseDefects) -> Bool:
                 or d.too_little_time or d.invalid_revocation or d.missing_disclosures or d.eeoc_interference)
 
 
+def release_meets_minimums(r: Release, group: Bool) -> Bool:
+    """True when `r` satisfies all modeled §626(f) minimum conditions for individual or group release."""
+    return passes_screen(release_defects(r, group))
+
+
 test group_form_covers_individual_minimums(r: Release):
     """Hold readability and all other facts fixed. This does not decide actual consent."""
-    assume passes_screen(release_defects(r, True))
-    assert passes_screen(release_defects(r, False))
+    assume release_meets_minimums(r, True)
+    assert release_meets_minimums(r, False)
+
+
+test effective_after_seven_day_window(signed: Date):
+    assert earliest_effective_date(signed) > signed + REVOCATION_DAYS

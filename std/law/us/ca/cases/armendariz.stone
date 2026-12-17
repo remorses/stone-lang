@@ -25,3 +25,16 @@ def arbitration_defects(a: Arbitration) -> ArbitrationDefects:
         "We conclude that the agreement possesses a damages limitation that is contrary to public policy, and that it is unconscionably unilateral."
         return ArbitrationDefects(remedies_limited=not a.full_remedies, one_sided=not a.binds_employer,
                                   procedure_defective=not a.neutral or not a.adequate_discovery or not a.written_decision or not a.employer_pays_forum_costs)
+
+
+def arbitration_meets_minimums(a: Arbitration) -> Bool:
+    """True when none of the modeled Armendariz defects is present."""
+    d = arbitration_defects(a)
+    return not (d.remedies_limited or d.one_sided or d.procedure_defective)
+
+
+test all_armendariz_minimums_required(a: Arbitration):
+    assert arbitration_meets_minimums(a) == (
+        a.neutral and a.adequate_discovery and a.written_decision
+        and a.full_remedies and a.employer_pays_forum_costs and a.binds_employer
+    )

@@ -1,0 +1,118 @@
+"""California non-exempt hourly employment agreement and handbook terms, 2025-2027.
+
+This contract chooses the statutes that govern its clauses and imports reusable rules
+from `std.law` directly:
+- hourly minimum wage floor: 29 USC §§206, 218(a) and Cal. Lab. Code §1182.12 (`s206`, `s515`)
+- weekly overtime and regular rate: 29 USC §207(a)(1), (e) and 29 CFR §§778.107-778.110 (`s207`)
+- unpaid family/medical leave: 29 USC §§2611-2612 and 29 CFR §825.110(b) (`s2611`, `s2612`, `p825`)
+- final pay, vested vacation and waiting-time penalty: Cal. Lab. Code §§201-203, 227.3 (`s201`, `s227_3`)
+
+Scope: adult non-exempt private-sector hourly worker in California, 2025-2027. Models
+federal FLSA weekly overtime floored at California's statewide minimum wage. California
+daily and seventh-day overtime (Lab. Code §510), meal/rest premiums and local minimum
+wages are outside this example.
+"""
+
+from std.law.us.ca.lab.s201 import Leaving, final_wages_due, waiting_time_penalty
+from std.law.us.ca.lab.s227_3 import vacation_payout
+from std.law.us.ca.lab.s515 import ca_wage_year_in_scope, minimum_wage
+from std.law.us.cfr.t29.p825 import realistic_service
+from std.law.us.usc.t29.s206 import standard_rate
+from std.law.us.usc.t29.s207 import Workweek, nonexempt_wages_due, overtime_hours
+from std.law.us.usc.t29.s2611 import Employer, Worker, eligible
+from std.law.us.usc.t29.s2612 import Request, plausible, weeks_available
+
+
+HANDBOOK_LEAVE_WEEKS = 6
+
+
+class ExitSettlement:
+    wages_due_by: Date
+    vacation_due: Money
+    late_penalty: Money
+
+
+def hourly_floor(on: Date) -> Money:
+    """29 USC §218(a): the higher state minimum wage governs over the federal floor."""
+    assume date(2025, 1, 1) <= on <= date(2027, 12, 31) and ca_wage_year_in_scope(year(on))
+    return max(standard_rate(on), minimum_wage(year(on)))
+
+
+def contract_weekly_pay(w: Workweek) -> Money:
+    """Shift §2 as drafted: pays 1.5x the base hourly rate over 40 hours plus any attendance
+    bonus, without folding the bonus into the regular rate or checking statutory floors."""
+    assume w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0
+    rule "Shift §2":
+        "We pay your stated hourly rate for all hours worked, plus any attendance bonus, and an extra half of your base hourly rate for hours above 40 in a workweek."
+        return w.hourly_rate * w.hours + w.bonus + 50% * w.hourly_rate * overtime_hours(w)
+
+
+def weekly_pay(w: Workweek) -> Money:
+    """Weekly pay after FLSA §207 and California minimum wage overrides."""
+    assume date(2025, 1, 1) <= w.starts <= date(2027, 12, 31) and ca_wage_year_in_scope(year(w.starts))
+    assume w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0
+    floor = hourly_floor(w.starts)
+    draft = contract_weekly_pay(w)
+    statute = nonexempt_wages_due(w, floor)
+    rule "Shift §2":
+        "We pay your stated hourly rate for all hours worked, plus any attendance bonus, and an extra half of your base hourly rate for hours above 40 in a workweek."
+        return draft
+    rule "29 USC §§207(a)(1), (e), 218(a); Cal. Lab. Code §1182.12" if statute > draft, beats "Shift §2":
+        "The regular hourly rate of pay of an employee is determined by dividing his total remuneration for employment (except statutory exclusions) in any workweek by the total number of hours actually worked [...] may in no event be less than the statutory minimum."
+        return statute
+
+
+def family_leave_weeks(e: Employer, worker: Worker, req: Request) -> Number:
+    """Unpaid family/medical leave: Handbook §4 grants 6 weeks; FMLA overrides when the
+    employer and worker are eligible and statutory leave exceeds 6 weeks."""
+    assume realistic_service(worker.service) and plausible(req)
+    fmla = weeks_available(req)
+    rule "Handbook §4":
+        "Employees may take up to six weeks of unpaid family or medical leave in a 12-month period."
+        return HANDBOOK_LEAVE_WEEKS
+    rule "29 USC §§2611, 2612" if eligible(e, worker) and fmla > HANDBOOK_LEAVE_WEEKS, beats "Handbook §4":
+        "an eligible employee shall be entitled to a total of 12 workweeks of leave during any 12-month period"
+        return fmla
+
+
+def exit_settlement(
+    how: Leaving,
+    last_day: Date,
+    notice_hours: Int,
+    paid: Date,
+    hourly_rate: Money,
+    accrued_vacation_hours: Number,
+    willful: Bool,
+) -> ExitSettlement:
+    """Final pay due date, vested vacation payout and §203 waiting-time penalty (8-hour day)."""
+    assume hourly_rate >= $0 and accrued_vacation_hours >= 0
+    due = final_wages_due(how, last_day, notice_hours)
+    return ExitSettlement(
+        wages_due_by=due,
+        vacation_due=round(vacation_payout(accrued_vacation_hours, hourly_rate), 2),
+        late_penalty=round(waiting_time_penalty(hourly_rate * 8, due, paid, willful), 2),
+    )
+
+
+@expect("check-failed", "Shift §2 omits nondiscretionary bonuses from the regular rate (29 USC §207(e)) and can fall below California's minimum wage (Lab. Code §1182.12).")
+test draft_matches_statute(w: Workweek):
+    assume date(2025, 1, 1) <= w.starts <= date(2027, 12, 31) and ca_wage_year_in_scope(year(w.starts))
+    assume w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0
+    assert contract_weekly_pay(w) >= nonexempt_wages_due(w, hourly_floor(w.starts))
+
+
+test weekly_pay_meets_statute(w: Workweek):
+    assume date(2025, 1, 1) <= w.starts <= date(2027, 12, 31) and ca_wage_year_in_scope(year(w.starts))
+    assume w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0
+    assert weekly_pay(w) >= nonexempt_wages_due(w, hourly_floor(w.starts))
+
+
+test eligible_worker_gets_at_least_fmla(e: Employer, worker: Worker, req: Request):
+    assume realistic_service(worker.service) and plausible(req)
+    assume eligible(e, worker)
+    assert family_leave_weeks(e, worker, req) >= weeks_available(req)
+
+
+test handbook_floor_always_preserved(e: Employer, worker: Worker, req: Request):
+    assume realistic_service(worker.service) and plausible(req)
+    assert family_leave_weeks(e, worker, req) >= HANDBOOK_LEAVE_WEEKS

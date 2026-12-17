@@ -11,6 +11,13 @@ The duties tests (541.100, 541.200, 541.300, ...) are judgments about a job: the
 """
 
 
+STANDARD_WEEKLY_SALARY = $684
+TERRITORY_WEEKLY_SALARY = $455
+AMERICAN_SAMOA_WEEKLY_SALARY = $380
+HCE_ANNUAL_THRESHOLD = $107_432
+COMPUTER_HOURLY_THRESHOLD = $27.63
+
+
 class Location(Enum):
     STATES                          # the 50 States and D.C.
     TERRITORY                       # CNMI, Guam, Puerto Rico, U.S. Virgin Islands
@@ -40,13 +47,13 @@ def salary_level(w: WhiteCollar) -> Money:
     """541.600(a): the weekly amount."""
     rule "541.600(a)":
         "an employee must be compensated on a salary basis at a rate of not less than $684 per week"
-        return $684
+        return STANDARD_WEEKLY_SALARY
     rule "541.600(a), territories" if w.location == TERRITORY and not w.federal_employer, beats "541.600(a)":
         "or $455 per week if employed in the Commonwealth of the Northern Mariana Islands, Guam, Puerto Rico, or the U.S. Virgin Islands by employers other than the Federal Government"
-        return $455
+        return TERRITORY_WEEKLY_SALARY
     rule "541.600(a), American Samoa" if w.location == AMERICAN_SAMOA and not w.federal_employer, beats "541.600(a)":
         "or $380 per week if employed in American Samoa by employers other than the Federal Government"
-        return $380
+        return AMERICAN_SAMOA_WEEKLY_SALARY
 
 
 def salary_test(w: WhiteCollar) -> Bool:
@@ -61,7 +68,7 @@ def exempt(w: WhiteCollar) -> Bool:
     rule "541.600(a)" if w.duties == EXEMPT and salary_test(w):
         "To qualify as an exempt executive, administrative or professional employee under section 13(a)(1) of the Act, an employee must be compensated on a salary basis at a rate of not less than $684 per week"
         return True
-    rule "541.601(a)(1)" if w.duties != NONE and w.annual_compensation >= $107_432 and w.salary_basis and w.weekly_salary >= $684:
+    rule "541.601(a)(1)" if w.duties != NONE and w.annual_compensation >= HCE_ANNUAL_THRESHOLD and w.salary_basis and w.weekly_salary >= STANDARD_WEEKLY_SALARY:
         "an employee with total annual compensation of at least $107,432 is deemed exempt [...] if the employee customarily and regularly performs any one or more of the exempt duties"
         # (b)(1): "must include at least $684 per week paid on a salary or fee basis"; the
         # territory amounts are not repeated there, so $684 applies everywhere.
@@ -69,7 +76,7 @@ def exempt(w: WhiteCollar) -> Bool:
     rule "541.600(e)" if w.duties == LICENSED_PROFESSIONAL:
         "the compensation requirements in this section shall not apply to employees engaged as teachers [...]; employees who hold a valid license or certificate permitting the practice of law or medicine"
         return True
-    rule "541.600(d)" if w.duties == COMPUTER and (w.hourly_rate >= $27.63 or salary_test(w)):
+    rule "541.600(d)" if w.duties == COMPUTER and (w.hourly_rate >= COMPUTER_HOURLY_THRESHOLD or salary_test(w)):
         "In the case of computer employees, the compensation requirement also may be met by compensation on an hourly basis at a rate not less than $27.63 an hour"
         return True
 
@@ -80,7 +87,7 @@ test low_salary_never_exempt_by_salary(w: WhiteCollar):
     assume w.duties == EXEMPT
     assume w.location != AMERICAN_SAMOA
     assume w.weekly_bonus <= $0
-    assume w.weekly_salary < $455
+    assume w.weekly_salary < TERRITORY_WEEKLY_SALARY
     assert not exempt(w)
 
 

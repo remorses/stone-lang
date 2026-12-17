@@ -4,9 +4,14 @@ and the DIR minimum wage FAQ ($17.40 from 1/1/2027). Local minimum wages are not
 """
 
 
+def ca_wage_year_in_scope(y: Int) -> Bool:
+    """Years whose statewide California minimum wage is encoded in this module."""
+    return 2025 <= y <= 2027
+
+
 def minimum_wage(y: Int) -> Money:
     """Hourly state minimum wage in year `y`."""
-    assume 2025 <= y <= 2027
+    assume ca_wage_year_in_scope(y)
     rule "Lab. Code §1182.12; DIR MW-2026" if y == 2025:
         "PREVIOUS YEARS: Effective January 1, 2025, Minimum Wage: $16.50 per hour"
         return $16.50
@@ -20,12 +25,12 @@ def minimum_wage(y: Int) -> Money:
 
 def exempt_salary_floor(y: Int) -> Money:
     """Yearly salary below which no executive, administrative or professional exemption applies."""
-    assume 2025 <= y <= 2027
+    assume ca_wage_year_in_scope(y)
     rule "Lab. Code §515(a), (c)":
         "earns a monthly salary equivalent to no less than two times the state minimum wage for full-time employment [...] employment in which an employee is employed for 40 hours per week"
         return 2 * minimum_wage(y) * 40 * 52
 
 
 test exempt_floor_rises(a: Int, b: Int):
-    assume 2025 <= a <= b <= 2027
+    assume ca_wage_year_in_scope(a) and ca_wage_year_in_scope(b) and a <= b
     assert exempt_salary_floor(a) <= exempt_salary_floor(b)

@@ -10,21 +10,19 @@ stone check contracts/employment --at 2026-01-01
 ```
 
 ```text
-expected check-failed in `reuse_individual_form` (contracts/employment/manager.stone:96): An individual form gives only 21 days. A group termination program requires 45 under §626(f)(1)(F)(ii).
+expected check-failed in `reuse_individual_form` (contracts/employment/manager.stone:95): An individual form gives only 21 days. A group termination program requires 45 under §626(f)(1)(F)(ii).
   witness: group = True
 proved: manager_terms_pass
 proved: narrow_bans_are_still_void
 proved: final_pay_cannot_wait_for_release
-explore contracts.employment.manager.qualifying_salary minimum: explored: $70,304 (witness: salary = $70,304)
-explore contracts.employment.manager.qualifying_salary maximum: explored: unbounded
-23 queries: 20 proved, 1 failed, 0 unknown, 2 explored; 1 expected, 0 unexpected
+20 queries: 19 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected
 ```
 
 `@expect` records the deliberate mistake. The corrected `agreement(group)` gives workers **45 days and written disclosures** for a group program. The [tests](tests.stone) show why changing the deadline alone fails. `manager_terms_pass` checks both versions against the encoded requirements.
 
 The reverse works under these assumptions. [§626](../../../std/law/us/usc/t29/s626.stone) proves that any form meeting the group requirements also meets the individual minimums when the other facts stay fixed.
 
-Change `--at` to `2027-01-01`. The minimum salary for this executive rises to **$72,384**. The [separation schedule](separation.stone) also checks every allowed signature date. A manager discharged on December 21 who signs on December 24 can revoke through December 31. Final wages are still due on December 21.
+The [separation schedule](separation.stone) also checks every allowed signature date. A manager discharged on December 21 who signs on December 24 can revoke through December 31. Final wages are still due on December 21.
 
 ## Try the release from Oubre
 

@@ -3,6 +3,9 @@ Text read 2026-12-13 on leginfo and in the DLSE wage payment booklet. Notice in 
 """
 
 
+MAX_PENALTY_DAYS = 30
+
+
 class Leaving(Enum):
     DISCHARGE                       # fired or laid off, with or without cause
     QUIT
@@ -24,11 +27,11 @@ def final_wages_due(how: Leaving, last_day: Date, notice_hours: Int) -> Date:
 def waiting_time_penalty(daily_rate: Money, due: Date, paid: Date, willful: Bool) -> Money:
     rule "Lab. Code §203(a)" if willful and paid > due:
         "the wages of the employee shall continue as a penalty from the due date thereof at the same rate until paid or until an action therefor is commenced; but the wages shall not continue for more than 30 days"
-        return daily_rate * min(paid - due, 30)
+        return daily_rate * min(paid - due, MAX_PENALTY_DAYS)
     rule "Lab. Code §203(a)" else:
         return $0
 
 
 test penalty_at_most_30_days(rate: Money, due: Date, paid: Date, willful: Bool):
     assume rate >= $0
-    assert waiting_time_penalty(rate, due, paid, willful) <= rate * 30
+    assert waiting_time_penalty(rate, due, paid, willful) <= rate * MAX_PENALTY_DAYS

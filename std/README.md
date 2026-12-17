@@ -25,6 +25,7 @@ stone std std.law.us.ca.lab.s515  # print the source in your binary
 - [Italian Civil Code](law/it/cc/art2125.stone): post-employment restraints.
 - [Italian income tax](law/it/tuir/), 2025-2026: IRPEF brackets, family, work and expense detractions, the ceiling above €75,000, fringe benefits and the municipal surcharge.
 - [Employment example](../examples/contracts/employment/README.md): one agreement imports both jurisdictions.
+- [Hourly employment example](../examples/contracts/hourly_employment/README.md): a non-exempt shift agreement importing FLSA overtime, California minimum wage, final pay, vacation and FMLA leave.
 
 Only the modules under `std/` ship in the binary. The [law packs](../laws/) are separate projects. Review the dates and assumptions before applying any rule.
 
@@ -34,4 +35,6 @@ Replace each dot in the import path with `/` and append `.stone`. For example, `
 
 Use the country code, then the state if applicable, then the official citation. `std.law.us.ca.lab.s515` is California Labor Code §515. `std.law.us.cfr.t29.p541` is 29 CFR part 541. Use `s227_3` for §227.3 and `cases/` for decisions. A new state can start at `std/law/us/ny/`.
 
-Put reusable definitions in `std/law/`. Import other laws by their full paths. Keep fact patterns, contracts and their tests in `examples/`. Rebuild with `cargo build`, then run `target/debug/stone check std`.
+Put reusable definitions in `std/law/`: thresholds, dates, calculations and statutory rules with their real conditions and exceptions. Let the consuming contract decide which laws apply—do not add generic `applies`/`complies` wrappers or cross-statute contract types. Because Stone imports into a flat namespace (no `as`), name exports for the legal concept they compute. Import other laws by their full paths.
+
+Every new `std/law` module should ship with a realistic example contract in `examples/` (or a realistic scenario for non-contractual statutes) that imports and uses it in the same change. Rebuild with `cargo build`, then run `target/debug/stone check std`.

@@ -6,7 +6,7 @@ adjustment. These are form terms, not a duty to sign or an adjudication of conse
 
 from contracts.employment.manager import separation_form
 from std.law.us.ca.lab.s201 import final_wages_due
-from std.law.us.usc.t29.s626 import consideration_period
+from std.law.us.usc.t29.s626 import consideration_period, earliest_effective_date
 
 
 class Schedule:
@@ -32,4 +32,4 @@ test final_pay_cannot_wait_for_release(discharged: Date, signed: Date, group: Bo
     assume discharged <= signed <= discharged + consideration_period(group)
     plan = schedule(discharged, signed, group)
     assert plan.duties_and_options[0].by == discharged
-    assert plan.effective_on > signed + 7
+    assert plan.effective_on >= earliest_effective_date(signed)

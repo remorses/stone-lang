@@ -27,21 +27,42 @@ def straight_time_pay(w: Workweek) -> Money:
     return w.hourly_rate * w.hours + w.bonus
 
 
-def regular_rate(e: Employee, w: Workweek) -> Money:
-    """207(e) and 778.109. Every rule of 778.109 divides by the hours worked, so a week with no
-    hours has no regular rate."""
-    assume in_scope(w.starts)
-    assume w.hours > 0
+def regular_rate_with_floor(w: Workweek, min_wage: Money) -> Money:
+    """207(e), 778.109 and 778.107: regular rate for one workweek, floored at the applicable
+    statutory minimum wage (federal §206 or a higher state minimum under §218(a))."""
+    assume w.hours > 0 and min_wage >= $0
     rule "207(e), 778.109":
         "The regular hourly rate of pay of an employee is determined by dividing his total remuneration for employment (except statutory exclusions) in any workweek by the total number of hours actually worked by him in that workweek for which such compensation was paid."
         return straight_time_pay(w) / w.hours
-    rule "778.107" if straight_time_pay(w) / w.hours < minimum_wage(e, w.starts), beats "207(e), 778.109":
+    rule "778.107" if straight_time_pay(w) / w.hours < min_wage, beats "207(e), 778.109":
         "The regular rate of pay at which the employee is employed may in no event be less than the statutory minimum."
-        return minimum_wage(e, w.starts)
+        return min_wage
+
+
+def regular_rate(e: Employee, w: Workweek) -> Money:
+    """207(e) and 778.109 against the federal §206 minimum wage. Every rule of 778.109 divides
+    by the hours worked, so a week with no hours has no regular rate."""
+    assume in_scope(w.starts)
+    assume w.hours > 0
+    return regular_rate_with_floor(w, minimum_wage(e, w.starts))
 
 
 def overtime_hours(w: Workweek) -> Number:
     return max(w.hours - MAX_HOURS, 0)
+
+
+def nonexempt_overtime_premium(w: Workweek, min_wage: Money) -> Money:
+    """207(a)(1) and 778.110(b): extra half-rate for hours over 40 for a nonexempt worker."""
+    assume w.hours > 0 and min_wage >= $0
+    rule "207(a)(1)":
+        "for a workweek longer than forty hours unless such employee receives compensation for his employment in excess of the hours above specified at a rate not less than one and one-half times the regular rate at which he is employed"
+        return 50% * regular_rate_with_floor(w, min_wage) * overtime_hours(w)
+
+
+def nonexempt_wages_due(w: Workweek, min_wage: Money) -> Money:
+    """Total due for one nonexempt workweek: straight time (floored at `min_wage`) plus overtime."""
+    assume w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0 and min_wage >= $0
+    return max(straight_time_pay(w), min_wage * w.hours) + nonexempt_overtime_premium(w, min_wage)
 
 
 def overtime_premium(e: Employee, job: WhiteCollar, w: Workweek) -> Money:
@@ -65,6 +86,12 @@ def wages_due(e: Employee, job: WhiteCollar, w: Workweek) -> Money:
     assume w.hourly_rate >= $0 and w.bonus >= $0
     floor_pay = $0 if exempt(job) else minimum_wage(e, w.starts) * w.hours
     return max(straight_time_pay(w), floor_pay) + overtime_premium(e, job, w)
+
+
+test nonexempt_helper_matches_federal_wages_due(e: Employee, job: WhiteCollar, w: Workweek):
+    assume in_scope(w.starts) and w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0
+    assume not exempt(job)
+    assert nonexempt_wages_due(w, minimum_wage(e, w.starts)) == wages_due(e, job, w)
 
 
 test overtime_never_below_regular_pay(e: Employee, job: WhiteCollar, w: Workweek):

@@ -19,10 +19,10 @@ in std.law.us.ca.cases.armendariz and std.law.us.usc.t29.s626. The release is of
 """
 
 from std.law.us.ca.bpc.s16600 import Restraint, void
-from std.law.us.ca.lab.s515 import exempt_salary_floor
+from std.law.us.ca.lab.s515 import ca_wage_year_in_scope, exempt_salary_floor
 from std.law.us.ca.lab.s227_3 import forfeits_vacation
-from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
-from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
+from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects, arbitration_meets_minimums
+from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, release_meets_minimums
 from std.law.us.cfr.t29.p541 import WhiteCollar, exempt
 
 
@@ -70,7 +70,7 @@ def federal_job(a: Agreement) -> WhiteCollar:
 
 
 def review(a: Agreement, group: Bool, served: Number) -> Review:
-    assume 2025 <= year(today()) <= 2027 and 0 <= served <= 1
+    assume ca_wage_year_in_scope(year(today())) and 0 <= served <= 1
     salary = a.annual_compensation if a.daily_rate is None else $0
     restriction = Restraint(restrains_trade=a.former_client_ban_months > 0 or a.office_solicitation_ban_months > 0,
                             sale_of_business=False, within_area_of_business=False, buyer_carries_on=False)
@@ -81,12 +81,13 @@ def review(a: Agreement, group: Bool, served: Number) -> Review:
 
 
 test manager_terms_pass(group: Bool, served: Number):
-    assume 2025 <= year(today()) <= 2027 and 0 <= served <= 1
-    d = review(agreement(group), group, served)
+    assume ca_wage_year_in_scope(year(today())) and 0 <= served <= 1
+    offer = agreement(group)
+    d = review(offer, group, served)
     assert not d.federal_overtime_exclusion_invalid and not d.california_salary_floor_failed
     assert not d.void_restraint and not d.vacation_forfeiture
-    assert not d.arbitration.remedies_limited and not d.arbitration.one_sided and not d.arbitration.procedure_defective
-    assert passes_screen(d.release)
+    assert arbitration_meets_minimums(offer.arbitration)
+    assert release_meets_minimums(offer.release, group)
 
 
 @expect("check-failed", "An individual form gives only 21 days. A group termination program requires 45 under §626(f)(1)(F)(ii).")
@@ -94,14 +95,7 @@ test reuse_individual_form(group: Bool):
     assert not release_defects(separation_form(False), group).too_little_time
 
 
-explore qualifying_salary(salary: Money) -> Money:
-    """Search fixed salaries under both laws for this executive. Pass --at to fix the year."""
-    assume 2025 <= year(today()) <= 2027
-    assume exempt(federal_job(replace(agreement(False), annual_compensation=salary))) and salary >= exempt_salary_floor(year(today()))
-    return salary
-
-
 test narrow_bans_are_still_void(months: Int):
-    assume months > 0 and 2025 <= year(today()) <= 2027
+    assume months > 0 and ca_wage_year_in_scope(year(today()))
     offer = replace(agreement(False), former_client_ban_months=months)
     assert review(offer, False, 1).void_restraint

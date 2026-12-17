@@ -1,0 +1,182 @@
+"""Draft-pack overlay of `std.law.it.dlgs504_1995.tabacchi` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs504_1995.tabacchi import (
+    CIGARETTE_ABSOLUTE_MIN_EXCISE,
+    TobaccoProduct,
+)
+
+def cigarette_specific_fixed_per_1000(d: Date) -> Money:
+    """Art. 39-octies, c. 3, lett. a) (as amended by L. 199/2025 art. 1 c. 119):
+    fixed specific excise component per 1,000 cigarettes.
+    """
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 3, lett. a) (2026)" if d < date(2027, 1, 1):
+        "un importo specifico fisso per unita' di prodotto, determinato, per l'anno 2026, in 32 euro per 1.000 sigarette, per l'anno 2027, in 35,50 euro per 1.000 sigarette e, a decorrere dall'anno 2028, in 38,50 euro per 1.000 sigarette"
+        return €32.00
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 3, lett. a) (2027)" if date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "per l'anno 2027, in 35,50 euro per 1.000 sigarette"
+        return €35.50
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 3, lett. a) (dal 2028)" if d >= date(2028, 1, 1):
+        "e, a decorrere dall'anno 2028, in 38,50 euro per 1.000 sigarette"
+        return €38.50
+
+
+def cigarette_min_fiscal_burden_per_1000(d: Date) -> Money:
+    """Art. 39-octies, c. 6 (as amended by L. 199/2025 art. 1 c. 119):
+    minimum total fiscal burden (excise + VAT) per 1,000 cigarettes.
+    """
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 6 (2026)" if d < date(2027, 1, 1):
+        "l'onere fiscale minimo [...] e' pari a un importo specifico fisso per unita' di prodotto determinato, per l'anno 2026, in 216 euro per 1.000 sigarette, per l'anno 2027, in 221 euro per 1.000 sigarette e, a decorrere dall'anno 2028, in 227 euro per 1.000 sigarette"
+        return €216.00
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 6 (2027)" if date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "per l'anno 2027, in 221 euro per 1.000 sigarette"
+        return €221.00
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 6 (dal 2028)" if d >= date(2028, 1, 1):
+        "e, a decorrere dall'anno 2028, in 227 euro per 1.000 sigarette"
+        return €227.00
+
+
+def cigarillo_min_excise_per_kg(d: Date) -> Money:
+    """Art. 39-octies, c. 5, lett. b): minimum excise per conventional kg for cigarillos (< 3 g)."""
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. b) (2026)" if d < date(2027, 1, 1):
+        "per l'anno 2026, euro 47 il chilogrammo convenzionale, per l'anno 2027, euro 49 il chilogrammo convenzionale e, a decorrere dall'anno 2028, euro 51 il chilogrammo convenzionale"
+        return €47.00
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. b) (2027)" if date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "per l'anno 2027, euro 49 il chilogrammo convenzionale"
+        return €49.00
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. b) (dal 2028)" if d >= date(2028, 1, 1):
+        "e, a decorrere dall'anno 2028, euro 51 il chilogrammo convenzionale"
+        return €51.00
+
+
+def fine_cut_min_excise_per_kg(d: Date) -> Money:
+    """Art. 39-octies, c. 5, lett. c): minimum excise per kg for fine-cut rolling tobacco."""
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. c) (2026)" if d < date(2027, 1, 1):
+        "euro 161,50 il chilogrammo per l'anno 2026, euro 165,50 il chilogrammo per l'anno 2027 ed euro 169,50 il chilogrammo a decorrere dall'anno 2028"
+        return €161.50
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. c) (2027)" if date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "euro 165,50 il chilogrammo per l'anno 2027"
+        return €165.50
+    rule "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. c) (dal 2028)" if d >= date(2028, 1, 1):
+        "ed euro 169,50 il chilogrammo a decorrere dall'anno 2028"
+        return €169.50
+
+
+def tobacco_base_rate(product: TobaccoProduct, d: Date) -> Percent:
+    """Allegato I, voce 'Tabacchi lavorati': ad valorem base excise rate on retail price."""
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, All. I, lett. a) (sigari)" if product == TobaccoProduct.Cigars:
+        "a) sigari 23,5 per cento"
+        return 23.5%
+    rule "D.Lgs. 504/1995, All. I, lett. b) (sigaretti 2026)" if product == TobaccoProduct.Cigarillos and d < date(2027, 1, 1):
+        "b) sigaretti 27 per cento per l'anno 2026, 27,5 per cento per l'anno 2027 e 28 per cento a decorrere dall'anno 2028"
+        return 27%
+    rule "D.Lgs. 504/1995, All. I, lett. b) (sigaretti 2027)" if product == TobaccoProduct.Cigarillos and date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "27,5 per cento per l'anno 2027"
+        return 27.5%
+    rule "D.Lgs. 504/1995, All. I, lett. b) (sigaretti dal 2028)" if product == TobaccoProduct.Cigarillos and d >= date(2028, 1, 1):
+        "e 28 per cento a decorrere dall'anno 2028"
+        return 28%
+    rule "D.Lgs. 504/1995, All. I, lett. c) (sigarette 2026)" if product == TobaccoProduct.Cigarettes and d < date(2027, 1, 1):
+        "c) sigarette 49,23 per cento per l'anno 2026, 48,50 per cento per l'anno 2027 e 48 per cento a decorrere dall'anno 2028"
+        return 49.23%
+    rule "D.Lgs. 504/1995, All. I, lett. c) (sigarette 2027)" if product == TobaccoProduct.Cigarettes and date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "48,50 per cento per l'anno 2027"
+        return 48.50%
+    rule "D.Lgs. 504/1995, All. I, lett. c) (sigarette dal 2028)" if product == TobaccoProduct.Cigarettes and d >= date(2028, 1, 1):
+        "e 48 per cento a decorrere dall'anno 2028"
+        return 48%
+    rule "D.Lgs. 504/1995, All. I, lett. d) (trinciato 2026)" if product == TobaccoProduct.FineCut and d < date(2027, 1, 1):
+        "d) tabacco trinciato a taglio fino da usarsi per arrotolare le sigarette 60,7 per cento per l'anno 2026, 60,9 per cento per l'anno 2027 e 61,1 per cento a decorrere dall'anno 2028"
+        return 60.7%
+    rule "D.Lgs. 504/1995, All. I, lett. d) (trinciato 2027)" if product == TobaccoProduct.FineCut and date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "60,9 per cento per l'anno 2027"
+        return 60.9%
+    rule "D.Lgs. 504/1995, All. I, lett. d) (trinciato dal 2028)" if product == TobaccoProduct.FineCut and d >= date(2028, 1, 1):
+        "e 61,1 per cento a decorrere dall'anno 2028"
+        return 61.1%
+    rule "D.Lgs. 504/1995, All. I, lett. e) (altri tabacchi da fumo)" if product == TobaccoProduct.OtherSmoking:
+        "e) altri tabacchi da fumo 56,5 per cento"
+        return 56.5%
+    rule "D.Lgs. 504/1995, All. I, lett. f) (tabacchi da fiuto e masticare)" if product == TobaccoProduct.SnuffChewing:
+        "f) tabacchi da fiuto e da masticare 25,28 per cento"
+        return 25.28%
+
+
+def cigarette_excise_per_1000(d: Date, retail_price_per_1000: Money) -> Money:
+    """Art. 39-octies, cc. 3, 6, 7, 8, 10: total excise per 1,000 cigarettes
+    given retail price inclusive of 22% VAT (art. 39-sexies).
+    """
+    assume d >= date(2026, 1, 1)
+    assume retail_price_per_1000 >= €0
+    vat = (retail_price_per_1000 * 22) / 122
+    standard = cigarette_specific_fixed_per_1000(d) + tobacco_base_rate(TobaccoProduct.Cigarettes, d) * retail_price_per_1000
+    min_burden = cigarette_min_fiscal_burden_per_1000(d)
+    after_burden = (min_burden - vat) if (vat + standard < min_burden) else standard
+    return max(after_burden, CIGARETTE_ABSOLUTE_MIN_EXCISE)
+
+
+def heated_tobacco_equivalence_rate(d: Date) -> Percent:
+    """Art. 39-terdecies, c. 3 (and art. 62-quater.2, c. 1 for non-tobacco solid heated products):
+    excise percentage of the equivalent cigarette excise.
+    """
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, art. 39-terdecies, c. 3 (2026)" if d < date(2027, 1, 1):
+        "I tabacchi di cui al comma 1 sono sottoposti ad accisa in misura pari al 40,50 per cento per l'anno 2026, al 41 per cento per l'anno 2027 e al 42 per cento a decorrere dall'anno 2028 dell'accisa gravante sull'equivalente quantitativo di sigarette"
+        return 40.50%
+    rule "D.Lgs. 504/1995, art. 39-terdecies, c. 3 (2027)" if date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "al 41 per cento per l'anno 2027"
+        return 41%
+    rule "D.Lgs. 504/1995, art. 39-terdecies, c. 3 (dal 2028)" if d >= date(2028, 1, 1):
+        "e al 42 per cento a decorrere dall'anno 2028"
+        return 42%
+
+
+def eliquid_equivalence_rate(d: Date, contains_nicotine: Bool) -> Percent:
+    """Art. 62-quater, c. 1-bis: consumption tax on e-liquids as a percentage of equivalent cigarette excise."""
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (nicotina 2026)" if contains_nicotine and d < date(2027, 1, 1):
+        "sono assoggettati ad imposta di consumo in misura pari, rispettivamente, al 18 per cento e al 13 per cento per l'anno 2026, al 20 per cento e al 15 per cento per l'anno 2027 e al 22 per cento e al 17 per cento a decorrere dall'anno 2028"
+        return 18%
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (senza nicotina 2026)" if not contains_nicotine and d < date(2027, 1, 1):
+        "al 18 per cento e al 13 per cento per l'anno 2026"
+        return 13%
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (nicotina 2027)" if contains_nicotine and date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "al 20 per cento e al 15 per cento per l'anno 2027"
+        return 20%
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (senza nicotina 2027)" if not contains_nicotine and date(2027, 1, 1) <= d < date(2028, 1, 1):
+        "al 20 per cento e al 15 per cento per l'anno 2027"
+        return 15%
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (nicotina dal 2028)" if contains_nicotine and d >= date(2028, 1, 1):
+        "e al 22 per cento e al 17 per cento a decorrere dall'anno 2028"
+        return 22%
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (senza nicotina dal 2028)" if not contains_nicotine and d >= date(2028, 1, 1):
+        "e al 22 per cento e al 17 per cento a decorrere dall'anno 2028"
+        return 17%
+
+
+def eliquid_deposit_and_retail_cumulative_allowed(d: Date) -> Bool:
+    """Art. 62-quater, c. 2 & c. 5-bis: no statutory ban on holding both deposit and retail
+    authorizations before A.C. 3174-bis Art. 34 c. 1 lett. a) n. 1.
+    """
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 2 (regime previgente)":
+        "La commercializzazione dei prodotti di cui al comma 1-bis, e' assoggettata alla preventiva autorizzazione da parte dell'Agenzia delle dogane e dei monopoli"
+        return True
+
+
+def eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(d: Date) -> Bool:
+    """Art. 62-quater.1 c. 4 & art. 62-quater.2 c. 4: EU fiscal representative regime in force
+    before A.C. 3174-bis Art. 34 c. 1 lett. b)-c) repeals it and requires a domestic deposit.
+    """
+    assume d >= date(2026, 1, 1)
+    rule "D.Lgs. 504/1995, artt. 62-quater.1 c. 4 e 62-quater.2 c. 4":
+        "Il rappresentante fiscale [...] designato dal soggetto cedente [...] provenienti da un altro Stato dell'Unione europea, e' preventivamente autorizzato dall'Agenzia delle dogane e dei monopoli."
+        return True

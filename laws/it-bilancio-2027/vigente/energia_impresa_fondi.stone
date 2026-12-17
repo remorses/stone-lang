@@ -1,0 +1,147 @@
+"""Draft-pack overlay of `std.law.it.energia_impresa.fondi` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.energia_impresa.fondi import (
+    ART_BONUS_INSTALLMENTS,
+    ART_BONUS_RATE,
+    ArtBonusBeneficiary,
+    ArtBonusDonation,
+    BUONO_SCUOLA_ISEE_LIMIT,
+    BUONO_SCUOLA_MAX_VOUCHER,
+    BuonoScuolaApplicant,
+    FcsChannel,
+    FcsMeasureKind,
+    ParitariaSchoolLevel,
+    art_bonus_donor_cap,
+)
+
+def fcs_accounting_channel(kind: FcsMeasureKind) -> FcsChannel:
+    """D.L. 83/2012 art. 23 c. 4: special accounts restricted to rotating soft loans
+    and EU/regional co-financed interventions; all other measures stay in ordinary budget.
+    """
+    rule "D.L. 83/2012, art. 23, c. 4 (contabilita speciale)" if kind in [
+        FcsMeasureKind.SOFT_LOAN_WITH_REPAYMENTS,
+        FcsMeasureKind.EU_OR_REGIONAL_COFINANCED,
+    ]:
+        "Il Fondo puo' operare anche attraverso le due distinte contabilita' speciali gia' intestate al Fondo medesimo esclusivamente per l'erogazione di finanziamenti agevolati che prevedono rientri e per gli interventi, anche di natura non rotativa, cofinanziati dall'Unione Europea o dalle regioni"
+        return FcsChannel.SPECIAL_ACCOUNT
+    rule "D.L. 83/2012, art. 23, c. 4 (gestione ordinaria)" else:
+        "ferma restando la gestione ordinaria in bilancio per gli altri interventi"
+        return FcsChannel.ORDINARY_BUDGET
+
+
+def fcs_special_account_transfer_permitted(
+    kind: FcsMeasureKind,
+    has_binding_commitment: Bool,
+) -> Bool:
+    """D.L. 83/2012 art. 23 c. 4 (enacted): special-account operation depends on measure kind;
+    no separate statutory prerequisite of a prior legally binding commitment to beneficiaries.
+    """
+    rule "D.L. 83/2012, art. 23, c. 4 (trasferimento vigente)":
+        "Il Fondo puo' operare anche attraverso le due distinte contabilita' speciali gia' intestate al Fondo medesimo"
+        return fcs_accounting_channel(kind) == FcsChannel.SPECIAL_ACCOUNT
+
+
+def zes_unica_budget_cap(year: Int) -> Money:
+    """D.L. 124/2023 art. 16 c. 6: enacted national expenditure limit (2024-2028)."""
+    assume year >= 2024
+    rule "D.L. 124/2023, art. 16, c. 6 (2024)" if year == 2024:
+        "Il credito d'imposta di cui al presente articolo e' riconosciuto nel limite di spesa complessivo di 1.800 milioni di euro per l'anno 2024"
+        return €1_800_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (2025)" if year == 2025:
+        "2.200 milioni di euro per l'anno 2025"
+        return €2_200_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (2026)" if year == 2026:
+        "2.300 milioni di euro per l'anno 2026"
+        return €2_300_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 124/2023, art. 16, c. 6 (2027)" if year == 2027:
+        "1.000 milioni di euro per l'anno 2027"
+        return €1_000_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 124/2023, art. 16, c. 6 (2028)" if year == 2028:
+        "e 750 milioni di euro per l'anno 2028"
+        return €750_000_000
+    rule "D.L. 124/2023, art. 16, c. 6 (post-2028)" else:
+        "misura non prevista oltre l'anno 2028 a legislazione vigente"
+        return €0
+
+
+def art_bonus_beneficiary_eligible(year: Int, beneficiary: ArtBonusBeneficiary) -> Bool:
+    """D.L. 83/2014 art. 1 cc. 1-2 (enacted): public cultural heritage, public cultural
+    institutes, concessionaires of public heritage, and listed performing arts entities.
+    """
+    assume year >= 2014
+    rule "D.L. 83/2014, art. 1, c. 1 (beni e istituti pubblici)" if beneficiary in [
+        ArtBonusBeneficiary.PUBLIC_CULTURAL_HERITAGE,
+        ArtBonusBeneficiary.PUBLIC_CULTURAL_INSTITUTE,
+        ArtBonusBeneficiary.PERFORMING_ARTS_LISTED,
+    ]:
+        "per interventi di manutenzione, protezione e restauro di beni culturali pubblici, per il sostegno degli istituti e dei luoghi della cultura di appartenenza pubblica, delle fondazioni lirico-sinfoniche e dei teatri di tradizione"
+        return True
+    rule "D.L. 83/2014, art. 1, c. 2 (concessionari beni pubblici)" if beneficiary == ArtBonusBeneficiary.PUBLIC_HERITAGE_CONCESSIONAIRE:
+        "qualora le erogazioni liberali in denaro effettuate per interventi di manutenzione, protezione e restauro di beni culturali pubblici siano destinate ai soggetti concessionari o affidatari dei beni oggetto di tali interventi"
+        return True
+    rule "D.L. 83/2014, art. 1, c. 1 (non ammesso)" else:
+        "soggetto beneficiario non ricompreso nell'articolo 1, commi 1 e 2, del decreto-legge n. 83 del 2014"
+        return False
+
+
+def art_bonus_total_credit(d: ArtBonusDonation) -> Money:
+    """D.L. 83/2014 art. 1 cc. 1-2: 65% of eligible cash donation, capped by donor limit."""
+    eligible = art_bonus_beneficiary_eligible(d.year, d.beneficiary)
+    raw = ART_BONUS_RATE * d.donation
+    cap = art_bonus_donor_cap(d.donor_type, d.taxable_income_or_revenue)
+    rule "D.L. 83/2014, art. 1, c. 1 (credito 65%)" if eligible:
+        "spetta un credito d'imposta, nella misura del 65 per cento delle erogazioni effettuate"
+        return min(raw, cap)
+    rule "D.L. 83/2014, art. 1, c. 1 (escluso)" else:
+        "nessun credito d'imposta per soggetto beneficiario non ammissibile"
+        return €0
+
+
+def art_bonus_annual_quota(d: ArtBonusDonation) -> Money:
+    """D.L. 83/2014 art. 1 c. 2: credit split into three equal annual installments."""
+    rule "D.L. 83/2014, art. 1, c. 2 (tre quote annuali)":
+        "Il credito d'imposta e' ripartito in tre quote annuali di pari importo"
+        return art_bonus_total_credit(d) / ART_BONUS_INSTALLMENTS
+
+
+def buono_scuola_authorized_fund(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 519: €20M authorized for 2026 only."""
+    assume year >= 2026
+    rule "L. 199/2025, art. 1, c. 519 (2026)" if year == 2026:
+        "Per le finalita' di cui al presente comma e' autorizzata la spesa di 20 milioni di euro per l'anno 2026"
+        return €20_000_000
+    rule "L. 199/2025, art. 1, c. 519 (post-2026)" else:
+        "contributo non rifinanziato oltre l'anno 2026 a legislazione vigente"
+        return €0
+
+
+def buono_scuola_eligible(a: BuonoScuolaApplicant) -> Bool:
+    """L. 199/2025 art. 1 c. 519: eligible in 2026 if ISEE <= €30,000 and student attends
+    paritaria middle school or first two years of paritaria high school.
+    """
+    ok_school = a.school_level in [
+        ParitariaSchoolLevel.SECONDARY_FIRST_GRADE,
+        ParitariaSchoolLevel.SECONDARY_SECOND_GRADE_FIRST_BIENNIUM,
+    ]
+    rule "L. 199/2025, art. 1, c. 519 (ammissibile 2026)" if a.year == 2026 and a.isee <= BUONO_SCUOLA_ISEE_LIMIT and ok_school:
+        "Per l'anno 2026, alle famiglie con un valore dell'indicatore della situazione economica equivalente (ISEE) non superiore a euro 30.000, il Ministero dell'istruzione e del merito riconosce un contributo fino ad euro 1.500 per ciascuno studente frequentante una scuola paritaria secondaria di primo grado o il primo biennio di una scuola paritaria di secondo grado"
+        return True
+    rule "L. 199/2025, art. 1, c. 519 (non ammissibile)" else:
+        "requisiti di anno, ISEE o ordine di scuola paritaria non soddisfatti"
+        return False
+
+
+def buono_scuola_max_contribution(a: BuonoScuolaApplicant) -> Money:
+    """Maximum statutory per-student contribution (up to €1,500, inverse ISEE tiers set by DM)."""
+    rule "L. 199/2025, art. 1, c. 519 (tetto 1.500)" if buono_scuola_eligible(a):
+        "riconosce un contributo fino ad euro 1.500 per ciascuno studente"
+        return BUONO_SCUOLA_MAX_VOUCHER
+    rule "L. 199/2025, art. 1, c. 519 (zero)" else:
+        "nessun buono scuola spettante"
+        return €0

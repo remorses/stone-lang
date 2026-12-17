@@ -1,0 +1,506 @@
+"""Hand-computed tests for A.C. 3174-bis Titolo VIII (Arts. 104-108),
+Titolo IX (Arts. 109-112), and Titolo X (Arts. 113-118).
+"""
+
+from std.law.it.dpr131_1986.registro_auto import EntityReorgKind
+from vigente.dpr131_1986_registro_auto import reorg_fixed_taxes_applicable
+from std.law.it.energia_impresa.fondi import (
+    ArtBonusBeneficiary,
+    ArtBonusDonation,
+    ArtBonusDonorType,
+    BuonoScuolaApplicant,
+    ParitariaSchoolLevel,
+)
+from vigente.energia_impresa_fondi import (
+    art_bonus_annual_quota,
+    art_bonus_beneficiary_eligible,
+    art_bonus_total_credit,
+    buono_scuola_authorized_fund,
+    buono_scuola_eligible,
+    buono_scuola_max_contribution,
+)
+from std.law.it.enti_finanza.finanza_pubblica import seismic_antimafia_registry_required
+from vigente.enti_finanza_finanza_pubblica import seismic_cdp_loan_deferral_offset_years
+from titolo8_9_10_cultura_calamita.calamita_emergenze import (
+    ANCONA_UMBERTIDE_IMU_DECREE_DEADLINE,
+    ART116_DECREE_UPDATE_DEADLINE,
+    Art115StralcioStatus,
+    ChurchDelegationTarget,
+    ChurchImplementingAuthority,
+    EcclesiasticalBuilding2009,
+    IschiaSecondedStaff,
+    OriginAdminKind,
+    PncSupportPart,
+    Sisma2009C1Recipient,
+    Sisma2009MicroHistoricRequest,
+    Sisma2018Area,
+    alluvioni_2023_2024_fund,
+    ancona_umbertide_c592_594_active,
+    ancona_umbertide_imu_relief_cap,
+    ancona_umbertide_overall_cap,
+    ancona_umbertide_public_reallocation_allowed,
+    antimafia_crater_screening_operational,
+    antimafia_structure_operating_fund,
+    art115_effective_in_ac3174bis,
+    art115_stralcio_disposition,
+    fen_prior_residuals_cap,
+    fen_usable_spending_capacity,
+    gedisi_convention_authorized,
+    gedisi_platform_cap,
+    ischia_2027_cap,
+    ischia_c24_remaining_staff_earmark_2027,
+    ischia_commissioner_active,
+    ischia_fintecna_convention_allowed,
+    ischia_non_general_executive_valid,
+    ischia_secondment_commissioner_charge,
+    ischia_secondment_origin_admin_charge,
+    ischia_secondment_requires_origin_consent,
+    pnc_2009_2016_support_cap,
+    pnrr_pnc_crater_2009_2016_term_active,
+    seismic_mitigation_fund_amended,
+    seismic_mitigation_fund_prior_law,
+    sisma2009_church_delegation_permitted,
+    sisma2009_church_implementing_authority,
+    sisma2009_dl113_art3_c1_fund,
+    sisma2009_dl113_art3_c2_sixth_fund,
+    sisma2009_dl113_art3_c2_tenth_grant,
+    sisma2009_dl148_c38_grant,
+    sisma2009_micro_historic_uplift_eligible,
+    sisma2016_art48_c16_imu_exempt,
+    sisma2016_art48_c16_irpef_ires_excluded,
+    sisma2016_art6_c5_second_home_grant,
+    sisma2016_c572_staff_earmark,
+    sisma2016_centro_italia_cap,
+    sisma2016_dl148_c25_exemptions_active,
+    sisma2016_fixed_term_derogation_active,
+    sisma2016_ischia_utility_relief_active,
+    sisma2016_l145_c986_active,
+    sisma2016_rubble_deposit_derogation_active,
+    sisma2016_waste_recovery_70pct_boost_active,
+    sisma2018_cap,
+    sisma2018_fixed_term_derogation_active,
+    sisma2018_staff_earmark,
+    sisma_l213_c123_current_fund,
+)
+from titolo8_9_10_cultura_calamita.cultura import (
+    ART_BONUS_DECREE_DEADLINE,
+    PrivateHeritageArtBonusCase,
+    SportsReorgEntityCategory,
+    VoluntaryConservationCase,
+    art109_c3_fiscal_cost,
+    art_bonus_c1bis_lett_a_qualifies,
+    art_bonus_c5bis_beneficiary_compliant,
+    art_bonus_c5ter_beneficiary_recovery,
+    editoria_special_account_1778_transfer,
+    journalist_early_retirement_extra_cap,
+    newsprint_credit_spending_cap,
+    newsprint_theoretical_credit,
+    sports_reorg_fixed_tax_total,
+    voluntary_conservation_contribution_awarded,
+)
+from titolo8_9_10_cultura_calamita.istruzione_universita import (
+    AFAM_DECREE_DEADLINE,
+    FfoConsolidatedSource,
+    StralcioStatus,
+    TalentCandidate,
+    TalentTrack,
+    UniversityExcellenceChannel,
+    UniversityPersonnelFacts,
+    afam_tesoreria_unica_and_siope_required,
+    art105_effective_in_ac3174bis,
+    art105_stralcio_disposition,
+    art107_strategic_ffo_resources,
+    buono_scuola_total_2026_2027_fund,
+    dipartimenti_eccellenza_channel,
+    dipartimenti_eccellenza_repealed,
+    dlgs49_art5_deductible_external_financing,
+    dlgs49_art5_personnel_denominator,
+    dlgs49_art5_personnel_numerator,
+    dlgs49_art5_post_expiry_permanent_staff_covered,
+    dlgs49_art5_within_80pct_cap,
+    ffo_merged_into_ordinary_fund,
+    ffo_reward_share_criteria,
+    ffo_standard_cost_step_limits_active,
+    poverta_educativa_credit_rate,
+    poverta_educativa_foundation_credit,
+    poverta_educativa_spending_cap,
+    programma_talenti_eligible,
+    programma_talenti_fund,
+    programma_talenti_host_cofinancing,
+    programma_talenti_state_postdoc_share,
+)
+
+
+# ---------------------------------------------------------------------------
+# Titolo VIII — Arts. 104-108
+# ---------------------------------------------------------------------------
+
+test "Art. 104 Buono scuola extended to 2027 (€20M/yr, ISEE <= €30,000)":
+    assert buono_scuola_authorized_fund(2026) == €20_000_000
+    assert buono_scuola_authorized_fund(2027) == €20_000_000
+    assert buono_scuola_authorized_fund(2028) == €0
+    assert buono_scuola_total_2026_2027_fund() == €40_000_000
+    ok_2027 = BuonoScuolaApplicant(
+        year=2027,
+        isee=€30_000,
+        school_level=ParitariaSchoolLevel.SECONDARY_SECOND_GRADE_FIRST_BIENNIUM,
+    )
+    assert buono_scuola_eligible(ok_2027)
+    assert buono_scuola_max_contribution(ok_2027) == €1_500
+    # ISEE cliff at €30,001
+    over_isee = replace(ok_2027, isee=€30_001)
+    assert not buono_scuola_eligible(over_isee)
+    assert buono_scuola_max_contribution(over_isee) == €0
+    # 2028 not yet funded
+    yr2028 = replace(ok_2027, year=2028)
+    assert not buono_scuola_eligible(yr2028)
+
+
+test "Art. 105 stralcio into A.C. 3174-quater":
+    d = art105_stralcio_disposition(date(2027, 1, 1))
+    assert d.article == 105
+    assert d.status == StralcioStatus.STRALCIATO_INTO_SEPARATE_BILL
+    assert d.stralcio_date == date(2026, 11, 4)
+    assert d.target_bill == "A.C. 3174-quater"
+    assert not d.has_normative_effect_in_ac3174bis
+    assert not art105_effective_in_ac3174bis()
+
+
+test "Art. 106 Fondo poverta' educativa minorile (75% credit, €6M in 2028-2029)":
+    assert poverta_educativa_credit_rate(2027) == 75%
+    assert poverta_educativa_credit_rate(2028) == 75%
+    assert poverta_educativa_credit_rate(2029) == 75%
+    assert poverta_educativa_credit_rate(2030) == 0%
+    assert poverta_educativa_spending_cap(2027) == €3_000_000
+    assert poverta_educativa_spending_cap(2028) == €6_000_000
+    assert poverta_educativa_spending_cap(2029) == €6_000_000
+    # Foundation contributes €4M in 2028 -> 75% = €3M <= €6M pool -> €3M credit
+    assert poverta_educativa_foundation_credit(2028, €4_000_000, €6_000_000) == €3_000_000
+    # Remaining pool €1.2M caps credit at €1.2M
+    assert poverta_educativa_foundation_credit(2028, €4_000_000, €1_200_000) == €1_200_000
+
+
+test "Art. 107 Dipartimenti di eccellenza repeal/redirect & Programma talenti":
+    assert not dipartimenti_eccellenza_repealed(date(2027, 12, 31))
+    assert dipartimenti_eccellenza_repealed(date(2028, 1, 1))
+    assert dipartimenti_eccellenza_channel(2027, False) == UniversityExcellenceChannel.DIPARTIMENTI_ECCELLENZA_QUINTENNIO
+    assert dipartimenti_eccellenza_channel(2028, True) == UniversityExcellenceChannel.DIPARTIMENTI_ECCELLENZA_QUINTENNIO
+    assert dipartimenti_eccellenza_channel(2028, False) == UniversityExcellenceChannel.PROGETTI_STRATEGICI_FFO
+    assert art107_strategic_ffo_resources(2027) == €0
+    assert art107_strategic_ffo_resources(2028) == €271_000_000
+    # Programma talenti (€15M/yr from 2029)
+    assert programma_talenti_fund(2028) == €0
+    assert programma_talenti_fund(2029) == €15_000_000
+    cand_it = TalentCandidate(
+        year=2029,
+        phd_enrollment_year=3,
+        selected_by_national_eval=True,
+        track=TalentTrack.ITALIAN_POSTDOC_ART22BIS,
+        duration_months=12,
+        italian_host_university_or_epr=True,
+        within_art22ter_c10_cap=True,
+        host_approved_project=False,
+        postdoc_gross_cost=€46_000,
+    )
+    assert programma_talenti_eligible(cand_it)
+    assert programma_talenti_host_cofinancing(cand_it) == €23_000
+    assert programma_talenti_state_postdoc_share(cand_it) == €23_000
+    # 2nd-year PhD ineligible; abroad track up to 12 months with host approval eligible
+    assert not programma_talenti_eligible(replace(cand_it, phd_enrollment_year=2))
+    cand_abroad = replace(
+        cand_it,
+        track=TalentTrack.FOREIGN_RESEARCH_STAY,
+        duration_months=9,
+        host_approved_project=True,
+    )
+    assert programma_talenti_eligible(cand_abroad)
+    assert programma_talenti_host_cofinancing(cand_abroad) == €0
+
+
+test "Art. 108 FFO consolidation, D.Lgs. 49/2012 80% indicator, & AFAM tesoreria unica":
+    assert not ffo_merged_into_ordinary_fund(2026, FfoConsolidatedSource.L350_2003_ART3_C53)
+    assert ffo_merged_into_ordinary_fund(2027, FfoConsolidatedSource.L350_2003_ART3_C53)
+    assert ffo_merged_into_ordinary_fund(2027, FfoConsolidatedSource.L178_2020_ART1_C518)
+    # D.Lgs. 49/2012 art. 5 numerical check:
+    # Base staff €75M + integrative €4M + overtime €2M; external €3M (CdA + auditors, no 15-yr lock);
+    # State grants €90M + RSS stable grants €10M + fees €10M.
+    # In 2026: num = €79M (no overtime, external not deductible w/o 15-yr lock), den = €100M -> 79% <= 80% (True)
+    # In 2027: num = €75M+€4M+€2M-€3M = €78M, den = €90M+€10M+€10M = €110M -> 70.91% <= 80% (True)
+    uni26 = UniversityPersonnelFacts(
+        year=2026,
+        fixed_staff_and_dg_and_contracts=€75_000_000,
+        integrative_bargaining_base=€4_000_000,
+        overtime_pay_fund=€2_000_000,
+        external_financing_accrual=€3_000_000,
+        external_cda_approved=True,
+        external_auditors_certified=True,
+        external_meets_15yr_permanent_rule=False,
+        state_operating_grants=€90_000_000,
+        special_region_stable_grants=€10_000_000,
+        student_fees_net=€10_000_000,
+    )
+    assert dlgs49_art5_deductible_external_financing(uni26) == €0
+    assert dlgs49_art5_personnel_numerator(uni26) == €79_000_000
+    assert dlgs49_art5_personnel_denominator(uni26) == €100_000_000
+    assert dlgs49_art5_within_80pct_cap(uni26)
+    uni27 = replace(uni26, year=2027)
+    assert dlgs49_art5_deductible_external_financing(uni27) == €3_000_000
+    assert dlgs49_art5_personnel_numerator(uni27) == €78_000_000
+    assert dlgs49_art5_personnel_denominator(uni27) == €110_000_000
+    assert dlgs49_art5_within_80pct_cap(uni27)
+    # Overtime inclusion flips compliance when no RSS/external offset:
+    # 2026: €80M / €100M = 80% (OK); 2027 with €1M overtime: €81M / €100M = 81% (FAIL)
+    tight26 = replace(
+        uni26,
+        fixed_staff_and_dg_and_contracts=€76_000_000,
+        overtime_pay_fund=€1_000_000,
+        external_financing_accrual=€0,
+        special_region_stable_grants=€0,
+    )
+    assert dlgs49_art5_within_80pct_cap(tight26)
+    assert not dlgs49_art5_within_80pct_cap(replace(tight26, year=2027))
+    assert dlgs49_art5_post_expiry_permanent_staff_covered(€500_000, €450_000)
+    assert not dlgs49_art5_post_expiry_permanent_staff_covered(€400_000, €450_000)
+    # cc. 3-5
+    assert ffo_standard_cost_step_limits_active(2026)
+    assert not ffo_standard_cost_step_limits_active(2027)
+    assert ffo_reward_share_criteria(2027).includes_student_service_quality
+    assert not afam_tesoreria_unica_and_siope_required(date(2027, 12, 31), True)
+    assert afam_tesoreria_unica_and_siope_required(date(2028, 1, 1), True)
+    assert not afam_tesoreria_unica_and_siope_required(date(2028, 1, 1), False)
+    assert AFAM_DECREE_DEADLINE == date(2027, 4, 1)
+
+
+# ---------------------------------------------------------------------------
+# Titolo IX — Arts. 109-112
+# ---------------------------------------------------------------------------
+
+test "Art. 109 Art Bonus expansion (6 new categories from 2027, 125% misuse recovery)":
+    # Pre-2027 ineligible, 2027+ eligible via @amends
+    assert not art_bonus_beneficiary_eligible(2026, ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION)
+    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION)
+    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA)
+    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL)
+    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534)
+    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420)
+    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE)
+    # Business with €6M revenue donates €30,000 to private SMN museum in 2027:
+    # 65% * €30,000 = €19,500; cap = 0.5% * €6,000,000 = €30,000 -> €19,500 total, €6,500/yr
+    don = ArtBonusDonation(
+        year=2027,
+        donor_type=ArtBonusDonorType.BUSINESS_INCOME,
+        beneficiary=ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE,
+        donation=€30_000,
+        taxable_income_or_revenue=€6_000_000,
+    )
+    assert art_bonus_total_credit(don) == €19_500
+    assert art_bonus_annual_quota(don) == €6_500
+    assert art_bonus_total_credit(replace(don, year=2026)) == €0
+    # Comma 1-bis lett. a) gatekeeper (5-year tenure & ancillary exclusion)
+    case_a = PrivateHeritageArtBonusCase(
+        year=2027,
+        has_legal_personality=True,
+        is_nonprofit=True,
+        years_active_in_field=5,
+        has_statutory_conservation_purpose=True,
+        has_art13_cultural_declaration=True,
+        ensures_min_public_access=True,
+        is_ancillary_or_instrumental_artifact=False,
+    )
+    assert art_bonus_c1bis_lett_a_qualifies(case_a)
+    assert not art_bonus_c1bis_lett_a_qualifies(replace(case_a, years_active_in_field=4))
+    assert not art_bonus_c1bis_lett_a_qualifies(replace(case_a, is_ancillary_or_instrumental_artifact=True))
+    # Comma 5-bis & 5-ter (125% recovery from beneficiary): 125% * €19,500 = €24,375
+    assert art_bonus_c5bis_beneficiary_compliant(True, True)
+    assert not art_bonus_c5bis_beneficiary_compliant(True, False)
+    assert art_bonus_c5ter_beneficiary_recovery(€19_500, True) == €24_375
+    assert art_bonus_c5ter_beneficiary_recovery(€19_500, False) == €0
+    assert ART_BONUS_DECREE_DEADLINE == date(2027, 7, 1)
+    assert art109_c3_fiscal_cost(2028) == €17_900_000
+    assert art109_c3_fiscal_cost(2029) == €34_900_000
+    assert art109_c3_fiscal_cost(2030) == €51_900_000
+
+
+test "Art. 110 Editoria: 30% newsprint credit, journalists pension, & exact Account 1778 balance":
+    assert newsprint_credit_spending_cap(2027) == €28_000_000
+    assert newsprint_credit_spending_cap(2028) == €20_000_000
+    assert newsprint_credit_spending_cap(2029) == €0
+    # €500,000 2026 paper spend -> 30% = €150,000 credit in 2027
+    assert newsprint_theoretical_credit(2027, €500_000, True, False) == €150_000
+    # Non-cumulative with direct publishing grant
+    assert newsprint_theoretical_credit(2027, €500_000, True, True) == €0
+    assert journalist_early_retirement_extra_cap(2027) == €6_000_000
+    assert journalist_early_retirement_extra_cap(2031) == €6_000_000
+    assert journalist_early_retirement_extra_cap(2032) == €0
+    assert editoria_special_account_1778_transfer(2027) == €34_000_000
+    assert editoria_special_account_1778_transfer(2028) == €26_000_000
+    assert editoria_special_account_1778_transfer(2029) == €6_000_000
+
+
+test "Art. 111 voluntary conservation grants & Art. 112 CONI/CIP sports reorg fixed €600":
+    # Art. 111: pre-2027 needed pronouncement at authorization; 2027+ decouples timing but requires ministerial program & budget
+    c_post = VoluntaryConservationCase(
+        year=2027,
+        work_authorized_by_superintendent=True,
+        superintendent_certified_contribution_eligibility=True,
+        pronouncement_at_authorization_time=False,
+        approved_in_ministerial_program=True,
+        within_annual_budget_resources=True,
+    )
+    assert voluntary_conservation_contribution_awarded(c_post)
+    assert not voluntary_conservation_contribution_awarded(replace(c_post, within_annual_budget_resources=False))
+    assert not voluntary_conservation_contribution_awarded(replace(c_post, year=2026))
+    # Art. 112 (@amends reorg_fixed_taxes_applicable)
+    assert not reorg_fixed_taxes_applicable(EntityReorgKind.SportsEntityConiCip, 2026)
+    assert reorg_fixed_taxes_applicable(EntityReorgKind.SportsEntityConiCip, 2027)
+    assert sports_reorg_fixed_tax_total(2026, SportsReorgEntityCategory.CONI_FEDERATION_DLGS242_ART15_C2, True) is None
+    assert sports_reorg_fixed_tax_total(2027, SportsReorgEntityCategory.CONI_FEDERATION_DLGS242_ART15_C2, True) == €600
+    assert sports_reorg_fixed_tax_total(2027, SportsReorgEntityCategory.CIP_PARALYMPIC_PROMOTION_BODY, True) == €600
+    assert sports_reorg_fixed_tax_total(2027, SportsReorgEntityCategory.UNRECOGNIZED_SPORTS_BODY, True) is None
+
+
+# ---------------------------------------------------------------------------
+# Titolo X — Arts. 113-118
+# ---------------------------------------------------------------------------
+
+test "Art. 113 cc. 1-16: Sisma 2009/2016 funding, CDP 10th-year deferral, 2027 IRPEF/IMU gap, art. 6 c. 5":
+    # cc. 1-5
+    assert sisma2009_dl148_c38_grant(2027, Sisma2009C1Recipient.COMUNE_LAQUILA) == €1_791_800
+    assert sisma2009_dl148_c38_grant(2027, Sisma2009C1Recipient.COMUNI_CRATERE) == €1_212_100
+    assert sisma2009_dl113_art3_c1_fund(2027) == €5_000_000
+    assert sisma2009_dl113_art3_c2_sixth_fund(2029) == €1_500_000
+    assert sisma2009_dl113_art3_c2_tenth_grant(2029) == €500_000
+    assert sisma_l213_c123_current_fund(2027) == €200_000
+    assert pnrr_pnc_crater_2009_2016_term_active(date(2029, 12, 31), True)
+    assert not pnrr_pnc_crater_2009_2016_term_active(date(2030, 1, 1), True)
+    # cc. 6-8
+    assert sisma2016_centro_italia_cap(2027) == €91_000_000
+    assert sisma2016_c572_staff_earmark(2027) == €484_580
+    assert sisma2016_c572_staff_earmark(2028) == €501_371
+    assert sisma2016_fixed_term_derogation_active(date(2029, 12, 31), True)
+    assert seismic_cdp_loan_deferral_offset_years(2026) == 9
+    assert seismic_cdp_loan_deferral_offset_years(2027) == 10
+    assert seismic_cdp_loan_deferral_offset_years(2028) == 0
+    # cc. 9-15
+    assert sisma2016_dl148_c25_exemptions_active(date(2027, 12, 31))
+    assert sisma2016_ischia_utility_relief_active(date(2027, 12, 31), True)
+    # c. 11: 2026 both True; 2027 IRPEF/IRES False vs IMU True!
+    assert sisma2016_art48_c16_irpef_ires_excluded(2026, True, False)
+    assert sisma2016_art48_c16_imu_exempt(2026, True, False)
+    assert not sisma2016_art48_c16_irpef_ires_excluded(2027, True, False)
+    assert sisma2016_art48_c16_imu_exempt(2027, True, False)
+    assert sisma2016_rubble_deposit_derogation_active(date(2027, 12, 31))
+    assert sisma2016_waste_recovery_70pct_boost_active(date(2027, 12, 31))
+    assert sisma2016_l145_c986_active(2027)
+    assert not sisma2016_l145_c986_active(2028)
+    assert pnc_2009_2016_support_cap(2027, PncSupportPart.ART13TER_C1) == €900_000
+    assert pnc_2009_2016_support_cap(2027, PncSupportPart.ART13TER_C2) == €2_500_000
+    # c. 16: second homes in historic center (100% damage) vs outside (50% conventional cost w/ conditions)
+    assert sisma2016_art6_c5_second_home_grant(True, €180_000, €240_000, False, False) == €180_000
+    assert sisma2016_art6_c5_second_home_grant(False, €180_000, €240_000, True, True) == €120_000
+    assert sisma2016_art6_c5_second_home_grant(False, €180_000, €240_000, True, False) == €0
+
+
+test "Art. 113 cc. 17-29: Ancona/Umbertide, Ischia secondment split, Sisma 2018, Alluvioni, Micro-borghi & Churches":
+    # cc. 17-20
+    assert ancona_umbertide_imu_relief_cap(2027) == €300_000
+    assert ANCONA_UMBERTIDE_IMU_DECREE_DEADLINE == date(2027, 4, 30)
+    assert ancona_umbertide_c592_594_active(2029)
+    assert ancona_umbertide_overall_cap(2027) == €2_500_000
+    assert ancona_umbertide_overall_cap(2028) == €2_200_000
+    assert ancona_umbertide_public_reallocation_allowed(€0)
+    assert not ancona_umbertide_public_reallocation_allowed(€1)
+    # cc. 21-24 (Ischia)
+    assert ischia_commissioner_active(date(2027, 12, 31))
+    assert not ischia_commissioner_active(date(2028, 1, 1))
+    assert ischia_2027_cap(2027) == €14_000_000
+    assert ischia_fintecna_convention_allowed(True)
+    assert not ischia_secondment_requires_origin_consent()
+    assert ischia_non_general_executive_valid(True, True)
+    assert ischia_c24_remaining_staff_earmark_2027() == €3_125_000
+    # State employee seconded: salary €40k, origin allowance €3k, PCM allowance €8k, other accessory €5k
+    # -> State pays €43k; Commissioner pays (€8k - €3k) + €5k = €10k
+    st = IschiaSecondedStaff(
+        origin_kind=OriginAdminKind.STATE_OR_TAX_AGENCY_OR_UNIVERSITY,
+        fundamental_salary=€40_000,
+        origin_admin_allowance=€3_000,
+        pcm_admin_allowance=€8_000,
+        other_accessory_pay=€5_000,
+    )
+    assert ischia_secondment_origin_admin_charge(st) == €43_000
+    assert ischia_secondment_commissioner_charge(st) == €10_000
+    # Municipal employee seconded -> Commissioner pays 100% (€40k + €3k + €5k = €48k), origin pays €0
+    loc = replace(st, origin_kind=OriginAdminKind.OTHER_PUBLIC_ADMIN)
+    assert ischia_secondment_origin_admin_charge(loc) == €0
+    assert ischia_secondment_commissioner_charge(loc) == €48_000
+    # cc. 25-27
+    assert sisma2018_cap(2027, Sisma2018Area.AREA_ETNEA) == €3_857_000
+    assert sisma2018_staff_earmark(2027, Sisma2018Area.AREA_ETNEA) == €2_686_775
+    assert sisma2018_cap(2027, Sisma2018Area.MOLISE) == €1_000_000
+    assert sisma2018_staff_earmark(2027, Sisma2018Area.MOLISE) == €275_137
+    assert sisma2018_fixed_term_derogation_active(date(2027, 6, 15))
+    assert not sisma2018_fixed_term_derogation_active(date(2028, 1, 1))
+    assert alluvioni_2023_2024_fund(2027) == €12_792_000
+    assert alluvioni_2023_2024_fund(2028) == €4_317_000
+    # c. 28: razor-sharp cliffs at 149/150 pop, 29,999/30,000 sqm, 2/3 ambits
+    micro = Sisma2009MicroHistoricRequest(
+        in_2009_crater_decrees_3_and_11=True,
+        usrc_soprintendenza_agreement=True,
+        motivated_municipal_request=True,
+        unaltered_historic_fabric_and_techniques=True,
+        population=149,
+        plan_area_sqm=29_999,
+        plan_ambits_count=2,
+    )
+    assert sisma2009_micro_historic_uplift_eligible(micro)
+    assert not sisma2009_micro_historic_uplift_eligible(replace(micro, population=150))
+    assert not sisma2009_micro_historic_uplift_eligible(replace(micro, plan_area_sqm=30_000))
+    assert not sisma2009_micro_historic_uplift_eligible(replace(micro, plan_ambits_count=3))
+    # c. 29: 2009 damaged church <= EU works threshold (€5,404,000 for 2026-2027)
+    church = EcclesiasticalBuilding2009(
+        damaged_by_2009_earthquake=True,
+        owned_by_recognized_ecclesiastical_entity=True,
+        used_for_art16a_worship=True,
+        already_funded=False,
+        works_amount=€5_404_000,
+        eu_works_threshold=€5_404_000,
+    )
+    assert sisma2009_church_implementing_authority(church) == ChurchImplementingAuthority.TERRITORIAL_MUNICIPALITY
+    assert sisma2009_church_implementing_authority(replace(church, works_amount=€5_404_001)) == ChurchImplementingAuthority.ORDINARY_REGIME_ABOVE_THRESHOLD_OR_OUTSIDE
+    assert sisma2009_church_delegation_permitted(ChurchDelegationTarget.PROVVEDITORATO_INTERREGIONALE_OOPP)
+    assert sisma2009_church_delegation_permitted(ChurchDelegationTarget.UFFICIO_SPECIALE_RICOSTRUZIONE)
+    assert sisma2009_church_delegation_permitted(ChurchDelegationTarget.OTHER_MUNICIPALITY)
+    assert not sisma2009_church_delegation_permitted(ChurchDelegationTarget.PRIVATE_OR_OTHER_BODY)
+
+
+test "Arts. 114-118: GEDISI, Art. 115 stralcio, seismic mitigation reprofiling, antimafia, FEN":
+    # Art. 114
+    assert gedisi_platform_cap(2027) == €1_800_000
+    assert gedisi_platform_cap(2028) == €1_600_000
+    assert gedisi_platform_cap(2029) == €650_000
+    assert gedisi_convention_authorized(2027, True, True, €1_800_000)
+    assert not gedisi_convention_authorized(2027, True, True, €1_800_001)
+    assert not gedisi_convention_authorized(2027, False, True, €1_000_000)
+    # Art. 115 stralcio -> A.C. 3174-quinquies
+    d115 = art115_stralcio_disposition(date(2027, 1, 1))
+    assert d115.article == 115
+    assert d115.status == Art115StralcioStatus.STRALCIATO_INTO_SEPARATE_BILL
+    assert d115.target_bill == "A.C. 3174-quinquies"
+    assert not art115_effective_in_ac3174bis()
+    # Art. 116 budget-neutral reprofiling
+    assert seismic_mitigation_fund_prior_law(2027) == €60_000_000
+    assert seismic_mitigation_fund_amended(2027) == €30_000_000
+    assert seismic_mitigation_fund_amended(2030) == €30_000_000
+    assert ART116_DECREE_UPDATE_DEADLINE == date(2027, 3, 31)
+    # Art. 117 Struttura antimafia (€572,212) + enacted zero-threshold registry check
+    assert antimafia_structure_operating_fund(2027) == €572_212
+    assert antimafia_structure_operating_fund(2028) == €0
+    assert seismic_antimafia_registry_required(True, €1)
+    assert antimafia_crater_screening_operational(2027, True, €1)
+    assert not antimafia_crater_screening_operational(2028, True, €1)
+    # Art. 118 FEN residuals cap
+    assert fen_prior_residuals_cap(2027) == €50_000_000
+    assert fen_prior_residuals_cap(2028) == €100_000_000
+    assert fen_prior_residuals_cap(2029) == €150_000_000
+    assert fen_usable_spending_capacity(2027, €200_000_000, €80_000_000) == €250_000_000
+    assert fen_usable_spending_capacity(2029, €200_000_000, €120_000_000) == €320_000_000

@@ -1,0 +1,906 @@
+"""A.C. 3174-bis (Legge di bilancio 2027), Titolo VII, Capo I — Art. 93:
+Assunzioni di giovani per la leva e ausiliari (Carabinieri ausiliari della riserva volontaria).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato all'Assemblea
+il 4 novembre 2026), Art. 93 (cc. 1-3), amending the Codice dell'ordinamento militare
+(COM, D.Lgs. 15 marzo 2010, n. 66).
+
+Scope — complete executable formalization of Art. 93:
+- COM amendments via `@amends` to `std.law.it.dlgs66_2010.ordinamento_militare`:
+  * Art. 878 c. 1 lett. b-bis) & l-bis) (Art. 93 c. 1 lett. i): new temporary-service categories.
+  * Art. 703 c. 1 & Art. 709-sexies (Art. 93 c. 1 lett. c, e): 30% sub-quota within the 70% VFP reserve.
+  * Art. 709-bis c. 2 & Art. 785-quater c. 1 (Art. 93 c. 1 lett. e, g): 1-year initial ferma.
+  * Art. 1502 c. 1 (Art. 93 c. 1 lett. p): ordinary leave (28/24 days in ferma, 30/26 in rafferma).
+  * Art. 1503 c. 2 & c. 6 (Art. 93 c. 1 lett. q): convalescence caps (4m ferma, 8m rafferma)
+    and sick-pay ratios (nn. 1-bis & 2).
+  * Arts. 1799-bis & 2157-bis (Art. 93 c. 1 lett. t, u): base pay ratios (74% allievo, 65% ferma, 100% rafferma).
+- Full modeling of every inserted COM article and amendment in Art. 93 c. 1 lett. a)-u):
+  * Arts. 627 c. 8 & 631 cc. 1-2 (lett. a, b): troop category and rank equivalence (caporale).
+  * Sezione II, Arts. 709-bis .. 709-sexies (lett. d, e): recruitment requirements (age <= 26,
+    lower-secondary diploma), CG determination delegation (709-ter), non-economic leva benefits
+    after 12m (709-quater), 10% reserved beneficiary pool (709-quinquies), 30% initial-career
+    reserve up to age 32 within 70% art. 703 cap (709-sexies).
+  * Sezione II, Arts. 785-bis .. 785-quinquies (lett. f, g): training path & DPR 90/2010 art. 592
+    cadet leave (785-bis), <= 3-month course & loss of prior rank (785-ter), 1-year ferma
+    (785-quater), 4 grounds for suspension of appointment (785-quinquies).
+  * Art. 850-bis (lett. h): national/regional operational employment, agente di PS & agente di PG.
+  * Sezione IV-bis, Arts. 952-bis .. 952-septies (lett. l): 2-year rafferma + competition
+    prolongation (952-bis), service-connected injury retention & Tab. A cat. 4-5 transition to
+    permanent service (952-ter), congedo illimitato cessation rules (952-quater), mandatory
+    proscioglimento grounds & exceptions (952-quinquies), voluntary discharge & 15-day resignation
+    bar (952-sexies), injury proscioglimento / congedo illimitato (952-septies).
+  * Arts. 988, 1013, 1501, 1504, 1505 (lett. m, n, o, r, s): recall status, civilian placement
+    and university credits, 36h annual permits, 150h study leave, night permits.
+  * Titolo III-bis, Arts. 1799-bis .. 1799-quater & Art. 2157-bis (lett. t, u): base pay,
+    overtime, risk allowances, FESI & discharge bonus exclusions, revoked-leave refunds (art. 1794),
+    and cadet daily pay (art. 1798 cc. 1, 3, 4, 6).
+- Art. 93 cc. 2-3: recruitment caps (600 in 2027, 1,000/yr from 2028) and spending schedule.
+
+Sub-delegations not formalizable beyond statutory boundaries:
+- Art. 709-ter (recruitment procedures), Art. 709-sexies c. 1 (additional competition requirements),
+  Art. 785-bis c. 1 & Art. 785-ter c. 4 (training curriculum/rules), Art. 850-bis c. 2 (deployment
+  profiles), and Art. 952-bis c. 3 (rafferma admission criteria) are delegated to determinations
+  of the Comandante generale dell'Arma dei carabinieri.
+
+Legal & drafting anomalies surfaced by Z3 checks (annotated with `@expect`):
+1. Pay-ratio inversion (Art. 2157-bis vs Art. 1799-bis c. 1): cadet daily pay is 74% (of VSP
+   gross+IIS), higher in percentage terms than the appointed ferma ratio of 65% (of Carabiniere
+   in ferma parameter + fixed allowances), followed by a +35 pp jump to 100% on rafferma.
+2. Convalescence sick-pay vs cap mismatch (COM art. 1503 c. 2 vs c. 6 lett. b n. 2): inserting
+   all Carabinieri ausiliari into the VFP triennale sick-pay bracket (100% m1-6, 50% m7-9, 0% m10+)
+   gives 1-year ferma members 100% sick pay across their entire 4-month cap (unlike VFP iniziale,
+   which drops to 50% in m3 and 0% in m4), and leaves m9-10+ unreachable under the 8-month rafferma
+   cap. Furthermore, n. 1-bis for allievi omits any cutoff clause from month 4 onwards.
+3. 15-day resignation vs 16-day unmotivated proscioglimento paradox (COM art. 952-sexies cc. 2, 4-5):
+   resigning within 15 days triggers a same-year ban on initial-role Carabinieri competitions,
+   whereas unmotivated proscioglimento under c. 2 (days 16 through month 12) triggers no ban.
+4. Age-limit asymmetry (COM art. 709-sexies vs arts. 703 & 707): Carabinieri ausiliari may access
+   the Carabinieri initial-career reserve up to age 32 (even in congedo), 7 years above the VFP
+   art. 703 cap (25) and 8 years above the civilian art. 707 cap (24).
+5. Pending service-connection injury gap (COM art. 952-ter c. 1 vs art. 952-septies c. 2):
+   art. 952-ter c. 1 grants retention rights to members with Tab. A cat. 4-8 injuries even if
+   unfit for unconditional military service, but art. 952-septies c. 2 only specifies congedo
+   illimitato for non-applicants who are judged fit for unconditional military service.
+6. Tab. A cat. 4-5 permanent-service paradox (COM art. 952-ter c. 2): more severely injured
+   members (cat. 4-5) transition directly into permanent service as partially unfit, while less
+   severely injured (cat. 6-8) only get rafferma, AND the clause invokes COM art. 882 c. 2
+   (full unconditional service anywhere) while placing them in partial permanent unfitness.
+"""
+
+from std.law.it.dlgs66_2010.ordinamento_militare import (
+    CarabinieriApplicant,
+    ConvalescenceCase,
+    EducationLevel,
+    PoliceBody,
+    TemporaryServiceCategory,
+    initial_career_vfp_reserve_share,
+)
+from vigente.dlgs66_2010_ordinamento_militare import (
+    carabinieri_auxiliary_reserve_subquota,
+    carabinieri_initial_ferma_years,
+    convalescence_pay_ratio,
+    max_convalescence_months,
+    ordinary_leave_days,
+    temporary_service_category_recognized,
+    temporary_service_pay_ratio,
+)
+
+
+# ---------------------------------------------------------------------------
+# 1. @amends of enacted COM (std.law.it.dlgs66_2010.ordinamento_militare)
+# ---------------------------------------------------------------------------
+
+@amends(temporary_service_category_recognized)
+def art93_c1_lett_i_categories(year: Int, cat: TemporaryServiceCategory) -> Bool:
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. i (COM 878 b-bis, l-bis)" if year >= 2027 and cat in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+        TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA,
+    ]:
+        "b-bis) carabinieri ausiliari della riserva volontaria in ferma e rafferma; l-bis) allievi carabinieri ausiliari della riserva volontaria"
+        return True
+
+
+@amends(carabinieri_auxiliary_reserve_subquota)
+def art93_c1_lett_ce_subquota(year: Int) -> Percent:
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. c, e (COM 709-sexies c. 1)" if year >= 2027, beats "COM, art. 703, c. 1 (vigente senza 709-sexies)":
+        "le riserve di posti per i carabinieri ausiliari della riserva volontaria [...] sono determinate nel limite massimo del 30 per cento dei posti disponibili, da computare nel limite del 70 per cento dei posti di cui all'articolo 703, comma 1, lettera a)"
+        return 30%
+
+
+@amends(carabinieri_initial_ferma_years)
+def art93_c1_lett_eg_ferma_annuale(cat: TemporaryServiceCategory) -> Int:
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. e, g (COM 709-bis c. 2 e 785-quater c. 1)" if cat in [
+        TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+    ]:
+        "Gli allievi carabinieri ausiliari della riserva volontaria, all'atto dell'arruolamento, contraggono una ferma volontaria della durata di un anno"
+        return 1
+
+
+@amends(ordinary_leave_days)
+def art93_c1_lett_p_ordinary_leave(cat: TemporaryServiceCategory, workdays_per_week: Int) -> Int:
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. p (COM 1502 c. 1 a.1 ferma 6gg)" if workdays_per_week == 6 and cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA:
+        "ventotto giorni lavorativi [...] e per i carabinieri ausiliari della riserva volontaria in ferma"
+        return 28
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. p (COM 1502 c. 1 a.2 rafferma 6gg)" if workdays_per_week == 6 and cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA:
+        "trenta giorni lavorativi [...] e per i carabinieri ausiliari della riserva volontaria in rafferma"
+        return 30
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. p (COM 1502 c. 1 b.1 ferma 5gg)" if workdays_per_week == 5 and cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA:
+        "ventiquattro giorni lavorativi [...] e per i carabinieri ausiliari della riserva volontaria in ferma"
+        return 24
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. p (COM 1502 c. 1 b.2 rafferma 5gg)" if workdays_per_week == 5 and cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA:
+        "ventisei giorni lavorativi [...] e per i carabinieri ausiliari della riserva volontaria in rafferma"
+        return 26
+
+
+@amends(max_convalescence_months)
+def art93_c1_lett_q1_convalescence_cap(cat: TemporaryServiceCategory) -> Int:
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. q.1.1 (COM 1503 c. 2 lett. a ferma)" if cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA:
+        "fino a quattro mesi per ogni anno di servizio [...] e per i carabinieri ausiliari della riserva volontaria in ferma"
+        return 4
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. q.1.2 (COM 1503 c. 2 lett. a-bis rafferma)" if cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA:
+        "a-bis) fino a otto mesi per i carabinieri ausiliari della riserva volontaria in rafferma"
+        return 8
+
+
+@amends(convalescence_pay_ratio)
+def art93_c1_lett_q2_convalescence_pay(c: ConvalescenceCase) -> Percent:
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. q.2.1 (COM 1503 c. 6 b.1-bis allievo m1-2)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA and c.month_of_convalescence <= 2:
+        "1-bis) agli allievi carabinieri ausiliari della riserva volontaria la paga e' dovuta in misura intera per i primi due mesi"
+        return 100%
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. q.2.1 (COM 1503 c. 6 b.1-bis allievo m3)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA and c.month_of_convalescence == 3:
+        "in misura ridotta alla meta' per il terzo mese"
+        return 50%
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. q.2.2 (COM 1503 c. 6 b.2 ausiliari m1-6)" if not c.service_connected and not c.hospitalized and c.category in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+    ] and c.month_of_convalescence <= 6:
+        "ai volontari in ferma prefissata triennale e ai carabinieri ausiliari della riserva volontaria [...] sono dovuti in misura intera per i primi sei mesi"
+        return 100%
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. q.2.2 (COM 1503 c. 6 b.2 ausiliari m7-9)" if not c.service_connected and not c.hospitalized and c.category in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+    ] and 7 <= c.month_of_convalescence <= 9:
+        "in misura ridotta alla meta' per i successivi tre mesi"
+        return 50%
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. q.2.2 (COM 1503 c. 6 b.2 ausiliari m10+)" if not c.service_connected and not c.hospitalized and c.category in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+    ] and c.month_of_convalescence >= 10:
+        "e, a decorrere dal decimo mese, non sono piu' dovuti"
+        return 0%
+
+
+@amends(temporary_service_pay_ratio)
+def art93_c1_lett_tu_pay_ratio(cat: TemporaryServiceCategory) -> Percent:
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. u (COM 2157-bis allievo)" if cat == TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA:
+        "Agli allievi carabinieri ausiliari della riserva volontaria sono attribuite le paghe nette giornaliere di cui all'articolo 1798, commi 1, 3, 4 e 6"
+        return 74%
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. t (COM 1799-bis c. 1 ferma)" if cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA:
+        "Ai carabinieri ausiliari della riserva volontaria in ferma sono attribuiti: a) uno stipendio calcolato in misura pari al 65 per cento del parametro stipendiale spettante al carabiniere in ferma volontaria"
+        return 65%
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. t (COM 1799-bis c. 2 rafferma)" if cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA:
+        "Ai carabinieri ausiliari della riserva volontaria in rafferma sono attribuiti lo stipendio e gli assegni a carattere fisso e continuativo nelle misure previste per i carabinieri in ferma volontaria"
+        return 100%
+
+
+# ---------------------------------------------------------------------------
+# 2. Enlisted troop category & rank equivalence (COM arts. 627 c. 8, 631)
+# ---------------------------------------------------------------------------
+
+def is_troop_category_art627(cat: TemporaryServiceCategory) -> Bool:
+    """Art. 93 c. 1 lett. a): COM art. 627 c. 8 places both carabinieri ausiliari della
+    riserva volontaria and their cadets in the troop category (militari di truppa).
+    """
+    rule "COM, art. 627, c. 8 (truppa ausiliari)" if cat in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+        TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA,
+        TemporaryServiceCategory.VFP_INITIAL,
+        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
+        TemporaryServiceCategory.VFP_TRIENNIAL,
+        TemporaryServiceCategory.ALLIEVO_CARABINIERE,
+    ]:
+        "La categoria dei militari di truppa comprende [...] i volontari in ferma prefissata, i carabinieri ausiliari della riserva volontaria, gli allievi carabinieri, gli allievi carabinieri ausiliari della riserva volontaria"
+        return True
+    rule "COM, art. 627, c. 8 (non truppa)" else:
+        "categoria non compresa tra i militari di truppa"
+        return False
+
+
+def has_caporale_rank_equivalence_art631(cat: TemporaryServiceCategory) -> Bool:
+    """Art. 93 c. 1 lett. b): COM art. 631 c. 1 lett. a) equates carabiniere ausiliario
+    della riserva volontaria to caporale; c. 2 lett. d) places the cadet among unranked troops.
+    """
+    rule "COM, art. 631, c. 1, lett. a (grado caporale)" if cat in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+    ]:
+        "a) caporale: comune di 1a classe per la Marina militare; aviere scelto per l'Aeronautica militare; carabiniere ausiliario della riserva volontaria"
+        return True
+    rule "COM, art. 631, c. 2, lett. d (allievo senza grado)" if cat == TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA:
+        "Il militare di truppa senza alcun grado e': [...] d) l'allievo carabiniere, l'allievo carabiniere ausiliario della riserva volontaria"
+        return False
+    rule "COM, art. 631 (altre categorie)" else:
+        "altra categoria non disciplinata dall'inserimento dell'articolo 93"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 3. Sezione II — Recruitment & reserves (COM arts. 709-bis .. 709-sexies)
+# ---------------------------------------------------------------------------
+
+ART709BIS_MAX_AGE = 26
+ART709BIS_MIN_AGE = 18
+ART709QUATER_MIN_MONTHS = 12
+ART709QUINQUIES_MAX_RESERVE_SHARE = 10%
+ART709SEXIES_MAX_AGE = 32
+ART709SEXIES_MIN_MONTHS = 12
+ART709SEXIES_MAX_SUBQUOTA = 30%
+
+
+class AuxReserveApplicant:
+    age: Int
+    general_requirements_art635: Bool
+    education: EducationLevel
+    psycho_physical_fit_aux: Bool
+    military_school_graduate: Bool
+    onaomac_assisted: Bool
+    child_of_fallen_military: Bool
+    assume 0 <= age <= 100
+
+
+class AuxCompetitionCandidate:
+    age: Int
+    months_served: Int
+    without_demerit: Bool
+    meets_cg_requirements: Bool
+    in_service_or_congedo: Bool
+    assume 0 <= age <= 100
+    assume months_served >= 0
+
+
+def art709bis_eligible(a: AuxReserveApplicant) -> Bool:
+    """COM art. 709-bis c. 1: age <= 26 (and >= 18 under art. 635), general art. 635
+    requirements, at least lower-secondary diploma (scuola media), and psycho-physical fitness.
+    """
+    edu_ok = a.education in [
+        EducationLevel.LOWER_SECONDARY,
+        EducationLevel.UPPER_SECONDARY,
+    ]
+    age_ok = ART709BIS_MIN_AGE <= a.age <= ART709BIS_MAX_AGE
+    rule "COM, art. 709-bis, c. 1 (idoneo)" if a.general_requirements_art635 and age_ok and edu_ok and a.psycho_physical_fit_aux:
+        "Possono partecipare alle procedure selettive per il reclutamento dei carabinieri ausiliari della riserva volontaria coloro che sono in possesso dei requisiti di cui all'articolo 635 e dei seguenti ulteriori requisiti: a) eta' non superiore a ventisei anni; b) diploma di istruzione secondaria di primo grado; c) idoneita' fisio-psico-attitudinale"
+        return True
+    rule "COM, art. 709-bis, c. 1 (non idoneo)" else:
+        "requisiti dell'articolo 709-bis non soddisfatti"
+        return False
+
+
+def art709quater_leva_non_economic_benefits(months_served: Int) -> Bool:
+    """COM art. 709-quater c. 1: non-economic conscription benefits extend to Carabinieri
+    ausiliari who completed at least 12 months of service, with zero fiscal impact.
+    """
+    assume months_served >= 0
+    rule "COM, art. 709-quater, c. 1 (spettano)" if months_served >= ART709QUATER_MIN_MONTHS:
+        "Le disposizioni che prevedono l'attribuzione di benefici non economici conseguenti all'avere effettuato il servizio militare di leva si applicano [...] anche con riferimento all'effettuazione del servizio militare dei carabinieri ausiliari della riserva volontaria per almeno dodici mesi"
+        return True
+    rule "COM, art. 709-quater, c. 1 (non spettano)" else:
+        "servizio inferiore a dodici mesi"
+        return False
+
+
+def art709quinquies_reserved_beneficiary(a: AuxReserveApplicant) -> Bool:
+    """COM art. 709-quinquies c. 1: categories eligible for up to 10% reserved seats."""
+    rule "COM, art. 709-quinquies, c. 1 (riservatario)" if a.military_school_graduate or a.onaomac_assisted or a.child_of_fallen_military:
+        "riserve a favore di: a) diplomati presso le scuole militari; b) assistiti dall'Opera nazionale di assistenza per gli orfani dei militari dell'Arma dei carabinieri; c) figli di militari deceduti in servizio"
+        return True
+    rule "COM, art. 709-quinquies, c. 1 (ordinario)" else:
+        "candidato non rientrante nelle categorie riservatarie dell'articolo 709-quinquies"
+        return False
+
+
+def art709quinquies_max_reserved_seats(available_seats: Int) -> Number:
+    """COM art. 709-quinquies c. 1: maximum 10% of available seats reserved."""
+    assume available_seats >= 0
+    rule "COM, art. 709-quinquies, c. 1 (tetto 10%)":
+        "I bandi per il reclutamento dei carabinieri ausiliari della riserva volontaria possono prevedere, nel limite massimo del 10 per cento dei posti disponibili, riserve"
+        return ART709QUINQUIES_MAX_RESERVE_SHARE * available_seats
+
+
+def art709sexies_eligible(c: AuxCompetitionCandidate) -> Bool:
+    """COM art. 709-sexies c. 1: Carabinieri ausiliari (in service or congedo) aged <= 32
+    with >= 12 months service without demerit and CG-defined requirements qualify for the
+    initial-career reserve.
+    """
+    rule "COM, art. 709-sexies, c. 1 (ammesso alla riserva)" if c.in_service_or_congedo and c.age <= ART709SEXIES_MAX_AGE and c.months_served >= ART709SEXIES_MIN_MONTHS and c.without_demerit and c.meets_cg_requirements:
+        "le riserve di posti per i carabinieri ausiliari della riserva volontaria, in servizio o in congedo, di eta' non superiore a trentadue anni compiuti, i quali abbiano completato almeno dodici mesi di servizio senza demerito e siano in possesso degli ulteriori requisiti"
+        return True
+    rule "COM, art. 709-sexies, c. 1 (escluso)" else:
+        "requisiti di accesso alla riserva dell'articolo 709-sexies non soddisfatti"
+        return False
+
+
+def art709sexies_vfp_residual_share(year: Int, aux_subquota_chosen: Percent) -> Percent:
+    """COM art. 709-sexies c. 1 read with art. 703 c. 1 lett. a): aux sub-quota (<= 30%)
+    is computed INSIDE the 70% Carabinieri VFP reserve, leaving (70% - aux_subquota) for VFP
+    and keeping the 30% open civilian share intact.
+    """
+    assume year >= 2027
+    assume 0% <= aux_subquota_chosen <= carabinieri_auxiliary_reserve_subquota(year)
+    total_vfp_pool = initial_career_vfp_reserve_share(PoliceBody.CARABINIERI)
+    rule "COM, art. 709-sexies, c. 1 (quota residua VFP)":
+        "nel limite massimo del 30 per cento dei posti disponibili, da computare nel limite del 70 per cento dei posti di cui all'articolo 703, comma 1, lettera a)"
+        return total_vfp_pool - aux_subquota_chosen
+
+
+# ---------------------------------------------------------------------------
+# 4. Sezione II — Training, appointment & suspension (COM arts. 785-bis..quinquies)
+# ---------------------------------------------------------------------------
+
+ART785TER_MAX_COURSE_MONTHS = 3
+
+
+class AppointmentStatus(Enum):
+    APPOINTED
+    SUSPENDED
+    NOT_APPOINTED
+
+
+class TrainingOutcome:
+    course_months: Int
+    passed_final_exams: Bool
+    prior_military_or_police: Bool
+    indicted_intentional_crime: Bool
+    disciplinary_state_proceeding: Bool
+    suspended_from_service: Bool
+    on_convalescence_leave: Bool
+    assume 0 <= course_months <= 12
+
+
+def art785bis_cadet_leave_uses_dpr90_art592(attending_course: Bool) -> Bool:
+    """COM art. 785-bis c. 2: cadets attending training courses follow DPR 90/2010 art. 592
+    for ordinary leave (not COM art. 1502).
+    """
+    rule "COM, art. 785-bis, c. 2 (corso)" if attending_course:
+        "In tema di licenza ordinaria ai carabinieri ausiliari della riserva volontaria che frequentano corsi di formazione si applicano le disposizioni previste all'articolo 592 del decreto del Presidente della Repubblica 15 marzo 2010, n. 90"
+        return True
+    rule "COM, art. 785-bis, c. 2 (fuori corso)" else:
+        "fuori dai corsi di formazione si applica l'articolo 1502 del COM"
+        return False
+
+
+def art785ter_loses_prior_rank(prior_military_or_police: Bool) -> Bool:
+    """COM art. 785-ter c. 3: prior Armed Forces or Police personnel lose their former
+    rank and qualification upon admission to the cadet course.
+    """
+    rule "COM, art. 785-ter, c. 3 (perdita grado)" if prior_military_or_police:
+        "I militari in servizio e in congedo delle Forze armate, nonche' il personale appartenente alle altre Forze di polizia, perdono il grado e la qualifica rivestiti all'atto dell'ammissione al corso"
+        return True
+    rule "COM, art. 785-ter, c. 3 (nessun grado precedente)" else:
+        "nessun grado o qualifica precedente da perdere"
+        return False
+
+
+def art785quinquies_appointment_status(t: TrainingOutcome) -> AppointmentStatus:
+    """COM arts. 785-ter cc. 1-2 & 785-quinquies c. 1: appointment requires a course of
+    <= 3 months and passing final exams; suspended if any of the 4 impediments applies.
+    """
+    impeded = (
+        t.indicted_intentional_crime
+        or t.disciplinary_state_proceeding
+        or t.suspended_from_service
+        or t.on_convalescence_leave
+    )
+    rule "COM, art. 785-ter, cc. 1-2 (non nominato)" if not t.passed_final_exams or t.course_months > ART785TER_MAX_COURSE_MONTHS:
+        "corso per allievo carabiniere ausiliario della riserva volontaria di durata non superiore a tre mesi [...] previo superamento di prove finali"
+        return AppointmentStatus.NOT_APPOINTED
+    rule "COM, art. 785-quinquies, c. 1 (nomina sospesa)" if t.passed_final_exams and t.course_months <= ART785TER_MAX_COURSE_MONTHS and impeded:
+        "La nomina a carabiniere ausiliario della riserva volontaria e' sospesa, fino al cessare delle cause impeditive, per coloro che, se pur giudicati idonei al termine del corso, si trovano in una delle seguenti condizioni"
+        return AppointmentStatus.SUSPENDED
+    rule "COM, art. 785-ter, c. 2 (nominato)" if t.passed_final_exams and t.course_months <= ART785TER_MAX_COURSE_MONTHS and not impeded:
+        "al termine del corso e previo superamento di prove finali, consegue la nomina a carabiniere ausiliario della riserva volontaria ed e' immesso in ruolo"
+        return AppointmentStatus.APPOINTED
+
+
+# ---------------------------------------------------------------------------
+# 5. Operational role & police qualifications (COM art. 850-bis)
+# ---------------------------------------------------------------------------
+
+def art850bis_has_ps_and_pg_powers(appointed: Bool) -> Bool:
+    """COM art. 850-bis c. 3: appointed Carabinieri ausiliari hold BOTH agente di pubblica
+    sicurezza and agente di polizia giudiziaria powers across the national territory.
+    """
+    rule "COM, art. 850-bis, c. 3 (qualifiche PS e PG)" if appointed:
+        "Ai carabinieri ausiliari della riserva volontaria sono attribuite le qualifiche di: a) agente di pubblica sicurezza; b) agente di polizia giudiziaria"
+        return True
+    rule "COM, art. 850-bis, c. 3 (non nominato)" else:
+        "qualifiche non attribuite prima della nomina nel ruolo"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 6. Sezione IV-bis — Rafferma, injuries, cessation & proscioglimento
+#    (COM arts. 952-bis .. 952-septies)
+# ---------------------------------------------------------------------------
+
+ART952BIS_RAFFERMA_YEARS = 2
+ART952BIS_TOTAL_ORDINARY_YEARS = 3
+ART952SEXIES_RESIGNATION_DAYS = 15
+ART952SEXIES_FREE_EXIT_MAX_MONTHS = 12
+
+
+def art952bis_rafferma_prolongable(
+    in_rafferma: Bool,
+    has_consent: Bool,
+    pending_carabinieri_competition: Bool,
+) -> Bool:
+    """COM art. 952-bis c. 2: ONLY the 2-year rafferma (not the initial 1-year ferma)
+    can be prolonged with consent for pending Carabinieri recruitment competitions.
+    """
+    rule "COM, art. 952-bis, c. 2 (prolungabile)" if in_rafferma and has_consent and pending_carabinieri_competition:
+        "La rafferma di cui al comma 1 puo' essere prolungata, con il consenso degli interessati, per il tempo strettamente necessario al completamento del percorso concorsuale di coloro che hanno presentato domanda per il reclutamento nell'Arma dei carabinieri"
+        return True
+    rule "COM, art. 952-bis, c. 2 (non prolungabile)" else:
+        "prolungamento non previsto fuori dalla rafferma o senza consenso/concorso pendente"
+        return False
+
+
+class ServiceConnectionStatus(Enum):
+    PENDING
+    RECOGNIZED
+    DENIED
+
+
+class InjuryOutcome(Enum):
+    TRANSITION_PERMANENT_SERVICE_PARTIAL
+    FURTHER_RAFFERMA_COMPATIBLE_DUTIES
+    REMAIN_PENDING_JUDGMENT
+    CONGEDO_ILLIMITATO
+    PROSCIOGLIMENTO_NON_SERVICE
+    CONGEDO_ASSOLUTO_UNFIT
+    UNSPECIFIED_GAP
+
+
+class InjuryCase:
+    service_connection: ServiceConnectionStatus
+    fit_unconditional_military: Bool
+    tab_a_category: Int
+    applied_to_remain: Bool
+    assume 0 <= tab_a_category <= 8
+
+
+def art952ter_septies_injury_outcome(c: InjuryCase) -> InjuryOutcome:
+    """Combined decision logic of COM arts. 952-ter, 952-quater c. 1 lett. b), and 952-septies
+    for a Carabiniere ausiliario who loses recruitment psycho-physical fitness due to injuries.
+    tab_a_category == 0 means not ascribed to DPR 834/1981 Table A; 1..8 = Table A category
+    (1 most severe, 8 least severe).
+    """
+    in_cat_4_8 = 4 <= c.tab_a_category <= 8
+    in_cat_4_5 = 4 <= c.tab_a_category <= 5
+    # 1. Denied service connection -> mandatory proscioglimento (art. 952-septies c. 1)
+    rule "COM, art. 952-septies, c. 1 (proscioglimento non causa di servizio)" if c.service_connection == ServiceConnectionStatus.DENIED:
+        "sono prosciolti dalla ferma o dalla rafferma se le predette ferite o lesioni non sono riconosciute dipendenti da causa di servizio"
+        return InjuryOutcome.PROSCIOGLIMENTO_NON_SERVICE
+    # 2. Recognized service connection + Tab. A cat. 4-5 -> permanent service partial unfitness (art. 952-ter c. 2 sent. 2)
+    rule "COM, art. 952-ter, c. 2, secondo periodo (transito SPE cat. 4-5)" if c.service_connection == ServiceConnectionStatus.RECOGNIZED and in_cat_4_5 and c.applied_to_remain:
+        "cui e' attribuita un'inidoneita' complessiva ascrivibile alla 4a e alla 5a categoria della tabella A [...] transitano nel servizio permanente come carabinieri permanentemente non idonei in modo parziale"
+        return InjuryOutcome.TRANSITION_PERMANENT_SERVICE_PARTIAL
+    # 3. Recognized service connection + applied (other than cat. 4-5, provided eligible fit/cat. 6-8) -> further rafferma (art. 952-ter c. 2 sent. 1)
+    rule "COM, art. 952-ter, c. 2, primo periodo (ulteriore rafferma)" if c.service_connection == ServiceConnectionStatus.RECOGNIZED and not in_cat_4_5 and (c.fit_unconditional_military or in_cat_4_8) and c.applied_to_remain:
+        "Se le ferite o lesioni sono riconosciute dipendenti da causa di servizio, i carabinieri ausiliari della riserva volontaria possono essere ammessi [...] all'ulteriore rafferma e sono impiegati in incarichi adeguati al nuovo profilo sanitario"
+        return InjuryOutcome.FURTHER_RAFFERMA_COMPATIBLE_DUTIES
+    # 4. Recognized service connection + fit unconditional + no application -> congedo illimitato (art. 952-septies c. 2 lett. b)
+    rule "COM, art. 952-septies, c. 2, lett. b (congedo illimitato)" if c.service_connection == ServiceConnectionStatus.RECOGNIZED and c.fit_unconditional_military and not c.applied_to_remain:
+        "b) non presentano domanda per permanere in servizio, se le ferite o lesioni sono riconosciute dipendenti da causa di servizio"
+        return InjuryOutcome.CONGEDO_ILLIMITATO
+    # 5. Pending service connection + (fit unconditional OR cat. 4-8) + applied -> remain pending judgment (art. 952-ter c. 1)
+    rule "COM, art. 952-ter, c. 1 (permanenza in attesa giudizio)" if c.service_connection == ServiceConnectionStatus.PENDING and (c.fit_unconditional_military or in_cat_4_8) and c.applied_to_remain:
+        "possono, a domanda, permanere in servizio fino al termine della ferma, in mansioni compatibili con il nuovo profilo sanitario, nonche' essere ammessi alla successiva rafferma in attesa del giudizio sull'eventuale dipendenza da causa di servizio"
+        return InjuryOutcome.REMAIN_PENDING_JUDGMENT
+    # 6. Pending service connection + fit unconditional + no application -> congedo illimitato (art. 952-septies c. 2 lett. a)
+    rule "COM, art. 952-septies, c. 2, lett. a (congedo illimitato)" if c.service_connection == ServiceConnectionStatus.PENDING and c.fit_unconditional_military and not c.applied_to_remain:
+        "a) non presentano domanda per permanere in servizio fino al termine della ferma o della rafferma, in attesa del giudizio sull'eventuale dipendenza da causa di servizio"
+        return InjuryOutcome.CONGEDO_ILLIMITATO
+    # 7. Unfit for unconditional service AND outside cat. 4-8 (e.g. severe cat. 1-3 or none) -> congedo assoluto via art. 952-quater c. 1 lett. b exclusion
+    rule "COM, art. 952-quater, c. 1, lett. b (esclusione congedo illimitato per inidoneita' permanente)" if c.service_connection != ServiceConnectionStatus.DENIED and not c.fit_unconditional_military and not in_cat_4_8:
+        "escluso il proscioglimento per permanente inidoneita' al servizio militare incondizionato"
+        return InjuryOutcome.CONGEDO_ASSOLUTO_UNFIT
+    # 8. Statutory gap: pending/recognized, unfit unconditional, Tab A cat. 4-8, and did NOT apply to remain!
+    rule "COM, artt. 952-ter / 952-septies (lacuna cat. 4-8 non idoneo senza domanda)" else:
+        "ipotesi di categoria 4a-8a non idoneo al servizio incondizionato che non presenta domanda non disciplinata dall'articolo 952-septies, comma 2"
+        return InjuryOutcome.UNSPECIFIED_GAP
+
+
+class ProscioglimentoGround(Enum):
+    VOLUNTARY_APPLICATION
+    ALCOHOL_DRUGS_POSITIVE
+    EXCEEDED_CONVALESCENCE
+    DISCIPLINARY_ART1357_C
+    COURSE_RENUNCIATION_OR_FAILURE
+    LOSS_OF_FITNESS
+    ART923_ILM_PERMANENT_CAUSE
+
+
+def art952quinquies_triggers_proscioglimento(
+    ground: ProscioglimentoGround,
+    service_connected_illness: Bool,
+    covered_by_952ter: Bool,
+) -> Bool:
+    """COM art. 952-quinquies c. 1: exhaustive proscioglimento grounds with statutory
+    exceptions for service-connected illness (lett. e) and art. 952-ter protection (lett. f).
+    """
+    rule "COM, art. 952-quinquies, c. 1, lett. e (eccezione infermita' causa di servizio)" if ground == ProscioglimentoGround.COURSE_RENUNCIATION_OR_FAILURE and service_connected_illness:
+        "e) per rinuncia ovvero per mancato superamento dei corsi di formazione [...] salvi i casi di infermita' dipendente da causa di servizio"
+        return False
+    rule "COM, art. 952-quinquies, c. 1, lett. f (eccezione art. 952-ter)" if ground == ProscioglimentoGround.LOSS_OF_FITNESS and covered_by_952ter:
+        "f) per perdita dell'idoneita' fisio-psico-attitudinale [...] salvo quanto previsto dall'articolo 952-ter"
+        return False
+    rule "COM, art. 952-quinquies, c. 1 (proscioglimento disposto)" else:
+        "Il proscioglimento dalla ferma e' disposto, oltre che per le cause previste dall'articolo 923, comma 1, lettere i), l) e m), nei casi di cui alle lettere a)-f)"
+        return True
+
+
+def art952quater_placed_in_congedo_illimitato(
+    expired_term: Bool,
+    prosciolto: Bool,
+    permanent_unfit_unconditional: Bool,
+) -> Bool:
+    """COM art. 952-quater c. 1: placement in congedo illimitato on expiry or proscioglimento,
+    except proscioglimento for permanent unfitness for unconditional military service.
+    """
+    rule "COM, art. 952-quater, c. 1, lett. a (scadenza)" if expired_term:
+        "a) alla scadenza del termine della ferma o della rafferma"
+        return True
+    rule "COM, art. 952-quater, c. 1, lett. b (proscioglimento ordinario)" if not expired_term and prosciolto and not permanent_unfit_unconditional:
+        "b) a seguito di proscioglimento dalla ferma o dalla rafferma, escluso il proscioglimento per permanente inidoneita' al servizio militare incondizionato"
+        return True
+    rule "COM, art. 952-quater, c. 1 (non collocato in congedo illimitato)" else:
+        "nessun collocamento in congedo illimitato"
+        return False
+
+
+class VoluntaryExitMode(Enum):
+    DIMISSIONI_15D
+    UNMOTIVATED_PROSCIOGLIMENTO_12M
+    DOCUMENTED_PROSCIOGLIMENTO
+    DENIED
+
+
+class VoluntaryExitRequest:
+    days_since_incorporation: Int
+    months_of_service: Int
+    has_job_offer: Bool
+    has_grave_family_ground: Bool
+    art933_exceptional: Bool
+    assume 0 <= days_since_incorporation <= 1095
+    assume 0 <= months_of_service <= 36
+    assume months_of_service * 30 <= days_since_incorporation + 30
+
+
+def art952sexies_exit_mode(r: VoluntaryExitRequest) -> VoluntaryExitMode:
+    """COM art. 952-sexies cc. 1, 2, 4:
+    - <= 15 days from incorporation: dimissioni (c. 4).
+    - > 15 days and <= 12 months: unmotivated proscioglimento allowed (c. 2), or documented (c. 1).
+    - > 12 months (rafferma): only documented c. 1 grounds (job offer / grave family) or art. 933.
+    """
+    documented = r.has_job_offer or r.has_grave_family_ground or r.art933_exceptional
+    rule "COM, art. 952-sexies, c. 4 (dimissioni entro 15 giorni)" if r.days_since_incorporation <= ART952SEXIES_RESIGNATION_DAYS:
+        "I giovani ammessi alla ferma possono rassegnare le dimissioni entro il termine di quindici giorni dalla data di incorporazione"
+        return VoluntaryExitMode.DIMISSIONI_15D
+    rule "COM, art. 952-sexies, c. 1 (proscioglimento documentato)" if r.days_since_incorporation > ART952SEXIES_RESIGNATION_DAYS and documented:
+        "Oltre a quanto previsto dall'articolo 933, la domanda di proscioglimento puo' essere presentata nei seguenti casi, comprovati da adeguata documentazione: a) assunzione [...]; b) gravi motivi familiari"
+        return VoluntaryExitMode.DOCUMENTED_PROSCIOGLIMENTO
+    rule "COM, art. 952-sexies, c. 2 (proscioglimento libero entro 12 mesi)" if r.days_since_incorporation > ART952SEXIES_RESIGNATION_DAYS and not documented and r.months_of_service <= ART952SEXIES_FREE_EXIT_MAX_MONTHS:
+        "Entro il dodicesimo mese di servizio i carabinieri ausiliari della riserva volontaria possono presentare domanda di proscioglimento anche per casi non previsti dal comma 1"
+        return VoluntaryExitMode.UNMOTIVATED_PROSCIOGLIMENTO_12M
+    rule "COM, art. 952-sexies (negato oltre 12 mesi senza motivo)" else:
+        "domanda non ammissibile oltre il dodicesimo mese senza requisiti del comma 1 o dell'articolo 933"
+        return VoluntaryExitMode.DENIED
+
+
+def art952sexies_barred_from_current_year_competition(r: VoluntaryExitRequest) -> Bool:
+    """COM art. 952-sexies c. 5: ONLY resignations under c. 4 (<= 15 days) bar the person
+    from applying to initial-role Carabinieri competitions announced in the current year.
+    """
+    mode = art952sexies_exit_mode(r)
+    rule "COM, art. 952-sexies, c. 5 (divieto concorso anno in corso)" if mode == VoluntaryExitMode.DIMISSIONI_15D:
+        "Coloro che hanno rassegnato le dimissioni ai sensi del comma 4 non possono presentare domanda di partecipazione a concorsi per il reclutamento nei ruoli iniziali dell'Arma dei carabinieri banditi nell'anno in corso"
+        return True
+    rule "COM, art. 952-sexies, c. 5 (nessun divieto)" else:
+        "il divieto del comma 5 non opera al di fuori delle dimissioni di cui al comma 4"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 7. Recall, civilian placement, permits, study leave, & Titolo III-bis pay
+#    (COM arts. 988, 1013, 1501, 1504, 1505, 1799-bis..quater, 2157-bis)
+# ---------------------------------------------------------------------------
+
+ART1501_ANNUAL_PERMIT_HOURS = 36
+ART1504_ANNUAL_STUDY_HOURS = 150
+
+
+def art988_recalled_status_is_carabiniere_ferma(recalled_aux_reserve: Bool) -> Bool:
+    """Art. 93 c. 1 lett. m): COM art. 988 cc. 1 & 3 grant recalled Carabinieri ausiliari
+    the legal status of Carabinieri effettivi in ferma.
+    """
+    rule "COM, art. 988, c. 3 (richiamati)" if recalled_aux_reserve:
+        "Ai militari richiamati della categoria dei carabinieri ausiliari della riserva volontaria e' attribuito lo stato giuridico dei carabinieri effettivi in ferma"
+        return True
+    rule "COM, art. 988, c. 3 (non richiamati)" else:
+        "non in posizione di richiamo"
+        return False
+
+
+def art1013_civilian_placement_eligible(discharged_without_demerit: Bool) -> Bool:
+    """Art. 93 c. 1 lett. n): COM art. 1013 cc. 1-bis, 2, 3, 4, 5, 5-bis extend defense-industry
+    priority hiring, youth employment incentives, regional training, cooperatives, and university
+    credits to Carabinieri ausiliari discharged without demerit.
+    """
+    rule "COM, art. 1013 (reinserimento lavorativo)" if discharged_without_demerit:
+        "estensione delle misure di formazione professionale, inserimento nel mondo del lavoro e crediti formativi ai carabinieri ausiliari della riserva volontaria congedati senza demerito"
+        return True
+    rule "COM, art. 1013 (escluso)" else:
+        "congedo senza demerito richiesto dall'articolo 1013"
+        return False
+
+
+def art1501_max_permit_hours(in_active_aux_service: Bool) -> Int:
+    """Art. 93 c. 1 lett. o): COM art. 1501 c. 1 grants up to 36 hours/year of recoverable permits."""
+    rule "COM, art. 1501, c. 1 (36 ore)" if in_active_aux_service:
+        "il permesso di assentarsi durante l'orario di servizio per una durata non superiore a 36 ore nel corso dell'anno di ferma"
+        return ART1501_ANNUAL_PERMIT_HOURS
+    rule "COM, art. 1501, c. 1 (fuori servizio)" else:
+        "non in servizio attivo"
+        return 0
+
+
+def art1504_study_leave_hours(in_active_aux_service: Bool, enrolled_qualifying_course: Bool) -> Int:
+    """Art. 93 c. 1 lett. r): COM art. 1504 c. 1 extends 150 annual study hours to Carabinieri ausiliari."""
+    rule "COM, art. 1504, c. 1 (150 ore studio)" if in_active_aux_service and enrolled_qualifying_course:
+        "ai volontari in ferma prefissata triennale e ai carabinieri ausiliari della riserva volontaria [...] sono concessi periodi pari complessivamente a 150 ore annuali"
+        return ART1504_ANNUAL_STUDY_HOURS
+    rule "COM, art. 1504, c. 1 (non spettano)" else:
+        "ore studio non spettanti"
+        return 0
+
+
+def art1505_night_permits_allowed(uses_unit_quarters: Bool, disciplinary_proceeding: Bool) -> Bool:
+    """Art. 93 c. 1 lett. s): COM art. 1505 c. 1 extends special night permits to Carabinieri ausiliari."""
+    rule "COM, art. 1505, c. 1 (permessi notturni)" if uses_unit_quarters and not disciplinary_proceeding:
+        "Ai volontari in ferma prefissata e ai carabinieri ausiliari della riserva volontaria, che pur non avendo l'obbligo dell'accasermamento fruiscono degli alloggiamenti di reparto [...] possono essere concessi permessi speciali notturni"
+        return True
+    rule "COM, art. 1505, c. 1 (non concessi)" else:
+        "permessi speciali notturni non applicabili"
+        return False
+
+
+class AuxPayComponent(Enum):
+    BASE_STIPEND
+    FIXED_ALLOWANCES
+    OVERTIME
+    RISK_OR_SPECIFIC_INDEMNITY
+    FESI_ART53
+    DISCHARGE_BONUS
+    REVOKED_LEAVE_REFUND
+
+
+def art1799_pay_component_ratio(cat: TemporaryServiceCategory, comp: AuxPayComponent) -> Percent:
+    """COM Titolo III-bis (arts. 1799-bis, 1799-ter, 1799-quater):
+    - Base stipend & fixed allowances: 65% in ferma, 100% in rafferma (art. 1799-bis).
+    - Overtime, risk/specific deployment allowances, & art. 1794 revoked-leave refunds:
+      100% of Carabiniere in ferma measure (arts. 1799-ter cc. 1-2 & 1799-quater).
+    - FESI (DPR 254/1999 art. 53) & discharge bonus (premio di congedamento): 0% — explicitly
+      excluded (art. 1799-ter c. 3 lett. a-b).
+    """
+    is_ferma = cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA
+    is_rafferma = cat == TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA
+    is_aux = is_ferma or is_rafferma
+    rule "COM, art. 1799-ter, c. 3 (esclusione FESI e premio congedamento)" if is_aux and comp in [
+        AuxPayComponent.FESI_ART53,
+        AuxPayComponent.DISCHARGE_BONUS,
+    ]:
+        "Ai carabinieri ausiliari della riserva volontaria non competono: a) i compensi per l'efficienza dei servizi istituzionali di cui all'articolo 53 del DPR 254/1999; b) il premio di congedamento"
+        return 0%
+    rule "COM, art. 1799-bis, c. 1 (65% ferma)" if is_ferma and comp in [
+        AuxPayComponent.BASE_STIPEND,
+        AuxPayComponent.FIXED_ALLOWANCES,
+    ]:
+        "Ai carabinieri ausiliari della riserva volontaria in ferma sono attribuiti: a) uno stipendio calcolato in misura pari al 65 per cento [...] b) gli assegni a carattere fisso e continuativo calcolati in misura pari al 65 per cento"
+        return 65%
+    rule "COM, art. 1799-bis, c. 2 (100% rafferma)" if is_rafferma and comp in [
+        AuxPayComponent.BASE_STIPEND,
+        AuxPayComponent.FIXED_ALLOWANCES,
+    ]:
+        "Ai carabinieri ausiliari della riserva volontaria in rafferma sono attribuiti lo stipendio e gli assegni a carattere fisso e continuativo nelle misure previste per i carabinieri in ferma volontaria"
+        return 100%
+    rule "COM, artt. 1799-ter cc. 1-2 e 1799-quater (straordinari, rischio, rimborsi 100%)" if is_aux and comp in [
+        AuxPayComponent.OVERTIME,
+        AuxPayComponent.RISK_OR_SPECIFIC_INDEMNITY,
+        AuxPayComponent.REVOKED_LEAVE_REFUND,
+    ]:
+        "nella misura prevista per i carabinieri in ferma volontaria [...] si applicano le disposizioni previste dall'articolo 1794"
+        return 100%
+    rule "COM, Titolo III-bis (fuori ambito)" else:
+        "categoria non rientrante nel Titolo III-bis"
+        return 0%
+
+
+# ---------------------------------------------------------------------------
+# 8. Art. 93 cc. 2-3 — Annual recruitment caps & spending schedule
+# ---------------------------------------------------------------------------
+
+def art93_annual_intake_cap(year: Int) -> Int:
+    """Art. 93 c. 2: max 600 Carabinieri ausiliari recruited in 2027, 1,000/yr from 2028."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 93, c. 2 (pre-2027)" if year < 2027:
+        "reclutamento autorizzato a decorrere dall'anno 2027"
+        return 0
+    rule "A.C. 3174-bis, art. 93, c. 2 (2027)" if year == 2027:
+        "E' autorizzato il reclutamento di un contingente massimo di carabinieri ausiliari della riserva volontaria di 600 unita' per l'anno 2027"
+        return 600
+    rule "A.C. 3174-bis, art. 93, c. 2 (2028+)" if year >= 2028:
+        "e di 1.000 unita' per ciascun anno a decorrere dall'anno 2028"
+        return 1_000
+
+
+def art93_max_rolling_headcount(year: Int) -> Int:
+    """Upper bound on simultaneous Carabinieri ausiliari under 1-year ferma + 2-year rafferma
+    (3 consecutive annual cohorts): 600 (2027) -> 1,600 (2028) -> 2,600 (2029) -> 3,000 (2030+).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 93, c. 2 (coorti 2027)" if year == 2027:
+        "una coorte attiva (600)"
+        return 600
+    rule "A.C. 3174-bis, art. 93, c. 2 (coorti 2028)" if year == 2028:
+        "due coorti attive (600 + 1.000)"
+        return 1_600
+    rule "A.C. 3174-bis, art. 93, c. 2 (coorti 2029)" if year == 2029:
+        "tre coorti attive (600 + 1.000 + 1.000)"
+        return 2_600
+    rule "A.C. 3174-bis, art. 93, c. 2 (coorti a regime 2030+)" if year >= 2030:
+        "tre coorti a regime (1.000 x 3 anni)"
+        return 3_000
+
+
+def art93_spending(year: Int) -> Money:
+    """Art. 93 c. 3: authorized annual expenditure for Carabinieri ausiliari della riserva volontaria."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 93, c. 3 (pre-2027)" if year < 2027:
+        "spesa autorizzata a decorrere dal 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 93, c. 3 (2027)" if year == 2027:
+        "euro 41.777.956 per l'anno 2027"
+        return €41_777_956
+    rule "A.C. 3174-bis, art. 93, c. 3 (2028)" if year == 2028:
+        "euro 82.795.519 per l'anno 2028"
+        return €82_795_519
+    rule "A.C. 3174-bis, art. 93, c. 3 (2029)" if year == 2029:
+        "euro 118.389.899 per l'anno 2029"
+        return €118_389_899
+    rule "A.C. 3174-bis, art. 93, c. 3 (2030)" if year == 2030:
+        "euro 156.509.311 per l'anno 2030"
+        return €156_509_311
+    rule "A.C. 3174-bis, art. 93, c. 3 (2031+)" if year >= 2031:
+        "euro 141.442.217 annui a decorrere dall'anno 2031"
+        return €141_442_217
+
+
+# ---------------------------------------------------------------------------
+# 9. Module-level financial assertions & Z3 properties
+# ---------------------------------------------------------------------------
+
+assert art93_spending(2027) + art93_spending(2028) + art93_spending(2029) == €242_963_374
+assert art93_spending(2030) - art93_spending(2031) == €15_067_094
+assert art93_annual_intake_cap(2027) == 600
+assert art93_annual_intake_cap(2028) == 1_000
+assert carabinieri_initial_ferma_years(TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA) + ART952BIS_RAFFERMA_YEARS == ART952BIS_TOTAL_ORDINARY_YEARS
+
+
+test art709sexies_subquota_leaves_at_least_40pct_vfp(year: Int, chosen: Percent):
+    """The 30% auxiliary reserve sub-quota stays inside COM art. 703's 70% Carabinieri VFP
+    reserve, always leaving at least 40% for ordinary VFP volunteers (and 30% open civilian).
+    """
+    assume year >= 2027
+    assume 0% <= chosen <= carabinieri_auxiliary_reserve_subquota(year)
+    residual = art709sexies_vfp_residual_share(year, chosen)
+    assert residual >= 40%
+    assert residual + chosen == initial_career_vfp_reserve_share(PoliceBody.CARABINIERI)
+
+
+test art709bis_rejects_over_26_and_under_18(a: AuxReserveApplicant):
+    """COM art. 709-bis strictly bounds recruitment age to [18, 26]."""
+    assume a.age < 18 or a.age > 26
+    assert not art709bis_eligible(a)
+
+
+test art709sexies_rejects_over_32_or_under_12m(c: AuxCompetitionCandidate):
+    """COM art. 709-sexies strictly requires age <= 32 and >= 12 months service without demerit."""
+    assume c.age > 32 or c.months_served < 12 or not c.without_demerit
+    assert not art709sexies_eligible(c)
+
+
+test art1502_leave_six_day_exceeds_five_day_by_four_aux(cat: TemporaryServiceCategory):
+    """COM art. 1502 maintains the exact 4-day delta between 6-day and 5-day workweeks
+    for both ferma (28 vs 24) and rafferma (30 vs 26) Carabinieri ausiliari.
+    """
+    assume cat in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+    ]
+    assert ordinary_leave_days(cat, 6) == ordinary_leave_days(cat, 5) + 4
+
+
+test art1799ter_never_pays_fesi_or_discharge_bonus(cat: TemporaryServiceCategory):
+    """COM art. 1799-ter c. 3 unconditionally excludes FESI and premio di congedamento."""
+    assert art1799_pay_component_ratio(cat, AuxPayComponent.FESI_ART53) == 0%
+    assert art1799_pay_component_ratio(cat, AuxPayComponent.DISCHARGE_BONUS) == 0%
+
+
+test art952quater_permanent_unfit_never_congedo_illimitato(prosciolto: Bool):
+    """Proscioglimento for permanent unfitness for unconditional military service never places
+    the member in congedo illimitato (unless term expired independently).
+    """
+    assert not art952quater_placed_in_congedo_illimitato(False, prosciolto, True)
+
+
+# --- Z3-discovered statutory anomalies & drafting gaps (@expect) ---
+
+@expect(
+    "check-failed",
+    "COM art. 2157-bis (via art. 1798 c. 1) sets cadet pay at 74% (of VSP initial gross+IIS), whereas art. 1799-bis c. 1 sets appointed Carabinieri ausiliari in ferma at 65% (of Carabiniere in ferma parameter + fixed allowances) before jumping +35 pp to 100% on rafferma: percentage-ratio inversion between cadet and appointed ferma."
+)
+test pay_ratio_monotone_from_cadet_to_ferma():
+    """Does base-pay percentage increase monotonically from cadet to appointed ferma? No: 74% > 65%."""
+    assert (
+        temporary_service_pay_ratio(TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA)
+        <= temporary_service_pay_ratio(TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
+    )
+
+
+@expect(
+    "check-failed",
+    "Art. 93 c. 1 lett. q) n. 2.2 places Carabinieri ausiliari in 1-year ferma inside COM art. 1503 c. 6 lett. b) n. 2 (the VFP triennale 100% m1-6 / 50% m7-9 / 0% m10+ schedule), while n. 1.1 caps their convalescence at 4 months (art. 1503 c. 2 lett. a). Thus non-service-connected sick pay never reduces below 100% before the 4-month proscioglimento cap, unlike VFP iniziale (50% m3, 0% m4+) and even allievi carabinieri ausiliari (50% m3)."
+)
+test ferma_convalescence_pay_reduces_before_cap(m: Int):
+    """Does a non-service-connected convalescence in the final cap month (month 4) reduce pay below 100% as for VFP iniziale? No: remains 100%."""
+    assume m == max_convalescence_months(TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
+    c = ConvalescenceCase(
+        category=TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        service_connected=False,
+        hospitalized=False,
+        month_of_convalescence=m,
+    )
+    assert convalescence_pay_ratio(c) < 100%
+
+
+@expect(
+    "check-failed",
+    "COM art. 952-sexies c. 5 bars same-year Carabinieri initial-role competition entry ONLY after c. 4 dimissioni (<= 15 days from incorporation), NOT after c. 2 unmotivated proscioglimento a domanda (days 16 through month 12). Resigning on day 14 triggers a competition bar; leaving without reason on day 16 does not."
+)
+test unmotivated_first_year_exit_consistently_bars_competition(r: VoluntaryExitRequest):
+    """Does every unmotivated voluntary exit in the first 12 months trigger the c. 5 competition bar? No: day 16+ escapes c. 5."""
+    assume not r.has_job_offer and not r.has_grave_family_ground and not r.art933_exceptional
+    assume r.months_of_service <= 12
+    assert art952sexies_barred_from_current_year_competition(r)
+
+
+@expect(
+    "check-failed",
+    "COM art. 709-sexies c. 1 allows Carabinieri ausiliari (in service or in congedo) to compete for the Carabinieri initial-career reserve up to age 32, exceeding the COM art. 703 VFP age ceiling (25) by 7 years and the COM art. 707 civilian ceiling (24) by 8 years."
+)
+test aux_reserve_competition_respects_art703_age_25(c: AuxCompetitionCandidate):
+    """Does COM art. 709-sexies stay within COM art. 703's age-25 limit? No: admits ages 26..32."""
+    assume art709sexies_eligible(c)
+    assert c.age <= 25
+
+
+@expect(
+    "check-failed",
+    "Statutory gap between COM art. 952-ter c. 1 and art. 952-septies c. 2: art. 952-ter c. 1 allows retention for Tab. A cat. 4-8 injuries even if unfit for unconditional military service, but art. 952-septies c. 2 only specifies congedo illimitato for non-applicants judged fit for unconditional military service, leaving non-applicant unfit Tab. A cat. 4-8 cases unspecified."
+)
+test injury_disposition_has_no_statutory_gap(c: InjuryCase):
+    """Do arts. 952-ter, 952-quater and 952-septies specify an explicit outcome for every injury case? No: unfit cat. 4-8 non-applicants hit a gap."""
+    assert art952ter_septies_injury_outcome(c) != InjuryOutcome.UNSPECIFIED_GAP

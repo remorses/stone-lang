@@ -1,0 +1,153 @@
+"""Draft-pack overlay of `std.law.it.dlgs66_2010.ordinamento_militare` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs66_2010.ordinamento_militare import (
+    ConvalescenceCase,
+    TemporaryServiceCategory,
+)
+
+def temporary_service_category_recognized(year: Int, cat: TemporaryServiceCategory) -> Bool:
+    """COM art. 878 c. 1 (enacted): temporary-service military categories prior to
+    the introduction of Carabinieri ausiliari della riserva volontaria.
+    """
+    assume year >= 2010
+    rule "COM, art. 878, c. 1 (categorie vigenti)" if cat in [
+        TemporaryServiceCategory.VFP_INITIAL,
+        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
+        TemporaryServiceCategory.VFP_TRIENNIAL,
+        TemporaryServiceCategory.CARABINIERE_EFFETTIVO_FERMA,
+        TemporaryServiceCategory.ALLIEVO_CARABINIERE,
+    ]:
+        "I militari in servizio temporaneo appartengono a una delle seguenti categorie: a) volontari in ferma prefissata, in prolungamento di ferma e in rafferma; b) carabinieri effettivi in ferma [...] l) allievi carabinieri"
+        return True
+    rule "COM, art. 878, c. 1 (categoria non istituita)" else:
+        "categoria non prevista dall'articolo 878, comma 1, nel testo vigente"
+        return False
+
+
+def carabinieri_initial_ferma_years(cat: TemporaryServiceCategory) -> Int:
+    """COM art. 784 c. 1: four-year initial voluntary service term for allievi carabinieri."""
+    rule "COM, art. 784, c. 1 (ferma quadriennale)" if cat in [
+        TemporaryServiceCategory.ALLIEVO_CARABINIERE,
+        TemporaryServiceCategory.CARABINIERE_EFFETTIVO_FERMA,
+    ]:
+        "Gli allievi carabinieri, all'atto dell'arruolamento, contraggono una ferma volontaria della durata di anni quattro"
+        return 4
+    rule "COM, art. 784, c. 1 (altro)" else:
+        "ferma quadriennale non applicabile ad altre categorie"
+        return 0
+
+
+def carabinieri_auxiliary_reserve_subquota(year: Int) -> Percent:
+    """Sub-quota within COM art. 703 c. 1 lett. a) for Carabinieri ausiliari della riserva
+    volontaria: 0% under enacted COM (prior to A.C. 3174-bis art. 93 / art. 709-sexies).
+    """
+    assume year >= 2010
+    rule "COM, art. 703, c. 1 (vigente senza 709-sexies)":
+        "Nei concorsi relativi all'accesso nelle carriere iniziali [...] le riserve di posti per i volontari in ferma prefissata"
+        return 0%
+
+
+def ordinary_leave_days(cat: TemporaryServiceCategory, workdays_per_week: Int) -> Int:
+    """COM art. 1502 cc. 1-2: annual ordinary leave days for VFP personnel
+    (28/24 for initial or annual rafferma; 30/26 for triennial; +/- 4 days per week-day delta).
+    """
+    assume 5 <= workdays_per_week <= 6
+    rule "COM, art. 1502, c. 1, lett. a.1 (6gg VFP iniziale)" if workdays_per_week == 6 and cat in [
+        TemporaryServiceCategory.VFP_INITIAL,
+        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
+    ]:
+        "se l'orario settimanale di servizio e' distribuito su un periodo di sei giorni: 1) ventotto giorni lavorativi, per i volontari in ferma prefissata iniziale e in rafferma annuale"
+        return 28
+    rule "COM, art. 1502, c. 1, lett. a.2 (6gg VFP triennale)" if workdays_per_week == 6 and cat == TemporaryServiceCategory.VFP_TRIENNIAL:
+        "2) trenta giorni lavorativi, per i volontari in ferma prefissata triennale"
+        return 30
+    rule "COM, art. 1502, c. 1, lett. b.1 (5gg VFP iniziale)" if workdays_per_week == 5 and cat in [
+        TemporaryServiceCategory.VFP_INITIAL,
+        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
+    ]:
+        "se l'orario settimanale di servizio e' distribuito su un periodo di cinque giorni: 1) ventiquattro giorni lavorativi, per i volontari in ferma prefissata iniziale e in rafferma annuale"
+        return 24
+    rule "COM, art. 1502, c. 1, lett. b.2 (5gg VFP triennale)" if workdays_per_week == 5 and cat == TemporaryServiceCategory.VFP_TRIENNIAL:
+        "2) ventisei giorni lavorativi, per i volontari in ferma prefissata triennale"
+        return 26
+    rule "COM, art. 1502, c. 1 (altre categorie)" else:
+        "articolo 1502 non esteso alla categoria nel testo vigente"
+        return 0
+
+
+def max_convalescence_months(cat: TemporaryServiceCategory) -> Int:
+    """COM art. 1503 c. 2: maximum extraordinary convalescence leave months
+    (4 months VFP initial / annual rafferma; 12 months VFP triennial).
+    """
+    rule "COM, art. 1503, c. 2, lett. a-b (4 mesi)" if cat in [
+        TemporaryServiceCategory.VFP_INITIAL,
+        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
+    ]:
+        "a) fino a quattro mesi per ogni anno di servizio per i volontari in ferma prefissata iniziale; b) fino a quattro mesi per i volontari in rafferma annuale"
+        return 4
+    rule "COM, art. 1503, c. 2, lett. c (12 mesi)" if cat == TemporaryServiceCategory.VFP_TRIENNIAL:
+        "c) fino a dodici mesi per i volontari in ferma prefissata triennale"
+        return 12
+    rule "COM, art. 1503, c. 2 (altre categorie)" else:
+        "articolo 1503, comma 2, non esteso alla categoria nel testo vigente"
+        return 0
+
+
+def convalescence_pay_ratio(c: ConvalescenceCase) -> Percent:
+    """COM art. 1503 c. 6: pay ratio during extraordinary convalescence leave.
+    Full pay if service-connected or hospitalized; otherwise stepped reduction
+    (VFP initial: 100% m1-2, 50% m3, 0% m4+; VFP triennial: 100% m1-6, 50% m7-9, 0% m10+).
+    """
+    rule "COM, art. 1503, c. 6, lett. a (causa di servizio o ricovero)" if c.service_connected or c.hospitalized:
+        "se l'infermita' dipende da causa di servizio, e' dovuto il trattamento economico del pari grado in attivita' di servizio"
+        return 100%
+    rule "COM, art. 1503, c. 6, lett. b.1 (VFP iniziale m1-2)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.VFP_INITIAL and c.month_of_convalescence <= 2:
+        "ai volontari in ferma prefissata iniziale la paga e' dovuta in misura intera per i primi due mesi"
+        return 100%
+    rule "COM, art. 1503, c. 6, lett. b.1 (VFP iniziale m3)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.VFP_INITIAL and c.month_of_convalescence == 3:
+        "in misura ridotta alla meta' per il mese successivo"
+        return 50%
+    rule "COM, art. 1503, c. 6, lett. b.1 (VFP iniziale m4+)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.VFP_INITIAL and c.month_of_convalescence >= 4:
+        "a decorrere dal quarto mese la paga non e' piu' dovuta"
+        return 0%
+    rule "COM, art. 1503, c. 6, lett. b.2 (VFP triennale m1-6)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.VFP_TRIENNIAL and c.month_of_convalescence <= 6:
+        "ai volontari in ferma prefissata triennale lo stipendio e gli altri assegni di carattere fisso e continuativo di cui all'articolo 1791, comma 3, sono dovuti in misura intera per i primi sei mesi"
+        return 100%
+    rule "COM, art. 1503, c. 6, lett. b.2 (VFP triennale m7-9)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.VFP_TRIENNIAL and 7 <= c.month_of_convalescence <= 9:
+        "in misura ridotta alla meta' per i successivi tre mesi"
+        return 50%
+    rule "COM, art. 1503, c. 6, lett. b.2 (VFP triennale m10+)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.VFP_TRIENNIAL and c.month_of_convalescence >= 10:
+        "e, a decorrere dal decimo mese, non sono piu' dovuti"
+        return 0%
+    rule "COM, art. 1503, c. 6 (non disciplinato)" else:
+        "disciplina retributiva di convalescenza non applicabile alla categoria"
+        return 0%
+
+
+def temporary_service_pay_ratio(cat: TemporaryServiceCategory) -> Percent:
+    """COM arts. 1791, 1798, 2157: statutory base-pay percentage of reference grade
+    (81.50% VFP initial/annual rafferma; 80% VFP triennial; 74% cadets; 100% Carabiniere in ferma).
+    """
+    rule "COM, art. 1791, c. 1 (VFP iniziale)" if cat in [
+        TemporaryServiceCategory.VFP_INITIAL,
+        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
+    ]:
+        "e' corrisposta una paga lorda giornaliera determinata nella misura percentuale dell'81,50 per cento riferita al valore giornaliero dello stipendio iniziale lordo e dell'indennita' integrativa speciale"
+        return 81.50%
+    rule "COM, art. 1791, c. 3 (VFP triennale)" if cat == TemporaryServiceCategory.VFP_TRIENNIAL:
+        "uno stipendio calcolato in misura pari all'80 per cento del parametro stipendiale spettante al grado iniziale dei volontari in servizio permanente"
+        return 80%
+    rule "COM, art. 1798, c. 1 e art. 2157 (allievi)" if cat == TemporaryServiceCategory.ALLIEVO_CARABINIERE:
+        "sono attribuite le paghe nette giornaliere nella misura percentuale del 74 per cento"
+        return 74%
+    rule "COM, art. 1791 (carabiniere effettivo)" if cat == TemporaryServiceCategory.CARABINIERE_EFFETTIVO_FERMA:
+        "trattamento intero del parametro del carabiniere in ferma volontaria"
+        return 100%
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "COM, Titolo III (categoria non disciplinata)" else:
+        "trattamento economico non previsto nel testo vigente"
+        return 0%

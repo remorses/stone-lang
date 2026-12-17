@@ -1,0 +1,298 @@
+"""A.C. 3174-bis (2027 Budget Bill) — Titolo II, Part A: 2027 IRPEF €55k
+Bracket, Regime Forfetario Split Thresholds (€100k/€115k Income Tax vs
+€85k/€100k VAT, and 2027 €35k Employment Exclusion), and Political Party
+Donation Detraction Cut 26% -> 19% (Arts. 9 and 39).
+
+Official sources:
+- A.C. 3174-bis (testo risultante dallo stralcio comunicato all'Assemblea il
+  4 novembre 2026 + Errata corrige, XIX Legislatura), arts. 9 and 39.
+- Enacted prior laws verified on Normattiva (`vig=2027-01-01`):
+  - D.Lgs. 19 giugno 2026, n. 117, arts. 11, 15, 109 c. 5, 232, 233, 235, 238.
+
+Notable statutory findings, cliffs, and structural asymmetries:
+1. Art. 9 c. 1 (art. 11 c. 5-bis): raises the 33% IRPEF bracket ceiling from
+   €50,000 to €55,000 for 2027 ONLY. Savings vs enacted baseline (identical to
+   unamended 2028) are €0 up to €50,000, 10% of excess between €50,000 and
+   €55,000, and flat €500 from €55,000 upward — followed by a +€500 automatic
+   sunset hike on 1 January 2028.
+2. Art. 9 c. 2 (arts. 232 c. 1-bis, 235 c. 2 lett. c), 238 c. 1) creates a
+   PERMANENT "Split Forfetario" regime between income tax and VAT (reflecting
+   the EU SME VAT Directive €85,000/€100,000 ceiling):
+   - Prior-year revenue in (€85,000, €100,000]: eligible for 15%/5% income-tax
+     substitute regime, but INELIGIBLE for VAT exemption (must charge VAT and
+     keep VAT ledgers while paying flat-rate income tax).
+   - Current-year revenue in (€100,000, €115,000]: immediate same-year exit from
+     VAT exemption from the exceeding transaction, while REMAINING in the
+     forfetario income-tax regime until exceeding €115,000.
+3. Art. 9 c. 2 lett. c) €115,000 retroactive income-tax cliff: exceeding
+   €115,000 by €1 triggers retroactive exit from the 15% substitute tax into
+   ordinary IRPEF (up to 43%!) for the ENTIRE tax year.
+4. Art. 9 c. 3 €35,000 -> €30,000 2028 sunset cliff: unlike c. 2 (permanent),
+   the €35,000 prior-year employment income exclusion cap applies ONLY for 2027,
+   reverting to €30,000 in 2028 (excluding employees earning €30,001–€35,000).
+5. Art. 39 cuts political-party donation detractions permanently from 26% to
+   19% for both IRPEF (art. 15 c. 1) and IRES (art. 109 c. 5), reducing max
+   annual detraction on €30,000 from €7,800 to €5,700 (-€2,100), while keeping
+   the €30 minimum cliff (€29.99 -> €0 vs €30.00 -> €5.70).
+"""
+
+from std.law.it.dlgs117_2026.forfetario import (
+    ForfetarioAccessFacts,
+    exits_vat_same_year,
+    forfetario_taxable_income,
+    immediate_exit_cap_vat,
+    revenue_cap_vat,
+)
+from vigente.dlgs117_2026_forfetario import (
+    eligible_income_tax,
+    eligible_vat_exemption,
+    employment_income_exclusion_cap,
+    exits_income_tax_same_year,
+    forfetario_substitute_tax,
+    immediate_exit_cap_income_tax,
+    revenue_cap_income_tax,
+    startup_predecessor_cap,
+    substitute_tax_rate,
+)
+from std.law.it.dlgs117_2026.irpef import (
+    bracket_a_top,
+    rate_a,
+    rate_b,
+    rate_c,
+)
+from vigente.dlgs117_2026_irpef import (
+    bracket_b_top,
+    gross_tax,
+    political_donation_ires_detraction,
+    political_donation_ires_rate,
+    political_donation_irpef_detraction,
+    political_donation_irpef_rate,
+)
+
+
+# =============================================================================
+# Art. 9 c. 1 — IRPEF 2027 bracket ceiling €55,000 (Art. 11 c. 5-bis)
+# =============================================================================
+
+
+@amends(bracket_b_top)
+def art9_irpef_2027_bracket_b_top(year: Int) -> Money:
+    """Art. 9 c. 1 (art. 11 c. 5-bis): raises second IRPEF bracket ceiling from
+    €50,000 to €55,000 for tax year 2027 only.
+    """
+    rule "A.C. 3174-bis, art. 9 c. 1 (11 c. 5-bis, scaglione 55k)" if year == 2027, beats "117/2026, 11.1.b_top":
+        "Per l'anno 2027, nella determinazione dell'imposta sul reddito delle persone fisiche, l'imposta lorda e' calcolata applicando, in luogo delle aliquote previste dal comma 1, le seguenti aliquote per scaglioni di reddito: a) fino a euro 28.000, 23 per cento; b) oltre euro 28.000 e fino a euro 55.000, 33 per cento; c) oltre euro 55.000, 43 per cento."
+        return €55_000
+
+
+def art9_irpef_2027_saving_vs_enacted(income: Money) -> Money:
+    """Art. 9 c. 1: exact 2027 gross IRPEF saving relative to enacted D.Lgs. 117/2026
+    art. 11 c. 1 (which remains in force unamended from 2028).
+    """
+    assume income >= €0
+    return gross_tax(2028, income) - gross_tax(2027, income)
+
+
+# =============================================================================
+# Art. 9 cc. 2–3 — Regime forfetario split thresholds & 2027 €35k cap
+# =============================================================================
+
+
+@amends(revenue_cap_income_tax)
+def art9_forfetario_income_cap_100k(year: Int) -> Money:
+    """Art. 9 c. 2 lett. a) (art. 232 c. 1-bis): raises income-tax revenue cap to €100,000."""
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. a) (232 c. 1-bis)" if year >= 2027, beats "117/2026, 232.1.a":
+        "Ai fini delle imposte sui redditi e delle addizionali regionali e comunali, il limite di cui alla lettera a) del comma 1 e' elevato a euro 100.000."
+        return €100_000
+
+
+@amends(startup_predecessor_cap)
+def art9_forfetario_startup_cap_100k(year: Int) -> Money:
+    """Art. 9 c. 2 lett. b) (art. 235 c. 2 lett. c)): updates cross-reference from
+    art. 232 c. 1 to c. 1-bis (€100,000 predecessor revenue cap for 5% startup rate).
+    """
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. b) (235 c. 2 lett. c)" if year >= 2027, beats "117/2026, 235.2.c":
+        "all'articolo 235, comma 2, lettera c), in materia di determinazione del reddito imponibile e dell'imposta del regime forfetario, le parole: «comma 1» sono sostituite dalle seguenti: «comma 1-bis»"
+        return revenue_cap_income_tax(year)
+
+
+@amends(immediate_exit_cap_income_tax)
+def art9_forfetario_exit_cap_115k(year: Int) -> Money:
+    """Art. 9 c. 2 lett. c) (art. 238 c. 1): raises immediate same-year exit threshold
+    for income tax & surtaxes to €115,000 (while VAT immediate exit stays €100,000).
+    """
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (238 c. 1, uscita 115k)" if year >= 2027, beats "117/2026, 238.1_second_income_tax":
+        "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 115.000, ai fini delle imposte sui redditi e delle relative addizionali, e a euro 100.000, ai fini dell'imposta sul valore aggiunto."
+        return €115_000
+
+
+@amends(employment_income_exclusion_cap)
+def art9_forfetario_2027_employment_cap_35k(year: Int) -> Money:
+    """Art. 9 c. 3: raises art. 233 c. 1 lett. f) prior-year employment income
+    exclusion threshold from €30,000 to €35,000 for 2027 only.
+    """
+    rule "A.C. 3174-bis, art. 9 c. 3 (233 c. 1 lett. f, 35k per 2027)" if year == 2027, beats "117/2026, 233.1.f":
+        "Per l'anno 2027, il limite di cui all'articolo 233, comma 1, lettera f), del testo unico delle disposizioni legislative in materia di imposte sui redditi, di cui al decreto legislativo 19 giugno 2026, n. 117, e' elevato a euro 35.000."
+        return €35_000
+
+
+class ForfetarioRegimeStatus(Enum):
+    FullForfetario              # Both income tax and VAT exempt (<= €85k)
+    IncomeTaxOnlyVatOrdinary    # Hybrid split zone: (€85k, €100k]
+    Excluded                    # > €100k or art. 233 / staff-cap exclusion
+
+
+def art9_forfetario_access_status(f: ForfetarioAccessFacts) -> ForfetarioRegimeStatus:
+    """Art. 9 cc. 2–3: classifies taxpayer into full forfetario, hybrid split
+    (forfetario income tax + ordinary VAT), or excluded.
+    """
+    inc_ok = eligible_income_tax(f)
+    vat_ok = eligible_vat_exemption(f)
+    rule "A.C. 3174-bis, art. 9 c. 2 (forfetario pieno imposte e IVA)" if inc_ok and vat_ok:
+        "non superiori a euro 85.000"
+        return ForfetarioRegimeStatus.FullForfetario
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. a) (ibrido: imposte forfetarie, IVA ordinaria)" if inc_ok and not vat_ok:
+        "Ai fini delle imposte sui redditi e delle addizionali regionali e comunali, il limite di cui alla lettera a) del comma 1 e' elevato a euro 100.000."
+        return ForfetarioRegimeStatus.IncomeTaxOnlyVatOrdinary
+    rule "A.C. 3174-bis, art. 9 c. 2 (escluso)" else:
+        "Non possono avvalersi del regime forfetario"
+        return ForfetarioRegimeStatus.Excluded
+
+
+def art9_income_tax_at_115k_boundary(
+    year: Int,
+    revenue: Money,
+    profitability_coeff: Percent,
+    social_contributions: Money,
+) -> Money:
+    """Art. 9 c. 2 lett. c) + Art. 9 c. 1: compares 15% forfetario substitute tax
+    (<= €115,000) vs ordinary IRPEF upon immediate retroactive same-year exit (> €115,000),
+    assuming the same net taxable income base for illustration of the exit cliff.
+    """
+    assume year >= 2027 and revenue >= €0 and social_contributions >= €0
+    assume 0% <= profitability_coeff <= 100%
+    taxable = forfetario_taxable_income(revenue, profitability_coeff, social_contributions, €0)
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (uscita immediata IRPEF ordinaria)" if exits_income_tax_same_year(year, revenue):
+        "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 115.000, ai fini delle imposte sui redditi e delle relative addizionali"
+        return gross_tax(year, taxable)
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (permanenza sostitutiva 15%)" else:
+        "Sul reddito imponibile si applica un'imposta sostitutiva [...] pari al 15 per cento"
+        return forfetario_substitute_tax(year, taxable, 6, False, False, €0)
+
+
+# =============================================================================
+# Art. 39 — Riduzione detrazione erogazioni ai partiti politici (26% -> 19%)
+# =============================================================================
+
+
+@amends(political_donation_irpef_rate)
+def art39_political_donation_irpef_19pct(year: Int) -> Percent:
+    """Art. 39 c. 1 lett. a): cuts art. 15 c. 1 political-party IRPEF detraction from 26% to 19%."""
+    rule "A.C. 3174-bis, art. 39 c. 1 lett. a) (15 c. 1, 19%)" if year >= 2027, beats "117/2026, 15.1":
+        "all'articolo 15, comma 1, le parole: «A decorrere dall'anno 2014, dall'imposta lorda si detrae il 26 per cento» sono sostituite dalle seguenti: «Dall'imposta lorda si detrae il 19 per cento»"
+        return 19%
+
+
+@amends(political_donation_ires_rate)
+def art39_political_donation_ires_19pct(year: Int) -> Percent:
+    """Art. 39 c. 1 lett. b): cuts art. 109 c. 5 political-party IRES detraction from 26% to 19%."""
+    rule "A.C. 3174-bis, art. 39 c. 1 lett. b) (109 c. 5, 19%)" if year >= 2027, beats "117/2026, 109.5":
+        "all'articolo 109, comma 5, le parole: «A decorrere dall'anno 2014, ai fini dell'imposta sul reddito delle societa', si detrae, fino a concorrenza dell'ammontare dell'imposta lorda, un importo pari al 26 per cento» sono sostituite dalle seguenti: «Ai fini dell'imposta sul reddito delle societa', si detrae, fino a concorrenza dell'ammontare dell'imposta lorda, un importo pari al 19 per cento»"
+        return 19%
+
+
+# =============================================================================
+# Z3 Formal Checks (Properties, Split Regimes, and Statutory Cliffs)
+# =============================================================================
+
+
+test art9_irpef_2027_exact_saving_profile(income: Money):
+    """Art. 9 c. 1: 2027 IRPEF saving is €0 up to €50,000, ramps linearly at 10%
+    from €50,000 to €55,000, and plateaus at exactly €500 above €55,000.
+    """
+    assume income >= €0
+    saving = art9_irpef_2027_saving_vs_enacted(income)
+    assert €0 <= saving <= €500
+    if income <= €50_000:
+        assert saving == €0
+    if €50_000 <= income <= €55_000:
+        assert saving == 10% * (income - €50_000)
+    if income >= €55_000:
+        assert saving == €500
+
+
+test art9_irpef_2027_progressive_and_monotone(x: Money, y: Money):
+    """Art. 9 c. 1: 2027 gross IRPEF stays monotone with marginal rate in [23%, 43%]."""
+    assume €0 <= x <= y
+    assert gross_tax(2027, x) <= gross_tax(2027, y)
+    assert 23% * (y - x) <= gross_tax(2027, y) - gross_tax(2027, x) <= 43% * (y - x)
+
+
+test art9_forfetario_permanent_split_and_2027_emp_cap(year: Int):
+    """Art. 9 cc. 2–3: verifies exact income-tax vs VAT cap split for all years >= 2027,
+    startup predecessor cap alignment to €100k, and 2027-only €35k employment cap.
+    """
+    assume year >= 2027
+    assert revenue_cap_income_tax(year) == €100_000
+    assert revenue_cap_vat(year) == €85_000
+    assert startup_predecessor_cap(year) == €100_000
+    assert immediate_exit_cap_income_tax(year) == €115_000
+    assert immediate_exit_cap_vat(year) == €100_000
+    if year == 2027:
+        assert employment_income_exclusion_cap(year) == €35_000
+    if year >= 2028:
+        assert employment_income_exclusion_cap(year) == €30_000
+
+
+@expect("check-failed", "Art. 9 c. 2 lett. a) breaks alignment between income-tax (€100,000) and VAT (€85,000) caps: taxpayers with prior-year revenue in (€85,000, €100,000] enter a hybrid regime (forfetario income tax + ordinary VAT).")
+test art9_forfetario_income_and_vat_eligibility_still_coincide(f: ForfetarioAccessFacts):
+    assert eligible_income_tax(f) == eligible_vat_exemption(f)
+
+
+@expect("check-failed", "Art. 9 c. 2 lett. c) decouples same-year exit thresholds: between €100,000.01 and €115,000, the taxpayer exits VAT exemption immediately while remaining in the income-tax substitute regime.")
+test art9_forfetario_same_year_exits_coincide(year: Int, rev: Money):
+    assume year >= 2027 and rev >= €0
+    assert exits_income_tax_same_year(year, rev) == exits_vat_same_year(year, rev)
+
+
+@expect("check-failed", "Art. 9 c. 2 lett. c) creates a massive retroactive income-tax cliff at €115,000: earning €115,001 instead of €115,000 switches the entire year's taxable income from 15% substitute tax to ordinary IRPEF (up to 43%), adding > €15,000 of tax for €1 of revenue.")
+test art9_no_115k_retroactive_exit_cliff(rev_a: Money, rev_b: Money):
+    assume €114_999 <= rev_a <= rev_b <= rev_a + €1
+    tax_a = art9_income_tax_at_115k_boundary(2027, rev_a, 78%, €0)
+    tax_b = art9_income_tax_at_115k_boundary(2027, rev_b, 78%, €0)
+    assert tax_b - tax_a <= €100
+
+
+@expect("check-failed", "Art. 9 c. 3 raises the art. 233 c. 1 lett. f) employment-income cap to €35,000 for 2027 only: an employee with €30,001-€35,000 salary qualifies in 2027 but is excluded in 2028 on identical income.")
+test art9_employment_cap_stable_from_2027_to_2028(f: ForfetarioAccessFacts):
+    assume f.year == 2027
+    f_2028 = replace(f, year=2028)
+    assert eligible_income_tax(f) == eligible_income_tax(f_2028)
+
+
+test art39_political_donations_cut_to_19_percent_irpef_and_ires(
+    year: Int,
+    donation: Money,
+    gross_ires: Money,
+    tr: Bool,
+    reg: Bool,
+    ent: Bool,
+):
+    """Art. 39 c. 1: IRPEF and IRES political-party detraction rates both equal 19%
+    from 2027, capping max annual detraction at €5,700 (down €2,100 from €7,800).
+    """
+    assume year >= 2027 and donation >= €0 and gross_ires >= €0
+    assert political_donation_irpef_rate(year) == 19%
+    assert political_donation_ires_rate(year) == 19%
+    det_irpef = political_donation_irpef_detraction(year, donation, tr, reg)
+    det_ires = political_donation_ires_detraction(year, donation, gross_ires, ent, tr, reg)
+    assert €0 <= det_irpef <= €5_700
+    assert €0 <= det_ires <= min(€5_700, gross_ires)
+
+
+@expect("check-failed", "Art. 39 cuts the rate from 26% to 19% but leaves the €30 minimum floor untouched: donating €29.99 gives €0 while donating €30.00 gives €5.70.")
+test art39_political_donation_no_30_euro_jump(a: Money, b: Money):
+    assume €0 <= a <= b <= a + €1
+    det_a = political_donation_irpef_detraction(2027, a, True, True)
+    det_b = political_donation_irpef_detraction(2027, b, True, True)
+    assert det_b - det_a <= €1

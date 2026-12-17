@@ -1,0 +1,140 @@
+"""Draft-pack overlay of `std.law.it.dlgs33_2025.versamenti` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs33_2025.versamenti import (
+    f24_annual_compensation_cap,
+    life_reserves_tax_rate,
+)
+
+def life_reserves_credit_cap_rate(year: Int) -> Percent:
+    """Art. 52, c. 1, terzo periodo: cap on cumulative uncompensated credit plus current tax."""
+    assume year >= 2024
+    rule "D.Lgs. 33/2025, art. 52, c. 1 (dal 2025)" if year >= 2025:
+        "in ciascuno degli anni successivi tale percentuale e' ridotta di 0,1 punti percentuali fino al 2024 ed e' pari all'1,25 per cento a partire dal 2025."
+        return 1.25%
+    rule "D.Lgs. 33/2025, art. 52, c. 1 (2024)" if year == 2024:
+        "Se nel 2013 l'ammontare del credito d'imposta non ancora compensato o ceduto [...] eccede il 2,50 per cento delle riserve matematiche [...] in ciascuno degli anni successivi tale percentuale e' ridotta di 0,1 punti percentuali fino al 2024"
+        return 1.40%
+
+
+def life_reserves_tax_due(year: Int, reserves: Money, prior_credit: Money) -> Money:
+    """Art. 52, cc. 1-2: tax payable after applying the cumulative credit ceiling."""
+    assume year >= 2024
+    assume reserves >= €0
+    assume prior_credit >= €0
+    raw_tax = life_reserves_tax_rate(year) * reserves
+    cap = life_reserves_credit_cap_rate(year) * reserves
+    excess = max(prior_credit + raw_tax - cap, €0)
+    return max(raw_tax - excess, €0)
+
+
+def b2b_withholding_rate(
+    year: Int,
+    cpb_adherent: Bool,
+    collaborative_compliance: Bool,
+    art41_payment: Bool,
+) -> Percent:
+    """Art. 38, c. 1, quinto e sesto periodo: B2B withholding tax rate on business payments."""
+    assume year >= 2025
+    rule "D.Lgs. 33/2025, art. 38, c. 1 (esenzione art. 41)" if art41_payment, beats "D.Lgs. 33/2025, art. 38, c. 1 (esclusione CPB/adempimento collaborativo)", "D.Lgs. 33/2025, art. 38, c. 1 (ante 2028)", "D.Lgs. 33/2025, art. 38, c. 1 (2028)", "D.Lgs. 33/2025, art. 38, c. 1 (dal 2029)":
+        "La ritenuta di cui al quinto periodo non e' effettuata qualora il pagamento sia eseguito con le modalita' di cui all'articolo 41, comma 1, del presente testo unico."
+        return 0%
+    rule "D.Lgs. 33/2025, art. 38, c. 1 (esclusione CPB/adempimento collaborativo)" if cpb_adherent or collaborative_compliance, beats "D.Lgs. 33/2025, art. 38, c. 1 (ante 2028)", "D.Lgs. 33/2025, art. 38, c. 1 (2028)", "D.Lgs. 33/2025, art. 38, c. 1 (dal 2029)":
+        "che, al momento di ricevere il pagamento, non abbiano aderito alla proposta di concordato preventivo biennale [...] o che non si trovino in regime di adempimento collaborativo"
+        return 0%
+    rule "D.Lgs. 33/2025, art. 38, c. 1 (ante 2028)" if year < 2028:
+        "La ritenuta deve essere operata con un'aliquota dello 0,5 per cento per l'anno 2028 e dell'1 per cento a decorrere dall'anno 2029"
+        return 0%
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.Lgs. 33/2025, art. 38, c. 1 (2028)" if year == 2028:
+        "La ritenuta deve essere operata con un'aliquota dello 0,5 per cento per l'anno 2028 e dell'1 per cento a decorrere dall'anno 2029, a titolo di acconto delle imposte sui redditi, sui corrispettivi per le prestazioni di servizi e le cessioni di beni effettuate nell'esercizio di imprese"
+        return 0.5%
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.Lgs. 33/2025, art. 38, c. 1 (dal 2029)" if year >= 2029:
+        "con un'aliquota dello 0,5 per cento per l'anno 2028 e dell'1 per cento a decorrere dall'anno 2029, a titolo di acconto delle imposte sui redditi"
+        return 1%
+
+
+def b2b_withholding_due(
+    year: Int,
+    consideration: Money,
+    cpb_adherent: Bool,
+    collaborative_compliance: Bool,
+    art41_payment: Bool,
+) -> Money:
+    """Art. 38, c. 1: withholding amount on a B2B payment."""
+    assume year >= 2025
+    assume consideration >= €0
+    return b2b_withholding_rate(
+        year,
+        cpb_adherent,
+        collaborative_compliance,
+        art41_payment,
+    ) * consideration
+
+
+def overdue_tax_roles_ban_threshold(year: Int) -> Money:
+    """Art. 5, c. 7: overdue tax-roll threshold above which F24 horizontal compensation is banned."""
+    assume year >= 2025
+    rule "D.Lgs. 33/2025, art. 5, c. 7":
+        "per i contribuenti che abbiano iscrizioni a ruolo per imposte erariali e relativi accessori [...] per importi complessivamente superiori a euro 50.000, per i quali i termini di pagamento siano scaduti e non siano in essere provvedimenti di sospensione, e' esclusa la facolta' di avvalersi della compensazione di cui all'articolo 3"
+        return €50_000
+
+
+def f24_compensation_blocked_by_roles(
+    year: Int,
+    overdue_roles: Money,
+    suspended_or_active_installment: Bool,
+    is_inps_inail_credit: Bool,
+) -> Bool:
+    """Art. 5, c. 7: whether F24 compensation is excluded due to overdue tax rolls."""
+    assume year >= 2025
+    assume overdue_roles >= €0
+    threshold = overdue_tax_roles_ban_threshold(year)
+    rule "D.Lgs. 33/2025, art. 5, c. 7 (crediti previdenziali/INAIL esclusi)" if is_inps_inail_credit, beats "D.Lgs. 33/2025, art. 5, c. 7 (divieto)":
+        "fatta eccezione per i crediti indicati al medesimo articolo 3, comma 5, lettere f), g) e h)."
+        return False
+    rule "D.Lgs. 33/2025, art. 5, c. 7 (sospensione o rateazione attiva)" if suspended_or_active_installment, beats "D.Lgs. 33/2025, art. 5, c. 7 (divieto)", "D.Lgs. 33/2025, art. 5, c. 7 (crediti previdenziali/INAIL esclusi)":
+        "non siano in essere provvedimenti di sospensione [...] La previsione di cui al primo periodo non opera con riferimento alle somme oggetto di piani di rateazione per i quali non sia intervenuta decadenza."
+        return False
+    rule "D.Lgs. 33/2025, art. 5, c. 7 (divieto)" if overdue_roles > threshold:
+        "per importi complessivamente superiori a euro 50.000, per i quali i termini di pagamento siano scaduti e non siano in essere provvedimenti di sospensione, e' esclusa la facolta' di avvalersi della compensazione di cui all'articolo 3"
+        return True
+    rule "D.Lgs. 33/2025, art. 5, c. 7 (ammesso)" else:
+        "I contribuenti eseguono versamenti unitari delle imposte [...] con eventuale compensazione dei crediti"
+        return False
+
+
+def commercial_diesel_credit_compensable(
+    year: Int,
+    credit_claimed: Money,
+    adm_communicated_available: Money,
+) -> Bool:
+    """D.Lgs. 504/1995 art. 24-ter c. 5 & D.Lgs. 33/2025 art. 3: baseline F24 compensability
+    before A.C. 3174-bis Art. 37 c. 2 adds art. 3-bis ADM automated cap control.
+    """
+    assume year >= 2025
+    assume credit_claimed >= €0
+    assume adm_communicated_available >= €0
+    rule "D.Lgs. 504/1995, art. 24-ter, c. 5 (compensazione ordinaria)" if credit_claimed <= f24_annual_compensation_cap():
+        "Il credito spettante ai sensi del comma 4 del presente articolo e' riconosciuto, mediante la compensazione di cui all'articolo 17 del decreto legislativo 9 luglio 1997, n. 241"
+        return True
+    rule "D.Lgs. 33/2025, art. 3, c. 6 (oltre limite annuo)" else:
+        "Qualora il credito di imposta utilizzato in compensazione risulti superiore all'importo previsto dalle disposizioni che fissano il limite massimo dei crediti compensabili ai sensi del presente articolo, il modello F24 e' scartato."
+        return False
+
+
+def superbonus_2023_credit_installments(year: Int, dl176_10yr_option: Bool) -> Int:
+    """D.L. 34/2020 art. 121 c. 3 & D.L. 176/2022 art. 9 c. 4: annual installments for 2023
+    Superbonus transfer/discount tax credits (baseline before A.C. 3174-bis Art. 37 c. 1).
+    """
+    assume year >= 2024
+    rule "D.L. 176/2022, art. 9, c. 4 (opzione 10 rate)" if dl176_10yr_option:
+        "Per gli interventi di cui all'articolo 119 [...] i crediti d'imposta [...] possono essere ripartiti in dieci rate annuali di pari importo"
+        return 10
+    rule "D.L. 34/2020, art. 121, c. 3 (ripartizione ordinaria 4 rate)" else:
+        "Il credito d'imposta e' usufruito con la stessa ripartizione in quote annuali con la quale sarebbe stata utilizzata la detrazione."
+        return 4

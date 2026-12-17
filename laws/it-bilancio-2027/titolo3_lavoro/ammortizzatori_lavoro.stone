@@ -1,0 +1,597 @@
+"""A.C. 3174-bis (XIX Legislatura), Titolo III, Capo I — Arts. 47–49:
+Social safety nets and CIGS extensions (Art. 47, all 14 commi), artisan
+enterprise headcount expansion and retention rules (Art. 48), and the new
+permanent fishing-sector wage-replacement regime replacing CISOA (Art. 49, all
+9 commi).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026).
+
+Reuses and amends `std.law.it.dlgs148_2015.ammortizzatori`:
+- Art. 47 c. 2: `@amends(additional_contribution_rate)` (2027 exemption in complex crisis areas)
+- Art. 47 c. 5: `@amends(lsu_conventions_extended)` (extended through 31 Dec 2027)
+- Art. 47 c. 7: `@amends(strategic_enterprise_cigs_extra_eligible)` (extended through 2027)
+- Art. 47 c. 8: `@amends(cessation_cigs_extra_months)` (6 further months in 2027)
+- Art. 47 c. 12: `@amends(port_agency_max_months_dl243_2016)` (114 -> 138 months)
+- Art. 47 c. 13: `@amends(port_agency_max_months_sardegna)` (54 -> 78 months)
+- Art. 48 c. 1: `@amends(qualifies_as_artisan)` (expanded L. 443/1985 art. 4 c. 3 limits from 2027)
+- Art. 49 c. 9: repeals L. 457/1972 art. 8 c. 4 and L. 70/2026 art. 31 from 1 Jan 2027,
+  replacing fishing CISOA with the new Art. 49 wage-replacement regime (INPS Gestione
+  prestazioni temporanee).
+
+Legal reading and drafting notes:
+- Art. 47 c. 2 has a €4.0M fiscal-balance coverage wedge: the 2027 exemption from
+  the CIGS additional contribution is evaluated at €9.3M, but financed by a €13.3M
+  reduction of the Fondo sociale per occupazione e formazione (FSOF) to ensure
+  neutrality in net borrowing and cash requirement terms.
+- Art. 48 c. 1 (L. 443/1985 art. 4 fourth comma) requires an artisan enterprise
+  that exceeds the first-comma limits from 1 Jan 2027 to maintain "per i mesi
+  successivi al superamento" (with no statutory end-date!) a headcount not below
+  the level reached at exceedance (excluding voluntary resignations, disability,
+  retirement, voluntary working-time reduction, and just-cause dismissal). Any
+  unexcused reduction below the exceedance watermark causes loss of third-comma
+  artisan status from the reduction date — creating an indefinite ratchet.
+- Art. 49 c. 5 sets the fishing wage supplement at 80% of average daily wage,
+  subject to the L. 41/1986 art. 26 statutory reduction (5.84% apprentice rate,
+  so net 94.16% of gross) and capped at D.Lgs. 148/2015 art. 3 c. 5-bis EXCEPT
+  for seasonal bad weather (`intemperie stagionali`), where the monthly cap is
+  completely waived (more generous than construction's +20% under art. 3 c. 10).
+- Art. 49 c. 6 penalizes late filing (> 30 days from suspension start) by barring
+  INPS coverage for any period more than 7 days before the filing date, shifting
+  the entire lost benefit onto the employer as a mandatory direct payment.
+"""
+
+from std.law.it.dlgs148_2015.ammortizzatori import (
+    ArtisanCategory,
+    ArtisanFirm,
+    artisan_within_headcount,
+    cessation_cigs_forfeited,
+)
+from vigente.dlgs148_2015_ammortizzatori import (
+    additional_contribution_rate,
+    cessation_cigs_extra_months,
+    lsu_conventions_extended,
+    port_agency_max_months_dl243_2016,
+    port_agency_max_months_sardegna,
+    qualifies_as_artisan,
+    strategic_enterprise_cigs_extra_eligible,
+)
+
+
+# =============================================================================
+# Art. 47 — Disposizioni in materia di ammortizzatori sociali (cc. 1–14)
+# =============================================================================
+
+ART47_C01_CRISIS_AREAS_2027: Money = €100_000_000
+ART47_C02_ADD_CONTRIB_COST_2027: Money = €9_300_000
+ART47_C02_FSOF_REDUCTION_2027: Money = €13_300_000
+ART47_C03_CESSATION_CIGS_2027: Money = €100_000_000
+ART47_C04_ILVA_TARANTO_2027: Money = €15_000_000
+ART47_C06_CALL_CENTER_2027: Money = €20_000_000
+ART47_C07_STRATEGIC_CIGS_2027: Money = €63_300_000
+ART47_C08_CESSATION_6M_2027: Money = €20_000_000
+ART47_C09_SEIZED_FIRMS_2027: Money = €1_000_000
+ART47_C10_MOBILITA_DEROGA_2027: Money = €30_000_000
+ART47_C11_L145_C251_2027: Money = €700_000
+ART47_C12_PORT_DL243_2027: Money = €6_731_700
+ART47_C12_PORT_DL243_2028: Money = €6_881_900
+ART47_C13_PORT_SARDEGNA_2027: Money = €2_420_400
+ART47_C13_PORT_SARDEGNA_2028: Money = €2_475_200
+
+# Art. 47 c. 14 exact statutory cross-checks for port agencies
+assert ART47_C12_PORT_DL243_2027 + ART47_C13_PORT_SARDEGNA_2027 == €9_152_100
+assert ART47_C12_PORT_DL243_2028 + ART47_C13_PORT_SARDEGNA_2028 == €9_357_100
+
+# Total 2027 FSOF draw and direct evaluated cost across Art. 47
+ART47_TOTAL_FSOF_2027: Money = (
+    ART47_C01_CRISIS_AREAS_2027
+    + ART47_C02_FSOF_REDUCTION_2027
+    + ART47_C03_CESSATION_CIGS_2027
+    + ART47_C04_ILVA_TARANTO_2027
+    + ART47_C06_CALL_CENTER_2027
+    + ART47_C07_STRATEGIC_CIGS_2027
+    + ART47_C08_CESSATION_6M_2027
+    + ART47_C09_SEIZED_FIRMS_2027
+    + ART47_C10_MOBILITA_DEROGA_2027
+    + ART47_C11_L145_C251_2027
+    + ART47_C12_PORT_DL243_2027
+    + ART47_C13_PORT_SARDEGNA_2027
+)
+assert ART47_TOTAL_FSOF_2027 == €372_452_100
+assert ART47_C02_FSOF_REDUCTION_2027 - ART47_C02_ADD_CONTRIB_COST_2027 == €4_000_000
+
+
+class Art47Measure(Enum):
+    C01_CRISIS_RECOVERY_PLANS
+    C02_CRISIS_ADD_CONTRIB_EXEMPTION
+    C03_CESSATION_CIGS_12M
+    C04_ILVA_TARANTO_INTEGRATION
+    C05_LSU_CONVENTIONS
+    C06_CALL_CENTER_SUPPORT
+    C07_STRATEGIC_ENTERPRISE_CIGS
+    C08_CESSATION_CIGS_EXTRA_6M
+    C09_SEIZED_CONFISCATED_FIRMS
+    C10_MOBILITA_IN_DEROGA
+    C11_L145_2018_C251_SUPPORT
+    C12_PORT_AGENCY_DL243
+    C13_PORT_AGENCY_SARDEGNA
+
+
+@amends(additional_contribution_rate)
+def art47_c2_crisis_area_add_contrib_exemption_2027(
+    weeks_in_quinquennium: Int,
+    complex_crisis_area_cigs: Bool,
+    collective_dismissal_active: Bool,
+    year: Int,
+) -> Percent:
+    """Art. 47 c. 2: extends D.L. 92/2025 art. 6 additional-contribution exemption to 2027."""
+    rule "ac3174bis.47.2" if year == 2027 and complex_crisis_area_cigs and not collective_dismissal_active, beats "dlgs148.5.1.a", "dlgs148.5.1.b", "dlgs148.5.1.c":
+        "È prorogato, per l'anno 2027, l'esonero della contribuzione addizionale per le unità produttive di imprese nelle aree di crisi industriale complessa previsto dall'articolo 6 del decreto-legge 26 giugno 2025, n. 92 [...] per un periodo massimo complessivo di autorizzazione di dodici mesi"
+        return 0%
+
+
+@amends(lsu_conventions_extended)
+def art47_c5_lsu_extended_2027(d: Date) -> Bool:
+    """Art. 47 c. 5: amends L. 160/2019 art. 1 c. 162, extending LSU conventions to 31 Dec 2027."""
+    rule "ac3174bis.47.5" if date(2027, 1, 1) <= d <= date(2027, 12, 31):
+        "All'articolo 1, comma 162, della legge 27 dicembre 2019, n. 160, le parole: «31 dicembre 2026» sono sostituite dalle seguenti: «31 dicembre 2027»"
+        return True
+
+
+@amends(strategic_enterprise_cigs_extra_eligible)
+def art47_c7_strategic_enterprise_2027(
+    year: Int,
+    employees: Int,
+    ongoing_reorg_plan: Bool,
+) -> Bool:
+    """Art. 47 c. 7: extends exceptional CIGS for strategic enterprises (>= 1,000 staff) to 2027."""
+    rule "ac3174bis.47.7" if year == 2027 and employees >= 1000 and ongoing_reorg_plan:
+        "Per le imprese di interesse strategico nazionale con un numero di lavoratori dipendenti non inferiore a 1.000, che hanno in corso piani di riorganizzazione aziendale non ancora completati [...] un ulteriore periodo di cassa integrazione salariale straordinaria fino al 31 dicembre 2027"
+        return True
+
+
+@amends(cessation_cigs_extra_months)
+def art47_c8_cessation_6m_2027(
+    year: Int,
+    ceased_or_ceasing: Bool,
+    transfer_reabsorption_prospects: Bool,
+) -> Int:
+    """Art. 47 c. 8: extends D.L. 109/2018 art. 44 c. 1-ter further 6-month CIGS to 2027."""
+    rule "ac3174bis.47.8" if year == 2027 and ceased_or_ceasing and transfer_reabsorption_prospects:
+        "Sono prorogate, per l'anno 2027, le misure di cui all'articolo 44, commi 1-ter, 1-quater e 1-quinquies [...] un ulteriore intervento di integrazione salariale straordinaria per un massimo di sei mesi, non ulteriormente prorogabili"
+        return 6
+
+
+@amends(port_agency_max_months_dl243_2016)
+def art47_c12_a_port_agency_138m() -> Int:
+    """Art. 47 c. 12 lett. a): raises D.L. 243/2016 art. 4 c. 1 port agency duration from 114 to 138 months."""
+    rule "ac3174bis.47.12.a", beats "dl243_2016.4.1":
+        "al comma 1, le parole: «a centoquattordici mesi» sono sostituite dalle seguenti: «a centotrentotto mesi»"
+        return 138
+
+
+@amends(port_agency_max_months_sardegna)
+def art47_c13_a_port_sardegna_78m() -> Int:
+    """Art. 47 c. 13 lett. a): raises L. 234/2021 art. 1 c. 997 Sardegna port agency duration from 54 to 78 months."""
+    rule "ac3174bis.47.13.a", beats "l234_2021.1.997":
+        "al comma 997, secondo periodo, le parole: «i cinquantaquattro mesi» sono sostituite dalle seguenti: «i settantotto mesi»"
+        return 78
+
+
+def art47_fsof_funding(measure: Art47Measure, year: Int) -> Money:
+    """Art. 47 cc. 1–14: FSOF spending cap or reduction authorized per measure and year."""
+    assume 2027 <= year <= 2029
+    rule "ac3174bis.47.1" if measure == Art47Measure.C01_CRISIS_RECOVERY_PLANS and year == 2027:
+        "sono stanziate ulteriori risorse per un importo pari a 100 milioni di euro per l'anno 2027, a valere sulle risorse del Fondo sociale per occupazione e formazione"
+        return ART47_C01_CRISIS_AREAS_2027
+    rule "ac3174bis.47.2.funding" if measure == Art47Measure.C02_CRISIS_ADD_CONTRIB_EXEMPTION and year == 2027:
+        "mediante la riduzione per 13,3 milioni di euro per l'anno 2027 del Fondo sociale per occupazione e formazione"
+        return ART47_C02_FSOF_REDUCTION_2027
+    rule "ac3174bis.47.3" if measure == Art47Measure.C03_CESSATION_CIGS_12M and year == 2027:
+        "è prorogato per l'anno 2027, per un periodo massimo complessivo di autorizzazione del trattamento di dodici mesi e nel limite di spesa di 100 milioni di euro per l'anno 2027"
+        return ART47_C03_CESSATION_CIGS_2027
+    rule "ac3174bis.47.4.funding" if measure == Art47Measure.C04_ILVA_TARANTO_INTEGRATION and year == 2027:
+        "è prorogata per l'anno 2027, nel limite di spesa di 15 milioni di euro per l'anno 2027"
+        return ART47_C04_ILVA_TARANTO_2027
+    rule "ac3174bis.47.5.funding" if measure == Art47Measure.C05_LSU_CONVENTIONS and year == 2027:
+        "All'articolo 1, comma 162, della legge 27 dicembre 2019, n. 160, le parole: «31 dicembre 2026» sono sostituite dalle seguenti: «31 dicembre 2027»"
+        return €0
+    rule "ac3174bis.47.6" if measure == Art47Measure.C06_CALL_CENTER_SUPPORT and year == 2027:
+        "È prorogato, per l'anno 2027, il trattamento di sostegno al reddito di cui all'articolo 44, comma 7 [...] nel limite di spesa di 20 milioni di euro per l'anno 2027"
+        return ART47_C06_CALL_CENTER_2027
+    rule "ac3174bis.47.7.funding" if measure == Art47Measure.C07_STRATEGIC_ENTERPRISE_CIGS and year == 2027:
+        "I trattamenti di cui al primo periodo sono riconosciuti nel limite di spesa di 63,3 milioni di euro per l'anno 2027"
+        return ART47_C07_STRATEGIC_CIGS_2027
+    rule "ac3174bis.47.8.funding" if measure == Art47Measure.C08_CESSATION_CIGS_EXTRA_6M and year == 2027:
+        "nel limite di spesa di 20 milioni di euro per l'anno 2027"
+        return ART47_C08_CESSATION_6M_2027
+    rule "ac3174bis.47.9" if measure == Art47Measure.C09_SEIZED_CONFISCATED_FIRMS and year == 2027:
+        "per una durata massima di complessivi dodici mesi e nel limite di spesa di 1 milione di euro per l'anno 2027"
+        return ART47_C09_SEIZED_FIRMS_2027
+    rule "ac3174bis.47.10" if measure == Art47Measure.C10_MOBILITA_IN_DEROGA and year == 2027:
+        "È prorogato, per l'anno 2027, il trattamento di mobilità in deroga di cui all'articolo 53-ter [...] nel limite di spesa di 30 milioni di euro per l'anno 2027"
+        return ART47_C10_MOBILITA_DEROGA_2027
+    rule "ac3174bis.47.11" if measure == Art47Measure.C11_L145_2018_C251_SUPPORT and year == 2027:
+        "Agli oneri derivanti dal presente comma, valutati in 0,7 milioni di euro per l'anno 2027, si provvede mediante corrispondente riduzione del Fondo sociale per occupazione e formazione"
+        return ART47_C11_L145_C251_2027
+    rule "ac3174bis.47.12.b.2027" if measure == Art47Measure.C12_PORT_AGENCY_DL243 and year == 2027:
+        "nonché pari a 6.731.700 euro per l'anno 2027"
+        return ART47_C12_PORT_DL243_2027
+    rule "ac3174bis.47.12.b.2028" if measure == Art47Measure.C12_PORT_AGENCY_DL243 and year == 2028:
+        "e a 6.881.900 euro per l'anno 2028"
+        return ART47_C12_PORT_DL243_2028
+    rule "ac3174bis.47.13.b.2027" if measure == Art47Measure.C13_PORT_AGENCY_SARDEGNA and year == 2027:
+        "nonché di euro 2.420.400 per l'anno 2027"
+        return ART47_C13_PORT_SARDEGNA_2027
+    rule "ac3174bis.47.13.b.2028" if measure == Art47Measure.C13_PORT_AGENCY_SARDEGNA and year == 2028:
+        "e di euro 2.475.200 per l'anno 2028"
+        return ART47_C13_PORT_SARDEGNA_2028
+    rule "ac3174bis.47.zero_other" else:
+        "per l'anno 2027"
+        return €0
+
+
+def art47_c4_ilva_forfeited(
+    signed_siisl_acts: Bool,
+    refused_or_irregular_training: Bool,
+    refused_job_offer: Bool,
+    offer_wage_pct_of_prior: Percent,
+    distance_km: Int,
+    public_transit_minutes: Int,
+) -> Bool:
+    """Art. 47 c. 4: SIISL activation and forfeiture conditions for D.L. 243/2016 art. 1-bis recipients."""
+    assume distance_km >= 0 and public_transit_minutes >= 0 and offer_wage_pct_of_prior >= 0%
+    rule "ac3174bis.47.4.no_siisl" if not signed_siisl_acts:
+        "I medesimi lavoratori sono tenuti alla sottoscrizione del curriculum vitae, del patto di attivazione digitale e del patto di servizio personalizzato sulla piattaforma"
+        return True
+    rule "ac3174bis.47.4.forfeiture" if signed_siisl_acts:
+        "decadono dal trattamento integrativo se rifiutano, senza giustificato motivo, di essere avviati a un corso di formazione o di riqualificazione o non lo frequentano regolarmente o se non accettano un'offerta congrua di lavoro, con inquadramento in un livello retributivo contrattuale non inferiore del 20 per cento rispetto a quello delle mansioni di provenienza [...] non dista più di cinquanta chilometri [...] o comunque raggiungibile mediamente in ottanta minuti"
+        return cessation_cigs_forfeited(
+            refused_or_irregular_training,
+            refused_job_offer,
+            offer_wage_pct_of_prior,
+            distance_km,
+            public_transit_minutes,
+        )
+
+
+def art47_c11_l145_c251_eligible(year: Int, applied_in_2020: Bool, in_c251bis_scope: Bool) -> Bool:
+    """Art. 47 c. 11: L. 145/2018 art. 1 c. 251 support extended for 2027 to 2020 applicants."""
+    assume year >= 2026
+    rule "ac3174bis.47.11.eligible" if year == 2027 and applied_in_2020 and in_c251bis_scope:
+        "È prorogata, per l'anno 2027, la misura di sostegno al reddito di cui al comma 251 dell'articolo 1 della legge 30 dicembre 2018, n. 145, in favore dei lavoratori di cui al comma 251-bis del medesimo articolo 1 che nell'anno 2020 hanno presentato richiesta"
+        return True
+    rule "ac3174bis.47.11.ineligible" else:
+        "che nell'anno 2020 hanno presentato richiesta"
+        return False
+
+
+# =============================================================================
+# Art. 48 — Misure in materia di lavoro nel settore dell'artigianato
+# =============================================================================
+
+@amends(qualifies_as_artisan)
+def art48_c1_expanded_artisan_limits(f: ArtisanFirm) -> Bool:
+    """Art. 48 c. 1 (L. 443/1985 art. 4 c. 3): expanded headcount caps from 2027 for firms enrolled >= 7 years.
+
+    Uses `prior or ...` because the statutory text reads "conserva la qualifica di impresa
+    artigiana anche qualora superi i limiti di cui al primo comma", so a firm still within
+    the first-comma limits (e.g. IN_SERIE with 11 workers and 7 apprentices) keeps artisan
+    status even where the third-comma base apprentice cap (6 at 11 workers) is lower.
+    """
+    rule "ac3174bis.48.1.a" if f.year >= 2027 and f.years_enrolled_albo >= 7 and f.category == ArtisanCategory.NON_IN_SERIE, beats "l443_1985.4.1.a":
+        "a) per l'impresa di cui al primo comma, lettera a): un massimo di 22 dipendenti, compresi gli apprendisti in numero non superiore a 11; il numero massimo dei dipendenti può essere elevato fino a 27 a condizione che le unità aggiuntive siano apprendisti"
+        return prior or artisan_within_headcount(f.total_employees, f.apprentices, 22, 11, 27)
+    rule "ac3174bis.48.1.b" if f.year >= 2027 and f.years_enrolled_albo >= 7 and f.category == ArtisanCategory.IN_SERIE, beats "l443_1985.4.1.b":
+        "b) per l'impresa di cui al primo comma, lettera b): un massimo di 11 dipendenti, compresi gli apprendisti in numero non superiore a 6; il numero massimo dei dipendenti può essere elevato fino a 15 a condizione che le unità aggiuntive siano apprendisti"
+        return prior or artisan_within_headcount(f.total_employees, f.apprentices, 11, 6, 15)
+    rule "ac3174bis.48.1.c" if f.year >= 2027 and f.years_enrolled_albo >= 7 and f.category == ArtisanCategory.ARTISTICA_TRADIZIONALE, beats "l443_1985.4.1.c":
+        "c) per l'impresa di cui al primo comma, lettera c): un massimo di 38 dipendenti, compresi gli apprendisti in numero non superiore a 19; il numero massimo dei dipendenti può essere elevato fino a 48 a condizione che le unità aggiuntive siano apprendisti"
+        return prior or artisan_within_headcount(f.total_employees, f.apprentices, 38, 19, 48)
+    rule "ac3174bis.48.1.d" if f.year >= 2027 and f.years_enrolled_albo >= 7 and f.category == ArtisanCategory.TRASPORTO, beats "l443_1985.4.1.d":
+        "d) per l'impresa di cui al primo comma, lettera d): un massimo di 10 dipendenti"
+        return prior or f.total_employees <= 10
+    rule "ac3174bis.48.1.e" if f.year >= 2027 and f.years_enrolled_albo >= 7 and f.category == ArtisanCategory.COSTRUZIONI_EDILI, beats "l443_1985.4.1.e":
+        "e) per l'impresa di cui al primo comma, lettera e): un massimo di 12 dipendenti, compresi gli apprendisti in numero non superiore a 6; il numero massimo dei dipendenti può essere elevato fino a 17 a condizione che le unità aggiuntive siano apprendisti"
+        return prior or artisan_within_headcount(f.total_employees, f.apprentices, 12, 6, 17)
+
+
+def art48_meets_c3_standalone_limits(f: ArtisanFirm) -> Bool:
+    """Checks the standalone Art. 48 c. 1 third-comma table (without first-comma fallback)."""
+    rule "ac3174bis.48.1.standalone.a" if f.category == ArtisanCategory.NON_IN_SERIE:
+        "un massimo di 22 dipendenti, compresi gli apprendisti in numero non superiore a 11; [...] elevato fino a 27"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 22, 11, 27)
+    rule "ac3174bis.48.1.standalone.b" if f.category == ArtisanCategory.IN_SERIE:
+        "un massimo di 11 dipendenti, compresi gli apprendisti in numero non superiore a 6; [...] elevato fino a 15"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 11, 6, 15)
+    rule "ac3174bis.48.1.standalone.c" if f.category == ArtisanCategory.ARTISTICA_TRADIZIONALE:
+        "un massimo di 38 dipendenti, compresi gli apprendisti in numero non superiore a 19; [...] elevato fino a 48"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 38, 19, 48)
+    rule "ac3174bis.48.1.standalone.d" if f.category == ArtisanCategory.TRASPORTO:
+        "un massimo di 10 dipendenti"
+        return f.total_employees <= 10
+    rule "ac3174bis.48.1.standalone.e" if f.category == ArtisanCategory.COSTRUZIONI_EDILI:
+        "un massimo di 12 dipendenti, compresi gli apprendisti in numero non superiore a 6; [...] elevato fino a 17"
+        return artisan_within_headcount(f.total_employees, f.apprentices, 12, 6, 17)
+
+
+def art48_meets_base_c1_limits(f: ArtisanFirm) -> Bool:
+    """Checks whether `f` satisfies the original L. 443/1985 art. 4 first-comma limits (without c. 3)."""
+    return qualifies_as_artisan(replace(f, year=2026))
+
+
+def art48_retains_artisan_status(
+    f: ArtisanFirm,
+    exceeded_via_post2027_hire_or_acq: Bool,
+    headcount_at_exceedance: Int,
+    excused_reductions: Int,
+) -> Bool:
+    """Art. 48 c. 1 (L. 443/1985 art. 4 cc. 3–4): full artisan-status test including the c. 4 headcount-maintenance ratchet.
+
+    Excused reductions under c. 4 second sentence: voluntary resignations, disability,
+    retirement, voluntary working-time reduction, or dismissal for just cause.
+    """
+    assume headcount_at_exceedance >= 0 and excused_reductions >= 0
+    within_c1 = art48_meets_base_c1_limits(f)
+    within_c3 = qualifies_as_artisan(f)
+    maintained_c4 = f.total_employees + excused_reductions >= headcount_at_exceedance
+    rule "ac3174bis.48.1.base_c1" if within_c1:
+        "conserva la qualifica di impresa artigiana anche qualora superi i limiti di cui al primo comma"
+        return True
+    rule "ac3174bis.48.1.c3_c4_retained" if (
+        not within_c1
+        and f.year >= 2027
+        and f.years_enrolled_albo >= 7
+        and exceeded_via_post2027_hire_or_acq
+        and within_c3
+        and maintained_c4
+    ):
+        "Le disposizioni del terzo comma si applicano a condizione che l'impresa mantenga, per i mesi successivi al superamento dei limiti di cui al primo comma, un numero di dipendenti non inferiore a quello raggiunto alla data del superamento. Ai fini del primo periodo non si computano le riduzioni di personale dovute a dimissioni volontarie, invalidità, pensionamento, riduzione volontaria dell'orario di lavoro o licenziamento per giusta causa"
+        return True
+    rule "ac3174bis.48.1.c4_lost" else:
+        "In caso di mancato mantenimento del livello occupazionale, l'impresa perde la qualifica di impresa artigiana acquisita ai sensi del terzo comma, a decorrere dalla data in cui si è verificata la riduzione"
+        return False
+
+
+# =============================================================================
+# Art. 49 — Trattamento sostitutivo della retribuzione nel settore della pesca
+# =============================================================================
+
+ART49_MIN_SENIORITY_DAYS: Int = 30
+ART49_MAX_ANNUAL_DAYS: Int = 90
+ART49_REPLACEMENT_RATE: Percent = 80%
+ART49_L41_1986_REDUCTION_RATE: Percent = 5.84%
+ART49_FILING_DEADLINE_DAYS: Int = 30
+ART49_LATE_LOOKBACK_DAYS: Int = 7
+ART49_SUPPLEMENT_RESPONSE_DAYS: Int = 15
+ART49_APPEAL_DEADLINE_DAYS: Int = 30
+ART49_ORDINARY_CONTRIB_RATE: Percent = 2%
+ART49_ADDITIONAL_CONTRIB_RATE: Percent = 4%
+
+
+class FishingWorkerKind(Enum):
+    EMBARKED_EMPLOYEE
+    COOP_SMALL_FISHING_MEMBER
+    SHIPOWNER_EMBARKED
+
+
+class FishingSuspensionCause(Enum):
+    SEASONAL_BAD_WEATHER
+    INFECTIOUS_OR_PARASITE
+    LACK_OF_WORK_OR_PRODUCT_LOSS
+    NATIONAL_OR_EU_AUTHORITY_ORDER
+    ATTRIBUTABLE_OR_PERMANENT
+
+
+class FishingClaim:
+    claim_date: Date
+    worker_kind: FishingWorkerKind
+    cause: FishingSuspensionCause
+    seniority_days: Int           # actual work days for employees/coop, or pension-enrollment days for shipowners
+    is_non_attributable: Bool     # involuntary and not due to negligence/incompetence
+    resumption_foreseeable: Bool  # transitoriness at filing time
+    daily_wage: Money
+    suspended_days: Int
+    prior_days_used_in_year: Int
+    unpaid_holiday_or_other_work_days: Int
+    days_from_start_to_filing: Int
+    monthly_cap_dlgs148_3_5bis: Money
+    assume seniority_days >= 0
+    assume daily_wage >= €0
+    assume suspended_days >= 0 and prior_days_used_in_year >= 0
+    assume 0 <= unpaid_holiday_or_other_work_days <= suspended_days
+    assume days_from_start_to_filing >= 0
+    assume monthly_cap_dlgs148_3_5bis >= €0
+
+
+def art49_old_cisoa_fishing_repealed(d: Date) -> Bool:
+    """Art. 49 cc. 1 & 9: L. 457/1972 art. 8 c. 4 and L. 70/2026 art. 31 repealed from 1 Jan 2027."""
+    rule "ac3174bis.49.9.repealed" if d >= date(2027, 1, 1):
+        "A decorrere dalla data di cui al comma 1 [...] Il quarto comma dell'articolo 8 della legge 8 agosto 1972, n. 457, e l'articolo 31 della legge 7 maggio 2026, n. 70, sono abrogati"
+        return True
+    rule "ac3174bis.49.9.prior" else:
+        "A decorrere dal 1° gennaio 2027"
+        return False
+
+
+def art49_seniority_satisfied(c: FishingClaim) -> Bool:
+    """Art. 49 c. 2: 30-day seniority requirement, waived for seasonal bad weather."""
+    rule "ac3174bis.49.2.weather_waiver" if c.cause == FishingSuspensionCause.SEASONAL_BAD_WEATHER:
+        "Il requisito di anzianità di lavoro effettivo non è richiesto per le sospensioni dal lavoro dovute a intemperie stagionali"
+        return True
+    rule "ac3174bis.49.2.shipowner_30d" if c.cause != FishingSuspensionCause.SEASONAL_BAD_WEATHER and c.worker_kind == FishingWorkerKind.SHIPOWNER_EMBARKED:
+        "Per gli armatori e per i proprietari armatori il requisito si intende soddisfatto qualora sia decorso il termine di trenta giorni dall'iscrizione alla relativa gestione pensionistica"
+        return c.seniority_days >= ART49_MIN_SENIORITY_DAYS
+    rule "ac3174bis.49.2.employee_30d" if c.cause != FishingSuspensionCause.SEASONAL_BAD_WEATHER and c.worker_kind != FishingWorkerKind.SHIPOWNER_EMBARKED:
+        "i lavoratori devono possedere un'anzianità di lavoro effettivo di trenta giorni alla data di presentazione della domanda, maturata presso il datore di lavoro che richiede la prestazione, anche su più unità navali"
+        return c.seniority_days >= ART49_MIN_SENIORITY_DAYS
+
+
+def art49_cause_eligible(c: FishingClaim) -> Bool:
+    """Art. 49 cc. 1 & 3: valid suspension cause, non-attributability, and transitoriness."""
+    valid_cause = c.cause != FishingSuspensionCause.ATTRIBUTABLE_OR_PERMANENT
+    rule "ac3174bis.49.3.weather" if c.claim_date >= date(2027, 1, 1) and c.cause == FishingSuspensionCause.SEASONAL_BAD_WEATHER:
+        "Il trattamento sostitutivo della retribuzione è dovuto per sospensioni dal lavoro a causa di intemperie stagionali"
+        return True
+    rule "ac3174bis.49.3.other_valid" if c.claim_date >= date(2027, 1, 1) and valid_cause and c.cause != FishingSuspensionCause.SEASONAL_BAD_WEATHER and c.is_non_attributable and c.resumption_foreseeable:
+        "o per altre cause non imputabili al datore di lavoro o ai lavoratori, aventi il carattere della transitorietà, quali fenomeni infettivi e attacchi parassitari rilevanti, mancanza di lavoro, perdita di commesse e perdita consistente del prodotto, o a causa di provvedimenti delle autorità nazionali e dell'Unione europea"
+        return True
+    rule "ac3174bis.49.3.ineligible" else:
+        "La non imputabilità all'impresa o ai lavoratori della situazione aziendale consiste nell'involontarietà e nella non riconducibilità a imperizia o negligenza delle parti. La transitorietà della situazione aziendale sussiste quando è prevedibile, al momento della presentazione della domanda di prestazione, che l'impresa riprenda la normale attività lavorativa"
+        return False
+
+
+def art49_inps_payable_days(c: FishingClaim) -> Int:
+    """Art. 49 cc. 2, 4, 6: days payable directly by INPS after 90-day annual cap and late-filing penalty."""
+    remaining_annual = max(0, ART49_MAX_ANNUAL_DAYS - c.prior_days_used_in_year)
+    net_suspended = max(0, c.suspended_days - c.unpaid_holiday_or_other_work_days)
+    capped_days = min(net_suspended, remaining_annual)
+    eligible = art49_cause_eligible(c) and art49_seniority_satisfied(c)
+    late_lost_days = max(0, c.days_from_start_to_filing - ART49_LATE_LOOKBACK_DAYS)
+    rule "ac3174bis.49.4.ineligible" if not eligible:
+        "l'accesso al trattamento sostitutivo della retribuzione è garantito per la durata massima di novanta giorni all'anno"
+        return 0
+    rule "ac3174bis.49.6.timely" if eligible and c.days_from_start_to_filing <= ART49_FILING_DEADLINE_DAYS:
+        "La domanda deve essere presentata entro il termine di trenta giorni dalla data di inizio della sospensione"
+        return capped_days
+    rule "ac3174bis.49.6.late" if eligible and c.days_from_start_to_filing > ART49_FILING_DEADLINE_DAYS:
+        "Qualora la domanda sia presentata dopo il termine indicato nel terzo periodo, l'eventuale trattamento sostitutivo della retribuzione non può avere luogo per periodi anteriori di una settimana rispetto alla data di presentazione"
+        return max(0, capped_days - late_lost_days)
+
+
+def art49_daily_benefit_gross(c: FishingClaim) -> Money:
+    """Art. 49 c. 5: gross daily benefit (80% of daily wage; uncapped for seasonal bad weather;
+    otherwise subject to D.Lgs. 148/2015 art. 3 c. 5-bis monthly cap prorated over 26 working days).
+    """
+    raw_daily = ART49_REPLACEMENT_RATE * c.daily_wage
+    daily_cap = c.monthly_cap_dlgs148_3_5bis / 26
+    rule "ac3174bis.49.5.weather_uncapped" if c.cause == FishingSuspensionCause.SEASONAL_BAD_WEATHER:
+        "Le disposizioni del citato articolo 3, comma 5-bis, del decreto legislativo n. 148 del 2015 non si applicano, limitatamente alla previsione di importi massimi delle prestazioni, ai trattamenti concessi per intemperie stagionali"
+        return raw_daily
+    rule "ac3174bis.49.5.capped" else:
+        "L'importo del trattamento sostitutivo della retribuzione è pari all'80 per cento della retribuzione media giornaliera [...] L'importo mensile del trattamento non può superare l'importo massimo risultante dall'articolo 3, comma 5-bis, del decreto legislativo 14 settembre 2015, n. 148"
+        return min(raw_daily, daily_cap)
+
+
+def art49_daily_benefit_net_l41(c: FishingClaim) -> Money:
+    """Art. 49 c. 5: net daily benefit after the L. 41/1986 art. 26 5.84% reduction."""
+    return (100% - ART49_L41_1986_REDUCTION_RATE) * art49_daily_benefit_gross(c)
+
+
+def art49_employer_late_liability_days(c: FishingClaim) -> Int:
+    """Art. 49 c. 6 fifth sentence: days of lost benefit that the employer must pay directly to workers."""
+    remaining_annual = max(0, ART49_MAX_ANNUAL_DAYS - c.prior_days_used_in_year)
+    net_suspended = max(0, c.suspended_days - c.unpaid_holiday_or_other_work_days)
+    capped_days = min(net_suspended, remaining_annual)
+    eligible = art49_cause_eligible(c) and art49_seniority_satisfied(c)
+    inps_days = art49_inps_payable_days(c)
+    rule "ac3174bis.49.6.employer_compensates" if eligible and capped_days > inps_days:
+        "Qualora dall'omessa o tardiva presentazione della domanda derivi, a danno dei lavoratori, la perdita parziale o totale del diritto all'integrazione salariale, l'impresa è tenuta a corrispondere ai lavoratori stessi una somma di importo equivalente all'integrazione salariale non percepita"
+        return capped_days - inps_days
+    rule "ac3174bis.49.6.no_employer_liability" else:
+        "La domanda deve essere presentata entro il termine di trenta giorni dalla data di inizio della sospensione"
+        return 0
+
+
+def art49_additional_contribution_rate(cause: FishingSuspensionCause) -> Percent:
+    """Art. 49 c. 7: 4% employer additional contribution, waived (0%) for seasonal bad weather."""
+    rule "ac3174bis.49.7.weather_exempt" if cause == FishingSuspensionCause.SEASONAL_BAD_WEATHER:
+        "Il contributo addizionale non è dovuto per i trattamenti concessi per intemperie stagionali"
+        return 0%
+    rule "ac3174bis.49.7.standard_4pct" else:
+        "A carico dei datori di lavoro che presentano domanda di trattamento sostitutivo della retribuzione è stabilito un contributo addizionale, in misura pari a 4 punti percentuali della retribuzione globale che sarebbe spettata al lavoratore per le giornate di lavoro non prestate"
+        return ART49_ADDITIONAL_CONTRIB_RATE
+
+
+# =============================================================================
+# Z3 Formal Checks (Arts. 47–49)
+# =============================================================================
+
+
+test art47_extensions_and_port_durations_active_in_2027(weeks: Int, staff: Int):
+    assume weeks >= 0 and staff >= 1000
+    assert additional_contribution_rate(weeks, True, False, 2027) == 0%
+    assert lsu_conventions_extended(date(2027, 12, 31))
+    assert not lsu_conventions_extended(date(2028, 1, 1))
+    assert strategic_enterprise_cigs_extra_eligible(2027, staff, True)
+    assert cessation_cigs_extra_months(2027, True, True) == 6
+    assert port_agency_max_months_dl243_2016() == 138
+    assert port_agency_max_months_sardegna() == 78
+
+
+test art48_expanded_limits_always_subsume_old_limits(f: ArtisanFirm):
+    """Any firm qualifying under the enacted L. 443/1985 c. 1 limits still qualifies under Art. 48 c. 1."""
+    assume f.year >= 2027 and f.years_enrolled_albo >= 7
+    if art48_meets_base_c1_limits(f):
+        assert qualifies_as_artisan(f)
+
+
+@expect("check-failed", "Art. 48 c. 1 (L. 443/1985 art. 4 third comma) sets base apprentice ceilings (11 at 22 for non-series, 6 at 11 for series, 19 at 38 for artistic, 6 at 12 for construction) that are STRICTLY LOWER than the first-comma elevated apprentice ceilings at the same total headcount (13, 7, 22, 7 respectively): e.g., an IN_SERIE firm with 11 employees including 7 apprentices qualifies under c. 1 yet violates the standalone c. 3 table.")
+test art48_c3_table_alone_subsumes_c1(f: ArtisanFirm):
+    assume f.year >= 2027 and f.years_enrolled_albo >= 7
+    if art48_meets_base_c1_limits(f):
+        assert art48_meets_c3_standalone_limits(f)
+
+
+@expect("check-failed", "Art. 48 c. 1 (L. 443/1985 art. 4 fourth comma) imposes an open-ended headcount-maintenance ratchet: a 7-year artisan firm that grows above the first-comma cap (e.g. from 18 to 21 non-apprentice non-series workers) and later experiences a single unexcused headcount reduction (to 20, still within the new cap of 22) immediately loses third-comma artisan status.")
+test art48_no_ratchet_loss_within_new_cap(total: Int, watermark: Int):
+    assume 19 <= total <= watermark <= 22
+    f = ArtisanFirm(
+        category=ArtisanCategory.NON_IN_SERIE,
+        total_employees=total,
+        apprentices=0,
+        years_enrolled_albo=10,
+        year=2027,
+    )
+    assert art48_retains_artisan_status(f, True, watermark, 0)
+
+
+test art49_inps_plus_employer_days_never_exceed_90(c: FishingClaim):
+    """Art. 49 cc. 4 & 6: combined INPS-paid and employer-compensated days never exceed 90 - prior_days_used."""
+    inps_d = art49_inps_payable_days(c)
+    emp_d = art49_employer_late_liability_days(c)
+    assert inps_d >= 0 and emp_d >= 0
+    assert inps_d + emp_d <= max(0, ART49_MAX_ANNUAL_DAYS - c.prior_days_used_in_year)
+
+
+test art49_weather_always_ge_non_weather_benefit(wage: Money, cap: Money):
+    """Art. 49 c. 5: seasonal bad weather benefit is uncapped and always >= non-weather capped benefit."""
+    assume wage >= €0 and cap >= €0
+    c_weather = FishingClaim(
+        claim_date=date(2027, 3, 1),
+        worker_kind=FishingWorkerKind.EMBARKED_EMPLOYEE,
+        cause=FishingSuspensionCause.SEASONAL_BAD_WEATHER,
+        seniority_days=0,
+        is_non_attributable=True,
+        resumption_foreseeable=True,
+        daily_wage=wage,
+        suspended_days=10,
+        prior_days_used_in_year=0,
+        unpaid_holiday_or_other_work_days=0,
+        days_from_start_to_filing=5,
+        monthly_cap_dlgs148_3_5bis=cap,
+    )
+    c_other = replace(c_weather, cause=FishingSuspensionCause.LACK_OF_WORK_OR_PRODUCT_LOSS, seniority_days=30)
+    assert art49_daily_benefit_gross(c_weather) >= art49_daily_benefit_gross(c_other)
+    assert art49_additional_contribution_rate(FishingSuspensionCause.SEASONAL_BAD_WEATHER) == 0%
+
+
+@expect("check-failed", "Art. 49 c. 6 creates a sharp 24-day retroactive filing cliff at day 30: filing on day 30 covers all 30 suspended days via INPS, whereas filing on day 31 restricts INPS coverage to the 7 days preceding filing (losing 24 days of INPS coverage and shifting 24 days of direct wage liability onto the employer).")
+test art49_no_late_filing_cliff(d1: Int, d2: Int):
+    assume 25 <= d1 <= d2 <= d1 + 1
+    c1 = FishingClaim(
+        claim_date=date(2027, 4, 1),
+        worker_kind=FishingWorkerKind.EMBARKED_EMPLOYEE,
+        cause=FishingSuspensionCause.LACK_OF_WORK_OR_PRODUCT_LOSS,
+        seniority_days=60,
+        is_non_attributable=True,
+        resumption_foreseeable=True,
+        daily_wage=€100,
+        suspended_days=30,
+        prior_days_used_in_year=0,
+        unpaid_holiday_or_other_work_days=0,
+        days_from_start_to_filing=d1,
+        monthly_cap_dlgs148_3_5bis=€1_404,
+    )
+    c2 = replace(c1, days_from_start_to_filing=d2)
+    assert art49_inps_payable_days(c1) - art49_inps_payable_days(c2) <= 1

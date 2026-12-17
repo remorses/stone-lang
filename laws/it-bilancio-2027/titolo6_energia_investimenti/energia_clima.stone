@@ -1,0 +1,1116 @@
+"""A.C. 3174-bis (XIX Legislatura), Titolo VI, Capo I — Arts. 76, 78, 79, 80, 81, 82, 83, 84.
+(Interventi in materia di energia e Piano sociale per il clima)
+
+Official source:
+- A.C. 3174-bis (testo risultante dallo stralcio comunicato all'Assemblea il
+  4 novembre 2026), Tomo I, Titolo VI, Capo I, Arts. 76 and 78-84.
+  (Art. 77 on rail infrastructure is encoded in `infrastrutture_imprese.stone`.)
+
+Scope & executable coverage:
+- Art. 76 (cc. 1-2): National escape clause activation (Art. 26 Reg. (EU) 2024/1263,
+  COM(2026) 553 final of 8 Oct 2026) authorizing Arts. 77-83; monthly MEF-RGS
+  monitoring duty under Commission Communication C/2026/4514 of 18 Aug 2026.
+  (Note: Art. 84 Social Climate Plan is in Capo I but outside Art. 76 c. 1.)
+- Art. 78 (cc. 1-4): Hydroelectric basins maintenance/recovery (€200M in 2028,
+  €300M/yr in 2029-2030 = €800M, MASE State budget); mandatory two-way CfD with GSE
+  for existing plants in operation at entry into force (50%-80% volume share, 20-year
+  term, automatic transfer on concession subentro, efficient-cost + canoni strike price);
+  optional GSE competitive forward resale (<= 5 years); proceeds earmarked to lowering
+  general electricity system charges.
+- Art. 79 (cc. 1-2): Capital grants up to 40% for new PV plants <= 1 MW under DM MASE
+  18 June 2026 within 3 GW national quota; €800M (2028, State budget) + €200M/yr
+  (2029-2030, ASOS electricity system charges) = €1,200M; DM within 120 days.
+- Art. 80 (cc. 1-2): Full-coverage (100%) grants via GSE under Art. 28 D.Lgs. 28/2011
+  for thermal renewables & energy efficiency achieving >= 30% primary energy reduction;
+  €600M (2028) + €500M (2029) + €500M (2030) = €1,600M (all State budget), reconciled
+  exactly across 6 facility categories (lett. a-f); DM within 90 days.
+- Art. 81 (cc. 1-4): Sustainable biomethane incentives via GSE competitive procedures
+  (DM within 60 days): operating incentive (gas tariffs) + capital grant <= 40%
+  (€100M in 2028 State budget; €300M/yr in 2029-2030 gas tariffs = €700M); non-transport
+  uses only, excluding thermoelectric generation; subordinate to EC Art. 108(3) TFEU.
+- Art. 82 (cc. 1-3): Temporary electricity cost & green investment aid for CSEA-listed
+  energy-intensive firms (CISAF §4.5, C/2025/3602): <= 50% zonal wholesale price (respecting
+  EU minimum price floor), <= 50% annual consumption (2028-2030), max 3 years, >= 100%
+  reinvestment in post-application green/decarbonization investments, <= 2% management
+  costs; €1,000M (2028 State budget) + €800M (2029 ASOS) + €700M (2030 ASOS) = €2,500M;
+  subordinate to EC Art. 108(3) TFEU; DM within 90 days.
+- Art. 83 (cc. 1-4): Temporary electricity cost & green investment aid for non-energy-intensive
+  SMEs (micro/small/medium not in CSEA list): €1,000M (2027 State budget) + €1,430M
+  (2028 State budget) + €600M (2029 ASOS) + €500M (2030 ASOS) = €3,530M; <= 50% zonal
+  wholesale price, <= 50% annual consumption in 2028-2030, >= 100% reinvestment started
+  after application and completed within 36 months, <= 2% management costs (c. 4);
+  subordinate to EC Art. 108(3) TFEU; DM within 30 days.
+- Art. 84 (cc. 1-16): Social Climate Plan (Reg. (EU) 2023/955) governance: MASE Unita' di
+  missione (1 DG + 3 dirigenziali non generali, derogating Art. 19 c. 6 D.Lgs. 165/2001)
+  through 31 Dec 2033 (€861,441 in 2027; €912,266/yr in 2028-2033 = €6,335,037); ReGiS
+  monitoring/SFC payment claims via MEF-RGS IGPNRR; treasury account transfers (L. 199/2025
+  c. 774); intermediary bodies at zero extra cost; revocation and set-off recovery; SOGEI
+  technical support when national and EU funds concur.
+
+Statutory / drafting findings verified by Z3:
+1. Art. 83 c. 1 & c. 3 temporal mismatch: Art. 83 authorizes €1,000M in 2027 (plus
+   €1,430M in 2028, €600M in 2029, €500M in 2030), yet defines the 50% annual
+   consumption cap solely with reference to "gli anni 2028, 2029 e 2030" — omitting 2027
+   (verified as `expected check-failed` in `art83_funded_year_has_covered_consumption`).
+2. Art. 82 vs Art. 83 mutual exclusivity: CSEA registration partitions beneficiaries so
+   no firm can qualify for both schemes simultaneously (proved by Z3).
+3. Art. 82 c. 1 vs Art. 83 c. 1 asymmetry: Art. 82 explicitly imposes the EU minimum
+   electricity price floor and a 3-year duration cap, whereas Art. 83 omits both from
+   primary text while adding an explicit 36-month completion deadline for green
+   investments and a shorter 30-day DM deadline (vs 90 days in Art. 82).
+4. Sub-delegation note: implementing ministerial decrees (Arts. 79 c. 1, 80 c. 2,
+   81 c. 1, 82 c. 1, 83 c. 1, 84 c. 1) and ARERA resolutions (Arts. 78 c. 2-3, 81 c. 1
+   lett. a) are not yet enacted; this module encodes all statutory criteria, caps,
+   thresholds, deadlines, and funding schedules.
+"""
+
+
+ENTRY_INTO_FORCE_2027 = date(2027, 1, 1)
+
+
+# ---------------------------------------------------------------------------
+# Art. 76 — National escape clause & monthly MEF-RGS monitoring
+# ---------------------------------------------------------------------------
+
+class EscapeClauseArticle(Enum):
+    ART_77_RAIL
+    ART_78_HYDRO
+    ART_79_PV_1MW
+    ART_80_THERMAL_EFF
+    ART_81_BIOMETHANE
+    ART_82_ENERGIVORI
+    ART_83_PMI_NON_ENERGIVORE
+    ART_84_PSC
+
+
+class FundingSource(Enum):
+    STATE_BUDGET_MASE
+    ELECTRICITY_SYSTEM_CHARGES_ASOS
+    GAS_SYSTEM_TARIFFS
+
+
+def art76_covered_by_escape_clause(art: EscapeClauseArticle) -> Bool:
+    """Art. 76 c. 1: national escape clause (Art. 26 Reg. (EU) 2024/1263; COM(2026) 553 final)
+    authorizes Arts. 77 through 83; Art. 84 (PSC) is outside Art. 76 c. 1.
+    """
+    rule "AC3174bis.76.1.authorized" if art in [
+        EscapeClauseArticle.ART_77_RAIL,
+        EscapeClauseArticle.ART_78_HYDRO,
+        EscapeClauseArticle.ART_79_PV_1MW,
+        EscapeClauseArticle.ART_80_THERMAL_EFF,
+        EscapeClauseArticle.ART_81_BIOMETHANE,
+        EscapeClauseArticle.ART_82_ENERGIVORI,
+        EscapeClauseArticle.ART_83_PMI_NON_ENERGIVORE,
+    ]:
+        "Tenuto conto della richiesta di attivazione della clausola di salvaguardia nazionale di cui all'articolo 26 del regolamento (UE) 2024/1263 [...] e della raccomandazione dell'8 ottobre 2026 della Commissione europea (COM(2026) 553 final), sono autorizzati gli interventi di cui agli articoli 77, 78, 79, 80, 81, 82 e 83 della presente legge"
+        return True
+    rule "AC3174bis.76.1.outside" else:
+        "intervento non ricompreso nell'elencazione dell'articolo 76, comma 1"
+        return False
+
+
+def art76_rgs_monitoring_cadence_months(art: EscapeClauseArticle) -> Int:
+    """Art. 76 c. 2: monthly transmission via MEF-RGS systems under C/2026/4514."""
+    rule "AC3174bis.76.2.monthly" if art76_covered_by_escape_clause(art):
+        "le amministrazioni competenti, per il tramite dei sistemi informativi del Ministero dell'economia e delle finanze - Dipartimento della Ragioneria generale dello Stato [...] garantiscono la trasmissione di informazioni aggiornate con cadenza mensile"
+        return 1
+    rule "AC3174bis.76.2.not_applicable" else:
+        "monitoraggio mensile ex articolo 76, comma 2, non applicabile"
+        return 0
+
+
+def art76_monthly_reporting_duty(art: EscapeClauseArticle, due_by: Date) -> Optional[Norm]:
+    """Art. 76 c. 2: normative duty for competent administrations to report monthly to RGS."""
+    rule "AC3174bis.76.2.duty" if art76_covered_by_escape_clause(art):
+        "garantiscono la trasmissione di informazioni aggiornate con cadenza mensile"
+        return must("amministrazioni competenti", "trasmettere dati aggiornati via sistemi informativi MEF-RGS (C/2026/4514)", by=due_by)
+    rule "AC3174bis.76.2.no_duty" else:
+        "nessun obbligo ex articolo 76, comma 2"
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Art. 78 — Hydroelectric basins & GSE two-way CfDs
+# ---------------------------------------------------------------------------
+
+HYDRO_CFD_MIN_VOLUME_SHARE = 50%
+HYDRO_CFD_MAX_VOLUME_SHARE = 80%
+HYDRO_CFD_DURATION_YEARS = 20
+HYDRO_FORWARD_MAX_YEARS = 5
+
+
+class HydroCfdContract:
+    in_operation_at_entry: Bool
+    contracted_volume_share: Percent
+    duration_years: Int
+    strike_based_on_efficient_costs_and_canoni: Bool
+    assume 0% <= contracted_volume_share <= 100%
+    assume duration_years >= 0
+
+
+def art78_hydro_basin_budget(year: Int) -> Money:
+    """Art. 78 c. 1: MASE State budget authorization for hydroelectric basin maintenance
+    and recovery (€200M in 2028, €300M in 2029, €300M in 2030).
+    """
+    assume year >= 2027
+    rule "AC3174bis.78.1.2028" if year == 2028:
+        "e' autorizzata la spesa di 200 milioni di euro per l'anno 2028"
+        return €200_000_000
+    rule "AC3174bis.78.1.2029_2030" if year == 2029 or year == 2030:
+        "e di 300 milioni di euro per ciascuno degli anni 2029 e 2030, da iscrivere in un apposito capitolo dello stato di previsione del Ministero dell'ambiente e della sicurezza energetica"
+        return €300_000_000
+    rule "AC3174bis.78.1.other" else:
+        "nessuna autorizzazione ex articolo 78, comma 1, per tale annualita'"
+        return €0
+
+
+def art78_hydro_cfd_compliant(c: HydroCfdContract) -> Bool:
+    """Art. 78 c. 2 (lett. a-c): two-way CfD with GSE applies to existing plants in
+    operation at entry into force, for 50%-80% of output, 20-year duration, and strike
+    price anchored to efficient average costs inclusive of concession fees (canoni).
+    """
+    ok_share = HYDRO_CFD_MIN_VOLUME_SHARE <= c.contracted_volume_share <= HYDRO_CFD_MAX_VOLUME_SHARE
+    rule "AC3174bis.78.2.compliant" if (
+        c.in_operation_at_entry
+        and ok_share
+        and c.duration_years == HYDRO_CFD_DURATION_YEARS
+        and c.strike_based_on_efficient_costs_and_canoni
+    ):
+        "l'energia elettrica prodotta dagli impianti idroelettrici in esercizio alla data di entrata in vigore della presente legge e' contrattualizzata, fino all'80 per cento dei relativi volumi, e comunque per una percentuale non inferiore al 50 per cento dei medesimi, con il Gestore dei servizi energetici Spa (GSE) mediante contratti per differenza a due vie [...] la durata dei contratti e' pari a venti anni [...] il corrispettivo contrattuale e' determinato con riferimento ai costi medi efficienti, comprensivi dei canoni"
+        return True
+    rule "AC3174bis.78.2.non_compliant" else:
+        "requisiti dell'articolo 78, comma 2, non soddisfatti"
+        return False
+
+
+def art78_hydro_cfd_transfers_on_subentro(contract_active: Bool, concession_takeover: Bool) -> Bool:
+    """Art. 78 c. 2 lett. a): on concession takeover (subentro), active CfD transfers to new concessionaire."""
+    rule "AC3174bis.78.2.a.subentro" if contract_active and concession_takeover:
+        "in caso di subentro, i contratti sono trasferiti al nuovo concessionario"
+        return True
+    rule "AC3174bis.78.2.a.no_transfer" else:
+        "nessun trasferimento di contratto per assenza di subentro o di contratto attivo"
+        return False
+
+
+def art78_hydro_cfd_unit_gse_to_producer(strike_price: Money, market_price: Money) -> Money:
+    """Art. 78 c. 2: two-way CfD unit settlement per MWh (positive = GSE pays producer;
+    negative = producer pays GSE, whose proceeds reduce general system charges under c. 4).
+    """
+    assume strike_price >= €0 and market_price >= €0
+    rule "AC3174bis.78.2.two_way_cfd":
+        "mediante contratti per differenza a due vie"
+        return strike_price - market_price
+
+
+def art78_hydro_system_charge_reduction_per_mwh(strike_price: Money, market_price: Money) -> Money:
+    """Art. 78 c. 4: positive GSE valorization margin earmarked to reducing general electricity system charges."""
+    assume strike_price >= €0 and market_price >= €0
+    rule "AC3174bis.78.4.surplus_to_system_charges" if market_price > strike_price:
+        "Le risorse rivenienti dalla valorizzazione dell'energia contrattualizzata ai sensi dei commi 2 e 3 sono destinate alla riduzione degli oneri generali di sistema"
+        return market_price - strike_price
+    rule "AC3174bis.78.4.no_surplus" else:
+        "nessun margine positivo da destinare alla riduzione degli oneri generali di sistema"
+        return €0
+
+
+def art78_hydro_forward_sale_valid(duration_years: Int, competitive_procedure: Bool) -> Bool:
+    """Art. 78 c. 3: GSE forward resale allowed for <= 5 years via competitive procedures."""
+    assume duration_years >= 0
+    rule "AC3174bis.78.3.valid" if 1 <= duration_years <= HYDRO_FORWARD_MAX_YEARS and competitive_procedure:
+        "cessione, da parte del GSE, dell'energia elettrica oggetto di contrattualizzazione ai sensi del medesimo comma 2 anche attraverso contratti a termine, di durata non superiore a cinque anni. Le controparti di tali contratti e le condizioni economiche applicate sono individuate attraverso procedure competitive"
+        return True
+    rule "AC3174bis.78.3.invalid" else:
+        "contratto a termine non conforme all'articolo 78, comma 3"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 79 — PV plants <= 1 MW capital grants (3 GW quota, up to 40%)
+# ---------------------------------------------------------------------------
+
+PV_MAX_POWER_KW = 1_000
+PV_NATIONAL_QUOTA_KW = 3_000_000
+PV_MAX_GRANT_RATE = 40%
+PV_DM_DEADLINE_DAYS = 120
+
+
+class PvGrantProject:
+    is_new_construction: Bool
+    nominal_power_kw: Int
+    accesses_dm_2026_06_18: Bool
+    remaining_national_quota_kw: Int
+    eligible_investment_cost: Money
+    requested_grant_rate: Percent
+    assume nominal_power_kw >= 0
+    assume remaining_national_quota_kw >= 0
+    assume eligible_investment_cost >= €0
+    assume 0% <= requested_grant_rate <= 100%
+
+
+def art79_pv_budget(year: Int) -> Money:
+    """Art. 79 c. 1: total PV <= 1 MW capital-grant limit (€800M in 2028; €200M/yr in 2029-2030)."""
+    assume year >= 2027
+    rule "AC3174bis.79.1.2028" if year == 2028:
+        "nel limite di 800 milioni di euro per l'anno 2028"
+        return €800_000_000
+    rule "AC3174bis.79.1.2029_2030" if year == 2029 or year == 2030:
+        "e di 200 milioni di euro per ciascuno degli anni 2029 e 2030"
+        return €200_000_000
+    rule "AC3174bis.79.1.other" else:
+        "nessuna autorizzazione ex articolo 79 per tale annualita'"
+        return €0
+
+
+def art79_pv_funding_source(year: Int) -> Optional[FundingSource]:
+    """Art. 79 c. 2: 2028 funded by MASE State budget; 2029-2030 funded by electricity ASOS charges."""
+    assume year >= 2027
+    rule "AC3174bis.79.2.state_2028" if year == 2028:
+        "e' autorizzata la spesa di 800 milioni di euro per l'anno 2028, da iscrivere in un apposito capitolo dello stato di previsione del Ministero dell'ambiente e della sicurezza energetica, per il successivo trasferimento al GSE"
+        return FundingSource.STATE_BUDGET_MASE
+    rule "AC3174bis.79.2.asos_2029_2030" if year == 2029 or year == 2030:
+        "Per gli anni 2029 e 2030 si provvede a valere sulla componente degli oneri generali afferenti al sistema elettrico destinata al sostegno delle fonti rinnovabili di energia"
+        return FundingSource.ELECTRICITY_SYSTEM_CHARGES_ASOS
+    rule "AC3174bis.79.2.none" else:
+        "nessun finanziamento previsto"
+        return None
+
+
+def art79_pv_eligible(p: PvGrantProject) -> Bool:
+    """Art. 79 c. 1: new construction, nominal power 0 < kW <= 1,000 (1 MW), DM 18 June 2026 access,
+    and capacity fits within remaining 3 GW quota.
+    """
+    rule "AC3174bis.79.1.eligible" if (
+        p.is_new_construction
+        and 0 < p.nominal_power_kw <= PV_MAX_POWER_KW
+        and p.accesses_dm_2026_06_18
+        and p.nominal_power_kw <= p.remaining_national_quota_kw
+        and p.remaining_national_quota_kw <= PV_NATIONAL_QUOTA_KW
+    ):
+        "impianti fotovoltaici di nuova costruzione di potenza nominale non superiore a 1 MW [...] in favore dei soggetti che accedono al meccanismo di supporto di cui al decreto del Ministro dell'ambiente e della sicurezza energetica 18 giugno 2026 [...] nel limite di un contingente complessivo di potenza pari a 3 GW"
+        return True
+    rule "AC3174bis.79.1.ineligible" else:
+        "impianto fotovoltaico non ammissibile ai sensi dell'articolo 79, comma 1"
+        return False
+
+
+def art79_pv_max_grant(p: PvGrantProject) -> Money:
+    """Art. 79 c. 1: capital grant capped at 40% of eligible investment costs."""
+    effective_rate = min(p.requested_grant_rate, PV_MAX_GRANT_RATE)
+    rule "AC3174bis.79.1.grant" if art79_pv_eligible(p):
+        "contributi in conto capitale in misura non superiore al 40 per cento dei costi di investimento ammissibili"
+        return effective_rate * p.eligible_investment_cost
+    rule "AC3174bis.79.1.zero" else:
+        "nessun contributo spettante"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# Art. 80 — Thermal renewables & energy efficiency (100% full-coverage grants)
+# ---------------------------------------------------------------------------
+
+THERMAL_MIN_ENERGY_REDUCTION = 30%
+THERMAL_DM_DEADLINE_DAYS = 90
+
+
+class ThermalFacilityKind(Enum):
+    PUBLIC_HOSPITALS_HEALTH
+    PUBLIC_SCHOOLS
+    STATE_UNIVERSITIES
+    STATE_AFAM
+    MUR_RESEARCH_BODIES
+    SWIMMING_AND_ICE_SPORTS
+
+
+def art80_thermal_category_budget(kind: ThermalFacilityKind, year: Int) -> Money:
+    """Art. 80 c. 1 lett. a)-f): annual MASE->GSE allocation by facility category (2028-2030)."""
+    assume year >= 2027
+    rule "AC3174bis.80.1.a" if kind == ThermalFacilityKind.PUBLIC_HOSPITALS_HEALTH and 2028 <= year <= 2030:
+        "200 milioni di euro per ciascuno degli anni 2028, 2029 e 2030 per gli ospedali pubblici e le strutture sanitarie pubbliche"
+        return €200_000_000
+    rule "AC3174bis.80.1.b.2028" if kind == ThermalFacilityKind.PUBLIC_SCHOOLS and year == 2028:
+        "150 milioni di euro per l'anno 2028 [...] per gli edifici scolastici pubblici"
+        return €150_000_000
+    rule "AC3174bis.80.1.b.2029_2030" if kind == ThermalFacilityKind.PUBLIC_SCHOOLS and (year == 2029 or year == 2030):
+        "e 250 milioni di euro per ciascuno degli anni 2029 e 2030 per gli edifici scolastici pubblici"
+        return €250_000_000
+    rule "AC3174bis.80.1.c" if kind == ThermalFacilityKind.STATE_UNIVERSITIES and year == 2028:
+        "130 milioni di euro per l'anno 2028 per le universita' statali"
+        return €130_000_000
+    rule "AC3174bis.80.1.d" if kind == ThermalFacilityKind.STATE_AFAM and year == 2028:
+        "15 milioni di euro per l'anno 2028 per gli edifici delle istituzioni statali dell'alta formazione artistica, musicale e coreutica"
+        return €15_000_000
+    rule "AC3174bis.80.1.e" if kind == ThermalFacilityKind.MUR_RESEARCH_BODIES and year == 2028:
+        "55 milioni di euro per l'anno 2028 per gli edifici e le infrastrutture di ricerca degli enti pubblici di ricerca vigilati dal Ministero dell'universita' e della ricerca"
+        return €55_000_000
+    rule "AC3174bis.80.1.f" if kind == ThermalFacilityKind.SWIMMING_AND_ICE_SPORTS and 2028 <= year <= 2030:
+        "50 milioni di euro per ciascuno degli anni 2028, 2029 e 2030 per gli impianti natatori e gli impianti destinati agli sport del ghiaccio"
+        return €50_000_000
+    rule "AC3174bis.80.1.none" else:
+        "nessuno stanziamento per la categoria e l'annualita' indicate"
+        return €0
+
+
+def art80_thermal_total_budget(year: Int) -> Money:
+    """Art. 80 c. 1 headline authorization (€600M in 2028; €500M/yr in 2029-2030, MASE State budget)."""
+    assume year >= 2027
+    rule "AC3174bis.80.1.total_2028" if year == 2028:
+        "e' autorizzata la spesa di 600 milioni di euro per l'anno 2028"
+        return €600_000_000
+    rule "AC3174bis.80.1.total_2029_2030" if year == 2029 or year == 2030:
+        "e di 500 milioni di euro per ciascuno degli anni 2029 e 2030"
+        return €500_000_000
+    rule "AC3174bis.80.1.total_other" else:
+        "nessuna autorizzazione ex articolo 80 per tale annualita'"
+        return €0
+
+
+def art80_thermal_grant(
+    kind: ThermalFacilityKind,
+    year: Int,
+    primary_energy_reduction: Percent,
+    eligible_cost: Money,
+) -> Money:
+    """Art. 80 c. 1: 100% full-coverage grant when category is funded in that year and
+    intervention achieves >= 30% primary energy demand reduction.
+    """
+    assume year >= 2027
+    assume 0% <= primary_energy_reduction <= 100%
+    assume eligible_cost >= €0
+    has_budget = art80_thermal_category_budget(kind, year) > €0
+    rule "AC3174bis.80.1.full_coverage" if has_budget and primary_energy_reduction >= THERMAL_MIN_ENERGY_REDUCTION:
+        "per la concessione di contributi per la copertura integrale dei seguenti interventi di riqualificazione energetica [...] che conseguano una riduzione di almeno il 30 per cento del fabbisogno di energia primaria"
+        return eligible_cost
+    rule "AC3174bis.80.1.ineligible" else:
+        "intervento non ammissibile per riduzione inferiore al 30 per cento o assenza di stanziamento nell'anno"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# Art. 81 — Sustainable biomethane production (up to 40% capital grant)
+# ---------------------------------------------------------------------------
+
+BIOMETHANE_MAX_CAPITAL_GRANT_RATE = 40%
+BIOMETHANE_DM_DEADLINE_DAYS = 60
+
+
+class BiomethaneIntervention(Enum):
+    BIOGAS_RECONVERSION
+    EXISTING_BIOMETHANE_UPGRADE
+    NEW_BIOMETHANE_PLANT
+
+
+class BiomethaneEndUse(Enum):
+    HARD_TO_ABATE_INDUSTRIAL
+    OTHER_NON_TRANSPORT
+    TRANSPORT
+    THERMOELECTRIC_GENERATION
+
+
+class BiomethaneProject:
+    intervention: BiomethaneIntervention
+    end_use: BiomethaneEndUse
+    eu_state_aid_authorized: Bool
+    selected_via_gse_auction: Bool
+    eligible_investment_cost: Money
+    requested_capital_rate: Percent
+    assume eligible_investment_cost >= €0
+    assume 0% <= requested_capital_rate <= 100%
+
+
+def art81_biomethane_capital_budget(year: Int) -> Money:
+    """Art. 81 c. 1 lett. b): biomethane capital grant cap (€100M in 2028; €300M/yr in 2029-2030)."""
+    assume year >= 2027
+    rule "AC3174bis.81.1.b.2028" if year == 2028:
+        "nel limite di spesa di 100 milioni di euro per l'anno 2028"
+        return €100_000_000
+    rule "AC3174bis.81.1.b.2029_2030" if year == 2029 or year == 2030:
+        "e di 300 milioni di euro per ciascuno degli anni 2029 e 2030"
+        return €300_000_000
+    rule "AC3174bis.81.1.b.other" else:
+        "nessuna autorizzazione ex articolo 81 per tale annualita'"
+        return €0
+
+
+def art81_biomethane_funding_source(year: Int) -> Optional[FundingSource]:
+    """Art. 81 c. 4: 2028 funded by MASE State budget; 2029-2030 funded by gas system tariff components."""
+    assume year >= 2027
+    rule "AC3174bis.81.4.state_2028" if year == 2028:
+        "e' autorizzata la spesa di 100 milioni di euro per l'anno 2028, da iscrivere in un apposito capitolo dello stato di previsione del Ministero dell'ambiente e della sicurezza energetica, per il successivo trasferimento al GSE"
+        return FundingSource.STATE_BUDGET_MASE
+    rule "AC3174bis.81.4.gas_2029_2030" if year == 2029 or year == 2030:
+        "Per gli anni 2029 e 2030 si provvede a valere sulle componenti tariffarie del sistema del gas"
+        return FundingSource.GAS_SYSTEM_TARIFFS
+    rule "AC3174bis.81.4.none" else:
+        "nessun finanziamento previsto"
+        return None
+
+
+def art81_biomethane_eligible(p: BiomethaneProject) -> Bool:
+    """Art. 81 cc. 1-3: eligible iff EC Art. 108(3) TFEU authorized, selected in GSE
+    competitive auction, and end-use is non-transport and non-thermoelectric.
+    """
+    ok_use = p.end_use in [
+        BiomethaneEndUse.HARD_TO_ABATE_INDUSTRIAL,
+        BiomethaneEndUse.OTHER_NON_TRANSPORT,
+    ]
+    rule "AC3174bis.81.2_3.eligible" if p.eu_state_aid_authorized and p.selected_via_gse_auction and ok_use:
+        "Il sostegno e' riconosciuto per la produzione di biometano destinata a usi diversi dai trasporti, compresi gli impieghi nei settori industriali difficili da decarbonizzare, con esclusione della generazione termoelettrica. L'efficacia [...] e' subordinata all'autorizzazione della Commissione europea ai sensi dell'articolo 108, paragrafo 3"
+        return True
+    rule "AC3174bis.81.2_3.ineligible" else:
+        "uso escluso (trasporti o generazione termoelettrica) o assenza di autorizzazione UE/procedura competitiva"
+        return False
+
+
+def art81_biomethane_capital_grant(p: BiomethaneProject) -> Money:
+    """Art. 81 c. 1 lett. b): capital grant capped at 40% of eligible investment costs."""
+    rate = min(p.requested_capital_rate, BIOMETHANE_MAX_CAPITAL_GRANT_RATE)
+    rule "AC3174bis.81.1.b.grant" if art81_biomethane_eligible(p):
+        "un contributo a fondo perduto in misura non superiore al 40 per cento delle spese di investimento ammissibili"
+        return rate * p.eligible_investment_cost
+    rule "AC3174bis.81.1.b.zero" else:
+        "nessun contributo in conto capitale spettante"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# Art. 82 — Energy-intensive enterprises (imprese energivore, CISAF §4.5)
+# ---------------------------------------------------------------------------
+
+ENERGIVORI_MAX_PRICE_DISCOUNT = 50%
+ENERGIVORI_MAX_VOLUME_SHARE = 50%
+ENERGIVORI_MAX_YEARS = 3
+ENERGIVORI_MIN_GREEN_REINVEST_RATE = 100%
+ENERGIVORI_MAX_MGMT_FEE_RATE = 2%
+ENERGIVORI_DM_DEADLINE_DAYS = 90
+
+
+class EnterpriseElectricityProfile:
+    in_csea_energivori_list: Bool
+    in_cisaf_eligible_sector: Bool
+    is_sme: Bool
+    eu_state_aid_authorized: Bool
+
+
+def art82_energivori_budget(year: Int) -> Money:
+    """Art. 82 c. 1: annual budget cap (€1,000M in 2028; €800M in 2029; €700M in 2030)."""
+    assume year >= 2027
+    rule "AC3174bis.82.1.2028" if year == 2028:
+        "nel limite di 1.000 milioni di euro per l'anno 2028"
+        return €1_000_000_000
+    rule "AC3174bis.82.1.2029" if year == 2029:
+        "di 800 milioni di euro per l'anno 2029"
+        return €800_000_000
+    rule "AC3174bis.82.1.2030" if year == 2030:
+        "e di 700 milioni di euro per l'anno 2030"
+        return €700_000_000
+    rule "AC3174bis.82.1.other" else:
+        "nessuna autorizzazione ex articolo 82 per tale annualita'"
+        return €0
+
+
+def art82_energivori_funding_source(year: Int) -> Optional[FundingSource]:
+    """Art. 82 c. 3: 2028 funded by MASE State budget; 2029-2030 by ASOS electricity charges."""
+    assume year >= 2027
+    rule "AC3174bis.82.3.state_2028" if year == 2028:
+        "e' autorizzata la spesa di 1.000 milioni di euro per l'anno 2028, da iscrivere in un apposito capitolo dello stato di previsione del Ministero dell'ambiente e della sicurezza energetica, per il successivo trasferimento al GSE"
+        return FundingSource.STATE_BUDGET_MASE
+    rule "AC3174bis.82.3.asos_2029_2030" if year == 2029 or year == 2030:
+        "Per gli anni 2029 e 2030 si provvede a valere sulla componente degli oneri generali afferenti al sistema elettrico destinata al sostegno delle fonti rinnovabili di energia"
+        return FundingSource.ELECTRICITY_SYSTEM_CHARGES_ASOS
+    rule "AC3174bis.82.3.none" else:
+        "nessun finanziamento previsto"
+        return None
+
+
+def art82_energivori_max_mgmt_fee(year: Int) -> Money:
+    """Art. 82 c. 1: management fees capped at 2% of annual resources."""
+    assume year >= 2027
+    return ENERGIVORI_MAX_MGMT_FEE_RATE * art82_energivori_budget(year)
+
+
+def art82_energivori_eligible(e: EnterpriseElectricityProfile, year: Int, prior_years_received: Int) -> Bool:
+    """Art. 82 cc. 1-2: CSEA energivori list + CISAF §4.5 eligible sector + EC Art. 108(3)
+    authorization + consumption year in 2028-2030 + within 3-year maximum duration.
+    """
+    assume year >= 2027
+    assume prior_years_received >= 0
+    rule "AC3174bis.82.1_2.eligible" if (
+        e.in_csea_energivori_list
+        and e.in_cisaf_eligible_sector
+        and e.eu_state_aid_authorized
+        and 2028 <= year <= 2030
+        and prior_years_received < ENERGIVORI_MAX_YEARS
+    ):
+        "destinato alle imprese iscritte nell'elenco tenuto dalla Cassa per i servizi energetici e ambientali e operanti nei settori o sottosettori ammissibili [...] negli anni 2028, 2029 e 2030 [...] Il beneficio e' concesso per un periodo massimo di tre anni"
+        return True
+    rule "AC3174bis.82.1_2.ineligible" else:
+        "requisiti di ammissibilita' dell'articolo 82 non soddisfatti"
+        return False
+
+
+def art82_max_unit_discount(zonal_wholesale_price: Money, eu_min_price: Money) -> Money:
+    """Art. 82 c. 1: per-MWh discount <= 50% of zonal wholesale price while respecting the
+    EU minimum electricity price floor (CISAF §4.5).
+    """
+    assume zonal_wholesale_price >= €0 and eu_min_price >= €0
+    half_price = ENERGIVORI_MAX_PRICE_DISCOUNT * zonal_wholesale_price
+    room_above_floor = max(€0, zonal_wholesale_price - eu_min_price)
+    rule "AC3174bis.82.1.unit_discount":
+        "in misura non superiore al 50 per cento del prezzo medio all'ingrosso rilevato nella pertinente zona di offerta [...] fermo restando il prezzo minimo previsto dalla disciplina dell'Unione europea"
+        return min(half_price, room_above_floor)
+
+
+def art82_max_annual_aid_for_spend(
+    e: EnterpriseElectricityProfile,
+    year: Int,
+    prior_years_received: Int,
+    annual_wholesale_spend: Money,
+) -> Money:
+    """Art. 82 c. 1: upper bound on annual electricity aid before EU price floor
+    (50% price cap * 50% volume cap = 25% of annual wholesale electricity expenditure).
+    """
+    assume year >= 2027 and prior_years_received >= 0 and annual_wholesale_spend >= €0
+    rule "AC3174bis.82.1.cap_25pct" if art82_energivori_eligible(e, year, prior_years_received):
+        "in misura non superiore al 50 per cento del prezzo medio all'ingrosso [...] e con riferimento a non piu' del 50 per cento del consumo annuo del beneficiario negli anni 2028, 2029 e 2030"
+        return 25% * annual_wholesale_spend
+    rule "AC3174bis.82.1.zero" else:
+        "nessun aiuto spettante ai sensi dell'articolo 82"
+        return €0
+
+
+def art82_green_reinvestment_compliant(
+    aid_received: Money,
+    additional_green_investment: Money,
+    started_after_application: Bool,
+) -> Bool:
+    """Art. 82 c. 1: beneficiary must commit >= 100% of aid to additional green/decarbonization
+    investments started after the application; otherwise GSE reduces/recovers aid + interest.
+    """
+    assume aid_received >= €0 and additional_green_investment >= €0
+    rule "AC3174bis.82.1.reinvest_ok" if started_after_application and additional_green_investment >= ENERGIVORI_MIN_GREEN_REINVEST_RATE * aid_received:
+        "Il beneficiario destina risorse almeno pari al 100 per cento dell'aiuto [...] a investimenti aggiuntivi [...] avviati dopo la domanda"
+        return True
+    rule "AC3174bis.82.1.reinvest_breach" else:
+        "Il GSE verifica l'adempimento degli obblighi e dispone, in caso di inosservanza, la riduzione o il recupero dell'aiuto, maggiorato degli interessi"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 83 — Non-energy-intensive SMEs (PMI non energivore)
+# ---------------------------------------------------------------------------
+
+PMI_MAX_PRICE_DISCOUNT = 50%
+PMI_MAX_VOLUME_SHARE = 50%
+PMI_MIN_GREEN_REINVEST_RATE = 100%
+PMI_GREEN_COMPLETION_MONTHS = 36
+PMI_MAX_MGMT_FEE_RATE = 2%
+PMI_DM_DEADLINE_DAYS = 30
+
+
+def art83_pmi_budget(year: Int) -> Money:
+    """Art. 83 c. 1 & c. 3: annual spending cap (€1,000M in 2027; €1,430M in 2028;
+    €600M in 2029; €500M in 2030 = €3,530M).
+    """
+    assume year >= 2027
+    rule "AC3174bis.83.1.2027" if year == 2027:
+        "nel limite massimo di spesa di 1.000 milioni di euro per l'anno 2027"
+        return €1_000_000_000
+    rule "AC3174bis.83.1.2028" if year == 2028:
+        "di 1.430 milioni di euro per l'anno 2028"
+        return €1_430_000_000
+    rule "AC3174bis.83.1.2029" if year == 2029:
+        "di 600 milioni di euro per l'anno 2029"
+        return €600_000_000
+    rule "AC3174bis.83.1.2030" if year == 2030:
+        "e di 500 milioni di euro per l'anno 2030"
+        return €500_000_000
+    rule "AC3174bis.83.1.other" else:
+        "nessuna autorizzazione ex articolo 83 per tale annualita'"
+        return €0
+
+
+def art83_pmi_funding_source(year: Int) -> Optional[FundingSource]:
+    """Art. 83 c. 3: 2027-2028 funded by MASE State budget; 2029-2030 by ASOS electricity charges."""
+    assume year >= 2027
+    rule "AC3174bis.83.3.state_2027_2028" if year == 2027 or year == 2028:
+        "e' autorizzata la spesa di 1.000 milioni di euro per l'anno 2027 e di 1.430 milioni di euro per l'anno 2028, da iscrivere in un apposito capitolo dello stato di previsione del Ministero dell'ambiente e della sicurezza energetica, per il successivo trasferimento al GSE"
+        return FundingSource.STATE_BUDGET_MASE
+    rule "AC3174bis.83.3.asos_2029_2030" if year == 2029 or year == 2030:
+        "Per gli anni 2029 e 2030 si provvede a valere sulla componente degli oneri generali afferenti al sistema elettrico destinata al sostegno delle fonti rinnovabili di energia"
+        return FundingSource.ELECTRICITY_SYSTEM_CHARGES_ASOS
+    rule "AC3174bis.83.3.none" else:
+        "nessun finanziamento previsto"
+        return None
+
+
+def art83_pmi_max_mgmt_fee(year: Int) -> Money:
+    """Art. 83 c. 4: management costs charged to c. 1 resources within 2% cap."""
+    assume year >= 2027
+    return PMI_MAX_MGMT_FEE_RATE * art83_pmi_budget(year)
+
+
+def art83_pmi_consumption_year_covered(year: Int) -> Bool:
+    """Art. 83 c. 1 (literal text): annual consumption cap mentions ONLY 2028, 2029, and 2030,
+    even though cc. 1 and 3 authorize €1,000M in 2027.
+    """
+    assume year >= 2027
+    rule "AC3174bis.83.1.cons_2028_2030" if 2028 <= year <= 2030:
+        "con riferimento a non piu' del 50 per cento del consumo annuo del beneficiario negli anni 2028, 2029 e 2030"
+        return True
+    rule "AC3174bis.83.1.cons_not_listed" else:
+        "anno non menzionato nella formula del consumo annuo agevolabile dell'articolo 83, comma 1"
+        return False
+
+
+def art83_pmi_eligible(e: EnterpriseElectricityProfile, year: Int) -> Bool:
+    """Art. 83 cc. 1-2: micro/small/medium enterprise NOT in CSEA energivori list,
+    with EC Art. 108(3) authorization and covered consumption year.
+    """
+    assume year >= 2027
+    rule "AC3174bis.83.1_2.eligible" if (
+        e.is_sme
+        and not e.in_csea_energivori_list
+        and e.eu_state_aid_authorized
+        and art83_pmi_consumption_year_covered(year)
+    ):
+        "destinato alle microimprese, alle piccole imprese e alle medie imprese, che non risultano iscritte nell'elenco delle imprese a forte consumo di energia elettrica tenuto dalla Cassa per i servizi energetici e ambientali"
+        return True
+    rule "AC3174bis.83.1_2.ineligible" else:
+        "requisiti di ammissibilita' dell'articolo 83 non soddisfatti"
+        return False
+
+
+def art83_pmi_max_annual_aid_for_spend(
+    e: EnterpriseElectricityProfile,
+    year: Int,
+    annual_wholesale_spend: Money,
+) -> Money:
+    """Art. 83 c. 1: 50% zonal wholesale price cap * 50% annual consumption cap = 25% of
+    annual wholesale electricity expenditure (note: Art. 83 omits an explicit EU price floor).
+    """
+    assume year >= 2027 and annual_wholesale_spend >= €0
+    rule "AC3174bis.83.1.cap_25pct" if art83_pmi_eligible(e, year):
+        "in misura non superiore al 50 per cento del prezzo medio all'ingrosso rilevato nella pertinente zona di offerta e con riferimento a non piu' del 50 per cento del consumo annuo del beneficiario negli anni 2028, 2029 e 2030"
+        return 25% * annual_wholesale_spend
+    rule "AC3174bis.83.1.zero" else:
+        "nessun aiuto spettante ai sensi dell'articolo 83"
+        return €0
+
+
+def art83_pmi_green_reinvestment_compliant(
+    aid_received: Money,
+    additional_green_investment: Money,
+    started_after_application: Bool,
+    grant_date: Date,
+    completion_date: Date,
+    ec_override_months: Optional[Int],
+) -> Bool:
+    """Art. 83 c. 1: >= 100% of aid committed to additional green investments started after
+    application and completed within 36 months from grant date (or Commission-set term).
+    """
+    assume aid_received >= €0 and additional_green_investment >= €0
+    assume ec_override_months is None or (1 <= ec_override_months <= 120)
+    limit_months = PMI_GREEN_COMPLETION_MONTHS if ec_override_months is None else ec_override_months
+    deadline = add_months(grant_date, limit_months)
+    rule "AC3174bis.83.1.reinvest_ok" if (
+        started_after_application
+        and additional_green_investment >= PMI_MIN_GREEN_REINVEST_RATE * aid_received
+        and grant_date <= completion_date <= deadline
+    ):
+        "Il beneficiario destina risorse almeno pari al 100 per cento dell'aiuto a investimenti aggiuntivi [...] avviati dopo la domanda e completati entro trentasei mesi dalla data di concessione del beneficio, salvo il diverso termine stabilito dalla Commissione europea"
+        return True
+    rule "AC3174bis.83.1.reinvest_breach" else:
+        "Il GSE, anche avvalendosi delle camere di commercio, industria, artigianato e agricoltura, verifica l'adempimento degli obblighi e dispone, in caso di inosservanza, la riduzione o il recupero dell'aiuto, maggiorato degli interessi"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 76 aggregated energy-package totals (Arts. 78-83)
+# ---------------------------------------------------------------------------
+
+def art76_energy_pack_state_budget(year: Int) -> Money:
+    """Total MASE State-budget authorizations across Arts. 78-83 for a fiscal year."""
+    assume year >= 2027
+    b78 = art78_hydro_basin_budget(year)
+    b79 = art79_pv_budget(year) if art79_pv_funding_source(year) == FundingSource.STATE_BUDGET_MASE else €0
+    b80 = art80_thermal_total_budget(year)
+    b81 = art81_biomethane_capital_budget(year) if art81_biomethane_funding_source(year) == FundingSource.STATE_BUDGET_MASE else €0
+    b82 = art82_energivori_budget(year) if art82_energivori_funding_source(year) == FundingSource.STATE_BUDGET_MASE else €0
+    b83 = art83_pmi_budget(year) if art83_pmi_funding_source(year) == FundingSource.STATE_BUDGET_MASE else €0
+    return b78 + b79 + b80 + b81 + b82 + b83
+
+
+def art76_energy_pack_system_charges(year: Int) -> Money:
+    """Total off-budget electricity (ASOS) and gas tariff authorizations across Arts. 79, 81, 82, 83."""
+    assume year >= 2027
+    s79 = art79_pv_budget(year) if art79_pv_funding_source(year) == FundingSource.ELECTRICITY_SYSTEM_CHARGES_ASOS else €0
+    s81 = art81_biomethane_capital_budget(year) if art81_biomethane_funding_source(year) == FundingSource.GAS_SYSTEM_TARIFFS else €0
+    s82 = art82_energivori_budget(year) if art82_energivori_funding_source(year) == FundingSource.ELECTRICITY_SYSTEM_CHARGES_ASOS else €0
+    s83 = art83_pmi_budget(year) if art83_pmi_funding_source(year) == FundingSource.ELECTRICITY_SYSTEM_CHARGES_ASOS else €0
+    return s79 + s81 + s82 + s83
+
+
+def art76_energy_pack_total(year: Int) -> Money:
+    """Combined State-budget and electricity/gas system-charge funding across Arts. 78-83."""
+    assume year >= 2027
+    return art76_energy_pack_state_budget(year) + art76_energy_pack_system_charges(year)
+
+
+# ---------------------------------------------------------------------------
+# Art. 84 — Piano sociale per il clima (PSC, Reg. (EU) 2023/955, 16 commi)
+# ---------------------------------------------------------------------------
+
+PSC_MISSION_UNIT_END_DATE = date(2033, 12, 31)
+PSC_MISSION_UNIT_DG_POSTS = 1
+PSC_MISSION_UNIT_NON_DG_POSTS = 3
+PSC_MISSION_UNIT_TOTAL_POSTS = 4
+PSC_ORG_DM_DEADLINE_DAYS = 30
+PSC_FUNDING_2027 = €861_441
+PSC_FUNDING_ANNUAL_2028_2033 = €912_266
+
+
+class PscActorRole(Enum):
+    MASE_UNITA_MISSIONE
+    MASE_DIREZIONE_GENERALE
+    SOGGETTO_ATTUATORE
+    ORGANISMO_INTERMEDIO
+    MEF_RGS_IGPNRR
+
+
+class PscPaymentClaim:
+    management_declaration_signed_by_unit: Bool
+    supporting_milestone_docs_attached: Bool
+    rgs_igpnrr_verified: Bool
+    submitted_via_regis_to_sfc: Bool
+
+
+class PscEnforcementCase:
+    breached_c7_obligations: Bool
+    irregular_or_undue_use: Bool
+    disbursed_amount: Money
+    irregular_amount: Money
+    assume disbursed_amount >= €0
+    assume €0 <= irregular_amount <= disbursed_amount
+
+
+def art84_psc_unit_budget(year: Int) -> Money:
+    """Art. 84 c. 1: MASE Unita' di missione funding (€861,441 in 2027; €912,266/yr in 2028-2033)."""
+    assume year >= 2027
+    rule "AC3174bis.84.1.2027" if year == 2027:
+        "Per l'attuazione del presente comma e' autorizzata la spesa di 861.441 euro per l'anno 2027"
+        return PSC_FUNDING_2027
+    rule "AC3174bis.84.1.2028_2033" if 2028 <= year <= 2033:
+        "e di 912.266 euro per ciascuno degli anni dal 2028 al 2033"
+        return PSC_FUNDING_ANNUAL_2028_2033
+    rule "AC3174bis.84.1.post2033" else:
+        "fino al completamento del PSC e comunque non oltre il 31 dicembre 2033"
+        return €0
+
+
+def art84_psc_unit_active(d: Date, psc_completed: Bool) -> Bool:
+    """Art. 84 c. 1: Unita' di missione operates from entry into force until PSC completion
+    and in any event no later than 31 December 2033.
+    """
+    rule "AC3174bis.84.1.active" if ENTRY_INTO_FORCE_2027 <= d <= PSC_MISSION_UNIT_END_DATE and not psc_completed:
+        "istituisce un'apposita Unita' di missione di livello dirigenziale generale, fino al completamento del PSC e comunque non oltre il 31 dicembre 2033, articolata in tre uffici dirigenziali di livello non generale"
+        return True
+    rule "AC3174bis.84.1.ended" else:
+        "Unita' di missione cessata o non ancora attiva"
+        return False
+
+
+def art84_psc_derogates_art19_c6_limits(dg_posts: Int, non_dg_posts: Int) -> Bool:
+    """Art. 84 c. 2: the 1 DG + 3 non-DG appointments may exceed Art. 19 c. 6 D.Lgs. 165/2001 caps."""
+    assume dg_posts >= 0 and non_dg_posts >= 0
+    rule "AC3174bis.84.2.derogation" if dg_posts <= PSC_MISSION_UNIT_DG_POSTS and non_dg_posts <= PSC_MISSION_UNIT_NON_DG_POSTS and (dg_posts + non_dg_posts) > 0:
+        "Gli incarichi dirigenziali relativi al posto di funzione di livello generale e ai tre posti di funzione di livello non generale di cui al comma 1 sono conferiti anche in deroga ai limiti percentuali di cui all'articolo 19, comma 6, del decreto legislativo 30 marzo 2001, n. 165"
+        return True
+    rule "AC3174bis.84.2.outside_quota" else:
+        "incarichi eccedenti la dotazione dell'articolo 84, comma 1, o nulli"
+        return False
+
+
+def art84_psc_eu_payment_claim_valid(c: PscPaymentClaim) -> Bool:
+    """Art. 84 cc. 3, 4, 12, 13, 14: periodic EU payment claim (Art. 20 Reg. (EU) 2023/955)
+    requires signed management declaration from Unita' di missione, milestone/target evidence,
+    MEF-RGS IGPNRR verification, and electronic transmission via ReGiS to EU SFC.
+    """
+    rule "AC3174bis.84.4_12.valid_claim" if (
+        c.management_declaration_signed_by_unit
+        and c.supporting_milestone_docs_attached
+        and c.rgs_igpnrr_verified
+        and c.submitted_via_regis_to_sfc
+    ):
+        "L'Unita' di missione [...] sottoscrive la dichiarazione di gestione, corredata della documentazione giustificativa [...] Il Ministero dell'economia e delle finanze - Dipartimento della Ragioneria generale dello Stato - Ispettorato generale per il PNRR, previa verifica [...] predispone e invia alla Commissione europea le domande di pagamento periodiche [...] avvalendosi del sistema informatico ReGiS [...] con il sistema elettronico di scambio dei dati (SFC)"
+        return True
+    rule "AC3174bis.84.4_12.incomplete_claim" else:
+        "domanda di pagamento alla Commissione europea priva dei requisiti di cui ai commi 4 e 12"
+        return False
+
+
+def art84_psc_regis_feeding_required(role: PscActorRole) -> Bool:
+    """Art. 84 cc. 3, 9, 13, 15: actors required to operate/feed ReGiS under RGS-IGPNRR & Unit instructions."""
+    rule "AC3174bis.84.9_15.regis_required" if role in [
+        PscActorRole.MASE_UNITA_MISSIONE,
+        PscActorRole.SOGGETTO_ATTUATORE,
+        PscActorRole.ORGANISMO_INTERMEDIO,
+        PscActorRole.MEF_RGS_IGPNRR,
+    ]:
+        "I soggetti attuatori e gli organismi intermedi alimentano il sistema informatico ReGiS [...] le amministrazioni centrali titolari [...] si attengono alle istruzioni tecnico-operative"
+        return True
+    rule "AC3174bis.84.5.dg_operational" else:
+        "Direzione generale competente all'attuazione operativa e vigilanza (comma 5)"
+        return False
+
+
+def art84_psc_intermediary_convention_valid(has_written_convention: Bool, additional_public_burden: Money) -> Bool:
+    """Art. 84 c. 8: MASE may delegate management functions to an intermediate body
+    (Reg. (EU) 2021/1060) via convention strictly without new or greater public-finance burdens.
+    """
+    assume additional_public_burden >= €0
+    rule "AC3174bis.84.8.valid" if has_written_convention and additional_public_burden == €0:
+        "puo' avvalersi, mediante la stipula di apposita convenzione, di altra amministrazione o organismo competente, che puo' essere individuato quale organismo intermedio [...] senza nuovi o maggiori oneri a carico della finanza pubblica"
+        return True
+    rule "AC3174bis.84.8.invalid" else:
+        "convenzione mancante o comportante nuovi o maggiori oneri per la finanza pubblica"
+        return False
+
+
+def art84_psc_recoverable_amount(e: PscEnforcementCase) -> Money:
+    """Art. 84 c. 10: breach of c. 7 or irregular/undue use triggers MASE revocation
+    (total or partial) and recovery of undue sums, including by set-off (compensazione).
+    """
+    rule "AC3174bis.84.10.recover" if e.breached_c7_obligations or e.irregular_or_undue_use:
+        "In caso di mancato rispetto degli obblighi di cui al comma 7 o di utilizzo irregolare o indebito delle risorse, il Ministero dell'ambiente e della sicurezza energetica procede alla revoca, anche parziale, del finanziamento e al recupero delle somme indebitamente erogate, anche mediante compensazione"
+        return e.irregular_amount
+    rule "AC3174bis.84.10.compliant" else:
+        "attuazione regolare senza revoca ne' recupero"
+        return €0
+
+
+def art84_psc_treasury_transfer_permitted(
+    mase_requested: Bool,
+    beneficiary_is_central_admin_or_attuatore: Bool,
+    funds_available_in_ngeu_account: Bool,
+) -> Bool:
+    """Art. 84 c. 11: MEF-RGS IGPNRR transfers PSC & national co-financing funds from the
+    L. 199/2025 c. 774 NGEU-Italia treasury account on MASE request.
+    """
+    rule "AC3174bis.84.11.transfer" if mase_requested and beneficiary_is_central_admin_or_attuatore and funds_available_in_ngeu_account:
+        "provvede, sulla base delle richieste presentate dal Ministero dell'ambiente e della sicurezza energetica, a effettuare i trasferimenti in favore delle amministrazioni centrali titolari delle misure e degli investimenti del PSC ovvero dei soggetti attuatori, a valere sulle risorse del Piano medesimo e del corrispondente cofinanziamento nazionale affluite sul conto corrente di tesoreria"
+        return True
+    rule "AC3174bis.84.11.blocked" else:
+        "trasferimento di tesoreria non autorizzato"
+        return False
+
+
+def art84_psc_sogei_regis_support_permitted(
+    for_regis_adaptation: Bool,
+    has_convention_or_cap_update: Bool,
+    concurs_national_and_eu_resources: Bool,
+) -> Bool:
+    """Art. 84 c. 16: MEF-RGS may use SOGEI support to adapt ReGiS via convention or
+    raising existing convention ceilings when national and EU resources concur.
+    """
+    rule "AC3174bis.84.16.sogei_ok" if for_regis_adaptation and has_convention_or_cap_update and concurs_national_and_eu_resources:
+        "puo' avvalersi del supporto tecnico della SOGEI [...] mediante la stipula di specifiche convenzioni o mediante l'adeguamento dei massimali previsti dalle convenzioni in essere, qualora alle attivita' previste concorrano risorse nazionali e dell'Unione europea"
+        return True
+    rule "AC3174bis.84.16.sogei_blocked" else:
+        "presupposti dell'articolo 84, comma 16, per il supporto SOGEI non integrati"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Module-level exact financial assertions (Arts. 76, 78-84)
+# ---------------------------------------------------------------------------
+
+# Art. 78: €800M total (2028-2030)
+assert art78_hydro_basin_budget(2027) + art78_hydro_basin_budget(2028) + art78_hydro_basin_budget(2029) + art78_hydro_basin_budget(2030) == €800_000_000, "Art. 78 total 2027-2030 = €800M"
+
+# Art. 79: €1,200M total (2028-2030) and €400/kW implied average over 3 GW
+assert art79_pv_budget(2027) + art79_pv_budget(2028) + art79_pv_budget(2029) + art79_pv_budget(2030) == €1_200_000_000, "Art. 79 total 2027-2030 = €1,200M"
+assert €1_200_000_000 / PV_NATIONAL_QUOTA_KW == €400, "Art. 79 implied average grant across 3 GW quota is €400/kW"
+
+# Art. 80: exact reconciliation of 6 facility categories against annual headline totals
+assert (
+    art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_HOSPITALS_HEALTH, 2028)
+    + art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_SCHOOLS, 2028)
+    + art80_thermal_category_budget(ThermalFacilityKind.STATE_UNIVERSITIES, 2028)
+    + art80_thermal_category_budget(ThermalFacilityKind.STATE_AFAM, 2028)
+    + art80_thermal_category_budget(ThermalFacilityKind.MUR_RESEARCH_BODIES, 2028)
+    + art80_thermal_category_budget(ThermalFacilityKind.SWIMMING_AND_ICE_SPORTS, 2028)
+    == art80_thermal_total_budget(2028)
+), "Art. 80 c. 1: 2028 sub-allocations sum to €600M"
+
+assert (
+    art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_HOSPITALS_HEALTH, 2029)
+    + art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_SCHOOLS, 2029)
+    + art80_thermal_category_budget(ThermalFacilityKind.STATE_UNIVERSITIES, 2029)
+    + art80_thermal_category_budget(ThermalFacilityKind.STATE_AFAM, 2029)
+    + art80_thermal_category_budget(ThermalFacilityKind.MUR_RESEARCH_BODIES, 2029)
+    + art80_thermal_category_budget(ThermalFacilityKind.SWIMMING_AND_ICE_SPORTS, 2029)
+    == art80_thermal_total_budget(2029)
+), "Art. 80 c. 1: 2029 sub-allocations sum to €500M"
+
+assert (
+    art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_HOSPITALS_HEALTH, 2030)
+    + art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_SCHOOLS, 2030)
+    + art80_thermal_category_budget(ThermalFacilityKind.STATE_UNIVERSITIES, 2030)
+    + art80_thermal_category_budget(ThermalFacilityKind.STATE_AFAM, 2030)
+    + art80_thermal_category_budget(ThermalFacilityKind.MUR_RESEARCH_BODIES, 2030)
+    + art80_thermal_category_budget(ThermalFacilityKind.SWIMMING_AND_ICE_SPORTS, 2030)
+    == art80_thermal_total_budget(2030)
+), "Art. 80 c. 1: 2030 sub-allocations sum to €500M"
+
+assert art80_thermal_total_budget(2028) + art80_thermal_total_budget(2029) + art80_thermal_total_budget(2030) == €1_600_000_000, "Art. 80 total 2028-2030 = €1,600M"
+
+# Art. 81: €700M capital grant total (2028-2030)
+assert art81_biomethane_capital_budget(2028) + art81_biomethane_capital_budget(2029) + art81_biomethane_capital_budget(2030) == €700_000_000, "Art. 81 total 2028-2030 = €700M"
+
+# Art. 82: €2,500M total, €50M max 2% management fees
+assert art82_energivori_budget(2028) + art82_energivori_budget(2029) + art82_energivori_budget(2030) == €2_500_000_000, "Art. 82 total 2028-2030 = €2,500M"
+assert art82_energivori_max_mgmt_fee(2028) + art82_energivori_max_mgmt_fee(2029) + art82_energivori_max_mgmt_fee(2030) == €50_000_000, "Art. 82 max 2% management fees = €50M"
+
+# Art. 83: €3,530M total, €70.6M max 2% management fees
+assert art83_pmi_budget(2027) + art83_pmi_budget(2028) + art83_pmi_budget(2029) + art83_pmi_budget(2030) == €3_530_000_000, "Art. 83 total 2027-2030 = €3,530M"
+assert art83_pmi_max_mgmt_fee(2027) + art83_pmi_max_mgmt_fee(2028) + art83_pmi_max_mgmt_fee(2029) + art83_pmi_max_mgmt_fee(2030) == €70_600_000, "Art. 83 max 2% management fees = €70.6M"
+
+# Combined Arts. 78-83 energy pack reconciliation (State budget €6,730M + system charges €3,600M = €10,330M)
+assert art76_energy_pack_state_budget(2027) == €1_000_000_000, "Arts. 78-83 State budget 2027 = €1,000M"
+assert art76_energy_pack_state_budget(2028) == €4_130_000_000, "Arts. 78-83 State budget 2028 = €4,130M"
+assert art76_energy_pack_state_budget(2029) == €800_000_000, "Arts. 78-83 State budget 2029 = €800M"
+assert art76_energy_pack_state_budget(2030) == €800_000_000, "Arts. 78-83 State budget 2030 = €800M"
+assert art76_energy_pack_system_charges(2027) == €0, "Arts. 78-83 system charges 2027 = €0"
+assert art76_energy_pack_system_charges(2028) == €0, "Arts. 78-83 system charges 2028 = €0"
+assert art76_energy_pack_system_charges(2029) == €1_900_000_000, "Arts. 78-83 system charges 2029 = €1,900M"
+assert art76_energy_pack_system_charges(2030) == €1_700_000_000, "Arts. 78-83 system charges 2030 = €1,700M"
+assert (
+    art76_energy_pack_total(2027)
+    + art76_energy_pack_total(2028)
+    + art76_energy_pack_total(2029)
+    + art76_energy_pack_total(2030)
+    == €10_330_000_000
+), "Combined Arts. 78-83 energy pack 2027-2030 = €10,330M"
+
+# Art. 84: Unita' di missione PSC exact totals
+assert (
+    art84_psc_unit_budget(2027)
+    + art84_psc_unit_budget(2028)
+    + art84_psc_unit_budget(2029)
+    == €2_685_973
+), "Art. 84 c. 1 triennio 2027-2029 = €2,685,973"
+assert (
+    art84_psc_unit_budget(2027)
+    + art84_psc_unit_budget(2028)
+    + art84_psc_unit_budget(2029)
+    + art84_psc_unit_budget(2030)
+    + art84_psc_unit_budget(2031)
+    + art84_psc_unit_budget(2032)
+    + art84_psc_unit_budget(2033)
+    == €6_335_037
+), "Art. 84 c. 1 total 2027-2033 = €6,335,037"
+
+
+# ---------------------------------------------------------------------------
+# Z3 properties (Arts. 76, 78-84)
+# ---------------------------------------------------------------------------
+
+test art76_escape_clause_monitoring_consistency(art: EscapeClauseArticle):
+    """Every article under Art. 76 c. 1 has monthly RGS monitoring; articles outside have none."""
+    in_clause = art76_covered_by_escape_clause(art)
+    cadence = art76_rgs_monitoring_cadence_months(art)
+    assert (in_clause and cadence == 1) or (not in_clause and cadence == 0)
+
+
+test art78_cfd_two_way_zero_sum(strike_price: Money, market_price: Money):
+    """Art. 78 cc. 2 & 4: when market exceeds strike, producer-to-GSE flow equals system-charge reduction."""
+    assume strike_price >= €0 and market_price >= €0
+    gse_to_prod = art78_hydro_cfd_unit_gse_to_producer(strike_price, market_price)
+    sys_red = art78_hydro_system_charge_reduction_per_mwh(strike_price, market_price)
+    assert sys_red >= €0
+    assert market_price <= strike_price or gse_to_prod + sys_red == €0
+
+
+test art79_pv_grant_respects_power_and_40pct_cap(p: PvGrantProject):
+    """Art. 79 c. 1: no PV plant above 1 MW receives a grant, and grants never exceed 40% of cost."""
+    g = art79_pv_max_grant(p)
+    assert €0 <= g <= 40% * p.eligible_investment_cost
+    assert p.nominal_power_kw <= 1_000 or g == €0
+
+
+test art80_thermal_requires_30pct_reduction(
+    kind: ThermalFacilityKind,
+    year: Int,
+    reduction: Percent,
+    cost: Money,
+):
+    """Art. 80 c. 1: no facility gets funding below 30% primary energy reduction; grant never exceeds cost."""
+    assume year >= 2027 and 0% <= reduction <= 100% and cost >= €0
+    g = art80_thermal_grant(kind, year, reduction, cost)
+    assert reduction >= 30% or g == €0
+    assert €0 <= g <= cost
+
+
+test art80_category_sum_always_matches_headline(year: Int):
+    """Art. 80 c. 1: sum of lett. a)-f) equals the annual headline authorization for every year >= 2027."""
+    assume year >= 2027
+    s = (
+        art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_HOSPITALS_HEALTH, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_SCHOOLS, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.STATE_UNIVERSITIES, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.STATE_AFAM, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.MUR_RESEARCH_BODIES, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.SWIMMING_AND_ICE_SPORTS, year)
+    )
+    assert s == art80_thermal_total_budget(year)
+
+
+test art81_biomethane_excludes_transport_and_thermoelectric(p: BiomethaneProject):
+    """Art. 81 cc. 2-3: transport, thermoelectric generation, and unapproved State aid always get €0."""
+    g = art81_biomethane_capital_grant(p)
+    assert €0 <= g <= 40% * p.eligible_investment_cost
+    assert p.end_use != BiomethaneEndUse.TRANSPORT or g == €0
+    assert p.end_use != BiomethaneEndUse.THERMOELECTRIC_GENERATION or g == €0
+    assert p.eu_state_aid_authorized or g == €0
+
+
+test art82_unit_discount_respects_50pct_and_eu_floor(wholesale_price: Money, eu_min_price: Money):
+    """Art. 82 c. 1: unit discount <= 50% of zonal wholesale price and post-aid price never drops below EU floor."""
+    assume wholesale_price >= €0 and eu_min_price >= €0
+    d = art82_max_unit_discount(wholesale_price, eu_min_price)
+    assert €0 <= d <= 50% * wholesale_price
+    assert wholesale_price < eu_min_price or (wholesale_price - d) >= eu_min_price
+
+
+test art82_and_art83_mutually_exclusive(
+    e: EnterpriseElectricityProfile,
+    year: Int,
+    prior_years: Int,
+):
+    """Arts. 82 & 83: CSEA energivori list partitions beneficiaries so no firm qualifies for both schemes."""
+    assume year >= 2027 and prior_years >= 0
+    assert not (art82_energivori_eligible(e, year, prior_years) and art83_pmi_eligible(e, year))
+
+
+@expect("check-failed", "Art. 83 c. 1 authorizes €1,000M for 2027 (and c. 3 appropriates €1,000M in 2027 on MASE budget), yet the statutory formula in c. 1 defines the 50% annual consumption cap exclusively with reference to 'gli anni 2028, 2029 e 2030', omitting 2027 — a temporal drafting mismatch with Art. 82 c. 1.")
+test art83_funded_year_has_covered_consumption(year: Int):
+    """Checks whether every year with a positive Art. 83 spending limit is also listed as a covered consumption year."""
+    assume year >= 2027
+    assume art83_pmi_budget(year) > €0
+    assert art83_pmi_consumption_year_covered(year)
+
+
+test art84_psc_unit_zero_after_2033(year: Int):
+    """Art. 84 c. 1: Unita' di missione funding is strictly zero after 2033 and non-negative everywhere."""
+    assume year >= 2027
+    b = art84_psc_unit_budget(year)
+    assert b >= €0
+    assert year <= 2033 or b == €0
+
+
+test art84_psc_recovery_bounded_by_disbursed(e: PscEnforcementCase):
+    """Art. 84 c. 10: recovered amount never exceeds disbursed financing and is zero when compliant."""
+    r = art84_psc_recoverable_amount(e)
+    assert €0 <= r <= e.disbursed_amount
+    assert e.breached_c7_obligations or e.irregular_or_undue_use or r == €0

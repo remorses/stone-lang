@@ -1,0 +1,353 @@
+"""A.C. 3174-bis (XIX Legislatura), Titolo XI, Capo IV (Articoli 131-134):
+Interventi in materia di livelli essenziali delle prestazioni (LEP).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026), Tomo I, artt. 131-134.
+Enacted baselines verified on Normattiva (vigente al 2026-12-16):
+- L. 199/2025 art. 1 cc. 699-714 (ATS social LEP & school disability-assistance LEP)
+- L. 213/2023 art. 1 cc. 496, 498-501 (SOSE + Interior commissioner enforcement)
+- D.Lgs. 68/2011 art. 2 c. 4; L. 208/2015 art. 1 c. 29 (CTFS); D.L. 112/2008 art. 83 c. 15 (SOSE)
+- L. 197/2022 art. 1 c. 800 (LEP technical support contingent)
+- Cost. art. 117 c. 2 lett. m), art. 120 c. 2; L. 131/2003 art. 8; L. 42/2009 art. 27
+
+Coverage and @amends reuse of std.law.it.enti_finanza.finanza_pubblica:
+- Art. 131:
+  - c. 1 lett. a): `@amends(lep_enforcement_mechanism_l199_c703)` replacing L. 213/2023
+    cc. 498 ff. with constitutional Art. 120 c. 2 / L. 131/2003 art. 8 substitutive powers
+    for ATS social LEP from 2027.
+  - c. 1 lett. b) & d): amends L. 199/2025 cc. 705 & 711 capping regional/local funding
+    contribution pending D.Lgs. 68/2011 implementation to transferred + already-budgeted
+    current-law resources (removing open-ended general-budget co-funding in c. 711).
+  - c. 1 lett. c): amends L. 199/2025 c. 708 granting CTFS (also via SOGEI) access to the
+    national school autonomy/communication assistance registry.
+- Art. 132: mandatory CTFS early involvement and 4-part technical hypotheses (cc. 1-3);
+  new MEF-RGS non-general executive office (+1 second-tier executive, 2027-2028 hiring
+  derogating D.Lgs. 165/2001 art. 19 c. 6, €176,045 in 2027 and €186,432/yr from 2028, c. 4);
+  extension of L. 197/2022 c. 800 personnel contingent LEP support through 31 Dec 2027 (c. 5).
+- Art. 133: ministerial LEP monitoring on CTFS+MEF guidelines, mandatory data provision,
+  interoperability decree, and Special-Autonomy statute compatibility safeguard (L. 42/2009 art. 27).
+- Art. 134: 3-stage corrective & substitutive escalation (confronto + 4-element cronoprogramma ->
+  further agreed measures -> formal diffida + Art. 120 c. 2 Cost. / L. 131/2003 art. 8
+  substitutive power), while c. 5 expressly preserves L. 213/2023 cc. 498-501 (dual-track regime).
+
+Sub-delegation notes:
+- Art. 133 c. 2 delegates technical/interoperability monitoring rules to sectoral ministerial
+  decrees (concerted with MEF, CTFS opinion); modeled via mandatory data-sharing obligation,
+  coordinating systems, and special-autonomy safeguard.
+"""
+
+from std.law.it.enti_finanza.finanza_pubblica import LepEnforcementMode
+from vigente.enti_finanza_finanza_pubblica import lep_enforcement_mechanism_l199_c703
+
+
+# ---------------------------------------------------------------------------
+# Art. 131: Amendments to L. 199/2025 art. 1 cc. 703, 705, 708, 711
+# ---------------------------------------------------------------------------
+
+@amends(lep_enforcement_mechanism_l199_c703)
+def art131_c1_a_lep_enforcement(year: Int) -> LepEnforcementMode:
+    """Art. 131 c. 1 lett. a): replaces L. 213/2023 cc. 498 ff. with Art. 120 c. 2 Cost.
+    and L. 131/2003 art. 8 substitutive powers for L. 199/2025 c. 703 ATS social LEP.
+    """
+    rule "A.C. 3174-bis, art. 131, c. 1, lett. a) (art. 120 Cost. / L. 131/2003 art. 8)" if year >= 2027, beats "L. 199/2025, art. 1, c. 703 (rinvio L. 213/2023 cc. 498 ss.)":
+        "resta fermo l'esercizio del potere sostitutivo ai sensi dell'articolo 120, secondo comma, della Costituzione e dell'articolo 8 della legge 5 giugno 2003, n. 131"
+        return LepEnforcementMode.CONSTITUTIONAL_ART120_L131_ART8
+
+
+class LocalLepFundingSource(Enum):
+    TRANSFERRED_STATE_RESOURCES
+    BUDGETED_CURRENT_LAW_EARMARKED_RESOURCES
+    NEW_UNFUNDED_GENERAL_BUDGET_OBLIGATION
+
+
+def art131_regional_local_lep_funding_required(
+    dlgs68_fully_implemented: Bool,
+    source: LocalLepFundingSource,
+) -> Bool:
+    """Art. 131 c. 1 lett. b) & d) (amending L. 199/2025 cc. 705 and 711): pending full
+    D.Lgs. 68/2011 implementation, regions and local entities contribute only via transferred
+    resources and already-budgeted current-law earmarked resources, NOT new unfunded mandates.
+    """
+    rule "A.C. 3174-bis, art. 131, c. 1, lett. b) e d) (risorse trasferite o gia' iscritte)" if (
+        not dlgs68_fully_implemented
+        and source in [
+            LocalLepFundingSource.TRANSFERRED_STATE_RESOURCES,
+            LocalLepFundingSource.BUDGETED_CURRENT_LAW_EARMARKED_RESOURCES,
+        ]
+    ):
+        "Nelle more della completa attuazione del decreto legislativo 6 maggio 2011, n. 68, le amministrazioni regionali e locali concorrono [...] mediante la programmazione e l'utilizzo delle risorse trasferite e di quelle disponibili a legislazione vigente iscritte nei rispettivi bilanci per le medesime finalita'."
+        return True
+    rule "A.C. 3174-bis, art. 131, c. 1, lett. d) (nessun obbligo extra-stanziamento nelle more)" if (
+        not dlgs68_fully_implemented
+        and source == LocalLepFundingSource.NEW_UNFUNDED_GENERAL_BUDGET_OBLIGATION
+    ):
+        "le parole: «, e sulle risorse assicurate dalle amministrazioni regionali e locali nell'ambito dei rispettivi bilanci» sono soppresse"
+        return False
+    rule "A.C. 3174-bis, art. 131, c. 1, lett. b) e d) (regime post attuazione D.Lgs. 68/2011)" else:
+        "regime ordinario a seguito della completa attuazione del decreto legislativo 6 maggio 2011, n. 68"
+        return True
+
+
+class DisabilityRegistryAccessor(Enum):
+    PRESIDENZA_DIPARTIMENTO_DISABILITA
+    MIM_SIDI
+    CTFS_MEF_RGS
+    CTFS_VIA_SOGEI
+    UNLISTED_THIRD_PARTY
+
+
+def art131_disability_registry_access_allowed(accessor: DisabilityRegistryAccessor) -> Bool:
+    """Art. 131 c. 1 lett. c) (amending L. 199/2025 c. 708): grants CTFS (also via SOGEI)
+    access to the national school autonomy/communication assistance registry.
+    """
+    rule "L. 199/2025, art. 1, c. 708 (gestore e alimentazione SIDI)" if accessor in [
+        DisabilityRegistryAccessor.PRESIDENZA_DIPARTIMENTO_DISABILITA,
+        DisabilityRegistryAccessor.MIM_SIDI,
+    ]:
+        "gestito dalla Presidenza del Consiglio dei ministri - Dipartimento per le politiche in favore delle persone con disabilita' [...] alimentato con i dati raccolti dal Ministero dell'istruzione e del merito, attraverso il Sistema informativo dell'istruzione (SIDI)"
+        return True
+    rule "A.C. 3174-bis, art. 131, c. 1, lett. c) (accesso CTFS e SOGEI)" if accessor in [
+        DisabilityRegistryAccessor.CTFS_MEF_RGS,
+        DisabilityRegistryAccessor.CTFS_VIA_SOGEI,
+    ]:
+        "Al registro nazionale accede altresi', anche tramite la societa' SOGEI, la Commissione tecnica per i fabbisogni standard istituita presso il Ministero dell'economia e delle finanze - Dipartimento della Ragioneria generale dello Stato."
+        return True
+    rule "L. 199/2025, art. 1, c. 708 (non autorizzato)" else:
+        "soggetto non abilitato all'accesso al registro nazionale"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 132: CTFS technical hypotheses, MEF-RGS executive office & contingent
+# ---------------------------------------------------------------------------
+
+ART132_CONTINGENT_END_DATE = date(2027, 12, 31)
+ART132_NEW_EXECUTIVE_POSTS = 1
+ART132_OFFICE_COST_2027 = €176_045
+ART132_OFFICE_COST_2028_ONWARD = €186_432
+
+
+class LepTechnicalHypothesis:
+    has_functions_and_rights_inventory: Bool
+    has_indicators_standards_thresholds: Bool
+    has_standard_needs_and_costs_method: Bool
+    has_data_quality_interoperability_check: Bool
+    ctfs_involved_from_start: Bool
+
+
+def art132_technical_hypothesis_complete(h: LepTechnicalHypothesis) -> Bool:
+    """Art. 132 cc. 1-2: CTFS must be involved from proceeding start and technical
+    hypotheses must cover all four statutory components (a-d).
+    """
+    rule "A.C. 3174-bis, art. 132, cc. 1-2 (ipotesi completa)" if (
+        h.ctfs_involved_from_start
+        and h.has_functions_and_rights_inventory
+        and h.has_indicators_standards_thresholds
+        and h.has_standard_needs_and_costs_method
+        and h.has_data_quality_interoperability_check
+    ):
+        "le amministrazioni di settore si avvalgono della Commissione tecnica per i fabbisogni standard [...] a partire dalla fase di avvio [...] Le ipotesi tecniche di cui al comma 1 comprendono: a) la ricognizione [...] b) l'individuazione degli indicatori [...] c) la definizione dei criteri [...] d) la verifica della disponibilita', della qualita' e dell'interoperabilita' delle basi informative"
+        return True
+    rule "A.C. 3174-bis, art. 132, cc. 1-2 (incompleta)" else:
+        "mancato coinvolgimento iniziale della CTFS o assenza di uno degli elementi a)-d)"
+        return False
+
+
+def art132_c4_mef_office_authorized_spending(year: Int) -> Money:
+    """Art. 132 c. 4: €176,045 for 2027 and €186,432/yr from 2028 onward for the new
+    non-general executive office at MEF-RGS supporting CTFS.
+    """
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 132, c. 4 (ante 2027)" if year < 2027:
+        "spesa decorrente dall'anno 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 132, c. 4 (2027)" if year == 2027:
+        "Per l'attuazione del presente comma e' autorizzata la spesa di euro 176.045 per l'anno 2027"
+        return ART132_OFFICE_COST_2027
+    rule "A.C. 3174-bis, art. 132, c. 4 (2028+)" if year >= 2028:
+        "e di euro 186.432 annui a decorrere dall'anno 2028"
+        return ART132_OFFICE_COST_2028_ONWARD
+
+
+def art132_c4_hiring_authorized(year: Int, exceeds_art19_c6_pct_cap: Bool) -> Bool:
+    """Art. 132 c. 4: permanent hiring of 1 second-tier executive authorized in 2027-2028;
+    non-general executive appointment permitted even in derogation of D.Lgs. 165/2001 art. 19 c. 6.
+    """
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 132, c. 4 (assunzione 2027-2028 anche in deroga art. 19 c. 6)" if 2027 <= year <= 2028:
+        "il Ministero dell'economia e delle finanze e' autorizzato, per il biennio 2027-2028, ad assumere [...] un dirigente di seconda fascia [...] anche in deroga ai limiti percentuali previsti dall'articolo 19, comma 6, del decreto legislativo 30 marzo 2001, n. 165"
+        return True
+    rule "A.C. 3174-bis, art. 132, c. 4 (fuori biennio)" else:
+        "autorizzazione assunzionale limitata al biennio 2027-2028"
+        return False
+
+
+def art132_c5_contingent_lep_support_active(d: Date) -> Bool:
+    """Art. 132 c. 5: L. 197/2022 c. 800 contingent supports LEP work through 31 Dec 2027."""
+    rule "A.C. 3174-bis, art. 132, c. 5 (attivo fino al 31/12/2027)" if date(2027, 1, 1) <= d <= ART132_CONTINGENT_END_DATE:
+        "il contingente di personale di cui all'articolo 1, comma 800, della legge 29 dicembre 2022, n. 197, svolge, fino al 31 dicembre 2027, funzioni di supporto all'attivita' istruttoria per la definizione e l'aggiornamento dei LEP"
+        return True
+    rule "A.C. 3174-bis, art. 132, c. 5 (fuori periodo)" else:
+        "supporto del contingente non previsto dall'articolo 132, comma 5, oltre il 31 dicembre 2027"
+        return False
+
+
+assert art132_c4_mef_office_authorized_spending(2027) + art132_c4_mef_office_authorized_spending(2028) + art132_c4_mef_office_authorized_spending(2029) == €548_909
+
+
+# ---------------------------------------------------------------------------
+# Art. 133: LEP monitoring & Special-Autonomy safeguard
+# ---------------------------------------------------------------------------
+
+class MonitoredEntityKind(Enum):
+    STATE_ADMINISTRATION
+    ORDINARY_REGION
+    LOCAL_ENTITY
+    SPECIAL_STATUTE_REGION_OR_PA
+
+
+class LepMonitoringContext:
+    entity: MonitoredEntityKind
+    compatible_with_special_statute_and_l42_art27: Bool
+    ctfs_mef_guidelines_followed: Bool
+
+
+def art133_monitoring_data_duty_applies(ctx: LepMonitoringContext) -> Bool:
+    """Art. 133 cc. 1-3: mandatory data provision for LEP monitoring; applies to Special
+    Statute Regions and PA Trento/Bolzano compatibly with their statutes and L. 42/2009 art. 27.
+    """
+    rule "A.C. 3174-bis, art. 133, c. 3 (autonomie speciali compatibilita' statutaria)" if (
+        ctx.entity == MonitoredEntityKind.SPECIAL_STATUTE_REGION_OR_PA
+        and not ctx.compatible_with_special_statute_and_l42_art27
+    ), beats "A.C. 3174-bis, art. 133, cc. 1-2 (obbligo conferimento dati)":
+        "Le disposizioni dei commi 1 e 2 si applicano nelle regioni a statuto speciale e nelle province autonome di Trento e di Bolzano compatibilmente con i rispettivi statuti e le relative norme di attuazione, fermo restando quanto previsto dall'articolo 27 della legge 5 maggio 2009, n. 42."
+        return False
+    rule "A.C. 3174-bis, art. 133, cc. 1-2 (obbligo conferimento dati)" if ctx.ctfs_mef_guidelines_followed:
+        "Le amministrazioni statali, le regioni e gli enti locali rendono disponibili i dati e le informazioni necessari allo svolgimento delle attivita' di monitoraggio."
+        return True
+    rule "A.C. 3174-bis, art. 133, c. 1 (senza indicazioni CTFS-MEF)" else:
+        "attivita' di monitoraggio prive delle indicazioni metodologiche della CTFS di concerto con il MEF"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 134: Corrective measures, substitutive powers & dual-track regime
+# ---------------------------------------------------------------------------
+
+class LepDomainTrack(Enum):
+    GENERAL_CIVIL_SOCIAL_LEP_ART134
+    ATS_SOCIAL_LEP_L199_C703
+    MUNICIPAL_SERVICES_LEP_L213_C496
+
+
+class LepCorrectiveAction(Enum):
+    NO_ACTION_REQUIRED
+    OPEN_DIALOGUE_AND_CRONOPROGRAMMA
+    AGREE_FURTHER_MEASURES_STAGE2
+    ISSUE_DIFFIDA_BEFORE_ART120
+    PROMOTE_ART120_SUBSTITUTIVE_POWER
+
+
+class LepShortfallCase:
+    shortfall_or_criticality_detected: Bool
+    dialogue_started: Bool
+    cronoprogramma_submitted: Bool
+    cronoprogramma_complete_4_elements: Bool
+    cronoprogramma_implemented: Bool
+    targets_sufficiently_met: Bool
+    persistent_lep_shortfall: Bool
+    diffida_with_congruous_deadline_expired: Bool
+    constitutional_art120_prerequisites_met: Bool
+
+
+def art134_corrective_step(s: LepShortfallCase) -> LepCorrectiveAction:
+    """Art. 134 cc. 1-4: 3-stage escalation from dialogue + 4-element cronoprogramma ->
+    agreed supplementary measures -> formal diffida -> Art. 120 c. 2 / L. 131/2003 art. 8.
+    """
+    stage3_trigger = (
+        not s.cronoprogramma_submitted
+        or not s.cronoprogramma_complete_4_elements
+        or not s.cronoprogramma_implemented
+        or s.persistent_lep_shortfall
+    )
+    rule "A.C. 3174-bis, art. 134 (nessuna criticita')" if not s.shortfall_or_criticality_detected:
+        "nessuno scostamento o criticita' rilevata nell'erogazione dei LEP"
+        return LepCorrectiveAction.NO_ACTION_REQUIRED
+    rule "A.C. 3174-bis, art. 134, c. 1 (avvio confronto e cronoprogramma)" if (
+        s.shortfall_or_criticality_detected and not s.dialogue_started
+    ):
+        "il Ministero competente per materia avvia un confronto con l'amministrazione interessata [...] e assegna un termine per la presentazione di un cronoprogramma e per l'adozione delle necessarie misure correttive"
+        return LepCorrectiveAction.OPEN_DIALOGUE_AND_CRONOPROGRAMMA
+    rule "A.C. 3174-bis, art. 134, cc. 3-4 (potere sostitutivo art. 120 Cost.)" if (
+        s.shortfall_or_criticality_detected
+        and s.dialogue_started
+        and stage3_trigger
+        and s.diffida_with_congruous_deadline_expired
+        and s.constitutional_art120_prerequisites_met
+    ):
+        "il Ministro competente per materia, previa diffida ad adempiere entro un termine congruo [...] promuove, ove ricorrano i presupposti costituzionali [...] l'attivazione dei poteri sostitutivi di cui all'articolo 120, secondo comma, della Costituzione [...] secondo le modalita' previste dall'articolo 8 della legge 5 giugno 2003, n. 131"
+        return LepCorrectiveAction.PROMOTE_ART120_SUBSTITUTIVE_POWER
+    rule "A.C. 3174-bis, art. 134, c. 3 (diffida preliminare obbligatoria)" if (
+        s.shortfall_or_criticality_detected
+        and s.dialogue_started
+        and stage3_trigger
+        and (not s.diffida_with_congruous_deadline_expired or not s.constitutional_art120_prerequisites_met)
+    ):
+        "previa diffida ad adempiere entro un termine congruo e tenuto conto delle circostanze del caso concreto"
+        return LepCorrectiveAction.ISSUE_DIFFIDA_BEFORE_ART120
+    rule "A.C. 3174-bis, art. 134, c. 2 (interventi ulteriori d'intesa)" if (
+        s.shortfall_or_criticality_detected
+        and s.dialogue_started
+        and not stage3_trigger
+        and not s.targets_sufficiently_met
+    ):
+        "In caso di attuazione parziale o di insufficiente conseguimento degli obiettivi di cui al comma 1, il Ministero individua, d'intesa con l'amministrazione interessata, gli ulteriori interventi necessari e i relativi termini."
+        return LepCorrectiveAction.AGREE_FURTHER_MEASURES_STAGE2
+    rule "A.C. 3174-bis, art. 134, c. 2 (obiettivi conseguiti)" else:
+        "cronoprogramma attuato e obiettivi conseguiti"
+        return LepCorrectiveAction.NO_ACTION_REQUIRED
+
+
+def lep_enforcement_by_domain_2027(year: Int, track: LepDomainTrack) -> LepEnforcementMode:
+    """Combined Art. 131(a) + Art. 134 cc. 3-5: dual-track LEP enforcement from 2027.
+    - ATS social LEP (L. 199/2025 c. 703) & general civil/social LEP (Art. 134): Art. 120 Cost.
+    - Municipal services LEP (L. 213/2023 c. 496): L. 213/2023 cc. 498-501 expressly preserved!
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 131, c. 1, lett. a) (ATS c. 703)" if track == LepDomainTrack.ATS_SOCIAL_LEP_L199_C703:
+        "resta fermo l'esercizio del potere sostitutivo ai sensi dell'articolo 120, secondo comma, della Costituzione"
+        return lep_enforcement_mechanism_l199_c703(year)
+    rule "A.C. 3174-bis, art. 134, cc. 3-4 (LEP generali)" if track == LepDomainTrack.GENERAL_CIVIL_SOCIAL_LEP_ART134:
+        "I poteri sostitutivi di cui al comma 3 sono esercitati secondo le modalita' previste dall'articolo 8 della legge 5 giugno 2003, n. 131"
+        return LepEnforcementMode.CONSTITUTIONAL_ART120_L131_ART8
+    rule "A.C. 3174-bis, art. 134, c. 5 (salvezza L. 213/2023 cc. 498-501)" if track == LepDomainTrack.MUNICIPAL_SERVICES_LEP_L213_C496:
+        "Restano ferme le disposizioni dell'articolo 1, commi da 498 a 501, della legge 30 dicembre 2023, n. 213."
+        return LepEnforcementMode.SOSE_AND_INTERIOR_COMMISSIONER_L213
+
+
+# ---------------------------------------------------------------------------
+# Z3 properties
+# ---------------------------------------------------------------------------
+
+test art131_switches_c703_to_art120(year: Int):
+    """Art. 131 c. 1 lett. a): every year >= 2027 uses Art. 120 Cost. for L. 199/2025 c. 703."""
+    assume year >= 2027
+    assert lep_enforcement_mechanism_l199_c703(year) == LepEnforcementMode.CONSTITUTIONAL_ART120_L131_ART8
+
+
+test art134_never_substitutes_without_diffida(s: LepShortfallCase):
+    """Art. 134 c. 3: Art. 120 substitutive powers can never be promoted without expired diffida."""
+    assume not s.diffida_with_congruous_deadline_expired
+    assert art134_corrective_step(s) != LepCorrectiveAction.PROMOTE_ART120_SUBSTITUTIVE_POWER
+
+
+test art132_office_cost_monotone_nondecreasing(y1: Int, y2: Int):
+    """Art. 132 c. 4: MEF-RGS office spending is non-decreasing from 2026 onward."""
+    assume 2026 <= y1 <= y2
+    assert art132_c4_mef_office_authorized_spending(y1) <= art132_c4_mef_office_authorized_spending(y2)
+
+
+@expect("check-failed", "Dual-track LEP enforcement created by Art. 131(a) + Art. 134 c. 5: ATS social LEP (L. 199/2025 c. 703) and general LEP (Art. 134) use Art. 120 Cost. / L. 131/2003 art. 8, while municipal LEP under L. 213/2023 c. 496 remain under the 30-day SOSE + Interior commissioner track (L. 213/2023 cc. 498-501).")
+test all_lep_tracks_use_unified_art120_enforcement(year: Int, track: LepDomainTrack):
+    assume year >= 2027
+    assert lep_enforcement_by_domain_2027(year, track) == LepEnforcementMode.CONSTITUTIONAL_ART120_L131_ART8

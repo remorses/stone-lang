@@ -1,0 +1,87 @@
+"""Draft-pack overlay of `std.law.it.l160_2019.plastic_sugar` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.l160_2019.plastic_sugar import (
+    SUGAR_EXEMPT_CONCENTRATE_G_PER_KG,
+    SUGAR_EXEMPT_FINISHED_G_PER_L,
+    SUGAR_TAX_CONCENTRATE_PER_KG,
+    SUGAR_TAX_FINISHED_PER_HL,
+    SweetenedBeverageKind,
+    plastic_tax_rate_per_kg,
+)
+
+def plastic_tax_effective_date() -> Date:
+    """L. 160/2019, art. 1, c. 652 (as amended by L. 199/2025 art. 1 c. 125 lett. a)):
+    enacted effective date of the MACSI plastic tax (deferred to 1 Jul 2027 by A.C. 3174-bis Art. 40).
+    """
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 160/2019, art. 1, c. 652":
+        "Le disposizioni di cui ai commi da 634 a 650 hanno effetto a decorrere dal 1° gennaio 2027."
+        return date(2027, 1, 1)
+
+
+def plastic_tax_due(
+    d: Date,
+    virgin_plastic_kg: Number,
+    is_compostable_or_medical: Bool,
+    is_exported_or_intra_eu: Bool,
+) -> Money:
+    """L. 160/2019, art. 1, cc. 634, 640, 642, 652: plastic tax payable on release for consumption."""
+    assume virgin_plastic_kg >= 0
+    eff = plastic_tax_effective_date()
+    rule "L. 160/2019, art. 1, c. 652 (non ancora efficace)" if d < eff, beats "L. 160/2019, art. 1, c. 634 (esclusione compostabili/medici)", "L. 160/2019, art. 1, c. 642 (esportazione/UE)", "L. 160/2019, art. 1, c. 640 (dovuta)":
+        "Le disposizioni di cui ai commi da 634 a 650 hanno effetto a decorrere dal 1° gennaio 2027."
+        return €0
+    rule "L. 160/2019, art. 1, c. 634 (esclusione compostabili/medici)" if is_compostable_or_medical, beats "L. 160/2019, art. 1, c. 642 (esportazione/UE)", "L. 160/2019, art. 1, c. 640 (dovuta)":
+        "Sono esclusi dall'applicazione dell'imposta i MACSI che risultino compostabili in conformita' alla norma UNI EN 13432:2002, i dispositivi medici [...] nonche' i MACSI adibiti a contenere e proteggere preparati medicinali."
+        return €0
+    rule "L. 160/2019, art. 1, c. 642 (esportazione/UE)" if is_exported_or_intra_eu, beats "L. 160/2019, art. 1, c. 640 (dovuta)":
+        "L'imposta di cui al comma 634 non e' dovuta per i MACSI ceduti direttamente dal fabbricante per il consumo in altri Paesi dell'Unione europea ovvero esportati dallo stesso soggetto."
+        return €0
+    rule "L. 160/2019, art. 1, c. 640 (dovuta)" else:
+        "L'imposta di cui al comma 634 e' fissata nella misura di 0,45 euro per chilogrammo di materia plastica di cui al comma 634 contenuta nei MACSI."
+        return virgin_plastic_kg * plastic_tax_rate_per_kg()
+
+
+def sugar_tax_effective_date() -> Date:
+    """L. 160/2019, art. 1, c. 676 (as amended by L. 199/2025 art. 1 c. 125 lett. b)):
+    enacted effective date of the sugar tax (deferred to 1 Jul 2027 by A.C. 3174-bis Art. 40).
+    """
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 160/2019, art. 1, c. 676":
+        "Le disposizioni di cui ai commi da 661 a 674 hanno effetto a decorrere dal 1° gennaio 2027."
+        return date(2027, 1, 1)
+
+
+def sugar_tax_due(
+    d: Date,
+    kind: SweetenedBeverageKind,
+    quantity: Number,
+    sweetener_content: Number,
+    is_exported_or_intra_eu: Bool,
+) -> Money:
+    """L. 160/2019, art. 1, cc. 661, 665, 666, 676: sugar tax payable.
+    `quantity` is hectolitres for FinishedProduct and kg for DilutionConcentrate.
+    `sweetener_content` is g/l for FinishedProduct (exempt <= 25) and g/kg for DilutionConcentrate (exempt <= 125).
+    """
+    assume quantity >= 0
+    assume sweetener_content >= 0
+    eff = sugar_tax_effective_date()
+    rule "L. 160/2019, art. 1, c. 676 (non ancora efficace)" if d < eff, beats "L. 160/2019, art. 1, c. 666 (esportazione/UE)", "L. 160/2019, art. 1, c. 666 (sotto soglia edulcoranti)", "L. 160/2019, art. 1, c. 665, lett. a) (prodotti finiti)", "L. 160/2019, art. 1, c. 665, lett. b) (diluizione)":
+        "Le disposizioni di cui ai commi da 661 a 674 hanno effetto a decorrere dal 1° gennaio 2027."
+        return €0
+    rule "L. 160/2019, art. 1, c. 666 (esportazione/UE)" if is_exported_or_intra_eu, beats "L. 160/2019, art. 1, c. 666 (sotto soglia edulcoranti)", "L. 160/2019, art. 1, c. 665, lett. a) (prodotti finiti)", "L. 160/2019, art. 1, c. 665, lett. b) (diluizione)":
+        "L'imposta di cui al comma 661 non si applica alle bevande edulcorate cedute direttamente dai soggetti di cui al comma 664, lettera a), per il consumo in altri Paesi dell'Unione europea ovvero destinate, dagli stessi soggetti, ad essere esportate."
+        return €0
+    rule "L. 160/2019, art. 1, c. 666 (sotto soglia edulcoranti)" if (kind == SweetenedBeverageKind.FinishedProduct and sweetener_content <= SUGAR_EXEMPT_FINISHED_G_PER_L) or (kind == SweetenedBeverageKind.DilutionConcentrate and sweetener_content <= SUGAR_EXEMPT_CONCENTRATE_G_PER_KG), beats "L. 160/2019, art. 1, c. 665, lett. a) (prodotti finiti)", "L. 160/2019, art. 1, c. 665, lett. b) (diluizione)":
+        "Sono esenti dall'imposta di cui al comma 661 le bevande edulcorate il cui contenuto complessivo di edulcoranti [...] sia inferiore o uguale, rispettivamente, a 25 grammi per litro, per i prodotti di cui al comma 665, lettera a), e a 125 grammi per chilogrammo, per i prodotti di cui al comma 665, lettera b)."
+        return €0
+    rule "L. 160/2019, art. 1, c. 665, lett. a) (prodotti finiti)" if kind == SweetenedBeverageKind.FinishedProduct:
+        "a) euro 10,00 per ettolitro, per i prodotti finiti"
+        return quantity * SUGAR_TAX_FINISHED_PER_HL
+    rule "L. 160/2019, art. 1, c. 665, lett. b) (diluizione)" if kind == SweetenedBeverageKind.DilutionConcentrate:
+        "b) euro 0,25 per chilogrammo, per i prodotti predisposti ad essere utilizzati previa diluizione."
+        return quantity * SUGAR_TAX_CONCENTRATE_PER_KG

@@ -1,0 +1,455 @@
+"""A.C. 3174-bis (XIX Legislatura), Art. 156 (Disposizioni diverse, commi 1–30)
+and Art. 157 (Entrata in vigore, with the Art. 67 c. 2 exception).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026), Tomo I, Arts. 156–157 (and Art. 67 c. 2).
+
+Covers:
+- Art. 156 (all 30 commi): full catalog of FY 2027 cross-ministry budgetary
+  operations (MEF vs RGS authority, ministerial proposal, parliamentary /
+  Corte dei conti notice, accounting scopes, and cross-ministry reach), plus
+  dedicated executable rule functions for conditional and quantitative commi:
+  c. 5 (residui carry-over of unused incentive/executive funds), c. 12
+  (liquidated supervised entities residuals at 31 Dec 2026), c. 13 (MASAF ch.
+  2295 horse-racing fallback), c. 15 (ch. 3026 50% advance & 2026 DPCM interim
+  overtime limit), c. 17 (police/DIA interim 2026 overtime limit), c. 23
+  (earmarked private donations), c. 26 (technical-function incentives requiring
+  distribution regulation), c. 27 (2027 GU laws & Treasury advances), and c. 28
+  (inter-ministry convention reimbursements requiring fiscal-balance neutrality).
+- Art. 157 c. 1: general entry into force on 1 January 2027, save for Art. 67
+  c. 2 (Art. 67 c. 1 enters into force on the exact day of publication in the
+  Gazzetta Ufficiale).
+"""
+
+from bilancio.stati_previsione import Authority
+
+
+class Art156Comma(Enum):
+    C01_CAPITOLI_RESIDUI
+    C02_COFINANZIAMENTO_UE
+    C03_RIORGANIZZAZIONE_PA
+    C04_CCNL_CONTRATTI_PA
+    C05_RESIDUI_INCENTIVAZIONE
+    C06_CEDOLINO_UNICO
+    C07_RIMBORSI_COMMISSIONE_UE
+    C08_MISSIONI_ORGANISMI_UE
+    C09_FEDERALISMO_FISCALE_DLGS56
+    C10_ASILI_NIDO_BENESSERE
+    C11_INTERESSI_RIMBORSI_MUTUI
+    C12_ENTI_LIQUIDAZIONE_COATTA
+    C13_MASAF_CAP2295_IPPICA
+    C14_RIDUZIONE_BENI_SERVIZI
+    C15_FONDO_STRAORDINARIO_CAP3026
+    C16_SENTENZE_DEFINITIVE
+    C17_CEDOLINO_POLIZIA_DIA
+    C18_CARABINIERI_EXTRAORGANICI
+    C19_SEZIONI_POLIZIA_GIUDIZIARIA
+    C20_EFFICIENZA_ENERGETICA_DLGS102
+    C21_CONCILIAZIONE_VITA_LAVORO
+    C22_CONTO_SOSPESO
+    C23_DONAZIONI_PRIVATI
+    C24_BANCHE_INTERNAZIONALI_PARTECIPATE
+    C25_PROGRAMMI_SPAZIALI
+    C26_INCENTIVI_FUNZIONI_TECNICHE
+    C27_LEGGI_GU_ANTICIPAZIONI_TESORERIA
+    C28_CONVENZIONI_RIMBORSI_SALDI
+    C29_PIATTAFORMA_NOTIFICHE_SEND
+    C30_CONVENZIONI_COLLABORAZIONI
+
+
+class Art156Rule:
+    comma: Int
+    authority: Authority
+    needs_minister_proposal: Bool
+    notify_parliament: Bool
+    notify_corte_conti: Bool
+    includes_residui: Bool
+    cross_ministry: Bool
+
+
+def art156_rule(op: Art156Comma) -> Art156Rule:
+    """Art. 156, commi 1–30: statutory authority, oversight, accounting scope,
+    and cross-ministry reach for every comma of Art. 156.
+    """
+    rule "art156.c01" if op == C01_CAPITOLI_RESIDUI:
+        "Art. 156 c. 1: istituzione capitoli per residui con decreti MEF da comunicare alla Corte dei conti."
+        return Art156Rule(comma=1, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=True, includes_residui=True, cross_ministry=True)
+
+    rule "art156.c02" if op == C02_COFINANZIAMENTO_UE:
+        "Art. 156 c. 2: trasferimenti a programmi cofinanziati UE con decreti MEF su proposta dei Ministri interessati."
+        return Art156Rule(comma=2, authority=MINISTRO_MEF, needs_minister_proposal=True, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=False)
+
+    rule "art156.c03" if op == C03_RIORGANIZZAZIONE_PA:
+        "Art. 156 c. 3: riorganizzazione PA, variazioni MEF su proposta dei Ministri competenti e comunicate alle Commissioni parlamentari."
+        return Art156Rule(comma=3, authority=MINISTRO_MEF, needs_minister_proposal=True, notify_parliament=True, notify_corte_conti=False, includes_residui=True, cross_ministry=True)
+
+    rule "art156.c04" if op == C04_CCNL_CONTRATTI_PA:
+        "Art. 156 c. 4: variazioni MEF per attuazione CCNL e accordi sindacali (incl. residui cap. 3027)."
+        return Art156Rule(comma=4, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=True, cross_ministry=True)
+
+    rule "art156.c05" if op == C05_RESIDUI_INCENTIVAZIONE:
+        "Art. 156 c. 5: conservazione in conto residui dei fondi di incentivazione e accessorio dirigenziale; variazioni MEF per l'utilizzo."
+        return Art156Rule(comma=5, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=True, cross_ministry=True)
+
+    rule "art156.c06" if op == C06_CEDOLINO_UNICO:
+        "Art. 156 c. 6: variazioni compensative MEF nell'ambito e tra gli stati di previsione per il cedolino unico."
+        return Art156Rule(comma=6, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c07" if op == C07_RIMBORSI_COMMISSIONE_UE:
+        "Art. 156 c. 7: riassegnazione RGS di somme rimborsate dalla Commissione europea tramite fondo di rotazione."
+        return Art156Rule(comma=7, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c08" if op == C08_MISSIONI_ORGANISMI_UE:
+        "Art. 156 c. 8: riassegnazione RGS di rimborsi UE per spese di missione presso organismi dell'Unione europea."
+        return Art156Rule(comma=8, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c09" if op == C09_FEDERALISMO_FISCALE_DLGS56:
+        "Art. 156 c. 9: variazioni MEF per l'applicazione del D.Lgs. 56/2000 in materia di federalismo fiscale."
+        return Art156Rule(comma=9, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c10" if op == C10_ASILI_NIDO_BENESSERE:
+        "Art. 156 c. 10: riassegnazione RGS di contributi per asili nido e benessere del personale."
+        return Art156Rule(comma=10, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c11" if op == C11_INTERESSI_RIMBORSI_MUTUI:
+        "Art. 156 c. 11: variazioni compensative MEF (art. 30 c. 4 L. 196/2009) per interessi passivi e rimborso mutui a carico dello Stato."
+        return Art156Rule(comma=11, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c12" if op == C12_ENTI_LIQUIDAZIONE_COATTA:
+        "Art. 156 c. 12: riassegnazione RGS alle amministrazioni subentranti delle somme residue al 31 dicembre 2026 di enti vigilati in liquidazione coatta."
+        return Art156Rule(comma=12, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c13" if op == C13_MASAF_CAP2295_IPPICA:
+        "Art. 156 c. 13: somme cap. 2295 MASAF (monte premi corse ippiche) determinano la quota giochi pubblici nelle more del decreto L. 311/2004."
+        return Art156Rule(comma=13, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=False)
+
+    rule "art156.c14" if op == C14_RIDUZIONE_BENI_SERVIZI:
+        "Art. 156 c. 14: variazioni MEF per riduzione stanziamenti beni e servizi ai sensi art. 2 c. 222-quater L. 191/2009."
+        return Art156Rule(comma=14, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c15" if op == C15_FONDO_STRAORDINARIO_CAP3026:
+        "Art. 156 c. 15: riparto MEF del fondo cap. 3026 (L. 385/1978) su base DPCM, con anticipo del 50% delle risorse 2026 e pagamenti provvisori nei limiti 2026."
+        return Art156Rule(comma=15, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c16" if op == C16_SENTENZE_DEFINITIVE:
+        "Art. 156 c. 16: variazioni compensative MEF su proposta dei Ministri competenti, anche tra programmi diversi e in conto residui, per sentenze definitive."
+        return Art156Rule(comma=16, authority=MINISTRO_MEF, needs_minister_proposal=True, notify_parliament=False, notify_corte_conti=False, includes_residui=True, cross_ministry=False)
+
+    rule "art156.c17" if op == C17_CEDOLINO_POLIZIA_DIA:
+        "Art. 156 c. 17: riparto MEF su proposta Interno per trattamento accessorio Forze di polizia e DIA via cedolino unico, con limiti 2026 nelle more del decreto."
+        return Art156Rule(comma=17, authority=MINISTRO_MEF, needs_minister_proposal=True, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c18" if op == C18_CARABINIERI_EXTRAORGANICI:
+        "Art. 156 c. 18: riassegnazione RGS alla Difesa di competenze fisse e accessorie dei Carabinieri in forza extraorganica presso altre amministrazioni."
+        return Art156Rule(comma=18, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=False)
+
+    rule "art156.c19" if op == C19_SEZIONI_POLIZIA_GIUDIZIARIA:
+        "Art. 156 c. 19: variazioni compensative MEF su proposta Interno per manutenzione dotazioni delle sezioni di polizia giudiziaria."
+        return Art156Rule(comma=19, authority=MINISTRO_MEF, needs_minister_proposal=True, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c20" if op == C20_EFFICIENZA_ENERGETICA_DLGS102:
+        "Art. 156 c. 20: variazioni compensative MEF su proposta MASE (incl. residui) tra MASE, MEF, Difesa e MIT per efficienza energetica D.Lgs. 102/2014."
+        return Art156Rule(comma=20, authority=MINISTRO_MEF, needs_minister_proposal=True, notify_parliament=False, notify_corte_conti=False, includes_residui=True, cross_ministry=True)
+
+    rule "art156.c21" if op == C21_CONCILIAZIONE_VITA_LAVORO:
+        "Art. 156 c. 21: riassegnazione RGS di contributi per la conciliazione dei tempi di vita e lavoro nella PA (art. 14 L. 124/2015)."
+        return Art156Rule(comma=21, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c22" if op == C22_CONTO_SOSPESO:
+        "Art. 156 c. 22: riparto MEF del Fondo da assegnare per la sistemazione contabile delle partite iscritte al conto sospeso."
+        return Art156Rule(comma=22, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c23" if op == C23_DONAZIONI_PRIVATI:
+        "Art. 156 c. 23: riassegnazione RGS di donazioni private in favore di amministrazioni statali purché puntualmente individuate."
+        return Art156Rule(comma=23, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c24" if op == C24_BANCHE_INTERNAZIONALI_PARTECIPATE:
+        "Art. 156 c. 24: variazioni compensative MEF tra partecipazioni a banche/organismi internazionali e interventi diretti in società partecipate dal MEF."
+        return Art156Rule(comma=24, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=False)
+
+    rule "art156.c25" if op == C25_PROGRAMMI_SPAZIALI:
+        "Art. 156 c. 25: riassegnazione RGS di somme versate dalla PCM per programmi spaziali nazionali e internazionali (L. 160/2019 c. 253)."
+        return Art156Rule(comma=25, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c26" if op == C26_INCENTIVI_FUNZIONI_TECNICHE:
+        "Art. 156 c. 26: riassegnazione RGS su proposta dell'amministrazione competente degli incentivi funzioni tecniche (art. 113 D.Lgs. 50/2016 e art. 45 D.Lgs. 36/2023), fermo il regolamento di ripartizione."
+        return Art156Rule(comma=26, authority=RAGIONIERE_GENERALE, needs_minister_proposal=True, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c27" if op == C27_LEGGI_GU_ANTICIPAZIONI_TESORERIA:
+        "Art. 156 c. 27: variazioni MEF (incl. residui) in attuazione di provvedimenti legislativi pubblicati in GU nel 2027, con ricorso ad anticipazioni di tesoreria."
+        return Art156Rule(comma=27, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=True, cross_ministry=True)
+
+    rule "art156.c28" if op == C28_CONVENZIONI_RIMBORSI_SALDI:
+        "Art. 156 c. 28: variazioni compensative MEF tra stati di previsione (incl. residui e cassa) per rimborsi da convenzioni tra PA, nel rispetto dei saldi."
+        return Art156Rule(comma=28, authority=MINISTRO_MEF, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=True, cross_ministry=True)
+
+    rule "art156.c29" if op == C29_PIATTAFORMA_NOTIFICHE_SEND:
+        "Art. 156 c. 29: riassegnazione RGS di somme relative a spese di notificazione tramite la piattaforma di cui all'art. 26 DL 76/2020."
+        return Art156Rule(comma=29, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+    rule "art156.c30" if op == C30_CONVENZIONI_COLLABORAZIONI:
+        "Art. 156 c. 30: riassegnazione RGS per l'anno 2027 di somme versate all'entrata in attuazione di convenzioni, accordi, contributi, rimborsi e finanziamenti."
+        return Art156Rule(comma=30, authority=RAGIONIERE_GENERALE, needs_minister_proposal=False, notify_parliament=False, notify_corte_conti=False, includes_residui=False, cross_ministry=True)
+
+
+# ---------------------------------------------------------------------------
+# Dedicated executable rules for conditional / quantitative commi of Art. 156
+# ---------------------------------------------------------------------------
+
+ART156_C15_ADVANCE_RATE = 50%
+
+
+def art156_c5_residui_preserved(is_incentive_or_exec_fund: Bool, unspent_at_year_end: Money) -> Money:
+    """Art. 156 c. 5: unused incentive funds (civil, military, VVF, police) and
+    executive accessory pay funds are conserved in conto dei residui.
+    """
+    assume unspent_at_year_end >= €0
+
+    rule "art156.c5.conserved" if is_incentive_or_exec_fund:
+        "Le risorse relative ai fondi destinati all'incentivazione del personale e al trattamento accessorio dirigenziale, non utilizzate alla chiusura dell'esercizio, sono conservate nel conto dei residui."
+        return unspent_at_year_end
+
+    rule "art156.c5.not_covered" else:
+        "Fondi non rientranti nell'ambito dell'articolo 156, comma 5."
+        return €0
+
+
+def art156_c12_liquidated_reassignment(
+    year: Int,
+    residual_at_2026_12_31: Money,
+    paid_by_departed_liquidator: Bool,
+    admin_succeeds: Bool,
+) -> Money:
+    """Art. 156 c. 12: RGS reassigns residual sums as of 31 Dec 2026 of
+    compulsorily liquidated state-supervised entities to the succeeding ministry.
+    """
+    assume residual_at_2026_12_31 >= €0
+
+    rule "art156.c12.eligible" if year == 2027 and paid_by_departed_liquidator and admin_succeeds:
+        "Il RGS è autorizzato a riassegnare per il 2027 alle amministrazioni subentranti le somme residuali al 31 dicembre 2026 versate dai commissari liquidatori cessati dall'incarico."
+        return residual_at_2026_12_31
+
+    rule "art156.c12.ineligible" else:
+        "Requisiti dell'articolo 156, comma 12 non soddisfatti."
+        return €0
+
+
+def art156_c13_ippica_quota(
+    decree_l311_adopted: Bool,
+    ch2295_allocation: Money,
+    decree_quota: Money,
+) -> Money:
+    """Art. 156 c. 13: MASAF ch. 2295 allocation constitutes the statutory
+    gaming-revenue share for horse-racing prizes pending the art. 1 c. 281
+    L. 311/2004 decree.
+    """
+    assume ch2295_allocation >= €0 and decree_quota >= €0
+
+    rule "art156.c13.decree_in_force" if decree_l311_adopted:
+        "Quota determinata dal decreto di cui all'articolo 1, comma 281, della legge 30 dicembre 2004, n. 311."
+        return decree_quota
+
+    rule "art156.c13.fallback" else:
+        "In caso di mancata adozione o nelle more del decreto, le somme stanziate sul capitolo 2295 del MASAF costituiscono determinazione della quota parte."
+        return ch2295_allocation
+
+
+def art156_c15_advance_share(authorized_2026: Money) -> Money:
+    """Art. 156 c. 15: timely-payment advance share already inscribed in
+    ministry chapters equals 50% of total resources authorized for 2026.
+    """
+    assume authorized_2026 >= €0
+
+    rule "art156.c15.fifty_pct" if True:
+        "Risorse finanziarie già iscritte nei pertinenti capitoli ammontanti al 50 per cento delle risorse complessivamente autorizzate per le medesime finalità nell'anno 2026."
+        return ART156_C15_ADVANCE_RATE * authorized_2026
+
+
+def art156_c15_overtime_cap_2027(
+    dpcm_2027_adopted: Bool,
+    dpcm_2026_limit: Money,
+    dpcm_2027_limit: Money,
+) -> Money:
+    """Art. 156 c. 15, last sentence: pending the 2027 DPCM, overtime pay from
+    ch. 3026 (L. 385/1978) may be disbursed within the 2026 DPCM limits.
+    """
+    assume dpcm_2026_limit >= €0 and dpcm_2027_limit >= €0
+
+    rule "art156.c15.adopted" if dpcm_2027_adopted:
+        "Assegnazioni disposte con l'apposito decreto del Presidente del Consiglio dei ministri per l'anno 2027."
+        return dpcm_2027_limit
+
+    rule "art156.c15.interim" else:
+        "È autorizzata l'erogazione dei compensi nelle more del perfezionamento del DPCM e nei limiti ivi stabiliti per l'anno 2026."
+        return dpcm_2026_limit
+
+
+def art156_c17_police_overtime_cap_2027(
+    decree_2027_adopted: Bool,
+    cap_2026: Money,
+    cap_2027: Money,
+) -> Money:
+    """Art. 156 c. 17: pending the 2027 art. 43 c. 13 L. 121/1981 decree, police
+    overtime pay is authorized within the 2026 decree limits.
+    """
+    assume cap_2026 >= €0 and cap_2027 >= €0
+
+    rule "art156.c17.adopted" if decree_2027_adopted:
+        "Limiti del decreto del Ministro dell'interno per l'anno 2027 ai sensi dell'articolo 43, tredicesimo comma, della legge n. 121 del 1981."
+        return cap_2027
+
+    rule "art156.c17.interim" else:
+        "Nelle more del perfezionamento del decreto è autorizzata l'erogazione dei compensi per lavoro straordinario ai corpi di polizia nei limiti stabiliti per l'anno 2026."
+        return cap_2026
+
+
+def art156_c23_private_donation_reassignment(
+    year: Int,
+    donation_amount: Money,
+    recipient_specifically_identified: Bool,
+) -> Money:
+    """Art. 156 c. 23: RGS may reassign private donations to State
+    administrations ONLY when the beneficiary administration is specifically
+    identified ("puntualmente individuate").
+    """
+    assume donation_amount >= €0
+
+    rule "art156.c23.earmarked" if year == 2027 and recipient_specifically_identified:
+        "Le somme affluite all'entrata per donazioni di privati in favore di amministrazioni statali, qualora puntualmente individuate, possono essere riassegnate con decreti RGS."
+        return donation_amount
+
+    rule "art156.c23.not_earmarked" else:
+        "Donazione non puntualmente individuata o fuori dall'esercizio 2027: non riassegnabile ai sensi dell'articolo 156, comma 23."
+        return €0
+
+
+def art156_c26_technical_incentives_reassignment(
+    year: Int,
+    amount: Money,
+    has_admin_proposal: Bool,
+    has_distribution_regulation: Bool,
+) -> Money:
+    """Art. 156 c. 26: RGS reassignment of public-procurement technical-function
+    incentives (art. 113 D.Lgs. 50/2016 and art. 45 D.Lgs. 36/2023) requires
+    both the ministry's proposal and an adopted distribution regulation.
+    """
+    assume amount >= €0
+
+    rule "art156.c26.allowed" if year == 2027 and has_admin_proposal and has_distribution_regulation:
+        "Il RGS è autorizzato a riassegnare su proposta dell'amministrazione competente le risorse per incentivi alle funzioni tecniche, ferma l'adozione del regolamento di ripartizione."
+        return amount
+
+    rule "art156.c26.denied" else:
+        "Riassegnazione preclusa senza proposta dell'amministrazione competente o senza regolamento di ripartizione."
+        return €0
+
+
+def art156_c27_treasury_advance_allowed(
+    year: Int,
+    gu_publication_year: Int,
+    immediate_execution_needed: Bool,
+) -> Bool:
+    """Art. 156 c. 27: MEF may resort to Treasury advances (anticipazioni di
+    tesoreria) when needed for immediate execution of laws published in the
+    Gazzetta Ufficiale during 2027 (regularized by subsequent payment orders).
+    """
+    rule "art156.c27.allowed" if year == 2027 and gu_publication_year == 2027 and immediate_execution_needed:
+        "Ai fini dell'immediata attuazione dei provvedimenti legislativi pubblicati nella Gazzetta Ufficiale nel 2027, il MEF, ove necessario, può disporre il ricorso ad anticipazioni di tesoreria."
+        return True
+
+    rule "art156.c27.denied" else:
+        "Ricorso ad anticipazioni di tesoreria non autorizzato ai sensi dell'articolo 156, comma 27."
+        return False
+
+
+def art156_c28_interadmin_variation_allowed(
+    year: Int,
+    is_agreement_reimbursement: Bool,
+    preserves_fiscal_balance: Bool,
+) -> Bool:
+    """Art. 156 c. 28: inter-ministry compensatory variations (including residui
+    and cassa) for convention/agreement reimbursements strictly require
+    preservation of public-finance balances.
+    """
+    rule "art156.c28.allowed" if year == 2027 and is_agreement_reimbursement and preserves_fiscal_balance:
+        "Con decreto MEF possono essere apportate, per il 2027, nel rispetto dell'equilibrio dei saldi di finanza pubblica, variazioni compensative tra stati di previsione per somme oggetto di rimborso da convenzioni."
+        return True
+
+    rule "art156.c28.denied" else:
+        "Variazione non consentita: non rispetta l'equilibrio dei saldi o non riguarda rimborsi da convenzioni nel 2027."
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 157 (Entrata in vigore) + Art. 67 c. 2 exception
+# ---------------------------------------------------------------------------
+
+GENERAL_ENTRY_INTO_FORCE = date(2027, 1, 1)
+
+
+def entry_into_force_date(is_art67_c1: Bool, gu_publication_date: Date) -> Date:
+    """Art. 157 c. 1 & Art. 67 c. 2: A.C. 3174-bis enters into force on
+    1 January 2027, except Art. 67 c. 1 (non-contractualized public personnel
+    pay adjustment), which enters into force on the day of publication in the
+    Gazzetta Ufficiale.
+    """
+    rule "art157.c1.art67_exception" if is_art67_c1:
+        "Art. 67, comma 2 (richiamato dall'art. 157, comma 1): La disposizione di cui al comma 1 entra in vigore il giorno stesso della pubblicazione della presente legge nella Gazzetta Ufficiale."
+        return gu_publication_date
+
+    rule "art157.c1.general" else:
+        "Art. 157, comma 1: La presente legge, salvo quanto previsto dall'articolo 67, comma 2, entra in vigore il 1° gennaio 2027."
+        return GENERAL_ENTRY_INTO_FORCE
+
+
+def is_in_force_on(is_art67_c1: Bool, gu_publication_date: Date, on_date: Date) -> Bool:
+    """Whether a provision of A.C. 3174-bis is in force on `on_date`."""
+    effective = entry_into_force_date(is_art67_c1, gu_publication_date)
+
+    rule "art157.in_force" if on_date >= effective:
+        "Disposizione vigente dalla data di entrata in vigore stabilita dagli articoli 157, comma 1, e 67, comma 2."
+        return True
+
+    rule "art157.not_yet" else:
+        "Disposizione non ancora entrata in vigore alla data considerata."
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Z3 verified properties
+# ---------------------------------------------------------------------------
+
+test art156_commas_in_range(op: Art156Comma):
+    r = art156_rule(op)
+    assert 1 <= r.comma <= 30, "All 30 commi of Art. 156 are uniquely indexed 1..30"
+    assert r.authority == MINISTRO_MEF or r.authority == RAGIONIERE_GENERALE, "Every Art. 156 decree is issued by MEF or RGS"
+
+
+test art156_c23_blocks_unidentified_donations(year: Int, amount: Money):
+    assume amount >= €0
+    assert art156_c23_private_donation_reassignment(year, amount, False) == €0, "Unidentified private donations cannot be reassigned"
+
+
+test art156_c26_requires_regulation(year: Int, amount: Money, has_proposal: Bool):
+    assume amount >= €0
+    assert art156_c26_technical_incentives_reassignment(year, amount, has_proposal, False) == €0, "Missing distribution regulation blocks technical-incentive reassignment"
+
+
+test art156_c28_requires_fiscal_balance(year: Int, is_reimb: Bool):
+    assert not art156_c28_interadmin_variation_allowed(year, is_reimb, False), "Fiscal-balance neutrality is mandatory under Art. 156 c. 28"
+
+
+test art156_c15_advance_is_half(auth26: Money):
+    assume auth26 >= €0
+    assert art156_c15_advance_share(auth26) * 2 == auth26, "Advance share in ministry chapters is exactly 50% of 2026 authorization"
+
+
+test art67_enters_earlier_when_published_in_2026(gu_pub: Date):
+    assume gu_pub < date(2027, 1, 1)
+    assert entry_into_force_date(True, gu_pub) < entry_into_force_date(False, gu_pub), "Pre-2027 GU publication makes Art. 67 c. 1 take effect strictly before 1 January 2027"
+    assert is_in_force_on(True, gu_pub, gu_pub) and not is_in_force_on(False, gu_pub, gu_pub), "On a 2026 publication day, Art. 67 c. 1 is in force while the rest of the Act is not"
+
+
+@expect("check-failed", "If A.C. 3174-bis were published in the Gazzetta Ufficiale after 1 January 2027 (e.g. under esercizio provvisorio), Art. 67 c. 2 ties Art. 67 c. 1 to the publication date while Art. 157 c. 1 fixes 1 January 2027 literally, making Art. 67 c. 1 enter into force later than the statutory general date.")
+test art67_always_enters_on_or_before_general_date(gu_pub: Date):
+    assert entry_into_force_date(True, gu_pub) <= entry_into_force_date(False, gu_pub), "Art. 67 c. 2 only precedes 1 Jan 2027 if published by 1 Jan 2027"

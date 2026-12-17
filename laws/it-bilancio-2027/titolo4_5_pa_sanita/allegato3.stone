@@ -1,0 +1,173 @@
+"""A.C. 3174-bis (Legge di bilancio 2027), Allegato 3 (Articolo 69, comma 4).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026), Tomo I PDF, printed page 251 (Allegato 3 —
+Articolo 69, comma 4).
+
+Scope:
+- All 21 regional and autonomous-province gross ceilings for 2027 SSN additional
+  services (prestazioni aggiuntive) aimed at cutting waiting lists:
+  - Column 1: dirigenti medici (printed TOTALE €213,000,000; 71% of €300M).
+  - Column 2: personale sanitario del comparto sanita' (printed TOTALE €87,000,000;
+    29% of €300M).
+  - National aggregate under Art. 69 c. 4: €300,000,000.
+- All 21 regions and autonomous provinces (including Valle d'Aosta, Friuli Venezia Giulia,
+  PA Bolzano, PA Trento, Sicilia, Sardegna) access the funding in derogation of special-
+  autonomy co-financing rules (Art. 69 c. 4, second sentence).
+
+Numeric verification finding (exact to the euro, zero rounding tolerance):
+- Column 1 (dirigenti medici): the 21 regional ceilings sum to €213,000,000 — exact match
+  to the printed TOTALE and Art. 69 c. 4 (€0 difference).
+- Column 2 (personale sanitario comparto): the 21 regional ceilings sum to €86,999,999 —
+  €1 BELOW the printed TOTALE and Art. 69 c. 4 ceiling of €87,000,000!
+- Combined total across all 21 regions: €299,999,999 — €1 BELOW the €300,000,000 national
+  ceiling stated in Art. 69 c. 4 (compare L. 199/2025 Annex III, which was off by -€1 in
+  both columns, i.e., -€2 combined).
+- Every regional row allocates 71% to dirigenti medici and 29% to comparto staff within
+  ±€1 of whole-euro rounding.
+"""
+
+
+class RegionId(Enum):
+    PIEMONTE
+    VALLE_DAOSTA
+    LOMBARDIA
+    PA_BOLZANO
+    PA_TRENTO
+    VENETO
+    FRIULI_VENEZIA_GIULIA
+    LIGURIA
+    EMILIA_ROMAGNA
+    TOSCANA
+    UMBRIA
+    MARCHE
+    LAZIO
+    ABRUZZO
+    MOLISE
+    CAMPANIA
+    PUGLIA
+    BASILICATA
+    CALABRIA
+    SICILIA
+    SARDEGNA
+
+
+class RegionalOvertimeCap:
+    region: RegionId
+    name: Text
+    doctors: Money
+    staff: Money
+
+
+# A.C. 3174-bis, Allegato 3 (Art. 69, c. 4), Tomo I PDF p. 251.
+ALLEGATO_3 = [
+    RegionalOvertimeCap(region=RegionId.PIEMONTE, name="PIEMONTE", doctors=€15_590_492, staff=€6_367_948),
+    RegionalOvertimeCap(region=RegionId.VALLE_DAOSTA, name="VALLE D'AOSTA", doctors=€445_555, staff=€181_987),
+    RegionalOvertimeCap(region=RegionId.LOMBARDIA, name="LOMBARDIA", doctors=€35_862_513, staff=€14_648_069),
+    RegionalOvertimeCap(region=RegionId.PA_BOLZANO, name="PA BOLZANO", doctors=€1_874_610, staff=€765_686),
+    RegionalOvertimeCap(region=RegionId.PA_TRENTO, name="PA TRENTO", doctors=€1_946_505, staff=€795_051),
+    RegionalOvertimeCap(region=RegionId.VENETO, name="VENETO", doctors=€17_501_343, staff=€7_148_436),
+    RegionalOvertimeCap(region=RegionId.FRIULI_VENEZIA_GIULIA, name="FRIULI VENEZIA GIULIA", doctors=€4_394_815, staff=€1_795_065),
+    RegionalOvertimeCap(region=RegionId.LIGURIA, name="LIGURIA", doctors=€5_629_454, staff=€2_299_354),
+    RegionalOvertimeCap(region=RegionId.EMILIA_ROMAGNA, name="EMILIA-ROMAGNA", doctors=€16_092_336, staff=€6_572_926),
+    RegionalOvertimeCap(region=RegionId.TOSCANA, name="TOSCANA", doctors=€13_395_660, staff=€5_471_467),
+    RegionalOvertimeCap(region=RegionId.UMBRIA, name="UMBRIA", doctors=€3_132_011, staff=€1_279_272),
+    RegionalOvertimeCap(region=RegionId.MARCHE, name="MARCHE", doctors=€5_417_971, staff=€2_212_974),
+    RegionalOvertimeCap(region=RegionId.LAZIO, name="LAZIO", doctors=€20_505_538, staff=€8_375_501),
+    RegionalOvertimeCap(region=RegionId.ABRUZZO, name="ABRUZZO", doctors=€4_628_644, staff=€1_890_573),
+    RegionalOvertimeCap(region=RegionId.MOLISE, name="MOLISE", doctors=€1_065_627, staff=€435_256),
+    RegionalOvertimeCap(region=RegionId.CAMPANIA, name="CAMPANIA", doctors=€19_799_714, staff=€8_087_207),
+    RegionalOvertimeCap(region=RegionId.PUGLIA, name="PUGLIA", doctors=€14_084_714, staff=€5_752_911),
+    RegionalOvertimeCap(region=RegionId.BASILICATA, name="BASILICATA", doctors=€1_941_737, staff=€793_104),
+    RegionalOvertimeCap(region=RegionId.CALABRIA, name="CALABRIA", doctors=€6_652_678, staff=€2_717_291),
+    RegionalOvertimeCap(region=RegionId.SICILIA, name="SICILIA", doctors=€17_234_956, staff=€7_039_630),
+    RegionalOvertimeCap(region=RegionId.SARDEGNA, name="SARDEGNA", doctors=€5_803_127, staff=€2_370_291),
+]
+
+ART69_C4_DOCTORS_PRINTED_TOTAL = €213_000_000
+ART69_C4_STAFF_PRINTED_TOTAL = €87_000_000
+ART69_C4_NATIONAL_TOTAL = €300_000_000
+
+
+def allegato3_doctors_sum() -> Money:
+    """Exact sum of the 21 regional ceilings for dirigenti medici."""
+    return sum(r.doctors for r in ALLEGATO_3)
+
+
+def allegato3_staff_sum() -> Money:
+    """Exact sum of the 21 regional ceilings for personale sanitario del comparto."""
+    return sum(r.staff for r in ALLEGATO_3)
+
+
+def allegato3_combined_sum() -> Money:
+    """Combined sum of all 21 regional ceilings in Allegato 3."""
+    return allegato3_doctors_sum() + allegato3_staff_sum()
+
+
+def regional_doctors_cap(region: RegionId) -> Money:
+    """2027 gross ceiling for dirigenti medici prestazioni aggiuntive by region/PA."""
+    for row in ALLEGATO_3:
+        rule row.name if region == row.region:
+            "Allegato 3 (Articolo 69, comma 4): Quota per prestazioni aggiuntive dirigenti medici"
+            return row.doctors
+
+
+def regional_staff_cap(region: RegionId) -> Money:
+    """2027 gross ceiling for personale sanitario comparto prestazioni aggiuntive by region/PA."""
+    for row in ALLEGATO_3:
+        rule row.name if region == row.region:
+            "Allegato 3 (Articolo 69, comma 4): Quota per prestazioni aggiuntive personale sanitario comparto"
+            return row.staff
+
+
+def regional_total_cap(region: RegionId) -> Money:
+    """Combined 2027 prestazioni aggiuntive gross ceiling for a region or autonomous province."""
+    return regional_doctors_cap(region) + regional_staff_cap(region)
+
+
+def special_autonomy_co_financing_waived(region: RegionId) -> Bool:
+    """Art. 69, c. 4, second sentence: all 21 regions and autonomous provinces access the
+    €300M financing in derogation of special-autonomy co-financing rules.
+    """
+    rule "A.C. 3174-bis, art. 69, c. 4 (deroga autonomie speciali)":
+        "Al predetto finanziamento accedono tutte le regioni e le province autonome di Trento e di Bolzano, in deroga alle disposizioni legislative che stabiliscono per le autonomie speciali il concorso regionale e provinciale al finanziamento sanitario corrente"
+        return True
+
+
+# =============================================================================
+# Module-level exact arithmetic assertions & Z3 properties
+# =============================================================================
+
+assert len(ALLEGATO_3) == 21, "Allegato 3 must contain all 21 regions and autonomous provinces"
+assert ART69_C4_DOCTORS_PRINTED_TOTAL + ART69_C4_STAFF_PRINTED_TOTAL == ART69_C4_NATIONAL_TOTAL, "Art. 69 c. 4: €213M + €87M = €300M"
+assert allegato3_doctors_sum() == ART69_C4_DOCTORS_PRINTED_TOTAL, "Allegato 3: dirigenti medici column matches €213,000,000 exactly"
+assert ART69_C4_STAFF_PRINTED_TOTAL - allegato3_staff_sum() == €1, "Allegato 3: comparto column sums to €86,999,999 (€1 short of €87,000,000)"
+assert ART69_C4_NATIONAL_TOTAL - allegato3_combined_sum() == €1, "Allegato 3: combined sum is €299,999,999 (€1 short of €300,000,000)"
+assert all(
+    r.doctors * 29 - r.staff * 71 >= -€100 and r.doctors * 29 - r.staff * 71 <= €100
+    for r in ALLEGATO_3
+), "Every regional row follows the 71%/29% national split within €1 rounding"
+
+
+test allegato3_doctors_column_matches_printed_total():
+    """Column 1 (dirigenti medici) sums exactly to the printed TOTALE €213,000,000."""
+    assert allegato3_doctors_sum() == ART69_C4_DOCTORS_PRINTED_TOTAL
+
+
+@expect("check-failed", "Allegato 3 (Art. 69 c. 4): the 21 regional ceilings for personale sanitario comparto sum to €86,999,999, which is €1 below the printed TOTALE and Art. 69 c. 4 cap of €87,000,000 (whole-euro rounding shortfall).")
+test allegato3_staff_column_matches_printed_total():
+    """Column 2 (personale sanitario comparto) vs printed TOTALE €87,000,000."""
+    assert allegato3_staff_sum() == ART69_C4_STAFF_PRINTED_TOTAL
+
+
+@expect("check-failed", "Allegato 3 (Art. 69 c. 4): combined 21-region ceilings sum to €299,999,999 (€213,000,000 doctors + €86,999,999 comparto), €1 below the €300,000,000 national ceiling.")
+test allegato3_combined_matches_art69_c4_total():
+    """Combined Allegato 3 regional ceilings vs Art. 69 c. 4 national cap €300,000,000."""
+    assert allegato3_combined_sum() == ART69_C4_NATIONAL_TOTAL
+
+
+test allegato3_every_region_strictly_positive_and_doctors_gt_staff(region: RegionId):
+    """Every region/PA receives strictly positive ceilings with doctors > staff (71% vs 29%)."""
+    d = regional_doctors_cap(region)
+    s = regional_staff_cap(region)
+    assert d > s > €0

@@ -1,0 +1,152 @@
+"""Draft-pack overlay of `std.law.it.sanita.ssn` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.sanita.ssn import (
+    FRONTALIERO_MONTHLY_CAP,
+    FrontalieroCase,
+    FrontalieroCategory,
+    frontaliero_monthly_floor,
+    pharma_convenzionata_ceiling,
+)
+
+def residential_addiction_quota(year: Int) -> Money:
+    """L. 207/2024 art. 1 c. 365: earmarked SSN quota for out-of-region residential addiction care."""
+    assume year >= 2025
+    rule "L. 207/2024, art. 1, c. 365":
+        "una quota del fabbisogno sanitario nazionale standard cui concorre lo Stato, pari a 15 milioni di euro annui a decorrere dall'anno 2025, e' vincolata alla remunerazione delle citate prestazioni"
+        return €15_000_000
+
+
+def anti_drug_fund_l213_2023(year: Int) -> Money:
+    """L. 213/2023 art. 1 c. 186: Fondo nazionale di intervento per la lotta alla droga."""
+    assume year >= 2024
+    rule "L. 213/2023, art. 1, c. 186 (2024-2026)" if year <= 2026:
+        "e' istituito [...] il Fondo nazionale di intervento per la lotta alla droga con una dotazione di 5 milioni di euro per ciascuno degli anni 2024, 2025 e 2026"
+        return €5_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 213/2023, art. 1, c. 186 (post-2026)" else:
+        "dotazione esaurita oltre il triennio 2024-2026 in assenza di rifinanziamento"
+        return €0
+
+
+def frontaliero_monthly_cap(year: Int, category: FrontalieroCategory) -> Money:
+    """L. 213/2023 art. 1 c. 238: monthly cap of €200 per month worked for all c. 237 categories."""
+    assume year >= 2024
+    rule "L. 213/2023, art. 1, c. 238 (massimo)":
+        "con un minimo di 30 euro ed un massimo di 200 euro per ogni mese lavorato"
+        return FRONTALIERO_MONTHLY_CAP
+
+
+def frontaliero_monthly_contribution(c: FrontalieroCase) -> Money:
+    """L. 213/2023 art. 1 cc. 237-238: base monthly contribution before omission doubling."""
+    raw = c.regional_rate * c.monthly_net_salary
+    floor = frontaliero_monthly_floor(c.year, c.category)
+    cap = frontaliero_monthly_cap(c.year, c.category)
+    rule "L. 213/2023, art. 1, c. 238 (contributo mensile)":
+        "la quota di compartecipazione familiare, compresa fra un valore minimo del 3 per cento e un valore massimo del 6 per cento [...] con un minimo di 30 euro ed un massimo di 200 euro per ogni mese lavorato"
+        return min(max(raw, floor), cap)
+
+
+def frontaliero_annual_due(c: FrontalieroCase) -> Money:
+    """L. 213/2023 art. 1 c. 238: annual contribution, doubled on omitted payment or notice."""
+    base_annual = frontaliero_monthly_contribution(c) * c.months_worked
+    rule "L. 213/2023, art. 1, c. 238 (ordinario)" if not c.omitted_payment_or_notice:
+        "da applicare, a decorrere dall'anno 2024, al salario netto percepito in Svizzera"
+        return base_annual
+    rule "L. 213/2023, art. 1, c. 238 (omesso pagamento o comunicazione)" if c.omitted_payment_or_notice:
+        "raddoppiabili in caso di omesso pagamento o comunicazione"
+        return base_annual * 2
+
+
+def pharma_direct_purchase_ceiling(year: Int) -> Percent:
+    """Direct-purchase pharmaceutical ceiling (% of SSN funding):
+    L. 232/2016 c. 398 (6.89%), L. 213/2023 c. 223 (8.50%), L. 199/2025 c. 386 (+0.30% -> 8.80%).
+    """
+    assume year >= 2017
+    rule "L. 232/2016, art. 1, c. 398" if year <= 2023:
+        "il tetto della spesa farmaceutica ospedaliera [...] e' rideterminato nella misura del 6,89 per cento"
+        return 6.89%
+    rule "L. 213/2023, art. 1, c. 223" if 2024 <= year <= 2025:
+        "il tetto della spesa farmaceutica per acquisti diretti di cui all'articolo 1, comma 398, della legge 11 dicembre 2016, n. 232, e' rideterminato [...] nella misura dell'8,5 per cento a decorrere dall'anno 2024"
+        return 8.50%
+    rule "L. 199/2025, art. 1, c. 386 (acquisti diretti)" if year >= 2026:
+        "A decorrere dall'anno 2026, il tetto della spesa farmaceutica per acquisti diretti di cui all'articolo 1, comma 398, della legge 11 dicembre 2016, n. 232, e' incrementato, rispetto a quanto previsto dall'articolo 1, comma 223, della legge 30 dicembre 2023, n. 213, dello 0,30 per cento"
+        return 8.80%
+
+
+def pharma_total_ceiling(year: Int) -> Percent:
+    """Combined direct-purchase + convenzionata pharmaceutical spending ceiling."""
+    assume year >= 2017
+    return pharma_direct_purchase_ceiling(year) + pharma_convenzionata_ceiling(year)
+
+
+def innovative_drugs_conditional_cap(year: Int) -> Money:
+    """L. 207/2024 art. 1 c. 288 (€300M disjoint slice in 2025), proportionally cut by
+    L. 199/2025 art. 1 c. 388 (-€35M -> €265M/yr from 2026).
+    """
+    assume year >= 2025
+    rule "L. 207/2024, art. 1, c. 288 (2025)" if year == 2025:
+        "i medicinali con requisito di innovativita' condizionata vigente accedono al Fondo di cui al comma 283, per un importo comunque non superiore a 300 milioni di euro annui"
+        return €300_000_000
+    rule "L. 199/2025, art. 1, c. 388 (c. 288)" if year >= 2026:
+        "La riduzione si applica proporzionalmente sugli importi indicati all'articolo 1, commi 288 e 290, della legge 30 dicembre 2024, n. 207"
+        return €265_000_000
+
+
+def innovative_drugs_general_cap(year: Int) -> Money:
+    """L. 207/2024 art. 1 c. 290 (€900M disjoint slice in 2025), proportionally cut by
+    L. 199/2025 art. 1 c. 388 (-€105M -> €795M/yr from 2026).
+    """
+    assume year >= 2025
+    rule "L. 207/2024, art. 1, c. 290 (2025)" if year == 2025:
+        "Per effetto di quanto disposto dai commi 288 e 289, a decorrere dal 1° gennaio 2025 i farmaci innovativi accedono al Fondo di cui al comma 283 per un importo non superiore a 900 milioni di euro annui"
+        return €900_000_000
+    rule "L. 199/2025, art. 1, c. 388 (c. 290)" if year >= 2026:
+        "La riduzione si applica proporzionalmente sugli importi indicati all'articolo 1, commi 288 e 290, della legge 30 dicembre 2024, n. 207"
+        return €795_000_000
+
+
+def medical_device_national_ceiling(year: Int) -> Percent:
+    """D.L. 78/2015 art. 9-ter c. 1 lett. b): 4.4% national spending ceiling."""
+    assume year >= 2015
+    rule "D.L. 78/2015, art. 9-ter, c. 1, lett. b":
+        "fermo restando il tetto di spesa nazionale fissato al 4,4 per cento"
+        return 4.4%
+
+
+def private_accredited_cap_factor(year: Int) -> Percent:
+    """Spending cap on accredited private providers as % of 2011 actual expenditure:
+    - D.L. 95/2012 art. 15 c. 14: 99.5% (2012), 99.0% (2013), 98.0% (2014-2023)
+    - L. 213/2023 art. 1 c. 233: 101.0% (2024), 103.0% (2025), 104.0% (2026+)
+    - L. 207/2024 art. 1 c. 277: +0.5 pp (2025 -> 103.5%), +1.0 pp (2026+ -> 105.0%)
+    - L. 207/2024 art. 1 c. 279: +0.5 pp (2026+ -> 105.5%)
+    - L. 199/2025 art. 1 c. 400: +1.0 pp (2026+ -> 106.5%)
+    """
+    assume year >= 2012
+    rule "D.L. 95/2012, art. 15, c. 14 (2012)" if year == 2012:
+        "ridurre la spesa complessiva annua, rispetto alla spesa consuntivata per l'anno 2011, dello 0,5 per cento per l'anno 2012"
+        return 99.5%
+    rule "D.L. 95/2012, art. 15, c. 14 (2013)" if year == 2013:
+        "dell'1 per cento per l'anno 2013"
+        return 99%
+    rule "D.L. 95/2012, art. 15, c. 14 (2014-2023)" if 2014 <= year <= 2023:
+        "e del 2 per cento a decorrere dall'anno 2014"
+        return 98%
+    rule "L. 213/2023, art. 1, c. 233 (2024)" if year == 2024:
+        "nel valore della spesa consuntivata nell'anno 2011 incrementata di 1 punto percentuale per l'anno 2024"
+        return 101%
+    rule "L. 207/2024, art. 1, c. 277 (2025)" if year == 2025:
+        "incrementata [...] di 3 punti percentuali per l'anno 2025 [...] ulteriormente incrementato di 0,5 punti percentuali per l'anno 2025"
+        return 103.5%
+    rule "L. 199/2025, art. 1, c. 400 (2026+)" if year >= 2026:
+        "Il limite di spesa di cui all'articolo 1, comma 233, della legge 30 dicembre 2023, n. 213, come da ultimo rideterminato dall'articolo 1, commi 277 e 279, della legge 30 dicembre 2024, n. 207, e' ulteriormente incrementato di 1 punto percentuale a decorrere dall'anno 2026"
+        return 106.5%
+
+
+def private_accredited_spending_cap(year: Int, spending_2011: Money) -> Money:
+    """Maximum annual regional expenditure for private accredited providers."""
+    assume year >= 2012 and spending_2011 >= €0
+    return private_accredited_cap_factor(year) * spending_2011

@@ -1,0 +1,837 @@
+"""A.C. 3174-bis (Legge di bilancio 2027), Titolo V — Misure in materia di sanita' (Articoli 69–75).
+
+Official parliamentary text: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026, aggiornato al 16 dicembre 2026).
+
+Scope:
+- Art. 69: Refinancing of the National Health Service (SSN) standard need (+€2,365M in
+  2027, +€2,352M in 2028, +€2,399M/yr from 2029), acute DRG tariff updates (€500M/yr from
+  2027, preserving L. 207/2024 c. 300), Alzheimer/dementia care (€100M in 2027), waiting-
+  list overtime ceilings (€300M in 2027 -> Allegato 3: €213M doctors, €87M comparto),
+  separate Ministry of Health fund for meal/meal-voucher litigation for >6h shifts (€100M
+  in 2027, transfer by 31 Mar 2027), emergency-department indemnity increments (+€380M/yr
+  from 2027: €114M doctors, €266M comparto), free regional availability (€138M 2027, €236M
+  2028, €273M 2029), and explicit modeling of the **stralcio of Art. 69, c. 8** into
+  A.C. 3174-ter communicated to the Chamber on 4 November 2026 under Art. 120 c. 2 Reg. Camera.
+- Art. 70: Reforms cross-border workers' (frontalieri) SSN contribution (L. 213/2023 art. 1
+  c. 238 & DM Salute 14 Nov 2025 art. 1 c. 1): from 2027, replaces the 3%–6% salary-
+  proportional formula with a fixed regional monthly fee (€30–€150/month for c. 237
+  lett. a–b; max €50/month for c. 237 lett. c dependent family members) and introduces a
+  mandatory 100% administrative sanction on unpaid amounts only (removing omitted-notice
+  doubling).
+- Art. 71: Raises direct-purchase pharmaceutical ceiling by +0.2% from 2028 (8.80% ->
+  9.00%; total pharma ceiling 15.65% -> 15.85%); introduces up to €160M/yr payback
+  reduction for pharma companies with additional qualifying investments in Italy (applying
+  from 2027 AND retroactively to 2026 investments/payback under c. 7), capped per company
+  at its regional payback due, with MEF Compensation Fund (€160M/yr from 2027) and
+  statutory deadlines (31 Mar 2027 decree, 30 Sep MIMIT, 30 Nov MEF payout, 5 Dec notice).
+- Art. 72: Experimental 2027–2029 early access to innovative drugs for severe, disabling
+  diseases with no valid therapeutic alternatives and urgent treatment need, up to €70M/yr
+  from the Innovative Drugs Fund, funded by proportional cuts to L. 207/2024 art. 1 cc. 288
+  and 290; non-binding on AIFA CSE; 28 Feb 2027 decree; 30-day filing deadline after AIC;
+  suspension vs revocation grounds (10-month reimbursement window); mandatory free
+  therapeutic continuity up to 12 months on lett. a–b revocation; 110% of 12-month cost
+  AIFA penalty for continuity breach.
+- Art. 73: Raises medical-device national ceiling from 4.4% to 4.7% from 2027; €350M/yr
+  State contribution in 2028–2031 (€1,400M total) toward 2019–2023 supplier payback; sets
+  2019–2023 regional ceilings equal to the 4.4% national ceiling; 31 Mar 2027 ministerial
+  overrun decree and 31 May 2027 regional measures; supplier payment schedule on 30 Jul of
+  2027–2031 (2019 paid gross; 2020–2023 paid net of State contribution).
+- Art. 74: Raises private accredited provider spending cap (D.L. 95/2012 art. 15 c. 14) by
+  +3 percentage points from 2027 (106.5% -> 109.5% of 2011 expenditure): +2 pp for DM
+  12 May 2026 (hospital rehab/long-term care) and +1 pp for DM 7 Aug 2026 (outpatient
+  specialist & prosthetics).
+- Art. 75: Doubles L. 207/2024 art. 1 c. 365 residential addiction SSN quota (€15M -> €30M/yr
+  from 2027), extends L. 213/2023 art. 1 c. 186 anti-drug fund (€5M/yr from 2027), and
+  refinances L. 140/2026 art. 6 c. 1 fund (€20,563,750/yr from 2027).
+
+Legal drafting & analytical findings surfaced by formalization:
+1. **Art. 69, c. 8 stralcio**: removed by the President of the Chamber of Deputies under
+   Art. 120 c. 2 Regolamento della Camera on 4 November 2026 into A.C. 3174-ter; not part
+   of A.C. 3174-bis.
+2. **Art. 70, c. 1, lett. a) missing floor for lett. c) dependents**: sets a €30–€150 band
+   for lett. a) and b), then states "il limite massimo e' di 50 euro mensili" for lett. c)
+   without clarifying whether the €30 minimum also applies to dependent family members.
+3. **Art. 72, c. 1 Innovative Drugs Fund exact balance (false-alarm check)**: L. 234/2021
+   art. 1 c. 259 raised the Fund from €1,000M to €1,300M from 2024, split by L. 207/2024
+   art. 1 cc. 288–290 into three disjoint slices (€300M conditional + €100M reserve
+   antibiotics + €900M general = €1,300M), and L. 199/2025 art. 1 c. 388 cut €140M
+   proportionally across cc. 288 & 290 from 2026 (€265M + €100M + €795M = €1,160M).
+   Art. 72 c. 1 applies the same 1:3 proportional reduction for €70M/yr in 2027–2029
+   (-€17.5M -> €247.5M on c. 288; -€52.5M -> €742.5M on c. 290; €100M c. 289 untouched),
+   balancing exactly to €1,160M/yr (`€247.5M + €100M + €742.5M + €70M = €1,160M`).
+4. **Art. 73, cc. 2–3 vs c. 6(a) 2019 payback relief mismatch**: cc. 2–3 include year 2019
+   in the 2019–2023 scope and regional allocation weights of the €350M/yr (2028–2031) State
+   contribution, yet c. 6 lett. a) requires suppliers to pay 2019 by 30 July 2027 *without*
+   "al netto del contributo statale di cui al comma 2" (only lett. b–e for 2020–2023 net
+   the State contribution).
+"""
+
+from std.law.it.sanita.ssn import (
+    FrontalieroCategory,
+    ssn_cumulative_enacted_increment,
+    drg_acute_tariff_funding,
+    pronto_soccorso_indemnity_increment_l207,
+    innovative_drugs_fund_total,
+    innovative_drugs_reserve_antibiotics_cap,
+)
+from vigente.sanita_ssn import (
+    residential_addiction_quota,
+    anti_drug_fund_l213_2023,
+    frontaliero_monthly_cap,
+    pharma_direct_purchase_ceiling,
+    pharma_total_ceiling,
+    innovative_drugs_conditional_cap,
+    innovative_drugs_general_cap,
+    medical_device_national_ceiling,
+    private_accredited_cap_factor,
+    private_accredited_spending_cap,
+)
+from titolo4_5_pa_sanita.allegato3 import ART69_C4_NATIONAL_TOTAL
+
+
+# =============================================================================
+# ART. 69 — Rifinanziamento SSN, DRG, Alzheimer, Allegato 3, mensa, PS, stralcio c. 8
+# =============================================================================
+
+class ProvisionStatus(Enum):
+    IN_BILL
+    STRALCIATO_AC_3174_TER
+
+
+def art69_comma_status(comma: Int) -> ProvisionStatus:
+    """A.C. 3174-bis, art. 69: parliamentary status of commas 1–8 after the 4 Nov 2026 stralcio."""
+    assume 1 <= comma <= 8
+    rule "A.C. 3174-bis, art. 69, c. 8 (stralcio A.C. 3174-ter)" if comma == 8:
+        "Testo risultante dallo stralcio, disposto dal Presidente della Camera, ai sensi dell'articolo 120, comma 2, del Regolamento, e comunicato all'Assemblea il 4 novembre 2026, degli articoli 69, comma 8, 105 e 115 del disegno di legge n. 3174"
+        return ProvisionStatus.STRALCIATO_AC_3174_TER
+    rule "A.C. 3174-bis, art. 69, cc. 1-7 (nel disegno di legge)" else:
+        "commi da 1 a 7 dell'articolo 69 rimasti nel testo dell'A.C. 3174-bis"
+        return ProvisionStatus.IN_BILL
+
+
+def art69_c8_enacted_in_ac3174bis() -> Bool:
+    """Explicit indicator that Art. 69 c. 8 is excluded from A.C. 3174-bis (moved to A.C. 3174-ter)."""
+    return art69_comma_status(8) == ProvisionStatus.IN_BILL
+
+
+def art69_c1_ssn_increment(year: Int) -> Money:
+    """Art. 69, c. 1: new State SSN standard-need funding increment (+€2,365M / €2,352M / €2,399M)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 69, c. 1 (ante 2027)" if year == 2026:
+        "incremento decorrente dall'anno 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 69, c. 1 (2027)" if year == 2027:
+        "Il livello del finanziamento del fabbisogno sanitario nazionale standard cui concorre lo Stato e' incrementato di 2.365 milioni di euro per l'anno 2027"
+        return €2_365_000_000
+    rule "A.C. 3174-bis, art. 69, c. 1 (2028)" if year == 2028:
+        "di 2.352 milioni di euro per l'anno 2028"
+        return €2_352_000_000
+    rule "A.C. 3174-bis, art. 69, c. 1 (2029+)" if year >= 2029:
+        "e di 2.399 milioni di euro annui a decorrere dall'anno 2029"
+        return €2_399_000_000
+
+
+def ssn_total_increment_with_ac3174bis(year: Int) -> Money:
+    """Cumulative SSN funding increment combining L. 207/2024 c. 273 + L. 199/2025 c. 333 + Art. 69 c. 1."""
+    assume year >= 2026
+    return ssn_cumulative_enacted_increment(year) + art69_c1_ssn_increment(year)
+
+
+def art69_c2_drg_acute_extra(year: Int) -> Money:
+    """Art. 69, c. 2: €500M/yr from 2027 for acute hospital DRG tariffs (on top of L. 207/2024 c. 300)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 69, c. 2 (dal 2027)" if year >= 2027:
+        "Una quota dell'incremento di cui al comma 1, pari a 500 milioni di euro annui a decorrere dall'anno 2027, e' destinata all'aggiornamento delle tariffe massime per la remunerazione delle prestazioni di assistenza ospedaliera per acuti erogate in regime di ricovero ordinario e diurno, ferme restando le risorse previste dall'articolo 1, comma 300, della legge 30 dicembre 2024, n. 207"
+        return €500_000_000
+    rule "A.C. 3174-bis, art. 69, c. 2 (ante 2027)" else:
+        "quota decorrente dall'anno 2027"
+        return €0
+
+
+def drg_acute_total_funding(year: Int) -> Money:
+    """Combined L. 207/2024 c. 300 + Art. 69 c. 2 acute hospital DRG tariff resources."""
+    assume year >= 2026
+    return drg_acute_tariff_funding(year) + art69_c2_drg_acute_extra(year)
+
+
+def art69_c3_alzheimer_dementia_quota(year: Int) -> Money:
+    """Art. 69, c. 3: €100M in 2027 for Alzheimer and other senile dementia pathologies."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 69, c. 3 (2027)" if year == 2027:
+        "Una quota dell'incremento di cui al comma 1, pari a 100 milioni di euro per l'anno 2027, e' destinata all'ulteriore finanziamento delle spese per la malattia di Alzheimer e altre patologie di demenza senile"
+        return €100_000_000
+    rule "A.C. 3174-bis, art. 69, c. 3 (altri anni)" else:
+        "quota prevista per il solo anno 2027"
+        return €0
+
+
+def art69_c4_overtime_national_cap(year: Int) -> Money:
+    """Art. 69, c. 4: €300M in 2027 for SSN waiting-list prestazioni aggiuntive (Allegato 3)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 69, c. 4 (2027)" if year == 2027:
+        "pari complessivamente a 300 milioni di euro, di cui 213 milioni di euro per i dirigenti medici e 87 milioni di euro per il personale sanitario del comparto sanita'"
+        return ART69_C4_NATIONAL_TOTAL
+    rule "A.C. 3174-bis, art. 69, c. 4 (altri anni)" else:
+        "autorizzazione prevista per il solo anno 2027"
+        return €0
+
+
+def art69_c5_mensa_litigation_fund(year: Int) -> Money:
+    """Art. 69, c. 5: separate €100M Ministry of Health fund in 2027 for meal/meal-voucher
+    judgments and settlements for comparto staff working >6-hour daily shifts.
+    """
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 69, c. 5 (2027)" if year == 2027:
+        "Per il concorso alla copertura degli oneri derivanti dalle sentenze e dagli accordi transattivi relativi al riconoscimento del servizio mensa o del buono pasto sostitutivo in favore del personale del comparto sanita' che effettui prestazioni giornaliere eccedenti le sei ore, e' autorizzata la spesa di 100 milioni di euro per l'anno 2027"
+        return €100_000_000
+    rule "A.C. 3174-bis, art. 69, c. 5 (altri anni)" else:
+        "spesa autorizzata per il solo anno 2027"
+        return €0
+
+
+def art69_c5_mensa_claim_eligible(is_comparto_sanita: Bool, daily_shift_minutes: Int) -> Bool:
+    """Art. 69, c. 5: applies to comparto sanita' staff performing daily shifts strictly > 6 hours."""
+    assume daily_shift_minutes >= 0
+    rule "A.C. 3174-bis, art. 69, c. 5 (ammissibile)" if is_comparto_sanita and daily_shift_minutes > 360:
+        "in favore del personale del comparto sanita' che effettui prestazioni giornaliere eccedenti le sei ore"
+        return True
+    rule "A.C. 3174-bis, art. 69, c. 5 (non ammissibile)" else:
+        "prestazioni non eccedenti le sei ore giornaliere o personale esterno al comparto sanita'"
+        return False
+
+
+def art69_c5_regional_transfer_deadline() -> Date:
+    """Art. 69, c. 5: transfer from Ministry of Health to regions by 31 March 2027."""
+    rule "A.C. 3174-bis, art. 69, c. 5 (termine trasferimento)":
+        "per il successivo trasferimento, entro il 31 marzo 2027, alle regioni, su proposta della Conferenza delle regioni e delle province autonome"
+        return date(2027, 3, 31)
+
+
+def art69_c6_pronto_soccorso_increment(year: Int, medical_director: Bool) -> Money:
+    """Art. 69, c. 6: further €380M/yr from 1 Jan 2027 (€114M doctors + €266M comparto)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 69, c. 6 (ante 2027)" if year == 2026:
+        "ulteriore incremento con decorrenza dal 1° gennaio 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 69, c. 6 (dirigenza medica 2027+)" if year >= 2027 and medical_director:
+        "sono ulteriormente incrementati, con decorrenza dal 1° gennaio 2027, di 380 milioni di euro annui complessivi, di cui 114 milioni di euro annui per la dirigenza medica"
+        return €114_000_000
+    rule "A.C. 3174-bis, art. 69, c. 6 (comparto sanita' 2027+)" if year >= 2027 and not medical_director:
+        "e 266 milioni di euro annui per il personale del comparto sanita'"
+        return €266_000_000
+
+
+def pronto_soccorso_cumulative_post_l207(year: Int, medical_director: Bool) -> Money:
+    """Combined L. 207/2024 c. 323 + Art. 69 c. 6 emergency-department indemnity increments."""
+    assume year >= 2026
+    return pronto_soccorso_indemnity_increment_l207(year, medical_director) + art69_c6_pronto_soccorso_increment(year, medical_director)
+
+
+def art69_c7_free_regional_quota(year: Int) -> Money:
+    """Art. 69, c. 7: unearmarked regional quota of c. 1 increment (incl. inflation effects)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 69, c. 7 (2027)" if year == 2027:
+        "pari a 138 milioni di euro per l'anno 2027"
+        return €138_000_000
+    rule "A.C. 3174-bis, art. 69, c. 7 (2028)" if year == 2028:
+        "a 236 milioni di euro per l'anno 2028"
+        return €236_000_000
+    rule "A.C. 3174-bis, art. 69, c. 7 (2029)" if year == 2029:
+        "e a 273 milioni di euro per l'anno 2029, rientra nella libera disponibilita' delle regioni e delle province autonome"
+        return €273_000_000
+    rule "A.C. 3174-bis, art. 69, c. 7 (fuori triennio)" else:
+        "quota espressamente quantificata per il solo triennio 2027-2029"
+        return €0
+
+
+def art69_c1_explicit_earmarks_sum(year: Int) -> Money:
+    """Sum of all explicitly quantified quotas drawn from Art. 69 c. 1 (cc. 2, 3, 4, 6, 7 + Art. 75 c. 1 delta)."""
+    assume year >= 2027
+    art75_c1_delta = residential_addiction_quota(year) - €15_000_000
+    return (
+        art69_c2_drg_acute_extra(year)
+        + art69_c3_alzheimer_dementia_quota(year)
+        + art69_c4_overtime_national_cap(year)
+        + art69_c6_pronto_soccorso_increment(year, True)
+        + art69_c6_pronto_soccorso_increment(year, False)
+        + art69_c7_free_regional_quota(year)
+        + art75_c1_delta
+    )
+
+
+# =============================================================================
+# ART. 70 — Compartecipazione frontalieri al SSN (L. 213/2023, art. 1, c. 238)
+# =============================================================================
+
+@amends(frontaliero_monthly_cap)
+def art70_c1_a_frontaliero_monthly_cap(year: Int, category: FrontalieroCategory) -> Money:
+    """Art. 70, c. 1, lett. a): from 2027, reduces monthly cap from €200 to €150 for c. 237
+    lett. a–b workers and €50 for c. 237 lett. c dependent family members.
+    """
+    rule "A.C. 3174-bis, art. 70, c. 1, lett. a) (lett. a-b 2027+)" if year >= 2027 and (category == FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND or category == FrontalieroCategory.OLD_FRONTALIERO_OPTING_SSN), beats "L. 213/2023, art. 1, c. 238 (massimo)":
+        "A decorrere dall'anno 2027 la quota di compartecipazione familiare e' definita annualmente dalla regione di residenza in misura fissa tra un minimo di 30 euro e un massimo di 150 euro mensili, a carico dei soggetti di cui al comma 237, lettere a) e b)"
+        return €150
+    rule "A.C. 3174-bis, art. 70, c. 1, lett. a) (lett. c 2027+)" if year >= 2027 and category == FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, beats "L. 213/2023, art. 1, c. 238 (massimo)":
+        "il limite massimo e' di 50 euro mensili, a carico dei soggetti di cui al comma 237, lettera c)"
+        return €50
+
+
+def art70_regional_fixed_fee_valid(category: FrontalieroCategory, monthly_fee: Money) -> Bool:
+    """Art. 70, c. 1, lett. a): checks whether a region's fixed monthly fee is within bounds.
+    Note: for lett. c) dependents the text states only the €50 ceiling without specifying a floor.
+    """
+    assume monthly_fee >= €0
+    rule "A.C. 3174-bis, art. 70, c. 1, lett. a) (fascia lett. a-b)" if category == FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND or category == FrontalieroCategory.OLD_FRONTALIERO_OPTING_SSN:
+        "in misura fissa tra un minimo di 30 euro e un massimo di 150 euro mensili, a carico dei soggetti di cui al comma 237, lettere a) e b)"
+        return €30 <= monthly_fee <= €150
+    rule "A.C. 3174-bis, art. 70, c. 1, lett. a) (massimo lett. c)" if category == FrontalieroCategory.DEPENDENT_FAMILY_MEMBER:
+        "il limite massimo e' di 50 euro mensili, a carico dei soggetti di cui al comma 237, lettera c)"
+        return €0 <= monthly_fee <= €50
+
+
+class Frontaliero2027Case:
+    year: Int
+    category: FrontalieroCategory
+    regional_fixed_monthly_fee: Money
+    months_due: Int
+    paid_amount: Money
+    omitted_notice_only: Bool
+    assume year >= 2027
+    assume 0 <= months_due <= 12
+    assume regional_fixed_monthly_fee >= €0
+    assume €0 <= paid_amount <= regional_fixed_monthly_fee * months_due
+
+
+def art70_unpaid_quota(c: Frontaliero2027Case) -> Money:
+    """Unpaid portion of the annual fixed frontaliero contribution."""
+    return c.regional_fixed_monthly_fee * c.months_due - c.paid_amount
+
+
+def art70_administrative_sanction(c: Frontaliero2027Case) -> Money:
+    """Art. 70, c. 1, lett. b): mandatory 100% administrative sanction on unpaid quota only
+    (omitted notice alone no longer triggers doubling).
+    """
+    unpaid = art70_unpaid_quota(c)
+    rule "A.C. 3174-bis, art. 70, c. 1, lett. b) (omesso pagamento)" if unpaid > €0:
+        "In caso di omesso pagamento e' dovuta una sanzione amministrativa pari al 100 per cento della quota non versata"
+        return unpaid
+    rule "A.C. 3174-bis, art. 70, c. 1, lett. b) (nessuna sanzione)" else:
+        "nessuna sanzione amministrativa quando la quota e' integralmente versata"
+        return €0
+
+
+def art70_total_obligation_with_sanction(c: Frontaliero2027Case) -> Money:
+    """Total due (annual fixed quota + Art. 70 c. 1 lett. b 100% sanction on unpaid balance)."""
+    return c.regional_fixed_monthly_fee * c.months_due + art70_administrative_sanction(c)
+
+
+def art70_c2_dm2025_proportional_formula_repealed(year: Int) -> Bool:
+    """Art. 70, c. 2: repeals the 3%–6% salary-proportional clause in DM Salute 14 Nov 2025."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 70, c. 2 (abrogazione formula proporzionale)" if year >= 2027:
+        "All'articolo 1, comma 1, del decreto del Ministro della salute 14 novembre 2025 [...] le parole: «, compresa tra un valore minimo del 3 per cento e un valore massimo del 6 per cento [...]» sono soppresse"
+        return True
+    rule "A.C. 3174-bis, art. 70, c. 2 (ante 2027)" else:
+        "formula proporzionale vigente prima del 2027"
+        return False
+
+
+# =============================================================================
+# ART. 71 — Tetto farmaceutica acquisti diretti (+0.2% dal 2028) e premialita' ripiano
+# =============================================================================
+
+@amends(pharma_direct_purchase_ceiling)
+def art71_c1_pharma_direct_ceiling(year: Int) -> Percent:
+    """Art. 71, c. 1: raises direct-purchase pharmaceutical ceiling by +0.2% from 2028
+    (8.80% -> 9.00%).
+    """
+    rule "A.C. 3174-bis, art. 71, c. 1 (dal 2028)" if year >= 2028, beats "L. 199/2025, art. 1, c. 386 (acquisti diretti)":
+        "A decorrere dall'anno 2028, il tetto della spesa farmaceutica per acquisti diretti di cui all'articolo 1, comma 398, della legge 11 dicembre 2016, n. 232, e' ulteriormente incrementato, rispetto a quanto gia' previsto dall'articolo 1, comma 386, della legge 30 dicembre 2025, n. 199, dello 0,2 per cento"
+        return 9.00%
+
+
+ART71_COMPENSATION_FUND_ANNUAL = €160_000_000
+
+
+class PharmaInvestmentDomain(Enum):
+    INNOVAZIONE_FARMACEUTICA
+    SPERIMENTAZIONE_CLINICA
+    PRODUZIONE_MEDICINALI
+    TECNOLOGIE_INDUSTRIALI
+    LOGISTICA_COMMERCIALE_STRATEGICA
+    NON_QUALIFYING
+
+
+class PharmaPaybackRewardCase:
+    reference_year: Int
+    prior_year_investment: Money
+    current_year_investment: Money
+    domain: PharmaInvestmentDomain
+    strengthens_italian_capacity: Bool
+    strengthens_italian_system: Bool
+    mimit_allocated_reduction: Money
+    regional_payback_due: Money
+    assume reference_year >= 2025
+    assume prior_year_investment >= €0
+    assume current_year_investment >= €0
+    assume €0 <= mimit_allocated_reduction <= ART71_COMPENSATION_FUND_ANNUAL
+    assume regional_payback_due >= €0
+
+
+def art71_reward_eligible(c: PharmaPaybackRewardCase) -> Bool:
+    """Art. 71, cc. 2, 3, 7: eligibility for payback reduction (from 2026 under c. 7)."""
+    rule "A.C. 3174-bis, art. 71, cc. 2 e 7 (ante 2026)" if c.reference_year < 2026:
+        "Le disposizioni di cui ai commi da 2 a 6 si applicano anche agli investimenti effettuati nell'anno 2026 e al ripiano per il superamento del tetto della spesa farmaceutica per acquisti diretti relativo all'anno 2026"
+        return False
+    rule "A.C. 3174-bis, art. 71, c. 3 (requisiti investimento)" if c.reference_year >= 2026 and c.current_year_investment > c.prior_year_investment and c.domain != PharmaInvestmentDomain.NON_QUALIFYING and c.strengthens_italian_capacity and c.strengthens_italian_system:
+        "qualora l'azienda farmaceutica abbia effettuato nell'anno di riferimento del superamento del tetto investimenti addizionali rispetto all'anno precedente in uno o piu' dei seguenti ambiti [...] a) la capacita', le competenze o le infrastrutture stabilmente localizzate nel territorio nazionale [...] b) il rafforzamento industriale, scientifico, clinico o tecnologico del sistema farmaceutico e sanitario italiano"
+        return True
+    rule "A.C. 3174-bis, art. 71, c. 3 (non ammissibile)" else:
+        "requisiti di investimento addizionale in Italia non soddisfatti"
+        return False
+
+
+def art71_effective_regional_reduction(c: PharmaPaybackRewardCase) -> Money:
+    """Art. 71, cc. 4–5: reduction capped at the regional payback due by the company."""
+    rule "A.C. 3174-bis, art. 71, cc. 4-5 (riduzione applicata)" if art71_reward_eligible(c):
+        "comunque, per ciascuna azienda farmaceutica, di un importo annuo non superiore alla quota di ripiano regionale dovuta a seguito del superamento del relativo tetto di spesa"
+        return min(c.mimit_allocated_reduction, c.regional_payback_due)
+    rule "A.C. 3174-bis, art. 71, cc. 4-5 (nessuna riduzione)" else:
+        "nessuna riduzione in assenza dei requisiti di cui al comma 3"
+        return €0
+
+
+def art71_net_regional_payback(c: PharmaPaybackRewardCase) -> Money:
+    """Net regional pharmaceutical payback owed by the company after Art. 71 reduction."""
+    return c.regional_payback_due - art71_effective_regional_reduction(c)
+
+
+def art71_c6_compensation_fund(budget_year: Int) -> Money:
+    """Art. 71, c. 6: MEF Fondo per la compensazione del ripiano farmaceutico (€160M/yr from 2027)."""
+    assume budget_year >= 2026
+    rule "A.C. 3174-bis, art. 71, c. 6 (dal 2027)" if budget_year >= 2027:
+        "e' istituito il Fondo per la compensazione del ripiano farmaceutico, con una dotazione pari a 160 milioni di euro annui a decorrere dall'anno 2027"
+        return ART71_COMPENSATION_FUND_ANNUAL
+    rule "A.C. 3174-bis, art. 71, c. 6 (ante 2027)" else:
+        "fondo istituito a decorrere dall'anno 2027"
+        return €0
+
+
+def art71_c4_decree_deadline() -> Date:
+    """Art. 71, c. 4: implementing interministerial decree deadline (31 March 2027)."""
+    rule "A.C. 3174-bis, art. 71, c. 4 (decreto attuativo)":
+        "Con decreto del Ministro dell'economia e delle finanze, di concerto con il Ministro della salute e con il Ministro delle imprese e del made in Italy, da adottare entro il 31 marzo 2027"
+        return date(2027, 3, 31)
+
+
+def art71_c5_mimit_determination_deadline(reference_year: Int) -> Date:
+    """Art. 71, c. 5: MIMIT determines company reductions by 30 September of year + 1."""
+    assume 2026 <= reference_year <= 2034
+    rule "A.C. 3174-bis, art. 71, c. 5 (termine MIMIT)":
+        "entro il termine del 30 settembre dell'anno successivo a quello di riferimento degli investimenti realizzati ai sensi del comma 3"
+        return date(reference_year + 1, 9, 30)
+
+
+def art71_c6_mef_payout_deadline(reference_year: Int) -> Date:
+    """Art. 71, c. 6: MEF reimburses regions by 30 November of the settlement year."""
+    assume 2026 <= reference_year <= 2034
+    rule "A.C. 3174-bis, art. 71, c. 6 (erogazione MEF)":
+        "Entro il 30 novembre di ogni anno il medesimo Ministero eroga alle regioni e alle province autonome di Trento e di Bolzano le quote determinate ai sensi del comma 5, primo periodo"
+        return date(reference_year + 1, 11, 30)
+
+
+def art71_c6_company_notice_deadline(reference_year: Int) -> Date:
+    """Art. 71, c. 6: beneficiary companies report payback paid by 5 December."""
+    assume 2026 <= reference_year <= 2034
+    rule "A.C. 3174-bis, art. 71, c. 6 (comunicazione aziende)":
+        "entro il 5 dicembre di ogni anno, comunicano al Ministero dell'economia e delle finanze - Dipartimento della Ragioneria generale dello Stato, al Ministero della salute, al Ministero delle imprese e del made in Italy e all'Agenzia italiana del farmaco l'importo versato a titolo di ripiano"
+        return date(reference_year + 1, 12, 5)
+
+
+# =============================================================================
+# ART. 72 — Accesso precoce ai farmaci innovativi (2027–2029, €70M/yr)
+# =============================================================================
+
+ART72_EARLY_ACCESS_CAP = €70_000_000
+ART72_C288_CUT = €17_500_000   # 70M * 265 / (265 + 795) = 70M * 1/4
+ART72_C290_CUT = €52_500_000   # 70M * 795 / (265 + 795) = 70M * 3/4
+
+
+@amends(innovative_drugs_conditional_cap)
+def art72_c1_conditional_cap_reduction(year: Int) -> Money:
+    """Art. 72, c. 1: proportional reduction of L. 207/2024 art. 1 c. 288 (€265M after
+    L. 199/2025 c. 388) over 2027–2029 (-€17.5M -> €247.5M).
+    """
+    rule "A.C. 3174-bis, art. 72, c. 1 (riduzione c. 288 2027-2029)" if 2027 <= year <= 2029, beats "L. 199/2025, art. 1, c. 388 (c. 288)":
+        "Per il predetto triennio 2027-2029, sono ridotti proporzionalmente, per un valore complessivo di 70 milioni di euro annui, gli importi destinati alle finalita' di cui all'articolo 1, commi 288 e 290, della legge n. 207 del 2024"
+        return prior - ART72_C288_CUT
+
+
+@amends(innovative_drugs_general_cap)
+def art72_c1_general_cap_reduction(year: Int) -> Money:
+    """Art. 72, c. 1: proportional reduction of L. 207/2024 art. 1 c. 290 (€795M after
+    L. 199/2025 c. 388) over 2027–2029 (-€52.5M -> €742.5M).
+    """
+    rule "A.C. 3174-bis, art. 72, c. 1 (riduzione c. 290 2027-2029)" if 2027 <= year <= 2029, beats "L. 199/2025, art. 1, c. 388 (c. 290)":
+        "Per il predetto triennio 2027-2029, sono ridotti proporzionalmente, per un valore complessivo di 70 milioni di euro annui, gli importi destinati alle finalita' di cui all'articolo 1, commi 288 e 290, della legge n. 207 del 2024"
+        return prior - ART72_C290_CUT
+
+
+def art72_c1_early_access_cap(year: Int) -> Money:
+    """Art. 72, c. 1: experimental €70M/yr early-access quota for 2027–2029."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 72, c. 1 (triennio 2027-2029)" if 2027 <= year <= 2029:
+        "In via sperimentale, per il triennio 2027-2029, una quota non superiore a 70 milioni di euro annui del Fondo per i farmaci innovativi"
+        return ART72_EARLY_ACCESS_CAP
+    rule "A.C. 3174-bis, art. 72, c. 1 (fuori triennio)" else:
+        "misura sperimentale limitata al triennio 2027-2029"
+        return €0
+
+
+def art72_c1_drug_eligible(
+    year: Int,
+    severe_disabling_disease: Bool,
+    no_valid_therapeutic_alternative: Bool,
+    treatment_urgent_indifferibile: Bool,
+    already_reimbursed: Bool,
+) -> Bool:
+    """Art. 72, c. 1: cumulative clinical and regulatory criteria for early access."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 72, c. 1 (ammissibile)" if 2027 <= year <= 2029 and severe_disabling_disease and no_valid_therapeutic_alternative and treatment_urgent_indifferibile and not already_reimbursed:
+        "medicinali per il trattamento di patologie gravi e invalidanti, per le quali non esistano valide alternative terapeutiche e il trattamento sia indifferibile, in assenza di un'autorizzazione alla rimborsabilita'"
+        return True
+    rule "A.C. 3174-bis, art. 72, c. 1 (non ammissibile)" else:
+        "requisiti di cui all'articolo 72, comma 1, non soddisfatti"
+        return False
+
+
+def art72_c2_binds_aifa_cse() -> Bool:
+    """Art. 72, c. 2: early access creates no entitlement to reimbursement and does not bind CSE."""
+    rule "A.C. 3174-bis, art. 72, c. 2":
+        "L'accesso precoce ai medicinali di cui al comma 1 non costituisce presupposto giuridico per il riconoscimento anticipato della rimborsabilita' ne' per la fissazione del prezzo a carico del Servizio sanitario nazionale e non e' vincolante ai fini delle successive decisioni assunte dalla Commissione scientifica ed economica del farmaco"
+        return False
+
+
+def art72_c3_decree_deadline() -> Date:
+    """Art. 72, c. 3: Salute/MEF implementing decree deadline (28 February 2027)."""
+    rule "A.C. 3174-bis, art. 72, c. 3":
+        "Con decreto del Ministro della salute, di concerto con il Ministro dell'economia e delle finanze, su proposta dell'AIFA, da adottare entro il 28 febbraio 2027"
+        return date(2027, 2, 28)
+
+
+class EarlyAccessAction(Enum):
+    ACTIVE
+    SUSPENDED
+    REVOKED_LATE_FILING
+    REVOKED_NO_REIMBURSEMENT_10M
+    REVOKED_MARKET_WITHDRAWAL
+
+
+class EarlyAccessMonitoringCase:
+    days_since_aic_to_filing: Int
+    months_since_filing_without_reimbursement: Int
+    market_withdrawn_or_suspended: Bool
+    eu_commission_refused_ma: Bool
+    safety_signals_pending: Bool
+    aifa_technical_inquiry_pending: Bool
+    assume days_since_aic_to_filing >= 0
+    assume months_since_filing_without_reimbursement >= 0
+
+
+def art72_c6_regulatory_action(c: EarlyAccessMonitoringCase) -> EarlyAccessAction:
+    """Art. 72, cc. 5–6: AIFA revocation (lett. a, b, c) and suspension rules.
+    Revocation beats suspension; withdrawal beats deadline revocations.
+    """
+    rule "A.C. 3174-bis, art. 72, c. 6, lett. c)" if c.market_withdrawn_or_suspended, beats "A.C. 3174-bis, art. 72, c. 6, lett. a)", "A.C. 3174-bis, art. 72, c. 6, lett. b)", "A.C. 3174-bis, art. 72, c. 6 (sospensione)":
+        "c) il medicinale e' ritirato dal mercato o la sua commercializzazione e' sospesa per decisione dell'azienda farmaceutica o delle autorita' regolatorie"
+        return EarlyAccessAction.REVOKED_MARKET_WITHDRAWAL
+    rule "A.C. 3174-bis, art. 72, c. 6, lett. a)" if c.days_since_aic_to_filing > 30, beats "A.C. 3174-bis, art. 72, c. 6, lett. b)", "A.C. 3174-bis, art. 72, c. 6 (sospensione)":
+        "a) l'azienda farmaceutica non rispetta l'obbligo di presentare l'istanza per la classificazione e la fissazione del prezzo nei termini previsti dal comma 5"
+        return EarlyAccessAction.REVOKED_LATE_FILING
+    rule "A.C. 3174-bis, art. 72, c. 6, lett. b)" if c.months_since_filing_without_reimbursement > 10, beats "A.C. 3174-bis, art. 72, c. 6 (sospensione)":
+        "b) il medicinale o la nuova indicazione terapeutica per il medesimo non e' collocato in una classe di rimborsabilita' entro dieci mesi dalla presentazione dell'istanza di cui al comma 5"
+        return EarlyAccessAction.REVOKED_NO_REIMBURSEMENT_10M
+    rule "A.C. 3174-bis, art. 72, c. 6 (sospensione)" if c.eu_commission_refused_ma or c.safety_signals_pending or c.aifa_technical_inquiry_pending:
+        "L'AIFA dispone la sospensione dell'accesso precoce ai medicinali di cui al comma 1, in qualsiasi momento, nel caso in cui la Commissione europea non conceda l'autorizzazione per l'immissione in commercio nonostante il parere favorevole dell'Agenzia europea dei medicinali o in presenza di segnalazioni di sicurezza [...] o qualora siano necessari approfondimenti istruttori da parte dell'AIFA"
+        return EarlyAccessAction.SUSPENDED
+    rule "A.C. 3174-bis, art. 72, c. 4 (attivo)" else:
+        "Una volta autorizzato l'accesso precoce, il medicinale di cui al comma 1 e' inserito in un apposito elenco, aggiornato periodicamente dall'AIFA"
+        return EarlyAccessAction.ACTIVE
+
+
+def art72_c7_free_continuity_required(action: EarlyAccessAction) -> Bool:
+    """Art. 72, c. 7: free therapeutic continuity applies ONLY on lett. a) or lett. b) revocation."""
+    rule "A.C. 3174-bis, art. 72, c. 7 (obbligo continuita')" if action == EarlyAccessAction.REVOKED_LATE_FILING or action == EarlyAccessAction.REVOKED_NO_REIMBURSEMENT_10M:
+        "Nei casi di revoca dell'autorizzazione all'accesso precoce ai medicinali di cui al comma 1 ai sensi del comma 6, lettere a) e b), l'azienda farmaceutica titolare si impegna a garantire gratuitamente, senza oneri a carico del Servizio sanitario nazionale, la continuita' terapeutica dei pazienti avviati al trattamento"
+        return True
+    rule "A.C. 3174-bis, art. 72, c. 7 (escluso)" else:
+        "obbligo gratuito di continuita' non previsto per i casi diversi dalle lettere a) e b) del comma 6"
+        return False
+
+
+def art72_c7_continuity_months(action: EarlyAccessAction, months_until_resolution: Int) -> Int:
+    """Art. 72, c. 7: duration of free therapeutic continuity capped at 12 months."""
+    assume months_until_resolution >= 0
+    rule "A.C. 3174-bis, art. 72, c. 7 (limite 12 mesi)" if art72_c7_free_continuity_required(action):
+        "e, in ogni caso, per un periodo non superiore a dodici mesi"
+        return min(months_until_resolution, 12)
+    rule "A.C. 3174-bis, art. 72, c. 7 (nessun mese)" else:
+        "nessun periodo di continuita' obbligatoria"
+        return 0
+
+
+def art72_c8_breach_sanction(
+    action: EarlyAccessAction,
+    breached_continuity: Bool,
+    twelve_month_continuity_cost: Money,
+) -> Money:
+    """Art. 72, c. 8: AIFA penalty for breaching c. 7 continuity = 110% of 12-month continuity cost."""
+    assume twelve_month_continuity_cost >= €0
+    rule "A.C. 3174-bis, art. 72, c. 8 (sanzione 110%)" if art72_c7_free_continuity_required(action) and breached_continuity:
+        "l'AIFA applica la sanzione del pagamento di una somma pari al valore del costo che si sarebbe dovuto sostenere per garantire la continuita' terapeutica per dodici mesi, incrementato del 10 per cento"
+        return 110% * twelve_month_continuity_cost
+    rule "A.C. 3174-bis, art. 72, c. 8 (nessuna sanzione)" else:
+        "nessuna sanzione in assenza di violazione dell'obbligo di cui al comma 7"
+        return €0
+
+
+# =============================================================================
+# ART. 73 — Dispositivi medici: tetto 4,7% dal 2027 e ripiano 2019–2023
+# =============================================================================
+
+@amends(medical_device_national_ceiling)
+def art73_c1_device_ceiling_2027(year: Int) -> Percent:
+    """Art. 73, c. 1: raises medical-device national spending ceiling from 4.4% to 4.7% from 2027."""
+    rule "A.C. 3174-bis, art. 73, c. 1 (dal 2027)" if year >= 2027, beats "D.L. 78/2015, art. 9-ter, c. 1, lett. b":
+        "Il tetto di spesa nazionale per l'acquisto di dispositivi medici di cui all'articolo 9-ter, comma 1, lettera b), del decreto-legge 19 giugno 2015, n. 78 [...] e' rideterminato nella misura del 4,7 per cento a decorrere dall'anno 2027"
+        return 4.7%
+
+
+def art73_c2_state_contribution(budget_year: Int) -> Money:
+    """Art. 73, c. 2: €350M/yr State contribution in 2028–2031 (€1,400M total) for 2019–2023 payback."""
+    assume budget_year >= 2027
+    rule "A.C. 3174-bis, art. 73, c. 2 (2028-2031)" if 2028 <= budget_year <= 2031:
+        "per gli anni dal 2019 al 2023, lo Stato concorre alla copertura degli oneri a carico delle aziende fornitrici di dispositivi medici per un importo complessivo pari a 350 milioni di euro per ciascuno degli anni dal 2028 al 2031"
+        return €350_000_000
+    rule "A.C. 3174-bis, art. 73, c. 2 (altri anni)" else:
+        "nessun contributo statale fuori dal quadriennio 2028-2031"
+        return €0
+
+
+def art73_c4_regional_ceiling_2019_2023(year: Int) -> Percent:
+    """Art. 73, c. 4: for 2019–2023, regional ceilings are fixed equal to the national ceiling (4.4%)."""
+    assume 2019 <= year <= 2023
+    rule "A.C. 3174-bis, art. 73, c. 4":
+        "Con riferimento a ciascuno degli anni dal 2019 al 2023, in deroga a quanto previsto dall'articolo 9-ter, comma 1, lettera b), del decreto-legge 19 giugno 2015, n. 78 [...] i tetti di spesa regionali ivi indicati sono stabiliti al medesimo livello del tetto nazionale"
+        return medical_device_national_ceiling(year)
+
+
+def art73_c5_ministerial_decree_deadline() -> Date:
+    """Art. 73, c. 5: Ministry of Health overrun decree for 2019–2023 due by 31 March 2027."""
+    rule "A.C. 3174-bis, art. 73, c. 5 (decreto ministeriale)":
+        "il decreto del Ministro della salute di cui all'articolo 9-ter, comma 8 [...] e' adottato entro il 31 marzo 2027"
+        return date(2027, 3, 31)
+
+
+def art73_c5_regional_measures_deadline() -> Date:
+    """Art. 73, c. 5: regional and PA implementing measures due by 31 May 2027."""
+    rule "A.C. 3174-bis, art. 73, c. 5 (provvedimenti regionali)":
+        "Le regioni e le province autonome di Trento e di Bolzano adottano i conseguenti provvedimenti di propria competenza entro il 31 maggio 2027"
+        return date(2027, 5, 31)
+
+
+def art73_c6_payment_deadline(overrun_year: Int) -> Date:
+    """Art. 73, c. 6: supplier payment deadlines for 2019–2023 (30 July of 2027–2031)."""
+    assume 2019 <= overrun_year <= 2023
+    rule "A.C. 3174-bis, art. 73, c. 6, lett. a)" if overrun_year == 2019:
+        "a) all'anno 2019, entro il 30 luglio 2027"
+        return date(2027, 7, 30)
+    rule "A.C. 3174-bis, art. 73, c. 6, lett. b)" if overrun_year == 2020:
+        "b) all'anno 2020, entro il 30 luglio 2028, al netto del contributo statale di cui al comma 2"
+        return date(2028, 7, 30)
+    rule "A.C. 3174-bis, art. 73, c. 6, lett. c)" if overrun_year == 2021:
+        "c) all'anno 2021, entro il 30 luglio 2029, al netto del contributo statale di cui al comma 2"
+        return date(2029, 7, 30)
+    rule "A.C. 3174-bis, art. 73, c. 6, lett. d)" if overrun_year == 2022:
+        "d) all'anno 2022, entro il 30 luglio 2030, al netto del contributo statale di cui al comma 2"
+        return date(2030, 7, 30)
+    rule "A.C. 3174-bis, art. 73, c. 6, lett. e)" if overrun_year == 2023:
+        "e) all'anno 2023, entro il 30 luglio 2031, al netto del contributo statale di cui al comma 2"
+        return date(2031, 7, 30)
+
+
+def art73_c6_netted_against_state_contribution(overrun_year: Int) -> Bool:
+    """Art. 73, c. 6: whether supplier payment is reduced by the c. 2 State contribution.
+    Note: lett. a) omits netting for 2019 (paid 30 Jul 2027); lett. b–e apply netting for 2020–2023.
+    """
+    assume 2019 <= overrun_year <= 2023
+    rule "A.C. 3174-bis, art. 73, c. 6, lett. a) (2019 al lordo)" if overrun_year == 2019:
+        "a) all'anno 2019, entro il 30 luglio 2027"
+        return False
+    rule "A.C. 3174-bis, art. 73, c. 6, lett. b-e) (2020-2023 al netto)" else:
+        "al netto del contributo statale di cui al comma 2"
+        return True
+
+
+def art73_c6_supplier_net_payment(
+    overrun_year: Int,
+    gross_payback: Money,
+    allocated_state_relief: Money,
+) -> Money:
+    """Supplier cash payment due under Art. 73 c. 6 for a given 2019–2023 overrun year."""
+    assume 2019 <= overrun_year <= 2023
+    assume gross_payback >= €0 and allocated_state_relief >= €0
+    rule "A.C. 3174-bis, art. 73, c. 6 (pagamento netto)" if art73_c6_netted_against_state_contribution(overrun_year):
+        "al netto del contributo statale di cui al comma 2"
+        return max(gross_payback - allocated_state_relief, €0)
+    rule "A.C. 3174-bis, art. 73, c. 6 (pagamento lordo 2019)" else:
+        "all'anno 2019, entro il 30 luglio 2027"
+        return gross_payback
+
+
+# =============================================================================
+# ART. 74 — Limite di spesa erogatori privati accreditati (+3 pp dal 2027 -> 109,5%)
+# =============================================================================
+
+@amends(private_accredited_cap_factor)
+def art74_c1_private_accredited_cap_2027(year: Int) -> Percent:
+    """Art. 74, c. 1: raises D.L. 95/2012 art. 15 c. 14 private accredited provider cap by
+    +3 percentage points from 2027 (106.5% -> 109.5% of 2011 expenditure).
+    """
+    rule "A.C. 3174-bis, art. 74, c. 1 (dal 2027)" if year >= 2027, beats "L. 199/2025, art. 1, c. 400 (2026+)":
+        "Il limite di spesa di cui all'articolo 15, comma 14, primo periodo, del decreto-legge 6 luglio 2012, n. 95 [...] come da ultimo rideterminato dall'articolo 1, comma 400, della legge 30 dicembre 2025, n. 199, a decorrere dall'anno 2027 e' ulteriormente incrementato di 3 punti percentuali"
+        return 109.5%
+
+
+class PrivateAccreditedTariffTranche(Enum):
+    REHAB_LONG_TERM_DM_2026_05_12
+    OUTPATIENT_PROSTHETICS_DM_2026_08_07
+
+
+def art74_c1_earmarked_points(tranche: PrivateAccreditedTariffTranche) -> Percent:
+    """Art. 74, c. 1: earmarked breakdown of the +3 pp increment (+2 pp rehab/long-term; +1 pp outpatient/prosthetics)."""
+    rule "A.C. 3174-bis, art. 74, c. 1 (DM 12 maggio 2026)" if tranche == PrivateAccreditedTariffTranche.REHAB_LONG_TERM_DM_2026_05_12:
+        "di cui 2 punti percentuali da destinare agli effetti derivanti dall'applicazione delle tariffe stabilite dal decreto del Ministro della salute 12 maggio 2026"
+        return 2%
+    rule "A.C. 3174-bis, art. 74, c. 1 (DM 7 agosto 2026)" if tranche == PrivateAccreditedTariffTranche.OUTPATIENT_PROSTHETICS_DM_2026_08_07:
+        "e 1 punto percentuale da destinare agli effetti derivanti dall'applicazione delle tariffe stabilite dal decreto del Ministro della salute 7 agosto 2026"
+        return 1%
+
+
+def art74_c1_earmarked_headroom(tranche: PrivateAccreditedTariffTranche, spending_2011: Money) -> Money:
+    """Euro headroom corresponding to each earmarked tariff tranche on 2011 baseline expenditure."""
+    assume spending_2011 >= €0
+    return art74_c1_earmarked_points(tranche) * spending_2011
+
+
+# =============================================================================
+# ART. 75 — Disposizioni in favore della lotta alla droga
+# =============================================================================
+
+@amends(residential_addiction_quota)
+def art75_c1_residential_addiction_quota(year: Int) -> Money:
+    """Art. 75, c. 1: doubles L. 207/2024 art. 1 c. 365 residential addiction SSN quota to €30M/yr from 2027."""
+    rule "A.C. 3174-bis, art. 75, c. 1 (dal 2027)" if year >= 2027, beats "L. 207/2024, art. 1, c. 365":
+        "pari a 15 milioni di euro per ciascuno degli anni 2025 e 2026 e a 30 milioni di euro annui a decorrere dall'anno 2027"
+        return €30_000_000
+
+
+@amends(anti_drug_fund_l213_2023)
+def art75_c2_anti_drug_fund_2027(year: Int) -> Money:
+    """Art. 75, c. 2: increments L. 213/2023 art. 1 c. 186 anti-drug fund by €5M/yr from 2027."""
+    rule "A.C. 3174-bis, art. 75, c. 2 (dal 2027)" if year >= 2027, beats "L. 213/2023, art. 1, c. 186 (post-2026)":
+        "La dotazione del Fondo di cui all'articolo 1, comma 186, della legge 30 dicembre 2023, n. 213, e' incrementata nella misura di 5 milioni di euro annui a decorrere dall'anno 2027"
+        return €5_000_000
+
+
+def art75_c3_l140_2026_fund(year: Int) -> Money:
+    """Art. 75, c. 3: refinances L. 5 agosto 2026, n. 140, art. 6 c. 1 fund by €20,563,750/yr from 2027."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 75, c. 3 (dal 2027)" if year >= 2027:
+        "Il fondo di cui all'articolo 6, comma 1, della legge 5 agosto 2026, n. 140, e' rifinanziato per un importo di euro 20.563.750 annui a decorrere dall'anno 2027"
+        return €20_563_750
+    rule "A.C. 3174-bis, art. 75, c. 3 (ante 2027)" else:
+        "rifinanziamento decorrente dall'anno 2027"
+        return €0
+
+
+def art75_total_anti_drug_funding(year: Int) -> Money:
+    """Total annual anti-drug funding under Art. 75 cc. 1–3 (€55,563,750/yr from 2027)."""
+    assume year >= 2026
+    return residential_addiction_quota(year) + anti_drug_fund_l213_2023(year) + art75_c3_l140_2026_fund(year)
+
+
+# =============================================================================
+# Module-level invariants & Z3 properties
+# =============================================================================
+
+assert not art69_c8_enacted_in_ac3174bis(), "Art. 69 c. 8 stralciato into A.C. 3174-ter on 4 Nov 2026"
+assert art69_c6_pronto_soccorso_increment(2027, True) + art69_c6_pronto_soccorso_increment(2027, False) == €380_000_000
+assert sum(art73_c2_state_contribution(y) for y in range(2027, 2032)) == €1_400_000_000, "Art. 73 c. 2: 4 x €350M = €1,400M"
+assert art74_c1_earmarked_points(PrivateAccreditedTariffTranche.REHAB_LONG_TERM_DM_2026_05_12) + art74_c1_earmarked_points(PrivateAccreditedTariffTranche.OUTPATIENT_PROSTHETICS_DM_2026_08_07) == 3%
+assert private_accredited_cap_factor(2027) - private_accredited_cap_factor(2026) == 3%
+assert art75_total_anti_drug_funding(2027) == €55_563_750, "Art. 75: €30M + €5M + €20,563,750"
+assert ART72_C288_CUT + ART72_C290_CUT == ART72_EARLY_ACCESS_CAP
+assert pharma_total_ceiling(2028) == 15.85%
+
+
+test art69_c1_covers_all_explicit_earmarks(year: Int):
+    """Art. 69 c. 1 SSN increment always exceeds all explicitly quantified earmarks in 2027+."""
+    assume year >= 2027
+    assert art69_c1_explicit_earmarks_sum(year) <= art69_c1_ssn_increment(year)
+
+
+test art70_omitted_notice_alone_incurs_no_sanction(c: Frontaliero2027Case):
+    """Art. 70 c. 1 lett. b): full payment incurs €0 sanction even if notice was omitted."""
+    assume c.paid_amount == c.regional_fixed_monthly_fee * c.months_due and c.omitted_notice_only
+    assert art70_administrative_sanction(c) == €0
+
+
+test art71_net_payback_never_negative(c: PharmaPaybackRewardCase):
+    """Art. 71 cc. 4–5: regional pharma payback reduction never produces a negative net payback."""
+    net = art71_net_regional_payback(c)
+    assert €0 <= net <= c.regional_payback_due
+
+
+test art72_innovative_drugs_fund_disjoint_caps_balance(year: Int):
+    """Art. 72 c. 1: all four disjoint Innovative Drugs Fund slices (c. 288 + c. 289 + c. 290 + Art. 72)
+    sum to the exact €1,160M Fund total in every year from 2026 onward (proving the €17.5M suspicion is a false alarm).
+    """
+    assume year >= 2026
+    total_allocated = (
+        innovative_drugs_conditional_cap(year)
+        + innovative_drugs_reserve_antibiotics_cap(year)
+        + innovative_drugs_general_cap(year)
+        + art72_c1_early_access_cap(year)
+    )
+    assert total_allocated == innovative_drugs_fund_total(year)
+
+
+test art72_c8_sanction_only_on_lett_a_or_b_revocation(
+    action: EarlyAccessAction,
+    breached: Bool,
+    cost: Money,
+):
+    """Art. 72 cc. 7–8: market withdrawal (lett. c), suspension, or active status never triggers the 110% continuity penalty."""
+    assume cost >= €0
+    assume action != EarlyAccessAction.REVOKED_LATE_FILING and action != EarlyAccessAction.REVOKED_NO_REIMBURSEMENT_10M
+    assert art72_c8_breach_sanction(action, breached, cost) == €0
+
+
+@expect("check-failed", "Art. 73 cc. 2–3 vs c. 6(a) mismatch: cc. 2–3 include 2019 in the 2019–2023 scope and regional allocation weights of the €350M/yr (2028–2031) State contribution, yet c. 6 lett. a) requires suppliers to pay 2019 in full by 30 July 2027 without deducting the State contribution.")
+test art73_every_2019_2023_overrun_year_nets_state_contribution(overrun_year: Int):
+    """Check whether every year in the 2019–2023 scope benefits from netting in c. 6."""
+    assume 2019 <= overrun_year <= 2023
+    assert art73_c6_netted_against_state_contribution(overrun_year)
+
+
+test art74_earmarked_tranches_exhaust_3pp_increment(spending_2011: Money):
+    """Art. 74 c. 1: the +2 pp (rehab/long-term) and +1 pp (outpatient/prosthetics) tranches exactly equal the 2027 cap increase."""
+    assume spending_2011 >= €0
+    inc = private_accredited_spending_cap(2027, spending_2011) - private_accredited_spending_cap(2026, spending_2011)
+    tranches = (
+        art74_c1_earmarked_headroom(PrivateAccreditedTariffTranche.REHAB_LONG_TERM_DM_2026_05_12, spending_2011)
+        + art74_c1_earmarked_headroom(PrivateAccreditedTariffTranche.OUTPATIENT_PROSTHETICS_DM_2026_08_07, spending_2011)
+    )
+    assert inc == tranches

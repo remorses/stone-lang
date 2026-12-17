@@ -1,0 +1,144 @@
+"""Draft-pack overlay of `std.law.it.dlgs117_2026.forfetario` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs117_2026.forfetario import (
+    ForfetarioAccessFacts,
+    in_scope_2027,
+    revenue_cap_vat,
+    staff_expense_cap,
+)
+
+def revenue_cap_income_tax(year: Int) -> Money:
+    """Art. 232 c. 1 lett. a): prior-year revenue/fee cap for income tax & surtaxes."""
+    assume in_scope_2027(year)
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "117/2026, 232.1.a":
+        "hanno conseguito ricavi ovvero hanno percepito compensi, ragguagliati ad anno, non superiori a euro 85.000"
+        return €85_000
+
+
+def employment_income_exclusion_cap(year: Int) -> Money:
+    """Art. 233 c. 1 lett. f): prior-year employment income exclusion threshold."""
+    assume in_scope_2027(year)
+    rule "117/2026, 233.1.f":
+        "i soggetti che nell'anno precedente hanno percepito redditi di lavoro dipendente e redditi assimilati a quelli di lavoro dipendente, di cui rispettivamente agli articoli 51 e 52, eccedenti l'importo di euro 30.000"
+        return €30_000
+
+
+def startup_predecessor_cap(year: Int) -> Money:
+    """Art. 235 c. 2 lett. c): revenue cap for continuing another subject's activity at 5%."""
+    assume in_scope_2027(year)
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "117/2026, 235.2.c":
+        "qualora venga proseguita un'attivita' svolta in precedenza da altro soggetto, l'ammontare dei relativi ricavi e compensi, realizzati nel periodo d'imposta precedente quello di riconoscimento del predetto beneficio, non sia superiore al limite di cui all'articolo 232, comma 1"
+        return revenue_cap_vat(year)
+
+
+def immediate_exit_cap_income_tax(year: Int) -> Money:
+    """Art. 238 c. 1 second period: current-year revenue threshold triggering same-year exit (income tax)."""
+    assume in_scope_2027(year)
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "117/2026, 238.1_second_income_tax":
+        "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 100.000"
+        return €100_000
+
+
+def excluded_art233(f: ForfetarioAccessFacts) -> Bool:
+    """Art. 233 c. 1: statutory exclusion causes."""
+    non_resident_excluded = not f.italian_resident and not f.eu_eea_with_75pct_italian_income
+    former_employer_excluded = (
+        f.prevalent_former_employer_client and not f.post_mandatory_apprenticeship
+    )
+    employment_excluded = (
+        not f.employment_ceased
+        and f.prior_year_employment_income > employment_income_exclusion_cap(f.year)
+    )
+    rule "117/2026, 233.1.a" if f.uses_special_vat_regime:
+        "le persone fisiche che si avvalgono di regimi speciali ai fini dell'imposta sul valore aggiunto o di regimi forfetari di determinazione del reddito"
+        return True
+    rule "117/2026, 233.1.b" if non_resident_excluded, beats "117/2026, 233.1.a":
+        "i soggetti non residenti, a eccezione di quelli che sono residenti in uno degli Stati membri dell'Unione europea o in uno Stato aderente all'Accordo sullo Spazio economico europeo [...] che producono nel territorio dello Stato italiano redditi che costituiscono almeno il 75 per cento del reddito complessivamente prodotto"
+        return True
+    rule "117/2026, 233.1.c" if f.prevalent_real_estate_or_new_vehicles, beats "117/2026, 233.1.a", "117/2026, 233.1.b":
+        "i soggetti che in via esclusiva o prevalente effettuano cessioni di fabbricati o porzioni di fabbricato, di terreni edificabili [...] o di mezzi di trasporto nuovi"
+        return True
+    rule "117/2026, 233.1.d" if f.has_conflicting_partnership_or_srl, beats "117/2026, 233.1.a", "117/2026, 233.1.b", "117/2026, 233.1.c":
+        "gli esercenti attivita' d'impresa, arti o professioni che partecipano, contemporaneamente all'esercizio dell'attivita', a societa' di persone, ad associazioni o a imprese familiari [...] ovvero che controllano direttamente o indirettamente societa' a responsabilita' limitata"
+        return True
+    rule "117/2026, 233.1.e" if former_employer_excluded, beats "117/2026, 233.1.a", "117/2026, 233.1.b", "117/2026, 233.1.c", "117/2026, 233.1.d":
+        "le persone fisiche la cui attivita' sia esercitata prevalentemente nei confronti di datori di lavoro con i quali sono in corso rapporti di lavoro o erano intercorsi rapporti di lavoro nei due precedenti periodi d'imposta"
+        return True
+    rule "117/2026, 233.1.f_excluded" if employment_excluded, beats "117/2026, 233.1.a", "117/2026, 233.1.b", "117/2026, 233.1.c", "117/2026, 233.1.d", "117/2026, 233.1.e":
+        "i soggetti che nell'anno precedente hanno percepito redditi di lavoro dipendente e redditi assimilati a quelli di lavoro dipendente [...] eccedenti l'importo di euro 30.000; la verifica di tale soglia e' irrilevante se il rapporto di lavoro e' cessato"
+        return True
+    rule "117/2026, 233.1_not_excluded" else:
+        "Non possono avvalersi del regime forfetario"
+        return False
+
+
+def eligible_income_tax(f: ForfetarioAccessFacts) -> Bool:
+    """Arts. 232-233: access to regime forfetario for income tax & surtaxes."""
+    return (
+        f.prior_year_revenue <= revenue_cap_income_tax(f.year)
+        and f.prior_year_staff_expenses <= staff_expense_cap(f.year)
+        and not excluded_art233(f)
+    )
+
+
+def eligible_vat_exemption(f: ForfetarioAccessFacts) -> Bool:
+    """Arts. 232-233: access to regime forfetario VAT franchise."""
+    return (
+        f.prior_year_revenue <= revenue_cap_vat(f.year)
+        and f.prior_year_staff_expenses <= staff_expense_cap(f.year)
+        and not excluded_art233(f)
+    )
+
+
+def exits_income_tax_same_year(year: Int, current_year_revenue: Money) -> Bool:
+    """Art. 238 c. 1: immediate same-year exit from income-tax substitute regime."""
+    assume in_scope_2027(year)
+    assume current_year_revenue >= €0
+    return current_year_revenue > immediate_exit_cap_income_tax(year)
+
+
+def substitute_tax_rate(
+    year: Int,
+    activity_year: Int,
+    no_prior_3yr_business: Bool,
+    not_mere_continuation: Bool,
+    predecessor_revenue: Money,
+) -> Percent:
+    """Art. 235 cc. 1-2: 5% startup rate for years 1..5, otherwise 15%."""
+    assume in_scope_2027(year)
+    assume activity_year >= 1 and predecessor_revenue >= €0
+    qualifies_startup = (
+        activity_year <= 5
+        and no_prior_3yr_business
+        and not_mere_continuation
+        and predecessor_revenue <= startup_predecessor_cap(year)
+    )
+    rule "117/2026, 235.2" if qualifies_startup:
+        "per il periodo d'imposta in cui l'attivita' e' iniziata e per i quattro successivi, l'aliquota di cui al comma 1 e' stabilita nella misura del 5 per cento"
+        return 5%
+    rule "117/2026, 235.1" else:
+        "Sul reddito imponibile si applica un'imposta sostitutiva dell'imposta sui redditi, delle addizionali regionali e comunali e dell'imposta regionale sulle attivita' produttive [...] pari al 15 per cento"
+        return 15%
+
+
+def forfetario_substitute_tax(
+    year: Int,
+    taxable_income: Money,
+    activity_year: Int,
+    no_prior_3yr_business: Bool,
+    not_mere_continuation: Bool,
+    predecessor_revenue: Money,
+) -> Money:
+    """Art. 235 cc. 1-2: substitute tax on determined taxable income."""
+    assume in_scope_2027(year)
+    assume taxable_income >= €0 and activity_year >= 1 and predecessor_revenue >= €0
+    return substitute_tax_rate(
+        year, activity_year, no_prior_3yr_business, not_mere_continuation, predecessor_revenue
+    ) * taxable_income

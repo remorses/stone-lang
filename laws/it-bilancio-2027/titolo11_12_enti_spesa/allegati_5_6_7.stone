@@ -1,0 +1,351 @@
+"""A.C. 3174-bis (XIX Legislatura), Art. 135 cc. 1-2 — Allegati 5, 6, and 7
+(Spending-review capital reductions/restorations and Title I current reductions).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026), Tomo I PDF (embedded table images):
+- Allegato 5 (Art. 135 c. 1): Riduzioni delle dotazioni finanziarie delle spese di
+  Titolo II dei Ministeri, Triennio 2027-2029 (printed pp. 253-267 / PDF pp. 257-271).
+- Allegato 6 (Art. 135 c. 1): Incrementi delle dotazioni finanziarie delle spese di
+  Titolo II dei Ministeri, Triennio 2030-2032 (printed pp. 268-282 / PDF pp. 272-286).
+- Allegato 7 (Art. 135 c. 2): Riduzioni delle dotazioni finanziarie delle spese di
+  Titolo I dei Ministeri, Triennio 2027-2029 e successivi (printed pp. 283-298 / PDF pp. 287-302).
+
+Units: exact euros (unlike L. 199/2025 Annexes XI-XIII, which were printed in rounded thousands).
+Scope: 14 civil ministries (Ministero della difesa is omitted from all three annexes).
+
+Verification against the official PDF:
+1. Exact zero-euro sum reconciliation: across ALL 18 columns (6 columns x 3 annexes), the sum
+   of the 14 ministry rows matches the printed `Totale` to the exact single euro (delta == €0).
+2. Deferral vs restoration asymmetry (Allegato 5 vs Allegato 6 — MAJOR FINDING):
+   Unlike L. 199/2025 Annexes XII and XIII (which were 100% symmetric), Allegato 6 does NOT
+   match Allegato 5 for two ministries:
+   - MIMIT (Ministero delle imprese e del made in Italy), Missione 1, Programma 1.3
+     ("Incentivazione del sistema produttivo (7)"): the entire `di cui predeterminate per legge`
+     capital cut in Allegato 5 (€67,180,988 in 2027, €57,180,988 in 2028, €57,180,988 in 2029;
+     total €181,542,964) is set to €0 in Allegato 6 (permanent cut, not deferred).
+   - MEF (Ministero dell'economia e delle finanze), Missione 19, Programma 19.4
+     ("Coordinamento del sistema della giustizia tributaria (12)"): Allegato 5 reduces 2027
+     by €401,729 (printed p. 254 / PDF p. 258), whereas Allegato 6 increases 2030 by €610,248
+     (printed p. 269 / PDF p. 273) — an unexplained +€208,519 excess restoration!
+   - All 12 other civil ministries are 100% euro-for-euro identical between Allegato 5 and Allegato 6.
+   - Net 2027-2032 capital balance = -€181,334,445 (-€181,542,964 MIMIT + €208,519 MEF).
+3. In Allegato 7 (Title I current cuts), the grand total rises each year (€234.10M -> €241.53M ->
+   €264.78M), but four individual ministries (Esteri, Ambiente, Lavoro, Salute) decrease in
+   2028 or 2029.
+"""
+
+
+class SpendingReviewMinistry(Enum):
+    ECONOMIA
+    IMPRESE
+    LAVORO
+    GIUSTIZIA
+    ESTERI
+    ISTRUZIONE
+    INTERNO
+    AMBIENTE
+    INFRASTRUTTURE
+    UNIVERSITA
+    AGRICOLTURA
+    CULTURA
+    SALUTE
+    TURISMO
+
+
+class AnnexRow:
+    ministry: SpendingReviewMinistry
+    name: Text
+    y1_total: Money
+    y1_by_law: Money
+    y2_total: Money
+    y2_by_law: Money
+    y3_total: Money
+    y3_by_law: Money
+
+
+# Art. 135 c. 1, Allegato 5: Title II capital reductions, 2027 / 2028 / 2029 (exact euros).
+ALLEGATO_5 = [
+    AnnexRow(ministry=SpendingReviewMinistry.ECONOMIA, name="Economia", y1_total=€706_819_072, y1_by_law=€517_742_907, y2_total=€587_399_105, y2_by_law=€479_936_442, y3_total=€635_881_872, y3_by_law=€434_519_133),
+    AnnexRow(ministry=SpendingReviewMinistry.IMPRESE, name="Imprese", y1_total=€88_366_657, y1_by_law=€78_408_738, y2_total=€71_142_413, y2_by_law=€58_555_353, y3_total=€104_116_193, y3_by_law=€68_680_988),
+    AnnexRow(ministry=SpendingReviewMinistry.LAVORO, name="Lavoro", y1_total=€3_122_534, y1_by_law=€0, y2_total=€3_122_534, y2_by_law=€0, y3_total=€3_146_667, y3_by_law=€0),
+    AnnexRow(ministry=SpendingReviewMinistry.GIUSTIZIA, name="Giustizia", y1_total=€16_633_129, y1_by_law=€8_012_802, y2_total=€13_229_280, y2_by_law=€4_608_953, y3_total=€30_380_094, y3_by_law=€21_720_205),
+    AnnexRow(ministry=SpendingReviewMinistry.ESTERI, name="Esteri", y1_total=€8_688_452, y1_by_law=€3_163_181, y2_total=€5_626_624, y2_by_law=€0, y3_total=€11_585_526, y3_by_law=€399_000),
+    AnnexRow(ministry=SpendingReviewMinistry.ISTRUZIONE, name="Istruzione", y1_total=€11_527_759, y1_by_law=€10_898_816, y2_total=€9_148_959, y2_by_law=€8_520_016, y3_total=€22_563_564, y3_by_law=€21_706_316),
+    AnnexRow(ministry=SpendingReviewMinistry.INTERNO, name="Interno", y1_total=€181_105_178, y1_by_law=€114_706_580, y2_total=€150_065_429, y2_by_law=€113_199_409, y3_total=€255_268_987, y3_by_law=€142_997_560),
+    AnnexRow(ministry=SpendingReviewMinistry.AMBIENTE, name="Ambiente", y1_total=€72_257_579, y1_by_law=€36_440_373, y2_total=€18_677_765, y2_by_law=€15_853_602, y3_total=€131_142_570, y3_by_law=€125_894_614),
+    AnnexRow(ministry=SpendingReviewMinistry.INFRASTRUTTURE, name="Infrastrutture", y1_total=€307_540_378, y1_by_law=€285_998_441, y2_total=€233_082_210, y2_by_law=€218_137_700, y3_total=€365_105_757, y3_by_law=€299_644_094),
+    AnnexRow(ministry=SpendingReviewMinistry.UNIVERSITA, name="Università", y1_total=€66_175_538, y1_by_law=€66_114_891, y2_total=€34_638_285, y2_by_law=€34_577_638, y3_total=€25_996_523, y3_by_law=€25_910_000),
+    AnnexRow(ministry=SpendingReviewMinistry.AGRICOLTURA, name="Agricoltura", y1_total=€17_533_942, y1_by_law=€13_567_226, y2_total=€11_812_491, y2_by_law=€11_651_992, y3_total=€34_336_831, y3_by_law=€31_234_886),
+    AnnexRow(ministry=SpendingReviewMinistry.CULTURA, name="Cultura", y1_total=€114_564_510, y1_by_law=€79_203_171, y2_total=€99_559_330, y2_by_law=€63_873_102, y3_total=€141_078_713, y3_by_law=€103_443_050),
+    AnnexRow(ministry=SpendingReviewMinistry.SALUTE, name="Salute", y1_total=€558_804, y1_by_law=€0, y2_total=€347_588, y2_by_law=€0, y3_total=€450_611, y3_by_law=€0),
+    AnnexRow(ministry=SpendingReviewMinistry.TURISMO, name="Turismo", y1_total=€32_207_065, y1_by_law=€32_123_123, y2_total=€48_439, y2_by_law=€0, y3_total=€72_613_066, y3_by_law=€72_273_029),
+]
+
+ALLEGATO_5_TOTALE = [
+    €1_627_100_597, €1_246_380_249,
+    €1_237_900_452, €1_008_914_207,
+    €1_833_666_974, €1_348_422_875,
+]
+
+# Art. 135 c. 1, Allegato 6: Title II capital additions, 2030 / 2031 / 2032 (exact euros).
+ALLEGATO_6 = [
+    AnnexRow(ministry=SpendingReviewMinistry.ECONOMIA, name="Economia", y1_total=€707_027_591, y1_by_law=€517_742_907, y2_total=€587_399_105, y2_by_law=€479_936_442, y3_total=€635_881_872, y3_by_law=€434_519_133),
+    AnnexRow(ministry=SpendingReviewMinistry.IMPRESE, name="Imprese", y1_total=€21_185_669, y1_by_law=€11_227_750, y2_total=€13_961_425, y2_by_law=€1_374_365, y3_total=€46_935_205, y3_by_law=€11_500_000),
+    AnnexRow(ministry=SpendingReviewMinistry.LAVORO, name="Lavoro", y1_total=€3_122_534, y1_by_law=€0, y2_total=€3_122_534, y2_by_law=€0, y3_total=€3_146_667, y3_by_law=€0),
+    AnnexRow(ministry=SpendingReviewMinistry.GIUSTIZIA, name="Giustizia", y1_total=€16_633_129, y1_by_law=€8_012_802, y2_total=€13_229_280, y2_by_law=€4_608_953, y3_total=€30_380_094, y3_by_law=€21_720_205),
+    AnnexRow(ministry=SpendingReviewMinistry.ESTERI, name="Esteri", y1_total=€8_688_452, y1_by_law=€3_163_181, y2_total=€5_626_624, y2_by_law=€0, y3_total=€11_585_526, y3_by_law=€399_000),
+    AnnexRow(ministry=SpendingReviewMinistry.ISTRUZIONE, name="Istruzione", y1_total=€11_527_759, y1_by_law=€10_898_816, y2_total=€9_148_959, y2_by_law=€8_520_016, y3_total=€22_563_564, y3_by_law=€21_706_316),
+    AnnexRow(ministry=SpendingReviewMinistry.INTERNO, name="Interno", y1_total=€181_105_178, y1_by_law=€114_706_580, y2_total=€150_065_429, y2_by_law=€113_199_409, y3_total=€255_268_987, y3_by_law=€142_997_560),
+    AnnexRow(ministry=SpendingReviewMinistry.AMBIENTE, name="Ambiente", y1_total=€72_257_579, y1_by_law=€36_440_373, y2_total=€18_677_765, y2_by_law=€15_853_602, y3_total=€131_142_570, y3_by_law=€125_894_614),
+    AnnexRow(ministry=SpendingReviewMinistry.INFRASTRUTTURE, name="Infrastrutture", y1_total=€307_540_378, y1_by_law=€285_998_441, y2_total=€233_082_210, y2_by_law=€218_137_700, y3_total=€365_105_757, y3_by_law=€299_644_094),
+    AnnexRow(ministry=SpendingReviewMinistry.UNIVERSITA, name="Università", y1_total=€66_175_538, y1_by_law=€66_114_891, y2_total=€34_638_285, y2_by_law=€34_577_638, y3_total=€25_996_523, y3_by_law=€25_910_000),
+    AnnexRow(ministry=SpendingReviewMinistry.AGRICOLTURA, name="Agricoltura", y1_total=€17_533_942, y1_by_law=€13_567_226, y2_total=€11_812_491, y2_by_law=€11_651_992, y3_total=€34_336_831, y3_by_law=€31_234_886),
+    AnnexRow(ministry=SpendingReviewMinistry.CULTURA, name="Cultura", y1_total=€114_564_510, y1_by_law=€79_203_171, y2_total=€99_559_330, y2_by_law=€63_873_102, y3_total=€141_078_713, y3_by_law=€103_443_050),
+    AnnexRow(ministry=SpendingReviewMinistry.SALUTE, name="Salute", y1_total=€558_804, y1_by_law=€0, y2_total=€347_588, y2_by_law=€0, y3_total=€450_611, y3_by_law=€0),
+    AnnexRow(ministry=SpendingReviewMinistry.TURISMO, name="Turismo", y1_total=€32_207_065, y1_by_law=€32_123_123, y2_total=€48_439, y2_by_law=€0, y3_total=€72_613_066, y3_by_law=€72_273_029),
+]
+
+ALLEGATO_6_TOTALE = [
+    €1_560_128_128, €1_179_199_261,
+    €1_180_719_464, €951_733_219,
+    €1_776_485_986, €1_291_241_887,
+]
+
+# Art. 135 c. 2, Allegato 7: Title I current reductions, 2027 / 2028 / 2029+ (exact euros).
+ALLEGATO_7 = [
+    AnnexRow(ministry=SpendingReviewMinistry.ECONOMIA, name="Economia", y1_total=€36_291_451, y1_by_law=€5_985_115, y2_total=€37_506_603, y2_by_law=€6_003_190, y3_total=€41_948_331, y3_by_law=€6_103_390),
+    AnnexRow(ministry=SpendingReviewMinistry.IMPRESE, name="Imprese", y1_total=€2_124_476, y1_by_law=€909_440, y2_total=€2_615_757, y2_by_law=€1_341_443, y3_total=€3_096_897, y3_by_law=€1_464_551),
+    AnnexRow(ministry=SpendingReviewMinistry.LAVORO, name="Lavoro", y1_total=€7_688_398, y1_by_law=€2_719_775, y2_total=€9_361_364, y2_by_law=€4_117_040, y3_total=€8_994_443, y3_by_law=€4_115_961),
+    AnnexRow(ministry=SpendingReviewMinistry.GIUSTIZIA, name="Giustizia", y1_total=€8_173_630, y1_by_law=€995_527, y2_total=€10_356_642, y2_by_law=€1_173_932, y3_total=€11_634_005, y3_by_law=€1_133_501),
+    AnnexRow(ministry=SpendingReviewMinistry.ESTERI, name="Esteri", y1_total=€52_079_962, y1_by_law=€44_623_792, y2_total=€51_840_498, y2_by_law=€43_976_564, y3_total=€45_548_649, y3_by_law=€37_530_117),
+    AnnexRow(ministry=SpendingReviewMinistry.ISTRUZIONE, name="Istruzione", y1_total=€6_460_277, y1_by_law=€2_062_710, y2_total=€8_252_800, y2_by_law=€3_962_710, y3_total=€25_846_928, y3_by_law=€21_498_353),
+    AnnexRow(ministry=SpendingReviewMinistry.INTERNO, name="Interno", y1_total=€27_713_287, y1_by_law=€933_903, y2_total=€32_132_416, y2_by_law=€999_285, y3_total=€36_238_828, y3_by_law=€1_395_753),
+    AnnexRow(ministry=SpendingReviewMinistry.AMBIENTE, name="Ambiente", y1_total=€24_044_180, y1_by_law=€1_692_188, y2_total=€11_218_803, y2_by_law=€1_820_404, y3_total=€9_124_632, y3_by_law=€1_938_461),
+    AnnexRow(ministry=SpendingReviewMinistry.INFRASTRUTTURE, name="Infrastrutture", y1_total=€29_617_168, y1_by_law=€18_501_066, y2_total=€30_199_717, y2_by_law=€18_728_438, y3_total=€35_756_002, y3_by_law=€22_974_805),
+    AnnexRow(ministry=SpendingReviewMinistry.UNIVERSITA, name="Università", y1_total=€15_892_985, y1_by_law=€8_946_018, y2_total=€16_620_703, y2_by_law=€9_692_096, y3_total=€16_828_145, y3_by_law=€9_893_588),
+    AnnexRow(ministry=SpendingReviewMinistry.AGRICOLTURA, name="Agricoltura", y1_total=€2_485_373, y1_by_law=€309_705, y2_total=€3_056_316, y2_by_law=€386_863, y3_total=€3_123_616, y3_by_law=€386_863),
+    AnnexRow(ministry=SpendingReviewMinistry.CULTURA, name="Cultura", y1_total=€7_321_085, y1_by_law=€3_348_572, y2_total=€7_858_284, y2_by_law=€3_288_192, y3_total=€8_080_081, y3_by_law=€3_302_167),
+    AnnexRow(ministry=SpendingReviewMinistry.SALUTE, name="Salute", y1_total=€11_967_303, y1_by_law=€7_344_923, y2_total=€17_565_652, y2_by_law=€12_433_545, y3_total=€15_009_796, y3_by_law=€11_438_923),
+    AnnexRow(ministry=SpendingReviewMinistry.TURISMO, name="Turismo", y1_total=€2_244_321, y1_by_law=€166_870, y2_total=€2_948_000, y2_by_law=€815_245, y3_total=€3_551_863, y3_by_law=€1_415_245),
+]
+
+ALLEGATO_7_TOTALE = [
+    €234_103_896, €98_539_604,
+    €241_533_555, €108_738_947,
+    €264_782_216, €124_591_678,
+]
+
+# Art. 135 c. 2, third sentence: Presidenza del Consiglio dei ministri annual contribution.
+PCM_ANNUAL_CONTRIBUTION_ART135_C2 = €60_000_000
+
+# ---------------------------------------------------------------------------
+# Exact euro-for-euro reconciliation of all 18 columns across Allegati 5, 6, 7
+# ---------------------------------------------------------------------------
+
+assert sum(r.y1_total for r in ALLEGATO_5) == ALLEGATO_5_TOTALE[0], "Allegato 5: 2027 total"
+assert sum(r.y1_by_law for r in ALLEGATO_5) == ALLEGATO_5_TOTALE[1], "Allegato 5: 2027 di cui"
+assert sum(r.y2_total for r in ALLEGATO_5) == ALLEGATO_5_TOTALE[2], "Allegato 5: 2028 total"
+assert sum(r.y2_by_law for r in ALLEGATO_5) == ALLEGATO_5_TOTALE[3], "Allegato 5: 2028 di cui"
+assert sum(r.y3_total for r in ALLEGATO_5) == ALLEGATO_5_TOTALE[4], "Allegato 5: 2029 total"
+assert sum(r.y3_by_law for r in ALLEGATO_5) == ALLEGATO_5_TOTALE[5], "Allegato 5: 2029 di cui"
+
+assert sum(r.y1_total for r in ALLEGATO_6) == ALLEGATO_6_TOTALE[0], "Allegato 6: 2030 total"
+assert sum(r.y1_by_law for r in ALLEGATO_6) == ALLEGATO_6_TOTALE[1], "Allegato 6: 2030 di cui"
+assert sum(r.y2_total for r in ALLEGATO_6) == ALLEGATO_6_TOTALE[2], "Allegato 6: 2031 total"
+assert sum(r.y2_by_law for r in ALLEGATO_6) == ALLEGATO_6_TOTALE[3], "Allegato 6: 2031 di cui"
+assert sum(r.y3_total for r in ALLEGATO_6) == ALLEGATO_6_TOTALE[4], "Allegato 6: 2032 total"
+assert sum(r.y3_by_law for r in ALLEGATO_6) == ALLEGATO_6_TOTALE[5], "Allegato 6: 2032 di cui"
+
+assert sum(r.y1_total for r in ALLEGATO_7) == ALLEGATO_7_TOTALE[0], "Allegato 7: 2027 total"
+assert sum(r.y1_by_law for r in ALLEGATO_7) == ALLEGATO_7_TOTALE[1], "Allegato 7: 2027 di cui"
+assert sum(r.y2_total for r in ALLEGATO_7) == ALLEGATO_7_TOTALE[2], "Allegato 7: 2028 total"
+assert sum(r.y2_by_law for r in ALLEGATO_7) == ALLEGATO_7_TOTALE[3], "Allegato 7: 2028 di cui"
+assert sum(r.y3_total for r in ALLEGATO_7) == ALLEGATO_7_TOTALE[4], "Allegato 7: 2029+ total"
+assert sum(r.y3_by_law for r in ALLEGATO_7) == ALLEGATO_7_TOTALE[5], "Allegato 7: 2029+ di cui"
+
+# Pin triennial totals and exact Allegato 6 minus Allegato 5 asymmetry.
+ALLEGATO_5_TRIENNIAL_TOTAL = ALLEGATO_5_TOTALE[0] + ALLEGATO_5_TOTALE[2] + ALLEGATO_5_TOTALE[4]
+ALLEGATO_6_TRIENNIAL_TOTAL = ALLEGATO_6_TOTALE[0] + ALLEGATO_6_TOTALE[2] + ALLEGATO_6_TOTALE[4]
+assert ALLEGATO_5_TRIENNIAL_TOTAL == €4_698_668_023, "Allegato 5: 2027-2029 total capital cuts"
+assert ALLEGATO_6_TRIENNIAL_TOTAL == €4_517_333_578, "Allegato 6: 2030-2032 total capital additions"
+
+# Pin exact program-level root causes of the -€181,334,445 net asymmetry:
+# 1. MEF Missione 19, Programma 19.4 (giustizia tributaria): €610,248 (2030) - €401,729 (2027) = +€208,519.
+# 2. MIMIT Missione 1, Programma 1.3 (incentivazione sistema produttivo): -€67,180,988 (2027/30)
+#    - €57,180,988 (2028/31) - €57,180,988 (2029/32) = -€181,542,964 un-restored by-law cuts.
+MEF_PROG19_4_OVER_RESTORATION_2030 = €610_248 - €401_729
+MIMIT_PROG1_3_PERMANENT_CUT_TOTAL = €67_180_988 + €57_180_988 + €57_180_988
+assert MEF_PROG19_4_OVER_RESTORATION_2030 == €208_519
+assert MIMIT_PROG1_3_PERMANENT_CUT_TOTAL == €181_542_964
+assert ALLEGATO_6_TRIENNIAL_TOTAL - ALLEGATO_5_TRIENNIAL_TOTAL == MEF_PROG19_4_OVER_RESTORATION_2030 - MIMIT_PROG1_3_PERMANENT_CUT_TOTAL
+assert ALLEGATO_6_TRIENNIAL_TOTAL - ALLEGATO_5_TRIENNIAL_TOTAL == -€181_334_445
+
+# Pin that all 12 ministries other than Economia and Imprese are 100% symmetric between Allegati 5 and 6.
+assert all(
+    ALLEGATO_5[i].y1_total == ALLEGATO_6[i].y1_total
+    and ALLEGATO_5[i].y1_by_law == ALLEGATO_6[i].y1_by_law
+    and ALLEGATO_5[i].y2_total == ALLEGATO_6[i].y2_total
+    and ALLEGATO_5[i].y2_by_law == ALLEGATO_6[i].y2_by_law
+    and ALLEGATO_5[i].y3_total == ALLEGATO_6[i].y3_total
+    and ALLEGATO_5[i].y3_by_law == ALLEGATO_6[i].y3_by_law
+    for i in range(2, 14)
+), "All 12 ministries beyond Economia and Imprese are 100% euro-for-euro symmetric"
+
+
+# ---------------------------------------------------------------------------
+# Executable lookup functions
+# ---------------------------------------------------------------------------
+
+def allegato5_capital_cut(ministry: SpendingReviewMinistry, year: Int) -> Money:
+    """Art. 135 c. 1, Allegato 5: Title II capital reduction for a ministry in 2027-2029."""
+    assume 2027 <= year <= 2029
+    row = next(r for r in ALLEGATO_5 if r.ministry == ministry)
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 5 (2027)" if year == 2027:
+        "Riduzioni delle dotazioni finanziarie delle spese di Titolo II dei Ministeri - 2027"
+        return row.y1_total
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 5 (2028)" if year == 2028:
+        "Riduzioni delle dotazioni finanziarie delle spese di Titolo II dei Ministeri - 2028"
+        return row.y2_total
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 5 (2029)" if year == 2029:
+        "Riduzioni delle dotazioni finanziarie delle spese di Titolo II dei Ministeri - 2029"
+        return row.y3_total
+
+
+def allegato5_capital_cut_by_law(ministry: SpendingReviewMinistry, year: Int) -> Money:
+    """Art. 135 c. 1, Allegato 5: 'di cui predeterminate per legge' subset (2027-2029)."""
+    assume 2027 <= year <= 2029
+    row = next(r for r in ALLEGATO_5 if r.ministry == ministry)
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 5 di cui (2027)" if year == 2027:
+        "di cui predeterminate per legge - 2027"
+        return row.y1_by_law
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 5 di cui (2028)" if year == 2028:
+        "di cui predeterminate per legge - 2028"
+        return row.y2_by_law
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 5 di cui (2029)" if year == 2029:
+        "di cui predeterminate per legge - 2029"
+        return row.y3_by_law
+
+
+def allegato6_capital_addition(ministry: SpendingReviewMinistry, year: Int) -> Money:
+    """Art. 135 c. 1, Allegato 6: Title II capital addition for a ministry in 2030-2032."""
+    assume 2030 <= year <= 2032
+    row = next(r for r in ALLEGATO_6 if r.ministry == ministry)
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 6 (2030)" if year == 2030:
+        "Incrementi delle dotazioni finanziarie delle spese di Titolo II dei Ministeri - 2030"
+        return row.y1_total
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 6 (2031)" if year == 2031:
+        "Incrementi delle dotazioni finanziarie delle spese di Titolo II dei Ministeri - 2031"
+        return row.y2_total
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 6 (2032)" if year == 2032:
+        "Incrementi delle dotazioni finanziarie delle spese di Titolo II dei Ministeri - 2032"
+        return row.y3_total
+
+
+def allegato6_capital_addition_by_law(ministry: SpendingReviewMinistry, year: Int) -> Money:
+    """Art. 135 c. 1, Allegato 6: 'di cui predeterminati per legge' subset (2030-2032)."""
+    assume 2030 <= year <= 2032
+    row = next(r for r in ALLEGATO_6 if r.ministry == ministry)
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 6 di cui (2030)" if year == 2030:
+        "di cui predeterminati per legge - 2030"
+        return row.y1_by_law
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 6 di cui (2031)" if year == 2031:
+        "di cui predeterminati per legge - 2031"
+        return row.y2_by_law
+    rule "A.C. 3174-bis, art. 135, c. 1, All. 6 di cui (2032)" if year == 2032:
+        "di cui predeterminati per legge - 2032"
+        return row.y3_by_law
+
+
+def allegato7_current_cut(ministry: SpendingReviewMinistry, year: Int) -> Money:
+    """Art. 135 c. 2, Allegato 7: Title I current reduction (2027, 2028, 2029 onward)."""
+    assume year >= 2027
+    row = next(r for r in ALLEGATO_7 if r.ministry == ministry)
+    rule "A.C. 3174-bis, art. 135, c. 2, All. 7 (2027)" if year == 2027:
+        "Riduzioni delle dotazioni finanziarie delle spese di Titolo I dei Ministeri - 2027"
+        return row.y1_total
+    rule "A.C. 3174-bis, art. 135, c. 2, All. 7 (2028)" if year == 2028:
+        "Riduzioni delle dotazioni finanziarie delle spese di Titolo I dei Ministeri - 2028"
+        return row.y2_total
+    rule "A.C. 3174-bis, art. 135, c. 2, All. 7 (2029+)" if year >= 2029:
+        "Riduzioni delle dotazioni finanziarie delle spese di Titolo I dei Ministeri - 2029 e successivi"
+        return row.y3_total
+
+
+def allegato7_current_cut_by_law(ministry: SpendingReviewMinistry, year: Int) -> Money:
+    """Art. 135 c. 2, Allegato 7: 'di cui predeterminate per legge' subset (2027+)."""
+    assume year >= 2027
+    row = next(r for r in ALLEGATO_7 if r.ministry == ministry)
+    rule "A.C. 3174-bis, art. 135, c. 2, All. 7 di cui (2027)" if year == 2027:
+        "di cui predeterminate per legge - 2027"
+        return row.y1_by_law
+    rule "A.C. 3174-bis, art. 135, c. 2, All. 7 di cui (2028)" if year == 2028:
+        "di cui predeterminate per legge - 2028"
+        return row.y2_by_law
+    rule "A.C. 3174-bis, art. 135, c. 2, All. 7 di cui (2029+)" if year >= 2029:
+        "di cui predeterminate per legge - 2029 e successivi"
+        return row.y3_by_law
+
+
+def art135_c2_total_current_savings(year: Int) -> Money:
+    """Art. 135 c. 2: Allegato 7 ministry current cuts + €60M/yr PCM contribution."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 135, c. 2 (2027)" if year == 2027:
+        "allegato 7 (2027) + 60 milioni di euro annui Presidenza del Consiglio dei ministri"
+        return ALLEGATO_7_TOTALE[0] + PCM_ANNUAL_CONTRIBUTION_ART135_C2
+    rule "A.C. 3174-bis, art. 135, c. 2 (2028)" if year == 2028:
+        "allegato 7 (2028) + 60 milioni di euro annui Presidenza del Consiglio dei ministri"
+        return ALLEGATO_7_TOTALE[2] + PCM_ANNUAL_CONTRIBUTION_ART135_C2
+    rule "A.C. 3174-bis, art. 135, c. 2 (2029+)" if year >= 2029:
+        "allegato 7 (2029 e successivi) + 60 milioni di euro annui Presidenza del Consiglio dei ministri"
+        return ALLEGATO_7_TOTALE[4] + PCM_ANNUAL_CONTRIBUTION_ART135_C2
+
+
+assert art135_c2_total_current_savings(2027) == €294_103_896
+assert art135_c2_total_current_savings(2028) == €301_533_555
+assert art135_c2_total_current_savings(2029) == €324_782_216
+
+
+# ---------------------------------------------------------------------------
+# Z3 properties
+# ---------------------------------------------------------------------------
+
+test allegato5_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
+    """Every 'di cui predeterminate per legge' cell in Allegato 5 is in [€0, total]."""
+    assume 2027 <= year <= 2029
+    law = allegato5_capital_cut_by_law(m, year)
+    tot = allegato5_capital_cut(m, year)
+    assert €0 <= law <= tot
+
+
+test allegato6_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
+    """Every 'di cui predeterminati per legge' cell in Allegato 6 is in [€0, total]."""
+    assume 2030 <= year <= 2032
+    law = allegato6_capital_addition_by_law(m, year)
+    tot = allegato6_capital_addition(m, year)
+    assert €0 <= law <= tot
+
+
+test allegato7_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
+    """Every 'di cui predeterminate per legge' cell in Allegato 7 is in [€0, total]."""
+    assume 2027 <= year <= 2030
+    law = allegato7_current_cut_by_law(m, year)
+    tot = allegato7_current_cut(m, year)
+    assert €0 <= law <= tot
+
+
+@expect("check-failed", "Art. 135 c. 1 Allegato 6 is NOT a symmetric 3-year restoration of Allegato 5: MIMIT loses €181,542,964 permanently on Programma 1.3 (-€67,180,988 in 2030, -€57,180,988 in 2031, -€57,180,988 in 2032), while MEF receives +€208,519 MORE in 2030 on Programma 19.4 (€610,248 vs €401,729).")
+test allegato5_fully_symmetric_with_allegato6(m: SpendingReviewMinistry, year: Int):
+    assume 2027 <= year <= 2029
+    assert allegato5_capital_cut(m, year) == allegato6_capital_addition(m, year + 3)
+
+
+@expect("check-failed", "In Allegato 6 (printed p. 269 / PDF p. 273), MEF Missione 19 Programma 19.4 (giustizia tributaria) is restored by €610,248 in 2030 despite being cut by only €401,729 in 2027 (Allegato 5, printed p. 254 / PDF p. 258): an unexplained +€208,519 net over-restoration.")
+test allegato6_restoration_never_exceeds_allegato5_cut(m: SpendingReviewMinistry, year: Int):
+    assume 2027 <= year <= 2029
+    assert allegato6_capital_addition(m, year + 3) <= allegato5_capital_cut(m, year)
+
+
+@expect("check-failed", "Although Allegato 7 grand totals rise each year (€234.10M -> €241.53M -> €264.78M), four ministries (Esteri, Ambiente, Lavoro, Salute) have lower Title I current cuts in 2028 or 2029 than in an earlier year.")
+test allegato7_ministry_cuts_nondecreasing(m: SpendingReviewMinistry, y1: Int, y2: Int):
+    assume 2027 <= y1 <= y2 <= 2029
+    assert allegato7_current_cut(m, y1) <= allegato7_current_cut(m, y2)

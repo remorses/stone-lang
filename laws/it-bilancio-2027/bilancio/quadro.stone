@@ -1,0 +1,736 @@
+"""A.C. 3174-bis (XIX Legislatura), Art. 1 c. 1 + Allegato 1, Art. 154, Art. 155,
+and Quadri generali riassuntivi A (Competenza) e B (Cassa) 2027–2029.
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026 + Errata corrige), Tomo I PDF:
+- Allegato 1 (Art. 1 c. 1): printed p. 249 (PDF p. 253), in millions of euros.
+- Quadro A (Competenza 2027–2029): printed pp. 305–307 (PDF pp. 309–311), in euros;
+  15 ministry totals on printed pp. 312–315 (PDF pp. 316–319).
+- Quadro B (Cassa 2027–2029): printed pp. 345–347 (PDF pp. 349–351), in euros;
+  15 ministry totals on printed pp. 352–355 (PDF pp. 356–359).
+
+Each printed column is modeled separately: Sezione II (legislazione vigente /
+rifinanziamenti-definanziamenti-riprogrammazioni), Sezione I (manovra), and
+Totale previsioni DLB integrato (Sezione II + Sezione I). All accounting
+identities hold to the exact euro. In Sezione II alone, 'Accensione di prestiti'
+is already entered at the integrated borrowing requirement (-ricorso integrato),
+so pareggio con prestiti holds only in the integrated DLB column, not in Sez. II
+alone (the exact gap equals the Sezione I impact on ricorso al mercato).
+
+Drafting anomalies in Tomo I PDF (verified against the official text):
+1. Quadro B summary pages (printed pp. 345–347, PDF pp. 349–351, code 999/646/1–3)
+   print the stale header "B) QUADRO GENERALE RIASSUNTIVO DEL BILANCIO DI CASSA
+   2026 - 2028" although every row reports 2027, 2028 and 2029.
+2. Classificazione economica Allegato B/2 (printed pp. 377–379, PDF pp. 381–383,
+   code 999/656/1–3) prints the truncated header "B) BILANCIO DI CASSA TRIENNALE
+   2027 - 2028" (and "Sezione ll" / "Sezione l" with lowercase 'l') although it
+   covers the 2027–2029 triennium.
+3. In Allegato 1, the two ceilings (saldo netto da finanziare and ricorso al
+   mercato) are rounded independently to millions of euros. In five of the six
+   (basis, year) cells — most markedly Cassa 2028, where saldo headroom is
+   €1,518,716 while ricorso headroom is only €375,634 because cap_ricorso -
+   cap_saldo = €315,528M < rimborsi (€315,529,143,082) — the ricorso ceiling
+   binds before the saldo ceiling at fixed debt redemptions.
+"""
+
+MLN = €1_000_000
+
+
+class Basis(Enum):
+    COMPETENZA
+    CASSA
+
+
+class MinistryId(Enum):
+    MEF
+    MIMIT
+    MLPS
+    GIUSTIZIA
+    MAECI
+    MIM
+    INTERNO
+    MASE
+    MIT
+    MUR
+    DIFESA
+    MASAF
+    CULTURA
+    SALUTE
+    TURISMO
+
+
+class Ceiling:
+    saldo_max: Money
+    ricorso_max: Money
+
+
+class Margins:
+    saldo_margin: Money
+    ricorso_margin: Money
+
+
+class Quadro:
+    periodo: Text
+    tributarie: Money
+    extra: Money
+    titolo_iii: Money
+    riscossione_crediti: Money
+    entrate_finali: Money
+    prestiti: Money
+    totale_entrate: Money
+    correnti: Money
+    capitale: Money
+    attivita_finanziarie: Money
+    spese_finali: Money
+    rimborsi: Money
+    totale_spese: Money
+    risparmio: Money
+    saldo: Money
+    indebitamento: Money
+    ricorso: Money
+
+
+class Disponibile:
+    periodo: Text
+    correnti: Money
+    capitale: Money
+    attivita_finanziarie: Money
+    spese_finali: Money
+    rimborsi: Money
+    totale_spese: Money
+
+
+class Ministero:
+    id: MinistryId
+    nome: Text
+    comp27_sez2: Money
+    comp27_sez1: Money
+    comp27: Money
+    comp28_sez2: Money
+    comp28_sez1: Money
+    comp28: Money
+    comp29_sez2: Money
+    comp29_sez1: Money
+    comp29: Money
+    cassa27_sez2: Money
+    cassa27_sez1: Money
+    cassa27: Money
+    cassa28_sez2: Money
+    cassa28_sez1: Money
+    cassa28: Money
+    cassa29_sez2: Money
+    cassa29_sez1: Money
+    cassa29: Money
+
+
+# ---------------------------------------------------------------------------
+# Art. 155, A. Competenza 2027-2029 (printed pp. 305-307 / PDF pp. 309-311)
+# ---------------------------------------------------------------------------
+
+COMP_27_SEZ2 = Quadro(
+    periodo="competenza 2027 Sez. II",
+    tributarie=€702_791_284_462, extra=€93_645_149_112, titolo_iii=€130_293_456,
+    riscossione_crediti=€108_293_456, entrate_finali=€796_566_727_030,
+    prestiti=€424_999_474_782, totale_entrate=€1_221_566_201_812,
+    correnti=€807_247_746_355, capitale=€129_296_032_634, attivita_finanziarie=€2_928_533_092,
+    spese_finali=€936_543_778_989, rimborsi=€292_619_073_359, totale_spese=€1_229_162_852_348,
+    risparmio=-€10_811_312_781, saldo=-€139_977_051_959,
+    indebitamento=-€137_156_812_323, ricorso=-€432_596_125_318,
+)
+COMP_27_SEZ1 = Quadro(
+    periodo="competenza 2027 Sez. I",
+    tributarie=€526_541_960, extra=€181_684_704, titolo_iii=€0,
+    riscossione_crediti=€0, entrate_finali=€708_226_664,
+    prestiti=€0, totale_entrate=€708_226_664,
+    correnti=€7_654_020_836, capitale=-€14_542_444_708, attivita_finanziarie=€0,
+    spese_finali=-€6_888_423_872, rimborsi=€0, totale_spese=-€6_888_423_872,
+    risparmio=-€6_945_794_172, saldo=€7_596_650_536,
+    indebitamento=€7_596_650_536, ricorso=€7_596_650_536,
+)
+COMP_27 = Quadro(
+    periodo="competenza 2027 integrato",
+    tributarie=€703_317_826_422, extra=€93_826_833_816, titolo_iii=€130_293_456,
+    riscossione_crediti=€108_293_456, entrate_finali=€797_274_953_694,
+    prestiti=€424_999_474_782, totale_entrate=€1_222_274_428_476,
+    correnti=€814_901_767_191, capitale=€114_753_587_926, attivita_finanziarie=€2_928_533_092,
+    spese_finali=€929_655_355_117, rimborsi=€292_619_073_359, totale_spese=€1_222_274_428_476,
+    risparmio=-€17_757_106_953, saldo=-€132_380_401_423,
+    indebitamento=-€129_560_161_787, ricorso=-€424_999_474_782,
+)
+
+COMP_28_SEZ2 = Quadro(
+    periodo="competenza 2028 Sez. II",
+    tributarie=€720_996_580_750, extra=€90_073_926_851, titolo_iii=€128_148_690,
+    riscossione_crediti=€106_148_690, entrate_finali=€811_198_656_291,
+    prestiti=€424_008_629_106, totale_entrate=€1_235_207_285_397,
+    correnti=€809_839_500_276, capitale=€93_549_776_409, attivita_finanziarie=€1_633_360_870,
+    spese_finali=€903_389_276_685, rimborsi=€315_529_143_082, totale_spese=€1_218_918_419_767,
+    risparmio=€1_231_007_325, saldo=-€92_190_620_394,
+    indebitamento=-€90_663_408_214, ricorso=-€407_719_763_476,
+)
+COMP_28_SEZ1 = Quadro(
+    periodo="competenza 2028 Sez. I",
+    tributarie=€523_799_200, extra=€51_747_587, titolo_iii=€0,
+    riscossione_crediti=€0, entrate_finali=€575_546_787,
+    prestiti=€0, totale_entrate=€575_546_787,
+    correnti=€8_245_466_851, capitale=€8_618_945_566, attivita_finanziarie=€0,
+    spese_finali=€16_864_412_417, rimborsi=€0, totale_spese=€16_864_412_417,
+    risparmio=-€7_669_920_064, saldo=-€16_288_865_630,
+    indebitamento=-€16_288_865_630, ricorso=-€16_288_865_630,
+)
+COMP_28 = Quadro(
+    periodo="competenza 2028 integrato",
+    tributarie=€721_520_379_950, extra=€90_125_674_438, titolo_iii=€128_148_690,
+    riscossione_crediti=€106_148_690, entrate_finali=€811_774_203_078,
+    prestiti=€424_008_629_106, totale_entrate=€1_235_782_832_184,
+    correnti=€818_084_967_127, capitale=€102_168_721_975, attivita_finanziarie=€1_633_360_870,
+    spese_finali=€920_253_689_102, rimborsi=€315_529_143_082, totale_spese=€1_235_782_832_184,
+    risparmio=-€6_438_912_739, saldo=-€108_479_486_024,
+    indebitamento=-€106_952_273_844, ricorso=-€424_008_629_106,
+)
+
+COMP_29_SEZ2 = Quadro(
+    periodo="competenza 2029 Sez. II",
+    tributarie=€740_034_991_761, extra=€89_751_543_338, titolo_iii=€128_365_604,
+    riscossione_crediti=€106_365_604, entrate_finali=€829_914_900_703,
+    prestiti=€415_716_738_150, totale_entrate=€1_245_631_638_853,
+    correnti=€816_298_152_456, capitale=€76_963_762_056, attivita_finanziarie=€1_891_450_908,
+    spese_finali=€893_261_914_512, rimborsi=€345_057_078_766, totale_spese=€1_238_318_993_278,
+    risparmio=€13_488_382_643, saldo=-€63_347_013_809,
+    indebitamento=-€61_561_928_505, ricorso=-€408_404_092_575,
+)
+COMP_29_SEZ1 = Quadro(
+    periodo="competenza 2029 Sez. I",
+    tributarie=€1_318_052_800, extra=€621_987_587, titolo_iii=€0,
+    riscossione_crediti=€0, entrate_finali=€1_940_040_387,
+    prestiti=€0, totale_entrate=€1_940_040_387,
+    correnti=€7_921_588_017, capitale=€1_331_097_945, attivita_finanziarie=€0,
+    spese_finali=€9_252_685_962, rimborsi=€0, totale_spese=€9_252_685_962,
+    risparmio=-€5_981_547_630, saldo=-€7_312_645_575,
+    indebitamento=-€7_312_645_575, ricorso=-€7_312_645_575,
+)
+COMP_29 = Quadro(
+    periodo="competenza 2029 integrato",
+    tributarie=€741_353_044_561, extra=€90_373_530_925, titolo_iii=€128_365_604,
+    riscossione_crediti=€106_365_604, entrate_finali=€831_854_941_090,
+    prestiti=€415_716_738_150, totale_entrate=€1_247_571_679_240,
+    correnti=€824_219_740_473, capitale=€78_294_860_001, attivita_finanziarie=€1_891_450_908,
+    spese_finali=€902_514_600_474, rimborsi=€345_057_078_766, totale_spese=€1_247_571_679_240,
+    risparmio=€7_506_835_013, saldo=-€70_659_659_384,
+    indebitamento=-€68_874_574_080, ricorso=-€415_716_738_150,
+)
+
+# ---------------------------------------------------------------------------
+# Art. 155, B. Cassa 2027-2029 (printed pp. 345-347 / PDF pp. 349-351)
+# Note: PDF header misprints "2026 - 2028" on these three pages.
+# ---------------------------------------------------------------------------
+
+CASSA_27_SEZ2 = Quadro(
+    periodo="cassa 2027 Sez. II",
+    tributarie=€676_293_939_911, extra=€76_685_258_106, titolo_iii=€127_382_701,
+    riscossione_crediti=€105_382_701, entrate_finali=€753_106_580_718,
+    prestiti=€490_211_004_523, totale_entrate=€1_243_317_585_241,
+    correnti=€819_864_688_240, capitale=€138_430_474_178, attivita_finanziarie=€5_928_533_092,
+    spese_finali=€958_295_162_418, rimborsi=€292_619_073_359, totale_spese=€1_250_914_235_777,
+    risparmio=-€66_885_490_223, saldo=-€205_188_581_700,
+    indebitamento=-€199_365_431_309, ricorso=-€497_807_655_059,
+)
+CASSA_27_SEZ1 = Quadro(
+    periodo="cassa 2027 Sez. I",
+    tributarie=€526_541_960, extra=€181_684_704, titolo_iii=€0,
+    riscossione_crediti=€0, entrate_finali=€708_226_664,
+    prestiti=€0, totale_entrate=€708_226_664,
+    correnti=€7_654_020_836, capitale=-€14_542_444_708, attivita_finanziarie=€0,
+    spese_finali=-€6_888_423_872, rimborsi=€0, totale_spese=-€6_888_423_872,
+    risparmio=-€6_945_794_172, saldo=€7_596_650_536,
+    indebitamento=€7_596_650_536, ricorso=€7_596_650_536,
+)
+CASSA_27 = Quadro(
+    periodo="cassa 2027 integrato",
+    tributarie=€676_820_481_871, extra=€76_866_942_810, titolo_iii=€127_382_701,
+    riscossione_crediti=€105_382_701, entrate_finali=€753_814_807_382,
+    prestiti=€490_211_004_523, totale_entrate=€1_244_025_811_905,
+    correnti=€827_518_709_076, capitale=€123_888_029_470, attivita_finanziarie=€5_928_533_092,
+    spese_finali=€951_406_738_546, rimborsi=€292_619_073_359, totale_spese=€1_244_025_811_905,
+    risparmio=-€73_831_284_395, saldo=-€197_591_931_164,
+    indebitamento=-€191_768_780_773, ricorso=-€490_211_004_523,
+)
+
+CASSA_28_SEZ2 = Quadro(
+    periodo="cassa 2028 Sez. II",
+    tributarie=€692_599_910_737, extra=€72_974_655_993, titolo_iii=€124_982_135,
+    riscossione_crediti=€102_982_135, entrate_finali=€765_699_548_865,
+    prestiti=€485_527_624_366, totale_entrate=€1_251_227_173_231,
+    correnti=€821_611_884_864, capitale=€97_497_279_655, attivita_finanziarie=€4_633_360_870,
+    spese_finali=€919_109_164_519, rimborsi=€315_529_143_082, totale_spese=€1_234_638_307_601,
+    risparmio=-€56_037_318_134, saldo=-€153_409_615_654,
+    indebitamento=-€148_879_236_919, ricorso=-€468_938_758_736,
+)
+CASSA_28_SEZ1 = Quadro(
+    periodo="cassa 2028 Sez. I",
+    tributarie=€523_799_200, extra=€51_747_587, titolo_iii=€0,
+    riscossione_crediti=€0, entrate_finali=€575_546_787,
+    prestiti=€0, totale_entrate=€575_546_787,
+    correnti=€8_245_466_851, capitale=€8_918_945_566, attivita_finanziarie=€0,
+    spese_finali=€17_164_412_417, rimborsi=€0, totale_spese=€17_164_412_417,
+    risparmio=-€7_669_920_064, saldo=-€16_588_865_630,
+    indebitamento=-€16_588_865_630, ricorso=-€16_588_865_630,
+)
+CASSA_28 = Quadro(
+    periodo="cassa 2028 integrato",
+    tributarie=€693_123_709_937, extra=€73_026_403_580, titolo_iii=€124_982_135,
+    riscossione_crediti=€102_982_135, entrate_finali=€766_275_095_652,
+    prestiti=€485_527_624_366, totale_entrate=€1_251_802_720_018,
+    correnti=€829_857_351_715, capitale=€106_416_225_221, attivita_finanziarie=€4_633_360_870,
+    spese_finali=€936_273_576_936, rimborsi=€315_529_143_082, totale_spese=€1_251_802_720_018,
+    risparmio=-€63_707_238_198, saldo=-€169_998_481_284,
+    indebitamento=-€165_468_102_549, ricorso=-€485_527_624_366,
+)
+
+CASSA_29_SEZ2 = Quadro(
+    periodo="cassa 2029 Sez. II",
+    tributarie=€711_610_490_014, extra=€72_729_102_046, titolo_iii=€125_330_476,
+    riscossione_crediti=€103_330_476, entrate_finali=€784_464_922_536,
+    prestiti=€473_991_777_409, totale_entrate=€1_258_456_699_945,
+    correnti=€827_731_044_301, capitale=€77_655_931_303, attivita_finanziarie=€1_891_450_908,
+    spese_finali=€905_386_975_604, rimborsi=€345_057_078_766, totale_spese=€1_250_444_054_370,
+    risparmio=-€43_391_452_241, saldo=-€120_922_053_068,
+    indebitamento=-€119_133_932_636, ricorso=-€465_979_131_834,
+)
+CASSA_29_SEZ1 = Quadro(
+    periodo="cassa 2029 Sez. I",
+    tributarie=€1_318_052_800, extra=€621_987_587, titolo_iii=€0,
+    riscossione_crediti=€0, entrate_finali=€1_940_040_387,
+    prestiti=€0, totale_entrate=€1_940_040_387,
+    correnti=€7_921_588_017, capitale=€2_031_097_945, attivita_finanziarie=€0,
+    spese_finali=€9_952_685_962, rimborsi=€0, totale_spese=€9_952_685_962,
+    risparmio=-€5_981_547_630, saldo=-€8_012_645_575,
+    indebitamento=-€8_012_645_575, ricorso=-€8_012_645_575,
+)
+CASSA_29 = Quadro(
+    periodo="cassa 2029 integrato",
+    tributarie=€712_928_542_814, extra=€73_351_089_633, titolo_iii=€125_330_476,
+    riscossione_crediti=€103_330_476, entrate_finali=€786_404_962_923,
+    prestiti=€473_991_777_409, totale_entrate=€1_260_396_740_332,
+    correnti=€835_652_632_318, capitale=€79_687_029_248, attivita_finanziarie=€1_891_450_908,
+    spese_finali=€915_339_661_566, rimborsi=€345_057_078_766, totale_spese=€1_260_396_740_332,
+    risparmio=-€49_372_999_871, saldo=-€128_934_698_643,
+    indebitamento=-€127_146_578_211, ricorso=-€473_991_777_409,
+)
+
+QUADRI_SEZ2 = [COMP_27_SEZ2, COMP_28_SEZ2, COMP_29_SEZ2, CASSA_27_SEZ2, CASSA_28_SEZ2, CASSA_29_SEZ2]
+QUADRI_SEZ1 = [COMP_27_SEZ1, COMP_28_SEZ1, COMP_29_SEZ1, CASSA_27_SEZ1, CASSA_28_SEZ1, CASSA_29_SEZ1]
+QUADRI_INTEGRATI = [COMP_27, COMP_28, COMP_29, CASSA_27, CASSA_28, CASSA_29]
+ALL_QUADRI = QUADRI_SEZ2 + QUADRI_SEZ1 + QUADRI_INTEGRATI
+
+# Every Quadro column satisfies all 8 internal accounting identities to the exact euro.
+assert all(q.tributarie + q.extra + q.titolo_iii == q.entrate_finali for q in ALL_QUADRI), "Art. 155: entrate finali"
+assert all(q.entrate_finali + q.prestiti == q.totale_entrate for q in ALL_QUADRI), "Art. 155: totale complessivo entrate"
+assert all(q.correnti + q.capitale == q.spese_finali for q in ALL_QUADRI), "Art. 155: spese finali"
+assert all(q.spese_finali + q.rimborsi == q.totale_spese for q in ALL_QUADRI), "Art. 155: totale complessivo spese"
+assert all(q.tributarie + q.extra - q.correnti == q.risparmio for q in ALL_QUADRI), "Art. 155: risparmio pubblico"
+assert all(q.entrate_finali - q.spese_finali == q.saldo for q in ALL_QUADRI), "Art. 155: saldo netto da finanziare"
+assert all(q.saldo - q.riscossione_crediti + q.attivita_finanziarie == q.indebitamento for q in ALL_QUADRI), "Art. 155: indebitamento netto"
+assert all(q.saldo - q.rimborsi == q.ricorso for q in ALL_QUADRI), "Art. 155: ricorso al mercato"
+
+# Sezione II + Sezione I == Totale DLB integrato for every line item in all 6 (basis, year) cells.
+assert all(QUADRI_SEZ2[i].tributarie + QUADRI_SEZ1[i].tributarie == QUADRI_INTEGRATI[i].tributarie for i in range(0, 6)), "Sez II + Sez I: tributarie"
+assert all(QUADRI_SEZ2[i].extra + QUADRI_SEZ1[i].extra == QUADRI_INTEGRATI[i].extra for i in range(0, 6)), "Sez II + Sez I: extra"
+assert all(QUADRI_SEZ2[i].titolo_iii + QUADRI_SEZ1[i].titolo_iii == QUADRI_INTEGRATI[i].titolo_iii for i in range(0, 6)), "Sez II + Sez I: titolo III"
+assert all(QUADRI_SEZ2[i].entrate_finali + QUADRI_SEZ1[i].entrate_finali == QUADRI_INTEGRATI[i].entrate_finali for i in range(0, 6)), "Sez II + Sez I: entrate finali"
+assert all(QUADRI_SEZ2[i].prestiti + QUADRI_SEZ1[i].prestiti == QUADRI_INTEGRATI[i].prestiti for i in range(0, 6)), "Sez II + Sez I: prestiti"
+assert all(QUADRI_SEZ2[i].totale_entrate + QUADRI_SEZ1[i].totale_entrate == QUADRI_INTEGRATI[i].totale_entrate for i in range(0, 6)), "Sez II + Sez I: totale entrate"
+assert all(QUADRI_SEZ2[i].correnti + QUADRI_SEZ1[i].correnti == QUADRI_INTEGRATI[i].correnti for i in range(0, 6)), "Sez II + Sez I: correnti"
+assert all(QUADRI_SEZ2[i].capitale + QUADRI_SEZ1[i].capitale == QUADRI_INTEGRATI[i].capitale for i in range(0, 6)), "Sez II + Sez I: capitale"
+assert all(QUADRI_SEZ2[i].spese_finali + QUADRI_SEZ1[i].spese_finali == QUADRI_INTEGRATI[i].spese_finali for i in range(0, 6)), "Sez II + Sez I: spese finali"
+assert all(QUADRI_SEZ2[i].rimborsi + QUADRI_SEZ1[i].rimborsi == QUADRI_INTEGRATI[i].rimborsi for i in range(0, 6)), "Sez II + Sez I: rimborsi"
+assert all(QUADRI_SEZ2[i].totale_spese + QUADRI_SEZ1[i].totale_spese == QUADRI_INTEGRATI[i].totale_spese for i in range(0, 6)), "Sez II + Sez I: totale spese"
+assert all(QUADRI_SEZ2[i].risparmio + QUADRI_SEZ1[i].risparmio == QUADRI_INTEGRATI[i].risparmio for i in range(0, 6)), "Sez II + Sez I: risparmio"
+assert all(QUADRI_SEZ2[i].saldo + QUADRI_SEZ1[i].saldo == QUADRI_INTEGRATI[i].saldo for i in range(0, 6)), "Sez II + Sez I: saldo"
+assert all(QUADRI_SEZ2[i].indebitamento + QUADRI_SEZ1[i].indebitamento == QUADRI_INTEGRATI[i].indebitamento for i in range(0, 6)), "Sez II + Sez I: indebitamento"
+assert all(QUADRI_SEZ2[i].ricorso + QUADRI_SEZ1[i].ricorso == QUADRI_INTEGRATI[i].ricorso for i in range(0, 6)), "Sez II + Sez I: ricorso"
+
+# Integrated pareggio con prestiti, and exact Sez. II imbalance = -Sez. I ricorso impact.
+assert all(q.totale_entrate == q.totale_spese and q.prestiti == -q.ricorso for q in QUADRI_INTEGRATI), "Art. 155: pareggio integrato"
+assert all(QUADRI_SEZ2[i].totale_spese - QUADRI_SEZ2[i].totale_entrate == QUADRI_SEZ1[i].ricorso for i in range(0, 6)), "Sez II prestiti reflects integrated ricorso"
+
+# "(di cui disponibile)" expenditure subsets printed in parentheses on pp. 305-306 & 345-346.
+DISPONIBILE = [
+    Disponibile(periodo="comp 2027 Sez. II", correnti=€727_260_860_062, capitale=€109_714_661_987, attivita_finanziarie=€2_163_816_924, spese_finali=€836_975_522_049, rimborsi=€65_249_253_783, totale_spese=€902_224_775_832),
+    Disponibile(periodo="comp 2027 integrato", correnti=€734_914_880_898, capitale=€95_172_217_279, attivita_finanziarie=€2_163_816_924, spese_finali=€830_087_098_177, rimborsi=€65_249_253_783, totale_spese=€895_336_351_960),
+    Disponibile(periodo="comp 2028 Sez. II", correnti=€728_126_874_640, capitale=€79_280_119_051, attivita_finanziarie=€1_099_425_788, spese_finali=€807_406_993_691, rimborsi=€68_419_504_777, totale_spese=€875_826_498_468),
+    Disponibile(periodo="comp 2028 integrato", correnti=€736_372_341_491, capitale=€87_899_064_617, attivita_finanziarie=€1_099_425_788, spese_finali=€824_271_406_108, rimborsi=€68_419_504_777, totale_spese=€892_690_910_885),
+    Disponibile(periodo="comp 2029 Sez. II", correnti=€733_894_583_098, capitale=€65_622_066_290, attivita_finanziarie=€1_420_798_398, spese_finali=€799_516_649_388, rimborsi=€79_274_839_488, totale_spese=€878_791_488_876),
+    Disponibile(periodo="comp 2029 integrato", correnti=€741_816_171_115, capitale=€66_953_164_235, attivita_finanziarie=€1_420_798_398, spese_finali=€808_769_335_350, rimborsi=€79_274_839_488, totale_spese=€888_044_174_838),
+    Disponibile(periodo="cassa 2027 Sez. II", correnti=€739_112_017_100, capitale=€120_329_889_081, attivita_finanziarie=€5_163_816_924, spese_finali=€859_441_906_181, rimborsi=€65_270_905_022, totale_spese=€924_712_811_203),
+    Disponibile(periodo="cassa 2027 integrato", correnti=€746_766_037_936, capitale=€105_787_444_373, attivita_finanziarie=€5_163_816_924, spese_finali=€852_553_482_309, rimborsi=€65_270_905_022, totale_spese=€917_824_387_331),
+    Disponibile(periodo="cassa 2028 Sez. II", correnti=€739_102_963_663, capitale=€84_358_471_259, attivita_finanziarie=€4_099_425_788, spese_finali=€823_461_434_922, rimborsi=€68_428_636_561, totale_spese=€891_890_071_483),
+    Disponibile(periodo="cassa 2028 integrato", correnti=€747_348_430_514, capitale=€93_277_416_825, attivita_finanziarie=€4_099_425_788, spese_finali=€840_625_847_339, rimborsi=€68_428_636_561, totale_spese=€909_054_483_900),
+    Disponibile(periodo="cassa 2029 Sez. II", correnti=€827_031_927_004, capitale=€77_567_407_063, attivita_finanziarie=€1_851_450_908, spese_finali=€904_599_334_067, rimborsi=€345_057_078_766, totale_spese=€1_249_656_412_833),
+    Disponibile(periodo="cassa 2029 integrato", correnti=€834_953_515_021, capitale=€79_598_505_008, attivita_finanziarie=€1_851_450_908, spese_finali=€914_552_020_029, rimborsi=€345_057_078_766, totale_spese=€1_259_609_098_795),
+]
+assert all(d.correnti + d.capitale == d.spese_finali and d.spese_finali + d.rimborsi == d.totale_spese for d in DISPONIBILE), "Art. 155: (di cui disponibile) subtotals"
+
+# ---------------------------------------------------------------------------
+# Art. 155, 15 Ministry spending totals (printed pp. 312-315 & 352-355;
+# PDF pp. 316-319 & 356-359).
+# ---------------------------------------------------------------------------
+
+MINISTERI = [
+    Ministero(id=MEF, nome="Economia e finanze",
+        comp27_sez2=€838_830_634_454, comp27_sez1=-€11_853_609_719, comp27=€826_977_024_735,
+        comp28_sez2=€838_821_113_682, comp28_sez1=€8_968_982_561, comp28=€847_790_096_243,
+        comp29_sez2=€866_349_297_624, comp29_sez1=€5_347_526_165, comp29=€871_696_823_789,
+        cassa27_sez2=€855_618_010_321, cassa27_sez1=-€11_853_609_719, cassa27=€843_764_400_602,
+        cassa28_sez2=€854_026_710_601, cassa28_sez1=€9_268_982_561, cassa28=€863_295_693_162,
+        cassa29_sez2=€878_428_299_171, cassa29_sez1=€6_047_526_165, cassa29=€884_475_825_336),
+    Ministero(id=MIMIT, nome="Imprese e made in Italy",
+        comp27_sez2=€8_951_741_806, comp27_sez1=-€10_491_133, comp27=€8_941_250_673,
+        comp28_sez2=€7_198_243_800, comp28_sez1=-€43_758_170, comp28=€7_154_485_630,
+        comp29_sez2=€6_376_826_906, comp29_sez1=-€77_213_090, comp29=€6_299_613_816,
+        cassa27_sez2=€9_409_194_972, cassa27_sez1=-€10_491_133, cassa27=€9_398_703_839,
+        cassa28_sez2=€7_198_243_799, cassa28_sez1=-€43_758_170, cassa28=€7_154_485_629,
+        cassa29_sez2=€6_376_826_905, cassa29_sez1=-€77_213_090, cassa29=€6_299_613_815),
+    Ministero(id=MLPS, nome="Lavoro e politiche sociali",
+        comp27_sez2=€187_911_418_083, comp27_sez1=€3_966_589_068, comp27=€191_878_007_151,
+        comp28_sez2=€185_991_994_569, comp28_sez1=€3_123_016_102, comp28=€189_115_010_671,
+        comp29_sez2=€185_201_976_262, comp29_sez1=€3_372_458_890, comp29=€188_574_435_152,
+        cassa27_sez2=€188_021_345_083, cassa27_sez1=€3_966_589_068, cassa27=€191_987_934_151,
+        cassa28_sez2=€185_991_994_569, cassa28_sez1=€3_123_016_102, cassa28=€189_115_010_671,
+        cassa29_sez2=€185_201_976_262, cassa29_sez1=€3_372_458_890, cassa29=€188_574_435_152),
+    Ministero(id=GIUSTIZIA, nome="Giustizia",
+        comp27_sez2=€11_633_761_506, comp27_sez1=-€11_083_524, comp27=€11_622_677_982,
+        comp28_sez2=€11_362_322_582, comp28_sez1=-€12_362_687, comp28=€11_349_959_895,
+        comp29_sez2=€11_164_372_935, comp29_sez1=-€30_790_864, comp29=€11_133_582_071,
+        cassa27_sez2=€11_736_211_506, cassa27_sez1=-€11_083_524, cassa27=€11_725_127_982,
+        cassa28_sez2=€11_362_322_582, cassa28_sez1=-€12_362_687, cassa28=€11_349_959_895,
+        cassa29_sez2=€11_164_372_935, cassa29_sez1=-€30_790_864, cassa29=€11_133_582_071),
+    Ministero(id=MAECI, nome="Affari esteri e cooperazione internazionale",
+        comp27_sez2=€3_519_902_356, comp27_sez1=-€60_768_414, comp27=€3_459_133_942,
+        comp28_sez2=€3_037_185_897, comp28_sez1=-€57_467_122, comp28=€2_979_718_775,
+        comp29_sez2=€2_916_296_751, comp29_sez1=-€57_134_175, comp29=€2_859_162_576,
+        cassa27_sez2=€3_519_902_356, cassa27_sez1=-€60_768_414, cassa27=€3_459_133_942,
+        cassa28_sez2=€3_037_185_897, cassa28_sez1=-€57_467_122, cassa28=€2_979_718_775,
+        cassa29_sez2=€2_916_296_751, cassa29_sez1=-€57_134_175, cassa29=€2_859_162_576),
+    Ministero(id=MIM, nome="Istruzione e merito",
+        comp27_sez2=€64_428_244_643, comp27_sez1=€2_011_964, comp27=€64_430_256_607,
+        comp28_sez2=€63_658_525_807, comp28_sez1=-€17_401_759, comp28=€63_641_124_048,
+        comp29_sez2=€63_597_407_117, comp29_sez1=-€48_410_492, comp29=€63_548_996_625,
+        cassa27_sez2=€65_143_804_789, cassa27_sez1=€2_011_964, cassa27=€65_145_816_753,
+        cassa28_sez2=€63_695_081_393, cassa28_sez1=-€17_401_759, cassa28=€63_677_679_634,
+        cassa29_sez2=€63_597_315_478, cassa29_sez1=-€48_410_492, cassa29=€63_548_904_986),
+    Ministero(id=INTERNO, nome="Interno",
+        comp27_sez2=€32_930_742_706, comp27_sez1=€100_285_091, comp27=€33_031_027_797,
+        comp28_sez2=€32_506_039_526, comp28_sez1=€240_046_511, comp28=€32_746_086_037,
+        comp29_sez2=€32_832_819_495, comp29_sez1=-€7_487_377, comp29=€32_825_332_118,
+        cassa27_sez2=€34_640_979_602, cassa27_sez1=€100_285_091, cassa27=€34_741_264_693,
+        cassa28_sez2=€32_532_884_650, cassa28_sez1=€240_046_511, cassa28=€32_772_931_161,
+        cassa29_sez2=€32_853_726_973, cassa29_sez1=-€7_487_377, cassa29=€32_846_239_596),
+    Ministero(id=MASE, nome="Ambiente e sicurezza energetica",
+        comp27_sez2=€3_810_000_844, comp27_sez1=€904_559_682, comp27=€4_714_560_526,
+        comp28_sez2=€2_718_823_617, comp28_sez1=€4_101_015_698, comp28=€6_819_839_315,
+        comp29_sez2=€2_739_966_633, comp29_sez1=€660_645_064, comp29=€3_400_611_697,
+        cassa27_sez2=€4_105_455_029, cassa27_sez1=€904_559_682, cassa27=€5_010_014_711,
+        cassa28_sez2=€2_931_328_736, cassa28_sez1=€4_101_015_698, cassa28=€7_032_344_434,
+        cassa29_sez2=€2_739_966_633, cassa29_sez1=€660_645_064, cassa29=€3_400_611_697),
+    Ministero(id=MIT, nome="Infrastrutture e trasporti",
+        comp27_sez2=€16_497_967_661, comp27_sez1=-€318_815_546, comp27=€16_179_152_115,
+        comp28_sez2=€15_405_260_362, comp28_sez1=-€244_939_927, comp28=€15_160_320_435,
+        comp29_sez2=€13_018_578_088, comp29_sez1=-€382_519_759, comp29=€12_636_058_329,
+        cassa27_sez2=€17_320_886_457, cassa27_sez1=-€318_815_546, cassa27=€17_002_070_911,
+        cassa28_sez2=€15_450_858_084, cassa28_sez1=-€244_939_927, cassa28=€15_205_918_157,
+        cassa29_sez2=€13_017_957_643, cassa29_sez1=-€382_519_759, cassa29=€12_635_437_884),
+    Ministero(id=MUR, nome="Università e ricerca",
+        comp27_sez2=€14_301_895_024, comp27_sez1=-€82_068_523, comp27=€14_219_826_501,
+        comp28_sez2=€14_212_837_159, comp28_sez1=-€51_258_988, comp28=€14_161_578_171,
+        comp29_sez2=€14_283_607_130, comp29_sez1=-€27_824_668, comp29=€14_255_782_462,
+        cassa27_sez2=€14_379_687_583, cassa27_sez1=-€82_068_523, cassa27=€14_297_619_060,
+        cassa28_sez2=€14_446_150_317, cassa28_sez1=-€51_258_988, cassa28=€14_394_891_329,
+        cassa29_sez2=€14_510_535_185, cassa29_sez1=-€27_824_668, cassa29=€14_482_710_517),
+    Ministero(id=DIFESA, nome="Difesa",
+        comp27_sez2=€38_439_815_179, comp27_sez1=€383_285_835, comp27=€38_823_101_014,
+        comp28_sez2=€37_198_464_215, comp28_sez1=€851_172_548, comp28=€38_049_636_763,
+        comp29_sez2=€33_322_576_729, comp29_sez1=€761_117_095, comp29=€34_083_693_824,
+        cassa27_sez2=€38_705_608_270, cassa27_sez1=€383_285_835, cassa27=€39_088_894_105,
+        cassa28_sez2=€37_200_838_423, cassa28_sez1=€851_172_548, cassa28=€38_052_010_971,
+        cassa29_sez2=€33_164_412_826, cassa29_sez1=€761_117_095, cassa29=€33_925_529_921),
+    Ministero(id=MASAF, nome="Agricoltura, sovranità alimentare e foreste",
+        comp27_sez2=€1_695_711_806, comp27_sez1=€119_980_685, comp27=€1_815_692_491,
+        comp28_sez2=€1_030_228_307, comp28_sez1=€105_131_193, comp28=€1_135_359_500,
+        comp29_sez2=€1_100_386_889, comp29_sez1=-€37_460_447, comp29=€1_062_926_442,
+        cassa27_sez2=€1_738_462_838, cassa27_sez1=€119_980_685, cassa27=€1_858_443_523,
+        cassa28_sez2=€1_030_228_307, cassa28_sez1=€105_131_193, cassa28=€1_135_359_500,
+        cassa29_sez2=€1_100_386_889, cassa29_sez1=-€37_460_447, cassa29=€1_062_926_442),
+    Ministero(id=CULTURA, nome="Cultura",
+        comp27_sez2=€3_528_248_617, comp27_sez1=-€121_885_595, comp27=€3_406_363_022,
+        comp28_sez2=€3_083_003_947, comp28_sez1=-€107_417_614, comp28=€2_975_586_333,
+        comp29_sez2=€3_060_408_308, comp29_sez1=-€149_158_794, comp29=€2_911_249_514,
+        cassa27_sez2=€3_830_727_958, cassa27_sez1=-€121_885_595, cassa27=€3_708_842_363,
+        cassa28_sez2=€3_083_103_947, cassa28_sez1=-€107_417_614, cassa28=€2_975_686_333,
+        cassa29_sez2=€3_060_508_308, cassa29_sez1=-€149_158_794, cassa29=€2_911_349_514),
+    Ministero(id=SALUTE, nome="Salute",
+        comp27_sez2=€2_378_972_498, comp27_sez1=€108_037_643, comp27=€2_487_010_141,
+        comp28_sez2=€2_478_744_069, comp28_sez1=€2_650_510, comp28=€2_481_394_579,
+        comp29_sez2=€2_140_180_869, comp29_sez1=€5_103_343, comp29=€2_145_284_212,
+        cassa27_sez2=€2_428_915_541, cassa27_sez1=€108_037_643, cassa27=€2_536_953_184,
+        cassa28_sez2=€2_435_744_068, cassa28_sez1=€2_650_510, cassa28=€2_438_394_578,
+        cassa29_sez2=€2_097_180_869, cassa29_sez1=€5_103_343, cassa29=€2_102_284_212),
+    Ministero(id=TURISMO, nome="Turismo",
+        comp27_sez2=€303_795_165, comp27_sez1=-€14_451_386, comp27=€289_343_779,
+        comp28_sez2=€215_632_228, comp28_sez1=€7_003_561, comp28=€222_635_789,
+        comp29_sez2=€214_291_542, comp29_sez1=-€76_164_929, comp29=€138_126_613,
+        cassa27_sez2=€315_043_472, cassa27_sez1=-€14_451_386, cassa27=€300_592_086,
+        cassa28_sez2=€215_632_228, cassa28_sez1=€7_003_561, cassa28=€222_635_789,
+        cassa29_sez2=€214_291_542, cassa29_sez1=-€76_164_929, cassa29=€138_126_613),
+]
+
+assert all(m.comp27_sez2 + m.comp27_sez1 == m.comp27 for m in MINISTERI), "Ministeri: comp 2027 Sez II + I"
+assert all(m.comp28_sez2 + m.comp28_sez1 == m.comp28 for m in MINISTERI), "Ministeri: comp 2028 Sez II + I"
+assert all(m.comp29_sez2 + m.comp29_sez1 == m.comp29 for m in MINISTERI), "Ministeri: comp 2029 Sez II + I"
+assert all(m.cassa27_sez2 + m.cassa27_sez1 == m.cassa27 for m in MINISTERI), "Ministeri: cassa 2027 Sez II + I"
+assert all(m.cassa28_sez2 + m.cassa28_sez1 == m.cassa28 for m in MINISTERI), "Ministeri: cassa 2028 Sez II + I"
+assert all(m.cassa29_sez2 + m.cassa29_sez1 == m.cassa29 for m in MINISTERI), "Ministeri: cassa 2029 Sez II + I"
+
+assert sum(m.comp27_sez2 for m in MINISTERI) == COMP_27_SEZ2.totale_spese, "Ministeri: comp 2027 Sez II"
+assert sum(m.comp27_sez1 for m in MINISTERI) == COMP_27_SEZ1.totale_spese, "Ministeri: comp 2027 Sez I"
+assert sum(m.comp27 for m in MINISTERI) == COMP_27.totale_spese, "Ministeri: comp 2027 integrato"
+assert sum(m.comp28_sez2 for m in MINISTERI) == COMP_28_SEZ2.totale_spese, "Ministeri: comp 2028 Sez II"
+assert sum(m.comp28_sez1 for m in MINISTERI) == COMP_28_SEZ1.totale_spese, "Ministeri: comp 2028 Sez I"
+assert sum(m.comp28 for m in MINISTERI) == COMP_28.totale_spese, "Ministeri: comp 2028 integrato"
+assert sum(m.comp29_sez2 for m in MINISTERI) == COMP_29_SEZ2.totale_spese, "Ministeri: comp 2029 Sez II"
+assert sum(m.comp29_sez1 for m in MINISTERI) == COMP_29_SEZ1.totale_spese, "Ministeri: comp 2029 Sez I"
+assert sum(m.comp29 for m in MINISTERI) == COMP_29.totale_spese, "Ministeri: comp 2029 integrato"
+
+assert sum(m.cassa27_sez2 for m in MINISTERI) == CASSA_27_SEZ2.totale_spese, "Ministeri: cassa 2027 Sez II"
+assert sum(m.cassa27_sez1 for m in MINISTERI) == CASSA_27_SEZ1.totale_spese, "Ministeri: cassa 2027 Sez I"
+assert sum(m.cassa27 for m in MINISTERI) == CASSA_27.totale_spese, "Ministeri: cassa 2027 integrato"
+assert sum(m.cassa28_sez2 for m in MINISTERI) == CASSA_28_SEZ2.totale_spese, "Ministeri: cassa 2028 Sez II"
+assert sum(m.cassa28_sez1 for m in MINISTERI) == CASSA_28_SEZ1.totale_spese, "Ministeri: cassa 2028 Sez I"
+assert sum(m.cassa28 for m in MINISTERI) == CASSA_28.totale_spese, "Ministeri: cassa 2028 integrato"
+assert sum(m.cassa29_sez2 for m in MINISTERI) == CASSA_29_SEZ2.totale_spese, "Ministeri: cassa 2029 Sez II"
+assert sum(m.cassa29_sez1 for m in MINISTERI) == CASSA_29_SEZ1.totale_spese, "Ministeri: cassa 2029 Sez I"
+assert sum(m.cassa29 for m in MINISTERI) == CASSA_29.totale_spese, "Ministeri: cassa 2029 integrato"
+
+# Art. 154 c. 1: Totali generali della spesa match integrated Quadro A and B exactly.
+assert COMP_27.totale_spese == €1_222_274_428_476, "Art. 154: competenza 2027"
+assert COMP_28.totale_spese == €1_235_782_832_184, "Art. 154: competenza 2028"
+assert COMP_29.totale_spese == €1_247_571_679_240, "Art. 154: competenza 2029"
+assert CASSA_27.totale_spese == €1_244_025_811_905, "Art. 154: cassa 2027"
+assert CASSA_28.totale_spese == €1_251_802_720_018, "Art. 154: cassa 2028"
+assert CASSA_29.totale_spese == €1_260_396_740_332, "Art. 154: cassa 2029"
+
+
+# ---------------------------------------------------------------------------
+# Executable statutory functions: Art. 1 + Allegato 1, Art. 154, Art. 155
+# ---------------------------------------------------------------------------
+
+def allegato1_ceiling(basis: Basis, year: Int) -> Ceiling:
+    """Art. 1 c. 1 and Allegato 1 (printed p. 249 / PDF p. 253): maximum saldo
+    netto da finanziare and ricorso al mercato finanziario for 2027-2029.
+    """
+    assume 2027 <= year <= 2029, "Art. 1 c. 1 covers the 2027-2029 triennium"
+
+    rule "art1.all1.comp27" if basis == COMPETENZA and year == 2027:
+        "Allegato 1, Competenza 2027: saldo netto 132.381 mln, ricorso al mercato 425.000 mln."
+        return Ceiling(saldo_max=132_381 * MLN, ricorso_max=425_000 * MLN)
+
+    rule "art1.all1.comp28" if basis == COMPETENZA and year == 2028:
+        "Allegato 1, Competenza 2028: saldo netto 108.480 mln, ricorso al mercato 424.009 mln."
+        return Ceiling(saldo_max=108_480 * MLN, ricorso_max=424_009 * MLN)
+
+    rule "art1.all1.comp29" if basis == COMPETENZA and year == 2029:
+        "Allegato 1, Competenza 2029: saldo netto 70.660 mln, ricorso al mercato 415.717 mln."
+        return Ceiling(saldo_max=70_660 * MLN, ricorso_max=415_717 * MLN)
+
+    rule "art1.all1.cassa27" if basis == CASSA and year == 2027:
+        "Allegato 1, Cassa 2027: saldo netto 197.592 mln, ricorso al mercato 490.212 mln."
+        return Ceiling(saldo_max=197_592 * MLN, ricorso_max=490_212 * MLN)
+
+    rule "art1.all1.cassa28" if basis == CASSA and year == 2028:
+        "Allegato 1, Cassa 2028: saldo netto 170.000 mln, ricorso al mercato 485.528 mln."
+        return Ceiling(saldo_max=170_000 * MLN, ricorso_max=485_528 * MLN)
+
+    rule "art1.all1.cassa29" if basis == CASSA and year == 2029:
+        "Allegato 1, Cassa 2029: saldo netto 128.935 mln, ricorso al mercato 473.992 mln."
+        return Ceiling(saldo_max=128_935 * MLN, ricorso_max=473_992 * MLN)
+
+
+def ricorso_netto_art1(gross_borrowing: Money, early_repayment_or_restructuring: Money) -> Money:
+    """Art. 1 c. 1, second sentence: net borrowing counted against the Allegato 1
+    ricorso ceiling excludes early repayment and restructuring of existing State
+    liabilities.
+    """
+    assume gross_borrowing >= €0, "gross borrowing cannot be negative"
+    assume early_repayment_or_restructuring >= €0, "excluded operations cannot be negative"
+    assume early_repayment_or_restructuring <= gross_borrowing, "excluded operations cannot exceed gross borrowing"
+
+    rule "art1.c1.netto" if True:
+        "I livelli del ricorso al mercato si intendono al netto delle operazioni effettuate al fine di rimborsare prima della scadenza o di ristrutturare passività preesistenti con ammortamento a carico dello Stato."
+        return gross_borrowing - early_repayment_or_restructuring
+
+
+def within_allegato1(
+    basis: Basis,
+    year: Int,
+    saldo_deficit: Money,
+    gross_borrowing: Money,
+    early_repayment_or_restructuring: Money,
+) -> Bool:
+    """Checks whether both Allegato 1 ceilings are satisfied."""
+    assume 2027 <= year <= 2029, "Art. 1 c. 1 covers 2027-2029"
+    assume saldo_deficit >= €0, "saldo netto da finanziare magnitude"
+    assume gross_borrowing >= €0, "gross borrowing"
+    assume €0 <= early_repayment_or_restructuring <= gross_borrowing, "excluded restructuring subset"
+    cap = allegato1_ceiling(basis, year)
+    net_ricorso = ricorso_netto_art1(gross_borrowing, early_repayment_or_restructuring)
+
+    rule "art1.c1.within" if saldo_deficit <= cap.saldo_max and net_ricorso <= cap.ricorso_max:
+        "I livelli massimi del saldo netto da finanziare e del ricorso al mercato finanziario sono indicati nell'allegato 1."
+        return True
+
+    rule "art1.c1.exceeded" else:
+        "Superamento del livello massimo del saldo netto da finanziare o del ricorso al mercato finanziario di cui all'allegato 1."
+        return False
+
+
+def totale_spesa_art154(basis: Basis, year: Int) -> Money:
+    """Art. 154 c. 1: Totali generali della spesa dello Stato per il triennio 2027-2029."""
+    assume 2027 <= year <= 2029, "Art. 154 c. 1 covers 2027-2029"
+
+    rule "art154.comp27" if basis == COMPETENZA and year == 2027:
+        "Sono approvati in euro 1.222.274.428.476 in termini di competenza per il 2027."
+        return €1_222_274_428_476
+
+    rule "art154.comp28" if basis == COMPETENZA and year == 2028:
+        "Sono approvati in euro 1.235.782.832.184 in termini di competenza per il 2028."
+        return €1_235_782_832_184
+
+    rule "art154.comp29" if basis == COMPETENZA and year == 2029:
+        "Sono approvati in euro 1.247.571.679.240 in termini di competenza per il 2029."
+        return €1_247_571_679_240
+
+    rule "art154.cassa27" if basis == CASSA and year == 2027:
+        "Sono approvati in euro 1.244.025.811.905 in termini di cassa per il 2027."
+        return €1_244_025_811_905
+
+    rule "art154.cassa28" if basis == CASSA and year == 2028:
+        "Sono approvati in euro 1.251.802.720.018 in termini di cassa per il 2028."
+        return €1_251_802_720_018
+
+    rule "art154.cassa29" if basis == CASSA and year == 2029:
+        "Sono approvati in euro 1.260.396.740.332 in termini di cassa per il 2029."
+        return €1_260_396_740_332
+
+
+def quadro_integrato(basis: Basis, year: Int) -> Quadro:
+    """Art. 155 c. 1: integrated DLB summary column (Sezione II + Sezione I)."""
+    assume 2027 <= year <= 2029, "Art. 155 c. 1 covers 2027-2029"
+
+    rule "art155.comp27" if basis == COMPETENZA and year == 2027:
+        "Quadro generale riassuntivo A) Competenza 2027, Totale previsioni DLB integrato."
+        return COMP_27
+
+    rule "art155.comp28" if basis == COMPETENZA and year == 2028:
+        "Quadro generale riassuntivo A) Competenza 2028, Totale previsioni DLB integrato."
+        return COMP_28
+
+    rule "art155.comp29" if basis == COMPETENZA and year == 2029:
+        "Quadro generale riassuntivo A) Competenza 2029, Totale previsioni DLB integrato."
+        return COMP_29
+
+    rule "art155.cassa27" if basis == CASSA and year == 2027:
+        "Quadro generale riassuntivo B) Cassa 2027, Totale previsioni DLB integrato."
+        return CASSA_27
+
+    rule "art155.cassa28" if basis == CASSA and year == 2028:
+        "Quadro generale riassuntivo B) Cassa 2028, Totale previsioni DLB integrato."
+        return CASSA_28
+
+    rule "art155.cassa29" if basis == CASSA and year == 2029:
+        "Quadro generale riassuntivo B) Cassa 2029, Totale previsioni DLB integrato."
+        return CASSA_29
+
+
+def allegato1_margins(basis: Basis, year: Int) -> Margins:
+    """Exact headroom between Allegato 1 ceilings and integrated Quadro balances."""
+    assume 2027 <= year <= 2029, "2027-2029 triennium"
+    cap = allegato1_ceiling(basis, year)
+    q = quadro_integrato(basis, year)
+    return Margins(
+        saldo_margin=cap.saldo_max - (-q.saldo),
+        ricorso_margin=cap.ricorso_max - (-q.ricorso),
+    )
+
+
+def ministry_spending(ministry: MinistryId, basis: Basis, year: Int) -> Money:
+    """Art. 155 c. 1: integrated total expenditure (Totale generale) by ministry."""
+    assume 2027 <= year <= 2029, "2027-2029 triennium"
+    m = next(row for row in MINISTERI if row.id == ministry)
+    if basis == COMPETENZA:
+        if year == 2027:
+            return m.comp27
+        if year == 2028:
+            return m.comp28
+        return m.comp29
+    if year == 2027:
+        return m.cassa27
+    if year == 2028:
+        return m.cassa28
+    return m.cassa29
+
+
+# Exact pinned Allegato 1 headroom assertions.
+assert allegato1_margins(COMPETENZA, 2027).saldo_margin == €598_577 and allegato1_margins(COMPETENZA, 2027).ricorso_margin == €525_218, "Comp 2027 margins"
+assert allegato1_margins(COMPETENZA, 2028).saldo_margin == €513_976 and allegato1_margins(COMPETENZA, 2028).ricorso_margin == €370_894, "Comp 2028 margins"
+assert allegato1_margins(COMPETENZA, 2029).saldo_margin == €340_616 and allegato1_margins(COMPETENZA, 2029).ricorso_margin == €261_850, "Comp 2029 margins"
+assert allegato1_margins(CASSA, 2027).saldo_margin == €68_836 and allegato1_margins(CASSA, 2027).ricorso_margin == €995_477, "Cassa 2027 margins"
+assert allegato1_margins(CASSA, 2028).saldo_margin == €1_518_716 and allegato1_margins(CASSA, 2028).ricorso_margin == €375_634, "Cassa 2028 margins"
+assert allegato1_margins(CASSA, 2029).saldo_margin == €301_357 and allegato1_margins(CASSA, 2029).ricorso_margin == €222_591, "Cassa 2029 margins"
+
+
+# ---------------------------------------------------------------------------
+# Z3 verified properties
+# ---------------------------------------------------------------------------
+
+test quadro_satisfies_allegato1(basis: Basis, year: Int):
+    assume 2027 <= year <= 2029
+    q = quadro_integrato(basis, year)
+    m = allegato1_margins(basis, year)
+    assert within_allegato1(basis, year, -q.saldo, q.prestiti, €0), "Quadro integrated balances must satisfy Allegato 1"
+    assert m.saldo_margin > €0 and m.ricorso_margin > €0, "All 12 Allegato 1 ceilings retain strictly positive headroom"
+
+
+test art154_matches_quadro(basis: Basis, year: Int):
+    assume 2027 <= year <= 2029
+    q = quadro_integrato(basis, year)
+    assert totale_spesa_art154(basis, year) == q.totale_spese, "Art. 154 total must match Quadro totale complessivo spese"
+    assert q.totale_entrate == q.totale_spese, "Integrated Quadro must balance total revenues and expenses"
+
+
+test cassa_ceilings_exceed_competenza(year: Int):
+    assume 2027 <= year <= 2029
+    c = allegato1_ceiling(COMPETENZA, year)
+    k = allegato1_ceiling(CASSA, year)
+    assert k.saldo_max > c.saldo_max and k.ricorso_max > c.ricorso_max, "Cassa ceilings exceed competenza ceilings in every year"
+
+
+test ricorso_exclusion_never_tightens_ceiling(
+    basis: Basis,
+    year: Int,
+    saldo_deficit: Money,
+    gross_borrowing: Money,
+    excluded: Money,
+):
+    assume 2027 <= year <= 2029
+    assume saldo_deficit >= €0 and gross_borrowing >= €0
+    assume €0 <= excluded <= gross_borrowing
+    if within_allegato1(basis, year, saldo_deficit, gross_borrowing, €0):
+        assert within_allegato1(basis, year, saldo_deficit, gross_borrowing, excluded), "Excluding restructuring/early repayment can never breach Allegato 1"
+
+
+@expect("check-failed", "Allegato 1 rounds saldo and ricorso independently to millions: in 5 of 6 cells (largest gap in Cassa 2028: €1,143,082), cap.saldo_max + rimborsi > cap.ricorso_max, so ricorso binds before saldo at fixed debt redemptions.")
+test saldo_ceiling_reachable_at_fixed_redemptions(basis: Basis, year: Int):
+    assume 2027 <= year <= 2029
+    cap = allegato1_ceiling(basis, year)
+    q = quadro_integrato(basis, year)
+    assert cap.saldo_max + q.rimborsi <= cap.ricorso_max, "Full saldo ceiling cannot be used without breaching ricorso ceiling at fixed rimborsi"

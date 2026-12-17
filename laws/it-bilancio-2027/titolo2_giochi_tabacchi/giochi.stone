@@ -1,0 +1,1096 @@
+"""A.C. 3174-bis (Legge di bilancio 2027), Titolo II, Capo IV — Giochi pubblici,
+lotterie e abolizione del contributo sulle piccole spedizioni (Articoli 23–32).
+
+Official parliamentary text: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026, aggiornato al 16 dicembre 2026).
+
+Scope:
+- Art. 23: AWP max bet (€1 -> €2) and max win (€100 -> €200); PREU from 1 Jan 2027
+  (AWP 25%, VLT 9.60%; AWP reduced to 20% when programmed payout >= 70%).
+- Art. 24: TULPS art. 110 c. 7 lett. a) mechanical/electromechanical devices max bet
+  (€1 -> €2, automatically raising 20x max prize to €40); legacy pre-2003 / c-bis / c-ter
+  regularization (60-day D.P.R. 445/2000 declaration, €1,000 one-off fee by 30 Apr 2027)
+  and sanctions (confiscation, €100–€500 wrong location, €4,000/device mismatch).
+- Art. 25: Digital pure-skill games in dedicated LAN halls (new TULPS art. 110 c. 7
+  lett. c-quater and c. 7.2): biennial authorization fees (€200/device, €1,000/hall,
+  €2,000/game, €10,000/platform), 8% max tournament contribution, 20-station floor,
+  5-year log retention, PEGI/no-betting rules; ISI flat taxable base (€15,000 standard,
+  €25,000 large simulator at 8% Allegato 2 Punto 2 rate -> €1,200 / €2,000 per year);
+  transitional continuation for existing LAN halls (60-day declaration, 8-month ADM decrees).
+- Art. 26: Extension to 31 Dec 2029 of betting concessions (€14,250/yr principal,
+  €8,550/yr accessory, 2 installments/yr on 30 Apr and 31 Oct) and AWP/VLT network
+  concessions (€150/AWP nulla osta and €7,500/VLT right as of 30 Nov 2026, 9 installments
+  on 15 Mar / 15 Jul / 1 Oct 2027–2029).
+- Art. 27: Bingo concession extension to 31 Dec 2029 with 81 turnover brackets
+  (€6,500..€14,500/mo >15 days, half for <=15 days — closing the enacted L. 147/2013
+  15-day statutory gap!); repeal of L. 205/2017 art. 1 c. 1047 lett. b) and retroactive
+  81-bracket schedule for 2018–2026 proroghe (€3,250..€11,250/mo >15 days, half <=15 days)
+  with credit carry-forward of overpayments and up to 12 monthly installments for debits;
+  other-municipality relocation minimum distance halved from 30,000 m to 15,000 m.
+- Art. 28: Instant lottery (Gratta e Vinci) concession extended to 31 Dec 2029 for
+  €188,000,000 in two equal installments (€94,000,000 on 31 Mar and 30 Sep 2027).
+- Art. 29: Additional weekly Wednesday draw for Lotto and SuperEnalotto (ADM decrees
+  within 60 days), with civil-holiday deferral to next working day or exceptional
+  anticipation to prior working day.
+- Art. 30: Repeal of L. 199/2025 art. 1 cc. 126–128 (€2 non-EU small-parcel customs
+  contribution) for coordination with Reg. (EU) 2026/2108 art. 20.
+- Art. 31: Instant receipt lottery (lotteria dei corrispettivi) bank/postal accounts and
+  exemption from winner identification for prizes strictly below the D.Lgs. 231/2007 art. 49
+  AML cash threshold (€5,000).
+- Art. 32: Settlement of residual 2015 €500m gaming levy (L. 190/2014 art. 1 c. 649):
+  3 equal installments (60/120/180 days from ADM notice due by 10 Jun 2027), fulfillment-
+  weighted reduction subject to 20% aggregate residual cap, litigation waiver (30 days),
+  and strict forfeiture on any missed installment.
+
+Legal drafting & analytical notes surfaced by formalization:
+1. Art. 23 c. 2 vs c. 3 creates a sharp non-monotone 5 pp PREU cliff at AWP payout = 70%:
+   raising payout from 69.9% to 70% increases operator margin from 5.1% to 10.0%.
+2. Art. 24 c. 3 leaves unspecified whether the €100–€500 wrong-location fine applies per
+   device or per declaration/venue (unlike c. 2 and TULPS art. 110 c. 9 lett. c)).
+3. Art. 27 cc. 1–2 close the 15-day gap in L. 147/2013 art. 1 c. 636 lett. c) for 2018–2029
+   proroghe via standalone turnover-bracket schedules, while leaving the textual wording
+   ("inferiore ai quindici giorni") in L. 147/2013 unamended for any unamended regime;
+   both schedules have €100/month (€1,200/year) step cliffs at every €200,000 boundary
+   from €1.2M to €17.0M, and the 81st bracket (> €17M) is open-ended despite the text
+   describing all 80 subsequent brackets as having €200,000 increments.
+4. Art. 32 c. 3 caps the *aggregate* reduction across adhering concessionaires at 20% of
+   aggregate residual debt, without stating an explicit 100% cap on the individual
+   multiplier ("percentuale massima di riduzione") — if low-fulfillment concessionaires hold
+   most of the residual debt, applying the full 20% aggregate pool to high-fulfillment
+   concessionaires could mathematically exceed 100% of an individual's residual debt unless
+   capped by ADM at <= 100%.
+5. Non-formalizable sub-delegations: ADM technical/operational decrees under Arts. 25
+   cc. 1/6, 26 cc. 2–3 (guarantee amounts), 27 c. 3, 29 c. 1, and 32 c. 4 are modeled via
+   their statutory bounds, deadlines, and conditions.
+"""
+
+from std.law.it.tulps.giochi import (
+    SlotDeviceKind,
+    min_payout_rate,
+    tulps_110_9c_noncompliant_fine,
+    levy_2015_concessionaire_share,
+    receipt_lottery_eligible,
+    aml_cash_limit,
+)
+from vigente.tulps_giochi import (
+    awp_max_bet,
+    awp_max_win,
+    comma7a_max_bet,
+    comma7a_max_prize,
+    preu_rate,
+    bingo_proroga_monthly_fee,
+    bingo_relocation_min_distance_m,
+    small_parcel_customs_contribution,
+)
+from std.law.it.dlgs174_2024.tributi_minori import (
+    AmusementDeviceKind,
+    amusement_isi_rate,
+)
+from vigente.dlgs174_2024_tributi_minori import (
+    amusement_flat_taxable_base,
+    amusement_annual_isi_due,
+)
+
+ENTRY_INTO_FORCE_2027 = date(2027, 1, 1)
+PROROGA_END_2029 = date(2029, 12, 31)
+
+# Art. 24 constants
+ART24_LEGACY_INSTALL_CUTOFF = date(2003, 1, 1)
+ART24_STILL_INSTALLED_DATE = date(2026, 12, 31)
+ART24_DECLARATION_WINDOW_DAYS = 60
+ART24_ONE_OFF_FEE_PER_DEVICE = €1_000
+ART24_PAYMENT_DEADLINE = date(2027, 4, 30)
+ART24_WRONG_LOCATION_FINE_MIN = €100
+ART24_WRONG_LOCATION_FINE_MAX = €500
+
+# Art. 25 constants
+LAN_AUTH_DURATION_YEARS = 2
+LAN_FEE_PER_DEVICE = €200
+LAN_FEE_PER_HALL = €1_000
+LAN_FEE_PER_GAME = €2_000
+LAN_FEE_PER_PLATFORM = €10_000
+LAN_MAX_TOURNAMENT_ADM_CONTRIB_RATE = 8%
+LAN_MIN_LOG_RETENTION_YEARS = 5
+LAN_MIN_STATIONS_PER_HALL = 20
+LAN_TRANSITIONAL_DECLARATION_DAYS = 60
+LAN_POST_DECREE_GRACE_DAYS = 60
+LAN_ADM_DECREE_MONTHS = 8
+LAN_ISI_BASE_STANDARD = €15_000
+LAN_ISI_BASE_LARGE_SIMULATOR = €25_000
+
+# Art. 26 constants
+BETTING_ANNUAL_FEE_PRINCIPAL = €14_250
+BETTING_ANNUAL_FEE_ACCESSORY = €8_550
+BETTING_ANNUAL_INSTALLMENTS = 2
+NETWORK_PROROGA_FEE_AWP = €150
+NETWORK_PROROGA_FEE_VLT = €7_500
+NETWORK_PROROGA_INSTALLMENTS = 9
+NETWORK_RIGHTS_SNAPSHOT_DATE = date(2026, 11, 30)
+
+# Art. 27 constants
+BINGO_FIRST_BRACKET_CAP = €1_200_000
+BINGO_BRACKET_STEP = €200_000
+BINGO_TOP_BRACKET_FLOOR = €17_000_000
+BINGO_BRACKET_COUNT = 81
+BINGO_BRACKET_FEE_INCREMENT = €100
+BINGO_2027_BASE_FEE = €6_500
+BINGO_2027_MAX_FEE = €14_500
+BINGO_RETRO_BASE_FEE = €3_250
+BINGO_RETRO_MAX_FEE = €11_250
+BINGO_MONTHLY_PAYMENT_DAY = 10
+BINGO_RETRO_MAX_INSTALLMENTS = 12
+BINGO_NEW_OTHER_MUNICIPALITY_MIN_M = 15_000
+
+# Art. 28 constants
+INSTANT_LOTTERY_PROROGA_TOTAL = €188_000_000
+INSTANT_LOTTERY_INSTALLMENT_1_DATE = date(2027, 3, 31)
+INSTANT_LOTTERY_INSTALLMENT_2_DATE = date(2027, 9, 30)
+
+# Art. 29 constants
+LOTTO_EXTRA_DRAW_DECREE_DAYS = 60
+
+# Art. 32 constants
+LEVY_2015_ADM_DECREE_DAYS = 30
+LEVY_2015_APPLICATION_DAYS = 60
+LEVY_2015_ADM_NOTICE_DEADLINE = date(2027, 6, 10)
+LEVY_2015_WAIVER_FILING_DAYS = 30
+LEVY_2015_INSTALLMENT_1_DAYS = 60
+LEVY_2015_INSTALLMENT_2_DAYS = 120
+LEVY_2015_INSTALLMENT_3_DAYS = 180
+LEVY_2015_AGGREGATE_REDUCTION_CAP = 20%
+
+# Module-level financial & structural assertions
+assert BINGO_FIRST_BRACKET_CAP + 79 * BINGO_BRACKET_STEP == BINGO_TOP_BRACKET_FLOOR, "79 steps of €200k bridge €1.2M to €17.0M"
+assert BINGO_2027_BASE_FEE + 80 * BINGO_BRACKET_FEE_INCREMENT == BINGO_2027_MAX_FEE, "80 increments of €100 bridge €6,500 to €14,500"
+assert BINGO_RETRO_BASE_FEE + 80 * BINGO_BRACKET_FEE_INCREMENT == BINGO_RETRO_MAX_FEE, "80 increments of €100 bridge €3,250 to €11,250"
+assert INSTANT_LOTTERY_PROROGA_TOTAL / 2 + INSTANT_LOTTERY_PROROGA_TOTAL / 2 == INSTANT_LOTTERY_PROROGA_TOTAL
+
+
+# =============================================================================
+# ART. 23 — AWP/VLT bet/win caps and PREU from 1 Jan 2027
+# =============================================================================
+
+@amends(awp_max_bet)
+def art23_c1_awp_max_bet(year: Int) -> Money:
+    """Art. 23, c. 1: raises AWP maximum single-game bet from €1 to €2 from 2027."""
+    rule "A.C. 3174-bis, art. 23, c. 1 (costo partita)" if year >= 2027, beats "TULPS, art. 110, c. 6, lett. a) (costo partita)":
+        "le parole: «1 euro» sono sostituite dalle seguenti: «2 euro»"
+        return €2
+
+
+@amends(awp_max_win)
+def art23_c1_awp_max_win(year: Int) -> Money:
+    """Art. 23, c. 1: raises AWP maximum single-game win from €100 to €200 from 2027."""
+    rule "A.C. 3174-bis, art. 23, c. 1 (vincita massima)" if year >= 2027, beats "TULPS, art. 110, c. 6, lett. a) (vincita massima)":
+        "e le parole: «100 euro» sono sostituite dalle seguenti: «200 euro»."
+        return €200
+
+
+@amends(preu_rate)
+def art23_cc2_3_preu_rate(year: Int, kind: SlotDeviceKind, payout: Percent) -> Percent:
+    """Art. 23, cc. 2–3: from 1 Jan 2027, PREU is 25% for AWP (20% if payout >= 70%)
+    and 9.60% for VLT, replacing L. 160/2019 art. 1 c. 731.
+    """
+    rule "A.C. 3174-bis, art. 23, c. 3 (AWP payout >= 70%)" if year >= 2027 and kind == SlotDeviceKind.AWP and payout >= 70%, beats "A.C. 3174-bis, art. 23, c. 2 (AWP)", "L. 160/2019, art. 1, c. 731 (AWP)":
+        "programmati in modo da assicurare una percentuale di restituzione in vincita delle somme giocate non inferiore al 70 per cento, a decorrere dal 1° gennaio 2027, si applica la riduzione al 20 per cento della misura del prelievo erariale unico"
+        return 20%
+    rule "A.C. 3174-bis, art. 23, c. 2 (AWP)" if year >= 2027 and kind == SlotDeviceKind.AWP, beats "L. 160/2019, art. 1, c. 731 (AWP)":
+        "A decorrere dal 1° gennaio 2027, le misure del prelievo erariale unico [...] sono fissate, rispettivamente, al 25 per cento delle somme giocate per gli apparecchi di cui alla lettera a)"
+        return 25%
+    rule "A.C. 3174-bis, art. 23, c. 2 (VLT)" if year >= 2027 and kind == SlotDeviceKind.VLT, beats "L. 160/2019, art. 1, c. 731 (VLT)":
+        "e al 9,60 per cento delle somme giocate per gli apparecchi di cui alla lettera b)."
+        return 9.60%
+
+
+def slot_preu_due(year: Int, kind: SlotDeviceKind, payout: Percent, total_wagered: Money) -> Money:
+    """Art. 23, cc. 2–3: total PREU due on sums wagered."""
+    assume year >= 2021
+    assume 0% <= payout <= 100%
+    assume total_wagered >= €0
+    return preu_rate(year, kind, payout) * total_wagered
+
+
+def slot_operator_margin_rate(year: Int, kind: SlotDeviceKind, payout: Percent) -> Percent:
+    """Residual supply-chain gross margin (100% - payout - PREU) on sums wagered."""
+    assume year >= 2021
+    assume min_payout_rate(kind) <= payout <= 100%
+    return 100% - payout - preu_rate(year, kind, payout)
+
+
+# =============================================================================
+# ART. 24 — Amusement devices without cash prizes (TULPS art. 110 c. 7)
+# =============================================================================
+
+@amends(comma7a_max_bet)
+def art24_c1_comma7a_max_bet(year: Int) -> Money:
+    """Art. 24, c. 1: raises TULPS art. 110 c. 7 lett. a) max bet from €1 to €2 from 2027."""
+    rule "A.C. 3174-bis, art. 24, c. 1 (costo partita)" if year >= 2027, beats "TULPS, art. 110, c. 7, lett. a) (costo partita)":
+        "dopo la parola: «quelli» sono inserite le seguenti: «meccanici ed» e le parole: «un euro» sono sostituite dalle seguenti: «2 euro»."
+        return €2
+
+
+class LegacyDeviceCategory(Enum):
+    Comma7AOrC
+    MechOrElectroCBisOrCTer
+    OtherDevice
+
+
+class LegacyDeviceRegularization:
+    category: LegacyDeviceCategory
+    installed_date: Date
+    still_installed_on_2026_12_31: Bool
+    declaration_submitted: Bool
+    declaration_date: Date
+    attests_type_location_compliance_tamperproof: Bool
+    paid_one_off_fee: Bool
+    payment_date: Date
+    device_count: Int
+    assume device_count >= 1
+
+
+class Art24ComplianceOutcome(Enum):
+    OutOfScope
+    MaintainedInOperation
+    ConfiscatedAndNullaOstaLapsed
+
+
+def art24_legacy_device_eligible(r: LegacyDeviceRegularization) -> Bool:
+    """Art. 24, c. 2: whether a device falls within the legacy grandfathering perimeter."""
+    rule "A.C. 3174-bis, art. 24, c. 2 (7a/7c ante 2003)" if r.category == LegacyDeviceCategory.Comma7AOrC and r.installed_date < ART24_LEGACY_INSTALL_CUTOFF and r.still_installed_on_2026_12_31:
+        "Gli apparecchi e i congegni di cui all'articolo 110, comma 7, lettere a) e c) [...] installati prima del 1° gennaio 2003 [...] se ancora installati alla data del 31 dicembre 2026"
+        return True
+    rule "A.C. 3174-bis, art. 24, c. 2 (meccanici/elettromeccanici c-bis/c-ter)" if r.category == LegacyDeviceCategory.MechOrElectroCBisOrCTer and r.still_installed_on_2026_12_31:
+        "nonché quelli meccanici ed elettromeccanici di cui all'articolo 28-ter, comma 4, del testo unico dei tributi erariali minori [...] aventi le caratteristiche degli apparecchi e dei congegni di cui alle lettere c-bis) e c-ter) [...] se ancora installati alla data del 31 dicembre 2026"
+        return True
+    rule "A.C. 3174-bis, art. 24, c. 2 (fuori ambito)" else:
+        "se ancora installati alla data del 31 dicembre 2026"
+        return False
+
+
+def art24_regularization_outcome(r: LegacyDeviceRegularization) -> Art24ComplianceOutcome:
+    """Art. 24, cc. 2–3: whether eligible legacy devices remain operable or face nulla osta
+    lapse and confiscation. Declaration due within 60 days of entry into force (2 Mar 2027);
+    €1,000/device one-off payment due by 30 Apr 2027.
+    """
+    eligible = art24_legacy_device_eligible(r)
+    decl_deadline = ENTRY_INTO_FORCE_2027 + ART24_DECLARATION_WINDOW_DAYS
+    decl_ok = r.declaration_submitted and r.declaration_date <= decl_deadline and r.attests_type_location_compliance_tamperproof
+    pay_ok = r.paid_one_off_fee and r.payment_date <= ART24_PAYMENT_DEADLINE
+    rule "A.C. 3174-bis, art. 24, c. 2 (fuori ambito)" if not eligible:
+        "Gli apparecchi e i congegni di cui all'articolo 110, comma 7 [...] se ancora installati alla data del 31 dicembre 2026"
+        return Art24ComplianceOutcome.OutOfScope
+    rule "A.C. 3174-bis, art. 24, c. 2 (mantenuto in esercizio)" if eligible and decl_ok and pay_ok:
+        "possono essere mantenuti in esercizio previa presentazione [...] entro sessanta giorni [...] Il proprietario è tenuto, altresì, a versare [...] entro il 30 aprile 2027, la somma una tantum di euro 1.000 per ciascun apparecchio"
+        return Art24ComplianceOutcome.MaintainedInOperation
+    rule "A.C. 3174-bis, art. 24, c. 3 (inadempimento e confisca)" else:
+        "In caso di inadempimento delle prescrizioni di cui al comma 2, il nulla osta temporaneo già rilasciato [...] cessa di avere efficacia e gli apparecchi e i congegni sono confiscati."
+        return Art24ComplianceOutcome.ConfiscatedAndNullaOstaLapsed
+
+
+def art24_one_off_fee(device_count: Int) -> Money:
+    """Art. 24, c. 2: €1,000 one-off fee per regularized legacy device, due by 30 Apr 2027."""
+    assume device_count >= 0
+    rule "A.C. 3174-bis, art. 24, c. 2 (una tantum)":
+        "la somma una tantum di euro 1.000 per ciascun apparecchio o congegno"
+        return ART24_ONE_OFF_FEE_PER_DEVICE * device_count
+
+
+class Art24FineRange:
+    min_fine: Money
+    max_fine: Money
+    assume €0 <= min_fine <= max_fine
+
+
+def art24_declaration_mismatch_fine(
+    devices: Int,
+    wrong_location: Bool,
+    characteristics_differ: Bool,
+) -> Art24FineRange:
+    """Art. 24, c. 3: administrative fines for post-declaration discrepancies.
+    Note: wrong-location fine (€100–€500) does not state 'per ciascun apparecchio' in the
+    statutory text, unlike the TULPS art. 110 c. 9 lett. c) €4,000/device fine for
+    non-conforming characteristics.
+    """
+    assume devices >= 1
+    loc_min = ART24_WRONG_LOCATION_FINE_MIN if wrong_location else €0
+    loc_max = ART24_WRONG_LOCATION_FINE_MAX if wrong_location else €0
+    char_fine = tulps_110_9c_noncompliant_fine(devices) if characteristics_differ else €0
+    rule "A.C. 3174-bis, art. 24, c. 3 (difformita' caratteristiche e ubicazione)" if wrong_location and characteristics_differ:
+        "si applica la sanzione amministrativa pecuniaria da euro 100 a euro 500. Qualora le caratteristiche [...] risultino difformi [...] si applica la sanzione prevista dall'articolo 110, comma 9, lettera c)"
+        return Art24FineRange(min_fine=loc_min + char_fine, max_fine=loc_max + char_fine)
+    rule "A.C. 3174-bis, art. 24, c. 3 (caratteristiche difformi)" if characteristics_differ and not wrong_location:
+        "Qualora le caratteristiche degli apparecchi o dei congegni risultino difformi rispetto a quelle dichiarate nella dichiarazione sostitutiva [...] si applica la sanzione prevista dall'articolo 110, comma 9, lettera c)"
+        return Art24FineRange(min_fine=char_fine, max_fine=char_fine)
+    rule "A.C. 3174-bis, art. 24, c. 3 (ubicazione diversa)" if wrong_location and not characteristics_differ:
+        "In caso di ubicazione degli apparecchi o dei congegni in un luogo diverso da quello dichiarato nella dichiarazione sostitutiva di cui al comma 2, si applica la sanzione amministrativa pecuniaria da euro 100 a euro 500."
+        return Art24FineRange(min_fine=loc_min, max_fine=loc_max)
+    rule "A.C. 3174-bis, art. 24, c. 3 (conforme)" else:
+        "che attesti la tipologia e l'ubicazione dell'apparecchio o del congegno"
+        return Art24FineRange(min_fine=€0, max_fine=€0)
+
+
+# =============================================================================
+# ART. 25 — Digital games without cash prizes in LAN halls (TULPS c. 7 c-quater)
+# =============================================================================
+
+@amends(amusement_flat_taxable_base)
+def art25_c2_lan_isi_flat_base(kind: AmusementDeviceKind, year: Int) -> Optional[Money]:
+    """Art. 25, c. 2 (new D.Lgs. 174/2024 art. 28-ter c. 2-bis): sets annual ISI flat
+    taxable base for TULPS art. 110 c. 7 lett. c-quater devices/stations (€15,000 standard,
+    €25,000 large simulators). Combined with Allegato 2 Punto 2 (8%, Art. 25 c. 3), annual
+    ISI is €1,200/station (standard) and €2,000/station (large simulator).
+    """
+    rule "A.C. 3174-bis, art. 25, c. 2 (c-quater standard)" if year >= 2027 and kind == AmusementDeviceKind.Comma7CQuaterStandard, beats "D.Lgs. 174/2024, art. 28-ter, c. 4 (nessun forfettario di legge)":
+        "la misura dell'imponibile medio forfetario annuo, ai fini dell'imposta sugli intrattenimenti, è pari a 15.000 euro per ciascun apparecchio o per la singola postazione di gioco"
+        return LAN_ISI_BASE_STANDARD
+    rule "A.C. 3174-bis, art. 25, c. 2 (c-quater grandi simulatori)" if year >= 2027 and kind == AmusementDeviceKind.Comma7CQuaterLargeSimulator, beats "D.Lgs. 174/2024, art. 28-ter, c. 4 (nessun forfettario di legge)":
+        "Per i grandi simulatori e le relative singole postazioni di gioco la misura dell'imponibile medio forfetario annuo è pari a 25.000 euro"
+        return LAN_ISI_BASE_LARGE_SIMULATOR
+
+
+class LanHallCompliance:
+    only_c_quater_devices: Bool
+    platform_exclusive_to_c_quater: Bool
+    pc_log_retention_years: Int
+    platform_log_retention_years: Int
+    pegi_rated_and_commercial_license: Bool
+    enforces_minor_pegi_filter: Bool
+    installed_stations: Int
+    space_allows_time_perception: Bool
+    no_betting_collection: Bool
+    assume pc_log_retention_years >= 0
+    assume platform_log_retention_years >= 0
+    assume installed_stations >= 0
+
+
+def lan_hall_meets_statutory_criteria(h: LanHallCompliance) -> Bool:
+    """Art. 25, c. 1, lett. a) e b) (TULPS art. 110 c. 7 c-quater and c. 7.2 lett. a)–g)):
+    minimum statutory compliance conditions for a dedicated LAN hall.
+    """
+    rule "A.C. 3174-bis, art. 25, c. 1 (sala LAN conforme)" if (
+        h.only_c_quater_devices
+        and h.platform_exclusive_to_c_quater
+        and h.pc_log_retention_years >= LAN_MIN_LOG_RETENTION_YEARS
+        and h.platform_log_retention_years >= LAN_MIN_LOG_RETENTION_YEARS
+        and h.pegi_rated_and_commercial_license
+        and h.enforces_minor_pegi_filter
+        and h.installed_stations >= LAN_MIN_STATIONS_PER_HALL
+        and h.space_allows_time_perception
+        and h.no_betting_collection
+    ):
+        "nel rispetto dei seguenti criteri minimi: a) ... per un periodo non inferiore a cinque anni; b) ... sistema PEGI ... c) esclusivamente apparecchi di cui al comma 7, lettera c-quater); d) ... fascia di età ... e) non inferiore a venti; f) percezione dello scorrimento del tempo; g) non è consentita la raccolta di scommesse"
+        return True
+    rule "A.C. 3174-bis, art. 25, c. 1 (sala LAN non conforme)" else:
+        "nel rispetto dei seguenti criteri minimi"
+        return False
+
+
+def lan_biennial_authorization_fee(
+    devices: Int,
+    halls: Int,
+    games: Int,
+    platforms: Int,
+) -> Money:
+    """Art. 25, c. 1, lett. b) (new TULPS art. 110 c. 7.2): upfront biennial authorization
+    fees (€200/device, €1,000/LAN hall, €2,000/game, €10,000/platform).
+    """
+    assume devices >= 0
+    assume halls >= 0
+    assume games >= 0
+    assume platforms >= 0
+    rule "A.C. 3174-bis, art. 25, c. 1, lett. b) (tariffe autorizzazione biennale)":
+        "Le autorizzazioni hanno durata biennale e sono rilasciate previo versamento di una somma pari a 200 euro per ciascun apparecchio di gioco utilizzato, 1.000 euro per ciascuna sala LAN, 2.000 euro per ciascun gioco offerto e 10.000 euro per ciascuna piattaforma operante nella rete internet utilizzata."
+        return (
+            devices * LAN_FEE_PER_DEVICE
+            + halls * LAN_FEE_PER_HALL
+            + games * LAN_FEE_PER_GAME
+            + platforms * LAN_FEE_PER_PLATFORM
+        )
+
+
+def lan_max_tournament_adm_contribution(entry_fees_total: Money) -> Money:
+    """Art. 25, c. 1, lett. b) (TULPS art. 110 c. 7.2): maximum 8% ADM control contribution
+    on tournament entry fees.
+    """
+    assume entry_fees_total >= €0
+    rule "A.C. 3174-bis, art. 25, c. 1, lett. b) (contributo tornei max 8%)":
+        "nel limite massimo dell'8 per cento delle quote di partecipazione al torneo"
+        return LAN_MAX_TOURNAMENT_ADM_CONTRIB_RATE * entry_fees_total
+
+
+def lan_hall_annual_isi_due(year: Int, standard_stations: Int, large_simulator_stations: Int) -> Money:
+    """Art. 25, cc. 2–3: total annual ISI for a LAN hall from 2027 (8% * €15,000 = €1,200
+    per standard station; 8% * €25,000 = €2,000 per large simulator station).
+    """
+    assume year >= 2027
+    assume standard_stations >= 0
+    assume large_simulator_stations >= 0
+    std_isi = amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard, year) * LAN_ISI_BASE_STANDARD
+    sim_isi = amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterLargeSimulator, year) * LAN_ISI_BASE_LARGE_SIMULATOR
+    rule "A.C. 3174-bis, art. 25, cc. 2-3 (ISI annua sala LAN)":
+        "15.000 euro per ciascun apparecchio o per la singola postazione di gioco [...] 25.000 euro [...] si applica l'aliquota indicata al punto 2 della tariffa dell'imposta sugli intrattenimenti"
+        return standard_stations * std_isi + large_simulator_stations * sim_isi
+
+
+class LanTransitionalHall:
+    active_on_entry_date: Bool
+    declaration_date: Date
+    has_tulps_art86_license: Bool
+    no_antimafia_bar: Bool
+    isi_paid: Bool
+    adm_decree_date: Date
+    check_date: Date
+
+
+def lan_transitional_continuation_allowed(t: LanTransitionalHall) -> Bool:
+    """Art. 25, cc. 4–6: temporary continuation for LAN halls already active on 1 Jan 2027,
+    subject to 60-day D.P.R. 445/2000 declaration, TULPS art. 86 license, antimafia clearance,
+    ISI payment, up to 60 days after ADM decrees (which must issue within 8 months).
+    """
+    decl_deadline = ENTRY_INTO_FORCE_2027 + LAN_TRANSITIONAL_DECLARATION_DAYS
+    continuation_end = t.adm_decree_date + LAN_POST_DECREE_GRACE_DAYS
+    rule "A.C. 3174-bis, art. 25, cc. 4-5 (prosecuzione transitoria ammessa)" if (
+        t.active_on_entry_date
+        and t.declaration_date <= decl_deadline
+        and t.has_tulps_art86_license
+        and t.no_antimafia_bar
+        and t.isi_paid
+        and t.check_date <= continuation_end
+    ):
+        "consente la temporanea prosecuzione dell'attività della sala, previo pagamento dell'imposta sugli intrattenimenti, fino al sessantesimo giorno successivo alla data di adozione, da parte della medesima Agenzia, dei provvedimenti"
+        return True
+    rule "A.C. 3174-bis, art. 25, cc. 4-5 (prosecuzione non ammessa)" else:
+        "già attive nel territorio nazionale alla data di entrata in vigore della presente legge, il gestore della sala, entro sessanta giorni dalla medesima data, presenta una dichiarazione sostitutiva"
+        return False
+
+
+def lan_adm_decree_deadline() -> Date:
+    """Art. 25, c. 6: ADM implementing decrees due within 8 months from 1 Jan 2027 (1 Sep 2027)."""
+    rule "A.C. 3174-bis, art. 25, c. 6":
+        "sono adottati entro otto mesi dalla data di entrata in vigore della presente legge."
+        return add_months(ENTRY_INTO_FORCE_2027, LAN_ADM_DECREE_MONTHS)
+
+
+# =============================================================================
+# ART. 26 — Extension of betting and AWP/VLT network concessions to 31 Dec 2029
+# =============================================================================
+
+def betting_proroga_annual_fee(principal_rights: Int, accessory_rights: Int) -> Money:
+    """Art. 26, c. 2: annual concession fee for betting proroga (2027–2029):
+    €14,250/yr per principal-activity right, €8,550/yr per accessory-activity right.
+    """
+    assume principal_rights >= 0
+    assume accessory_rights >= 0
+    rule "A.C. 3174-bis, art. 26, c. 2 (oneri concessori scommesse)":
+        "euro 14.250 annui per ciascun diritto afferente ai punti vendita che hanno come attività principale [...] e in euro 8.550 annui per ciascun diritto afferente ai punti vendita che hanno come attività accessoria"
+        return principal_rights * BETTING_ANNUAL_FEE_PRINCIPAL + accessory_rights * BETTING_ANNUAL_FEE_ACCESSORY
+
+
+def betting_proroga_installment(principal_rights: Int, accessory_rights: Int) -> Money:
+    """Art. 26, c. 2: semi-annual installment due 30 April and 31 October of 2027, 2028, 2029."""
+    assume principal_rights >= 0
+    assume accessory_rights >= 0
+    return betting_proroga_annual_fee(principal_rights, accessory_rights) / BETTING_ANNUAL_INSTALLMENTS
+
+
+def betting_proroga_three_year_total(principal_rights: Int, accessory_rights: Int) -> Money:
+    """Art. 26, cc. 1–2: total betting concession fees over the 3-year proroga (2027–2029)."""
+    assume principal_rights >= 0
+    assume accessory_rights >= 0
+    return 3 * betting_proroga_annual_fee(principal_rights, accessory_rights)
+
+
+def network_proroga_total_fee(awp_nulla_osta_2026_11_30: Int, vlt_rights_2026_11_30: Int) -> Money:
+    """Art. 26, c. 3: total 3-year concession fee for AWP/VLT telematic networks
+    (€150 per AWP nulla osta and €7,500 per VLT right held on 30 Nov 2026).
+    """
+    assume awp_nulla_osta_2026_11_30 >= 0
+    assume vlt_rights_2026_11_30 >= 0
+    rule "A.C. 3174-bis, art. 26, c. 3 (corrispettivo proroga reti AWP/VLT)":
+        "determinato, per l'intera durata della proroga, in euro 150 per ciascun nulla osta relativo agli apparecchi di cui all'articolo 110, comma 6, lettera a) [...] posseduto alla data del 30 novembre 2026, e in euro 7.500 per ciascun diritto riferito agli apparecchi di cui alla lettera b)"
+        return awp_nulla_osta_2026_11_30 * NETWORK_PROROGA_FEE_AWP + vlt_rights_2026_11_30 * NETWORK_PROROGA_FEE_VLT
+
+
+def network_proroga_installment(awp_nulla_osta_2026_11_30: Int, vlt_rights_2026_11_30: Int) -> Money:
+    """Art. 26, c. 3: each of the 9 equal installments (15 Mar, 15 Jul, 1 Oct of 2027–2029)."""
+    assume awp_nulla_osta_2026_11_30 >= 0
+    assume vlt_rights_2026_11_30 >= 0
+    return network_proroga_total_fee(awp_nulla_osta_2026_11_30, vlt_rights_2026_11_30) / NETWORK_PROROGA_INSTALLMENTS
+
+
+# =============================================================================
+# ART. 27 — Bingo concession proroga (81 turnover brackets) & relocation distance
+# =============================================================================
+
+def bingo_turnover_bracket_index(prior_year_turnover: Money) -> Int:
+    """Art. 27, cc. 1–2: maps prior-year hall bingo card turnover into bracket index 0..80
+    (81 brackets total: 0 for <= €1.2M; 1..79 for €200k steps up to €17.0M; 80 for > €17.0M).
+    """
+    assume prior_year_turnover >= €0
+    rule "A.C. 3174-bis, art. 27, c. 1 (primo scaglione <= 1,2M)" if prior_year_turnover <= BINGO_FIRST_BRACKET_CAP:
+        "per il primo scaglione, relativo a un fatturato annuo non superiore a euro 1.200.000"
+        return 0
+    rule "A.C. 3174-bis, art. 27, c. 1 (scaglione massimo > 17M)" if prior_year_turnover > BINGO_TOP_BRACKET_FLOOR:
+        "si applica in caso di fatturato annuo superiore a euro 17 milioni"
+        return 80
+    rule "A.C. 3174-bis, art. 27, c. 1 (scaglioni intermedi 2-80)" else:
+        "Per gli ottanta scaglioni successivi, ciascuno con incremento di importo pari a euro 200.000 rispetto al precedente"
+        return ceil((prior_year_turnover - BINGO_FIRST_BRACKET_CAP) / BINGO_BRACKET_STEP)
+
+
+def bingo_proroga_fee_2027_2029(prior_year_turnover: Money, days_in_month: Int) -> Money:
+    """Art. 27, c. 1: monthly bingo proroga indemnity for 2027–2029 (€6,500..€14,500 for > 15
+    days; half, €3,250..€7,250, for <= 15 days — closing the enacted 15-day statutory gap).
+    """
+    assume prior_year_turnover >= €0
+    assume 1 <= days_in_month <= 31
+    full_month = BINGO_2027_BASE_FEE + bingo_turnover_bracket_index(prior_year_turnover) * BINGO_BRACKET_FEE_INCREMENT
+    rule "A.C. 3174-bis, art. 27, c. 1 (oltre 15 giorni)" if days_in_month > 15:
+        "Per ciascun mese o frazione di mese superiore a quindici giorni, l'indennità è pari a euro 6.500 per il primo scaglione [...] L'indennità massima, pari a euro 14.500, si applica in caso di fatturato annuo superiore a euro 17 milioni."
+        return full_month
+    rule "A.C. 3174-bis, art. 27, c. 1 (pari o inferiore a 15 giorni)" if days_in_month <= 15:
+        "Per le frazioni di mese pari o inferiori a quindici giorni, l'indennità è dovuta in misura pari alla metà dell'importo mensile determinato ai sensi del presente comma."
+        return full_month / 2
+
+
+def bingo_proroga_fee_retroactive_2018_2026(prior_year_turnover: Money, days_in_month: Int) -> Money:
+    """Art. 27, c. 2: retroactive turnover-based bingo proroga indemnity replacing the
+    repealed L. 205/2017 art. 1 c. 1047 lett. b) flat fee across 2018–2026 proroga laws
+    (€3,250..€11,250 for > 15 days; half, €1,625..€5,625, for <= 15 days).
+    """
+    assume prior_year_turnover >= €0
+    assume 1 <= days_in_month <= 31
+    full_month = BINGO_RETRO_BASE_FEE + bingo_turnover_bracket_index(prior_year_turnover) * BINGO_BRACKET_FEE_INCREMENT
+    rule "A.C. 3174-bis, art. 27, c. 2 (oltre 15 giorni)" if days_in_month > 15:
+        "Per il primo scaglione l'indennità è determinata per ciascun mese ovvero per ciascuna frazione di mese superiore a quindici giorni, nella misura di euro 3.250 [...] L'indennità massima, pari a euro 11.250"
+        return full_month
+    rule "A.C. 3174-bis, art. 27, c. 2 (pari o inferiore a 15 giorni)" if days_in_month <= 15:
+        "Per le frazioni di mese pari o inferiori a quindici giorni, l'indennità è dovuta in misura pari alla metà dell'importo mensile determinato ai sensi del presente comma."
+        return full_month / 2
+
+
+class BingoRetroSettlement:
+    credit_carried_to_future_months: Money
+    debit_payable: Money
+    monthly_debit_installment: Money
+    assume credit_carried_to_future_months >= €0
+    assume debit_payable >= €0
+    assume monthly_debit_installment >= €0
+
+
+def bingo_retroactive_settlement(
+    total_recalculated_due: Money,
+    total_already_paid: Money,
+    chosen_installments: Int,
+) -> BingoRetroSettlement:
+    """Art. 27, c. 3: overpayments on 2018–2026 bingo fees are credited against future monthly
+    payments (no cash refund); debits may be paid in up to 12 monthly installments.
+    """
+    assume total_recalculated_due >= €0
+    assume total_already_paid >= €0
+    assume 1 <= chosen_installments <= BINGO_RETRO_MAX_INSTALLMENTS
+    rule "A.C. 3174-bis, art. 27, c. 3 (eccedenza a credito)" if total_already_paid >= total_recalculated_due:
+        "Gli importi già versati in eccedenza rispetto a quelli dovuti, per i periodi sopra richiamati, sono imputati, fino a concorrenza, ai pagamenti relativi alle successive mensilità."
+        return BingoRetroSettlement(
+            credit_carried_to_future_months=total_already_paid - total_recalculated_due,
+            debit_payable=€0,
+            monthly_debit_installment=€0,
+        )
+    rule "A.C. 3174-bis, art. 27, c. 3 (debito rateizzabile)" else:
+        "Gli importi a debito per i periodi sopra richiamati possono essere rateizzati fino ad un massimo di dodici rate mensili."
+        debit = total_recalculated_due - total_already_paid
+        return BingoRetroSettlement(
+            credit_carried_to_future_months=€0,
+            debit_payable=debit,
+            monthly_debit_installment=debit / chosen_installments,
+        )
+
+
+@amends(bingo_proroga_monthly_fee)
+def art27_c1_bingo_proroga_base_fee_closes_15d_gap(days_in_month: Int, year: Int) -> Money:
+    """Art. 27, c. 1: amends the enacted flat bingo_proroga_monthly_fee for the 2027–2029
+    proroga (returning the first-bracket base fee €6,500 / €3,250 and closing the 15-day gap;
+    use bingo_proroga_fee_2027_2029 for full turnover-bracket computation). Note: pre-2027
+    years in this un-parameterized stdlib function retain the enacted L. 147/2013 15-day gap
+    (superseded by turnover-based bingo_proroga_fee_retroactive_2018_2026 under Art. 27 c. 2).
+    """
+    rule "A.C. 3174-bis, art. 27, c. 1 (base 2027-2029 > 15 gg)" if 2027 <= year <= 2029 and days_in_month > 15, beats "L. 147/2013, art. 1, c. 636, lett. c) (oltre 15 giorni)":
+        "Per ciascun mese o frazione di mese superiore a quindici giorni, l'indennità è pari a euro 6.500 per il primo scaglione"
+        return BINGO_2027_BASE_FEE
+    rule "A.C. 3174-bis, art. 27, c. 1 (base 2027-2029 <= 15 gg)" if 2027 <= year <= 2029 and days_in_month <= 15, beats "L. 147/2013, art. 1, c. 636, lett. c) (meno di 15 giorni)":
+        "Per le frazioni di mese pari o inferiori a quindici giorni, l'indennità è dovuta in misura pari alla metà dell'importo mensile"
+        return BINGO_2027_BASE_FEE / 2
+
+
+@amends(bingo_relocation_min_distance_m)
+def art27_c4_bingo_relocation_distance(same_municipality: Bool, year: Int) -> Int:
+    """Art. 27, c. 4: halves other-municipality bingo relocation minimum road distance
+    from 30,000 m to 15,000 m from 2027.
+    """
+    rule "A.C. 3174-bis, art. 27, c. 4 (altro comune 15.000 m)" if not same_municipality and year >= 2027, beats "L. 147/2013, art. 1, c. 636, lett. c) (altro comune)":
+        "le parole: «a una distanza minima stradale di 30.000 metri dalla sala bingo più vicina» sono sostituite dalle seguenti: «a una distanza minima stradale di 15.000 metri dalla sala bingo più vicina»."
+        return BINGO_NEW_OTHER_MUNICIPALITY_MIN_M
+
+
+# =============================================================================
+# ART. 28 — Instant lottery (Gratta e Vinci) concession extension
+# =============================================================================
+
+class InstantLotteryInstallment(Enum):
+    FirstMarch2027
+    SecondSeptember2027
+
+
+def instant_lottery_proroga_installment_amount(which: InstantLotteryInstallment) -> Money:
+    """Art. 28, c. 1: €188M extension fee (to 31 Dec 2029) paid in two equal €94M tranches."""
+    rule "A.C. 3174-bis, art. 28, c. 1 (prima rata 31 marzo 2027)" if which == InstantLotteryInstallment.FirstMarch2027:
+        "nella misura pari a 188 milioni di euro, in due rate, pari ciascuna alla metà della predetta somma, con scadenza, rispettivamente, il 31 marzo e il 30 settembre 2027."
+        return INSTANT_LOTTERY_PROROGA_TOTAL / 2
+    rule "A.C. 3174-bis, art. 28, c. 1 (seconda rata 30 settembre 2027)" if which == InstantLotteryInstallment.SecondSeptember2027:
+        "con scadenza, rispettivamente, il 31 marzo e il 30 settembre 2027."
+        return INSTANT_LOTTERY_PROROGA_TOTAL / 2
+
+
+def instant_lottery_proroga_installment_due_date(which: InstantLotteryInstallment) -> Date:
+    """Art. 28, c. 1: statutory payment dates for the two €94M tranches."""
+    rule "A.C. 3174-bis, art. 28, c. 1 (scadenza prima rata)" if which == InstantLotteryInstallment.FirstMarch2027:
+        "con scadenza, rispettivamente, il 31 marzo"
+        return INSTANT_LOTTERY_INSTALLMENT_1_DATE
+    rule "A.C. 3174-bis, art. 28, c. 1 (scadenza seconda rata)" if which == InstantLotteryInstallment.SecondSeptember2027:
+        "e il 30 settembre 2027."
+        return INSTANT_LOTTERY_INSTALLMENT_2_DATE
+
+
+# =============================================================================
+# ART. 29 — Additional weekly Wednesday Lotto & SuperEnalotto draw
+# =============================================================================
+
+class ExtraDrawGame(Enum):
+    Lotto
+    SuperEnalotto
+    OptionalOrComplementary
+    OtherGame
+
+
+class ExtraDrawScheduleAction(Enum):
+    HoldOnWednesday
+    DeferToNextWorkingDay
+    AnticipateToPriorWorkingDay
+
+
+def art29_extra_wednesday_draw_covered(game: ExtraDrawGame) -> Bool:
+    """Art. 29, c. 1: games covered by the new Wednesday weekly draw."""
+    rule "A.C. 3174-bis, art. 29, c. 1 (giochi compresi)" if game in [ExtraDrawGame.Lotto, ExtraDrawGame.SuperEnalotto, ExtraDrawGame.OptionalOrComplementary]:
+        "istituisce un'estrazione settimanale aggiuntiva del gioco del Lotto e del gioco del SuperEnalotto, nonché dei giochi opzionali e complementari, da svolgere nella giornata del mercoledì."
+        return True
+    rule "A.C. 3174-bis, art. 29, c. 1 (altri giochi)" else:
+        "del gioco del Lotto e del gioco del SuperEnalotto, nonché dei giochi opzionali e complementari"
+        return False
+
+
+def art29_wednesday_draw_reschedule(
+    is_national_civil_holiday: Bool,
+    exceptional_case: Bool,
+) -> ExtraDrawScheduleAction:
+    """Art. 29, c. 2: if the Wednesday draw coincides with a national civil holiday, ADM
+    defers it to the next working day, or in exceptional cases anticipates it to the prior
+    working day.
+    """
+    rule "A.C. 3174-bis, art. 29, c. 2 (giorno feriale)" if not is_national_civil_holiday:
+        "da svolgere nella giornata del mercoledì."
+        return ExtraDrawScheduleAction.HoldOnWednesday
+    rule "A.C. 3174-bis, art. 29, c. 2 (anticipazione eccezionale)" if is_national_civil_holiday and exceptional_case:
+        "oppure, in casi eccezionali, l'anticipazione al primo giorno feriale precedente, assicurando in ogni caso la regolare successione dei concorsi e delle relative estrazioni."
+        return ExtraDrawScheduleAction.AnticipateToPriorWorkingDay
+    rule "A.C. 3174-bis, art. 29, c. 2 (differimento festivo)" else:
+        "Qualora l'estrazione settimanale aggiuntiva di cui al comma 1 coincida con una festività riconosciuta agli effetti civili in tutto il territorio nazionale [...] il differimento dell'estrazione al primo giorno feriale successivo"
+        return ExtraDrawScheduleAction.DeferToNextWorkingDay
+
+
+def art29_adm_decree_deadline() -> Date:
+    """Art. 29, c. 1: ADM directorial decrees due within 60 days from 1 Jan 2027 (2 Mar 2027)."""
+    rule "A.C. 3174-bis, art. 29, c. 1 (termine decreti ADM)":
+        "Entro sessanta giorni dalla data di entrata in vigore della presente legge"
+        return ENTRY_INTO_FORCE_2027 + LOTTO_EXTRA_DRAW_DECREE_DAYS
+
+
+# =============================================================================
+# ART. 30 — Repeal of L. 199/2025 art. 1 cc. 126–128 (€2 small-parcel fee)
+# =============================================================================
+
+@amends(small_parcel_customs_contribution)
+def art30_repeal_small_parcel_contribution(
+    d: Date,
+    from_non_eu: Bool,
+    declared_value: Money,
+) -> Money:
+    """Art. 30, c. 1: repeals L. 199/2025 art. 1 cc. 126–128 from 1 Jan 2027 in coordination
+    with Reg. (EU) 2026/2108 art. 20, reducing the domestic €2 parcel fee to €0.
+    """
+    rule "A.C. 3174-bis, art. 30, c. 1 (abrogazione contributo 2 euro)" if d >= ENTRY_INTO_FORCE_2027, beats "L. 199/2025, art. 1, cc. 126-127", "L. 199/2025, art. 1, c. 126 (escluso)":
+        "i commi 126, 127 e 128 dell'articolo 1 della legge 30 dicembre 2025, n. 199, sono abrogati."
+        return €0
+
+
+# =============================================================================
+# ART. 31 — Instant receipt lottery (lotteria dei corrispettivi)
+# =============================================================================
+
+class InstantLotteryPayoutMode(Enum):
+    BearerOnReceiptNoId
+    RequiresWinnerIdentification
+
+
+def instant_receipt_lottery_payout_mode(d: Date, prize: Money) -> InstantLotteryPayoutMode:
+    """Art. 31, c. 2: instant receipt-lottery prizes strictly below the D.Lgs. 231/2007 art. 49
+    AML cash limit (€5,000) are paid on receipt presentation without winner identification;
+    prizes at or above €5,000 require winner identification.
+    """
+    assume d >= date(2027, 1, 1)
+    assume prize > €0
+    threshold = aml_cash_limit(d)
+    rule "A.C. 3174-bis, art. 31, c. 2 (premio inferiore soglia AML)" if prize < threshold:
+        "Qualora i premi di cui al comma 1 del presente articolo siano di importo inferiore a quello previsto dall'articolo 49 del decreto legislativo 21 novembre 2007, n. 231, il pagamento è effettuato previa esibizione del titolo, senza obbligo di identificazione del vincitore."
+        return InstantLotteryPayoutMode.BearerOnReceiptNoId
+    rule "A.C. 3174-bis, art. 31, c. 2 (premio pari o superiore soglia AML)" else:
+        "siano di importo inferiore a quello previsto dall'articolo 49 del decreto legislativo 21 novembre 2007, n. 231"
+        return InstantLotteryPayoutMode.RequiresWinnerIdentification
+
+
+def instant_receipt_lottery_can_pay_anonymously(
+    d: Date,
+    prize: Money,
+    is_adult: Bool,
+    is_resident: Bool,
+    electronic_payment: Bool,
+    outside_business: Bool,
+    has_lottery_code: Bool,
+    receipt_presented: Bool,
+) -> Bool:
+    """Combined Art. 31 c. 2 + D.Lgs. 117/2026 art. 78 c. 3: anonymous bearer payment applies
+    only for an eligible purchase when the receipt is presented and prize < €5,000.
+    """
+    assume d >= date(2027, 1, 1)
+    assume prize > €0
+    eligible = receipt_lottery_eligible(
+        is_adult, is_resident, electronic_payment, outside_business, has_lottery_code
+    )
+    return (
+        eligible
+        and receipt_presented
+        and instant_receipt_lottery_payout_mode(d, prize) == InstantLotteryPayoutMode.BearerOnReceiptNoId
+    )
+
+
+# =============================================================================
+# ART. 32 — Settlement of residual 2015 €500m gaming levy (L. 190/2014 c. 649)
+# =============================================================================
+
+class Levy2015SettlementRequest:
+    original_due: Money
+    already_paid: Money
+    adm_decree_date: Date
+    application_date: Date
+    adm_notice_date: Date
+    waiver_filed_date: Date
+    acquiesced_and_waived_litigation: Bool
+    max_reduction_rate: Percent
+    all_three_installments_timely_paid: Bool
+    accrued_interest: Money
+    assume original_due > €0
+    assume €0 <= already_paid <= original_due
+    assume 0% <= max_reduction_rate <= 100%
+    assume accrued_interest >= €0
+
+
+class Levy2015SettlementStatus(Enum):
+    IneligibleAlreadyFullySettled
+    IneligibleMissingRequirements
+    Perfected
+    ForfeitedDefaultedInstallment
+
+
+def levy_2015_residual_due(original_due: Money, already_paid: Money) -> Money:
+    """Art. 32, c. 1: unpaid principal still due as of 1 Jan 2027."""
+    assume original_due > €0
+    assume €0 <= already_paid <= original_due
+    return original_due - already_paid
+
+
+def levy_2015_individual_reduction_rate(
+    original_due: Money,
+    already_paid: Money,
+    max_reduction_rate: Percent,
+) -> Number:
+    """Art. 32, c. 3: effective reduction fraction = (already_paid / original_due) * max_reduction_rate."""
+    assume original_due > €0
+    assume €0 <= already_paid <= original_due
+    assume 0% <= max_reduction_rate <= 100%
+    fulfillment = already_paid / original_due
+    rule "A.C. 3174-bis, art. 32, c. 3 (riduzione proporzionale al grado di assolvimento)":
+        "è ridotto mediante l'applicazione di una percentuale determinata moltiplicando il grado di assolvimento dell'importo originariamente dovuto per una percentuale massima di riduzione"
+        return fulfillment * max_reduction_rate
+
+
+def levy_2015_reduced_payable(
+    original_due: Money,
+    already_paid: Money,
+    max_reduction_rate: Percent,
+) -> Money:
+    """Art. 32, c. 3: reduced principal payable in 3 equal installments upon settlement."""
+    assume original_due > €0
+    assume €0 <= already_paid <= original_due
+    assume 0% <= max_reduction_rate <= 100%
+    residual = levy_2015_residual_due(original_due, already_paid)
+    red_rate = levy_2015_individual_reduction_rate(original_due, already_paid, max_reduction_rate)
+    return residual - red_rate * residual
+
+
+def levy_2015_installment_amount(
+    original_due: Money,
+    already_paid: Money,
+    max_reduction_rate: Percent,
+) -> Money:
+    """Art. 32, c. 1: each of the 3 equal installments (due 60, 120, 180 days from ADM notice)."""
+    assume original_due > €0
+    assume €0 <= already_paid <= original_due
+    assume 0% <= max_reduction_rate <= 100%
+    return levy_2015_reduced_payable(original_due, already_paid, max_reduction_rate) / 3
+
+
+def levy_2015_aggregate_cap_respected(
+    total_reduction_granted: Money,
+    total_aggregate_residual: Money,
+) -> Bool:
+    """Art. 32, c. 3: aggregate reduction across all adhering concessionaires may not exceed
+    20% of the aggregate residual amount.
+    """
+    assume total_reduction_granted >= €0
+    assume total_aggregate_residual >= €0
+    rule "A.C. 3174-bis, art. 32, c. 3 (tetto aggregato 20%)":
+        "individuata in misura tale che la riduzione complessivamente riconosciuta ai concessionari non ecceda il 20 per cento dell'ammontare complessivo residuo."
+        return total_reduction_granted <= LEVY_2015_AGGREGATE_REDUCTION_CAP * total_aggregate_residual
+
+
+def levy_2015_settlement_status(req: Levy2015SettlementRequest) -> Levy2015SettlementStatus:
+    """Art. 32, cc. 1–5: evaluates eligibility, perfection, and forfeiture on late/missed
+    installments.
+    """
+    residual = req.original_due - req.already_paid
+    app_ok = req.application_date <= req.adm_decree_date + LEVY_2015_APPLICATION_DAYS
+    waiver_ok = req.acquiesced_and_waived_litigation and req.waiver_filed_date <= req.adm_notice_date + LEVY_2015_WAIVER_FILING_DAYS
+    rule "A.C. 3174-bis, art. 32, c. 5 (posizione gia' definita)" if residual == €0, beats "A.C. 3174-bis, art. 32, cc. 2 e 4 (requisiti mancanti)", "A.C. 3174-bis, art. 32, c. 4 (perfezionamento)":
+        "Le disposizioni dei commi 1, 2, 3 e 4 non si applicano alle posizioni già integralmente definite alla data di entrata in vigore della presente legge."
+        return Levy2015SettlementStatus.IneligibleAlreadyFullySettled
+    rule "A.C. 3174-bis, art. 32, cc. 2 e 4 (requisiti mancanti)" if not (app_ok and waiver_ok), beats "A.C. 3174-bis, art. 32, c. 4 (perfezionamento)":
+        "presentano apposita istanza entro sessanta giorni [...] deposita nei giudizi pendenti l'atto di rinuncia entro trenta giorni dalla data di ricevimento della comunicazione"
+        return Levy2015SettlementStatus.IneligibleMissingRequirements
+    rule "A.C. 3174-bis, art. 32, c. 4 (perfezionamento)" if req.all_three_installments_timely_paid:
+        "La definizione si perfeziona con il tempestivo e integrale versamento delle tre rate e con il deposito degli atti di rinuncia."
+        return Levy2015SettlementStatus.Perfected
+    rule "A.C. 3174-bis, art. 32, c. 5 (decadenza)" else:
+        "In caso di mancato pagamento di una delle rate entro il termine previsto, il concessionario decade dai benefici di cui al comma 1."
+        return Levy2015SettlementStatus.ForfeitedDefaultedInstallment
+
+
+def levy_2015_recovery_on_default(
+    original_due: Money,
+    accrued_interest: Money,
+    total_amounts_already_paid: Money,
+) -> Money:
+    """Art. 32, c. 5: on installment default, ADM collects full original principal plus
+    accrued interest, net of sums already paid (which remain definitively acquired).
+    """
+    assume original_due > €0
+    assume accrued_interest >= €0
+    assume €0 <= total_amounts_already_paid <= original_due + accrued_interest
+    rule "A.C. 3174-bis, art. 32, c. 5 (riscossione su decadenza)":
+        "avviate le procedure di riscossione dell'intero importo originariamente dovuto, comprensivo degli interessi, al netto delle somme già versate, che restano definitivamente acquisite e sono imputate al debito originario."
+        return original_due + accrued_interest - total_amounts_already_paid
+
+
+# =============================================================================
+# Z3 VERIFICATION PROPERTIES
+# =============================================================================
+
+test art23_preu_plus_min_payout_still_below_100_percent(year: Int, kind: SlotDeviceKind):
+    """Under Art. 23 (2027+), PREU + statutory minimum payout remains strictly below 100%
+    (AWP: 25% + 65% = 90%; VLT: 9.60% + 83% = 92.60%).
+    """
+    assume year >= 2021
+    p = min_payout_rate(kind)
+    assert preu_rate(year, kind, p) + p < 100%
+
+
+@expect(
+    "check-failed",
+    "Art. 23 c. 2 vs c. 3 creates a 5 percentage-point PREU cliff at AWP payout = 70%: "
+    "raising payout from just below 70% (PREU 25%) to 70% (PREU 20%) lowers total payout + PREU "
+    "and jumps operator margin from ~5% to 10%, so operator margin is not monotone decreasing in payout.",
+)
+test art23_awp_operator_margin_monotone_in_payout(p1: Percent, p2: Percent):
+    """Fails as expected: Art. 23 c. 3 creates a 5 pp margin jump at payout = 70%."""
+    assume 65% <= p1 < p2 <= 75%
+    assert slot_operator_margin_rate(2027, SlotDeviceKind.AWP, p1) >= slot_operator_margin_rate(2027, SlotDeviceKind.AWP, p2)
+
+
+test art24_comma7a_max_prize_doubles_to_40_in_2027():
+    """Amending comma7a_max_bet to €2 automatically raises the 20x prize ceiling to €40."""
+    assert comma7a_max_bet(2026) == €1
+    assert comma7a_max_prize(2026, €1) == €20
+    assert comma7a_max_bet(2027) == €2
+    assert comma7a_max_prize(2027, €2) == €40
+
+
+test art25_lan_isi_defined_from_2027_and_exceeds_comma7a(year: Int):
+    """From 2027, LAN c-quater devices have statutory ISI of €1,200 (standard) and €2,000
+    (large simulator), strictly above the €108 ISI of comma 7a/7c devices.
+    """
+    assume year >= 2027
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterStandard, year) == €1_200
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterLargeSimulator, year) == €2_000
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7A, year) == €108
+
+
+test art27_closes_15_day_bingo_gap_for_2027_2029(days: Int, year: Int):
+    """Art. 27 c. 1 closes the enacted 15-day statutory gap in bingo_proroga_monthly_fee
+    for every day 1..31 throughout the 2027–2029 proroga.
+    """
+    assume 1 <= days <= 31
+    assume 2027 <= year <= 2029
+    fee = bingo_proroga_monthly_fee(days, year)
+    if days <= 15:
+        assert fee == €3_250
+    else:
+        assert fee == €6_500
+
+
+test art27_pre_2027_bingo_gap_persists_in_unparameterized_stdlib_at_15_days(days: Int, year: Int):
+    """In the pre-2027 baseline of bingo_proroga_monthly_fee (2018–2026), days == 15 still
+    triggers the enacted L. 147/2013 gap (accepted on the stdlib function); all other days
+    resolve to €3,500 (< 15) or €7,500 (> 15). Art. 27 c. 2 supersedes 2018–2026 via
+    turnover-based bingo_proroga_fee_retroactive_2018_2026, which is gap-free on all 31 days.
+    """
+    assume 1 <= days <= 31
+    assume 2018 <= year <= 2026
+    fee = bingo_proroga_monthly_fee(days, year)
+    assert fee == €3_500 or fee == €7_500
+
+
+test art27_turnover_schedules_gap_free_monotone_and_constant_spread(
+    t1: Money,
+    t2: Money,
+    days: Int,
+):
+    """Both Art. 27 c. 1 (2027–2029) and c. 2 (2018–2026) turnover schedules are gap-free for
+    all 1..31 days, weakly increasing in turnover, bounded in their statutory ranges, and
+    differ by exactly €3,250 (> 15 days) or €1,625 (<= 15 days).
+    """
+    assume €0 <= t1 <= t2
+    assume 1 <= days <= 31
+    f1_27 = bingo_proroga_fee_2027_2029(t1, days)
+    f2_27 = bingo_proroga_fee_2027_2029(t2, days)
+    f1_retro = bingo_proroga_fee_retroactive_2018_2026(t1, days)
+    f2_retro = bingo_proroga_fee_retroactive_2018_2026(t2, days)
+    assert f1_27 <= f2_27
+    assert f1_retro <= f2_retro
+    if days > 15:
+        assert €6_500 <= f1_27 <= €14_500
+        assert €3_250 <= f1_retro <= €11_250
+        assert f1_27 - f1_retro == €3_250
+    else:
+        assert €3_250 <= f1_27 <= €7_250
+        assert €1_625 <= f1_retro <= €5_625
+        assert f1_27 - f1_retro == €1_625
+
+
+@expect(
+    "check-failed",
+    "Art. 27 c. 1 imposes discrete €100/month (€1,200/year) bracket jumps at every €200,000 "
+    "turnover threshold from €1,200,000 to €17,000,000: crossing a boundary by €0.01 increases "
+    "the annual concession indemnity by €1,200, exceeding the incremental turnover.",
+)
+test art27_bingo_annual_fee_increase_bounded_by_turnover_increase(t1: Money, t2: Money):
+    """Fails as expected: discrete turnover brackets create €1,200/year cliffs."""
+    assume €0 <= t1 < t2
+    annual_1 = 12 * bingo_proroga_fee_2027_2029(t1, 30)
+    annual_2 = 12 * bingo_proroga_fee_2027_2029(t2, 30)
+    assert annual_2 - annual_1 <= t2 - t1
+
+
+test art27_relocation_distance_halved_from_2027(same_muni: Bool, year: Int):
+    """Art. 27 c. 4 cuts other-municipality bingo relocation minimum distance from 30 km to 15 km
+    from 2027 while keeping same-municipality distance at 1 km.
+    """
+    assume year >= 2027
+    d = bingo_relocation_min_distance_m(same_muni, year)
+    if same_muni:
+        assert d == 1_000
+    else:
+        assert d == 15_000
+
+
+test art30_small_parcel_contribution_zero_from_2027(d: Date, non_eu: Bool, value: Money):
+    """Art. 30 c. 1 abolishes the L. 199/2025 €2 small-parcel contribution for every parcel
+    from 1 January 2027 onward.
+    """
+    assume d >= date(2027, 1, 1)
+    assume value >= €0
+    assert small_parcel_customs_contribution(d, non_eu, value) == €0
+
+
+test art31_instant_lottery_anonymous_iff_below_5000(d: Date, prize: Money):
+    """Art. 31 c. 2 waives winner identification strictly below €5,000 (the D.Lgs. 231/2007
+    art. 49 cash threshold) and requires identification at €5,000 and above.
+    """
+    assume d >= date(2027, 1, 1)
+    assume prize > €0
+    mode = instant_receipt_lottery_payout_mode(d, prize)
+    if prize < €5_000:
+        assert mode == InstantLotteryPayoutMode.BearerOnReceiptNoId
+    else:
+        assert mode == InstantLotteryPayoutMode.RequiresWinnerIdentification
+
+
+test art32_zero_paid_gets_zero_reduction_and_three_installments_sum_to_reduced(
+    original_due: Money,
+    already_paid: Money,
+    max_red: Percent,
+):
+    """Art. 32 c. 3: a concessionaire with €0 paid gets 0% reduction (pays full residual);
+    for any valid fulfillment and max reduction <= 100%, 3 installments sum exactly to the
+    reduced payable and stay between €0 and the residual principal.
+    """
+    assume original_due > €0
+    assume €0 <= already_paid <= original_due
+    assume 0% <= max_red <= 100%
+    res = levy_2015_residual_due(original_due, already_paid)
+    reduced = levy_2015_reduced_payable(original_due, already_paid, max_red)
+    inst = levy_2015_installment_amount(original_due, already_paid, max_red)
+    assert €0 <= reduced <= res
+    assert 3 * inst == reduced
+    if already_paid == €0:
+        assert reduced == original_due
+
+
+@expect(
+    "check-failed",
+    "Art. 32 c. 3 caps aggregate reduction at 20% of total residual debt across adhering "
+    "concessionaires without explicitly capping the individual 'percentuale massima di riduzione' "
+    "at 100%: when a zero-fulfillment concessionaire holds most of the aggregate residual, "
+    "allocating up to 20% of the aggregate residual to a high-fulfillment concessionaire can "
+    "exceed 100% of that concessionaire's own residual debt.",
+)
+test art32_aggregate_20pct_pool_never_exceeds_high_fulfillment_residual(
+    orig_a: Money,
+    orig_b: Money,
+    paid_b: Money,
+):
+    """Fails as expected: 20% of (res_a + res_b) can exceed res_b when A paid €0 and B paid most of its debt."""
+    assume orig_a > €0
+    assume orig_b > €0
+    assume €0 < paid_b < orig_b
+    res_a = levy_2015_residual_due(orig_a, €0)
+    res_b = levy_2015_residual_due(orig_b, paid_b)
+    aggregate_cap = LEVY_2015_AGGREGATE_REDUCTION_CAP * (res_a + res_b)
+    assert aggregate_cap <= res_b

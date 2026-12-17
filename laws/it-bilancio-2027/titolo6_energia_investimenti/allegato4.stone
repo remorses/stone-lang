@@ -1,0 +1,314 @@
+"""A.C. 3174-bis (XIX Legislatura), Allegato 4 (Articolo 86, comma 4).
+
+Official source:
+- A.C. 3174-bis (testo risultante dallo stralcio comunicato all'Assemblea il
+  4 novembre 2026), Tomo I PDF, printed p. 252 (PDF p. 256), embedded raster
+  table "Stato di previsione delle Imprese e del Made in Italy - Autorizzazioni
+  di spesa mantenute in bilancio."
+
+Legal effect (Art. 86, comma 4):
+- For resources NOT merged into the new FCS budget chapters under Art. 23,
+  comma 2-bis, D.L. 83/2012 (pure-grant and mixed/financial chapters split by
+  D.Lgs. 138/2026 sections), belonging to the four spending authorizations listed
+  in this table, the original statutory and implementing discipline continues to
+  apply strictly to the concession and disbursement of the incentives.
+
+Exact euro verification (no printed TOTALE row exists in the official PDF):
+- Row 1 (Cap. 7342 / PG 18, Impresa femminile, L. 178/2020 art. 1 c. 97):
+    2027: €6,124,270 | 2028: €5,064,270 | 2029: €0 | 2030: €0 | 2031: €3,381,410
+    Row total (2027-2031): €14,569,950
+- Row 2 (Cap. 7343 / PG 12, Mini contratti sviluppo automotive, D.L. 17/2022 art. 22 c. 1):
+    2027: €70,000,000 | 2028: €30,000,000 | 2029: €40,000,000 | 2030: €60,000,000 | 2031: €0
+    Row total (2027-2031): €200,000,000
+- Row 3 (Cap. 7483 / PG 13, Accordi innovazione automotive, D.L. 17/2022 art. 22 c. 1):
+    2027: €244,600,000 | 2028: €84,000,000 | 2029: €74,000,000 | 2030: €94,740,000 | 2031: €0
+    Row total (2027-2031): €497,340,000
+- Row 4 (Cap. 7496 / PG 01, Proprieta' industriale, L. 296/2006 art. 1 c. 851):
+    2027: €17,977,360 | 2028: €27,824,557 | 2029: €5,526,183 | 2030: €6,000,000 | 2031: €0
+    Row total (2027-2031): €57,328,100
+
+Column totals (computed to the exact euro):
+- 2027: €338,701,630
+- 2028: €146,888,827
+- 2029: €119,526,183
+- 2030: €160,740,000
+- 2031: €3,381,410
+- Triennio 2027-2029 subtotal: €605,116,640
+- Quinquennio 2027-2031 grand total: €769,238,050
+
+Notable drafting observations from the official PDF table:
+1. No TOTALE row is printed in Allegato 4.
+2. Header omits "del Ministero" ("Stato di previsione delle Imprese e del Made in Italy").
+3. Row 2 PG title contains a print typo ("PE RIL" for "PER IL").
+4. Row 1 (Impresa femminile, Cap. 7342/18) has a two-year zero funding gap in 2029 and 2030
+   followed by €3,381,410 in 2031 (the only line funded in 2031).
+5. Row 3 (Cap. 7483/13) sits inside the FCS chapter ("FONDO ROTATIVO PER LA CRESCITA
+   SOSTENIBILE") yet is explicitly ring-fenced out of the new Art. 23 c. 2-bis chapters
+   for concession and disbursement purposes.
+6. Combined D.L. 17/2022 art. 22 c. 1 (Automotive, rows 2 + 3) accounts for €697,340,000
+   out of €769,238,050 (over 90.6% of Allegato 4).
+"""
+
+
+class Allegato4Line(Enum):
+    IMPRESA_FEMMINILE_7342_18
+    MINI_CONTRATTI_AUTOMOTIVE_7343_12
+    ACCORDI_INNOVAZIONE_AUTOMOTIVE_7483_13
+    PROPRIETA_INDUSTRIALE_7496_01
+
+
+class Allegato4Row:
+    line: Allegato4Line
+    capitolo: Int
+    piano_gestionale: Int
+    denominazione_capitolo: Text
+    denominazione_pg: Text
+    autorizzazione: Text
+    y2027: Money
+    y2028: Money
+    y2029: Money
+    y2030: Money
+    y2031: Money
+    assume capitolo > 0
+    assume piano_gestionale > 0
+    assume y2027 >= €0 and y2028 >= €0 and y2029 >= €0 and y2030 >= €0 and y2031 >= €0
+
+
+ALLEGATO4_ROWS = [
+    Allegato4Row(
+        line=Allegato4Line.IMPRESA_FEMMINILE_7342_18,
+        capitolo=7342,
+        piano_gestionale=18,
+        denominazione_capitolo="FONDO PER LA COMPETITIVITA' E LO SVILUPPO",
+        denominazione_pg="FONDO A SOSTEGNO DELL'IMPRESA FEMMINILE",
+        autorizzazione="Legge 30 dicembre 2020 n. 178 art. 1, comma 97",
+        y2027=€6_124_270,
+        y2028=€5_064_270,
+        y2029=€0,
+        y2030=€0,
+        y2031=€3_381_410,
+    ),
+    Allegato4Row(
+        line=Allegato4Line.MINI_CONTRATTI_AUTOMOTIVE_7343_12,
+        capitolo=7343,
+        piano_gestionale=12,
+        denominazione_capitolo="CONTRIBUTI PER L'EROGAZIONE DI FINANZIAMENTI PER CONTRATTI DI SVILUPPO NEL SETTORE INDUSTRIALE",
+        denominazione_pg="CONTRIBUTI MINI CONTRATTO DI SVILUPPO PE RIL SETTORE DELL'AUTOMOTIVE",
+        autorizzazione="Decreto-legge 1 marzo 2022, n. 17 articolo 22, comma 1",
+        y2027=€70_000_000,
+        y2028=€30_000_000,
+        y2029=€40_000_000,
+        y2030=€60_000_000,
+        y2031=€0,
+    ),
+    Allegato4Row(
+        line=Allegato4Line.ACCORDI_INNOVAZIONE_AUTOMOTIVE_7483_13,
+        capitolo=7483,
+        piano_gestionale=13,
+        denominazione_capitolo="FONDO ROTATIVO PER LA CRESCITA SOSTENIBILE",
+        denominazione_pg="ACCORDI PER L'INNOVAZIONE NEL SETTORE DELL'AUTOMOTIVE",
+        autorizzazione="Decreto-legge 1 marzo 2022, n. 17 articolo 22, comma 1",
+        y2027=€244_600_000,
+        y2028=€84_000_000,
+        y2029=€74_000_000,
+        y2030=€94_740_000,
+        y2031=€0,
+    ),
+    Allegato4Row(
+        line=Allegato4Line.PROPRIETA_INDUSTRIALE_7496_01,
+        capitolo=7496,
+        piano_gestionale=1,
+        denominazione_capitolo="RISORSE PER LA GESTIONE DI MISURE AGEVOLATIVE E PROGETTI PER LA PROMOZIONE E VALORIZZAZIONE DEI TITOLI DI PROPRIETA' INDUSTRIALE",
+        denominazione_pg="RISORSE PER LA GESTIONE DI MISURE AGEVOLATIVE E PROGETTI PER LA PROMOZIONE E VALORIZZAZIONE DEI TITOLI DI PROPRIETA' INDUSTRIALE",
+        autorizzazione="Legge 27 dicembre 2006, n. 296, art. 1, comma 851",
+        y2027=€17_977_360,
+        y2028=€27_824_557,
+        y2029=€5_526_183,
+        y2030=€6_000_000,
+        y2031=€0,
+    ),
+]
+
+ALLEGATO4_TOTALE_2027 = €338_701_630
+ALLEGATO4_TOTALE_2028 = €146_888_827
+ALLEGATO4_TOTALE_2029 = €119_526_183
+ALLEGATO4_TOTALE_2030 = €160_740_000
+ALLEGATO4_TOTALE_2031 = €3_381_410
+ALLEGATO4_TOTALE_TRIENNIO_2027_2029 = €605_116_640
+ALLEGATO4_TOTALE_QUINQUENNIO_2027_2031 = €769_238_050
+
+ALLEGATO4_IMPRESA_FEMMINILE_TOTALE = €14_569_950
+ALLEGATO4_MINI_CONTRATTI_AUTOMOTIVE_TOTALE = €200_000_000
+ALLEGATO4_ACCORDI_INNOVAZIONE_AUTOMOTIVE_TOTALE = €497_340_000
+ALLEGATO4_PROPRIETA_INDUSTRIALE_TOTALE = €57_328_100
+ALLEGATO4_AUTOMOTIVE_DL17_2022_TOTALE = €697_340_000
+
+# Exact euro reconciliation across columns, rows, and grand total.
+assert len(ALLEGATO4_ROWS) == 4, "Allegato 4 has exactly 4 maintained budget lines"
+assert sum(r.y2027 for r in ALLEGATO4_ROWS) == ALLEGATO4_TOTALE_2027, "Allegato 4: 2027 exact sum"
+assert sum(r.y2028 for r in ALLEGATO4_ROWS) == ALLEGATO4_TOTALE_2028, "Allegato 4: 2028 exact sum"
+assert sum(r.y2029 for r in ALLEGATO4_ROWS) == ALLEGATO4_TOTALE_2029, "Allegato 4: 2029 exact sum"
+assert sum(r.y2030 for r in ALLEGATO4_ROWS) == ALLEGATO4_TOTALE_2030, "Allegato 4: 2030 exact sum"
+assert sum(r.y2031 for r in ALLEGATO4_ROWS) == ALLEGATO4_TOTALE_2031, "Allegato 4: 2031 exact sum"
+assert ALLEGATO4_TOTALE_2027 + ALLEGATO4_TOTALE_2028 + ALLEGATO4_TOTALE_2029 == ALLEGATO4_TOTALE_TRIENNIO_2027_2029, "Allegato 4: 2027-2029 triennio exact sum"
+assert ALLEGATO4_TOTALE_TRIENNIO_2027_2029 + ALLEGATO4_TOTALE_2030 + ALLEGATO4_TOTALE_2031 == ALLEGATO4_TOTALE_QUINQUENNIO_2027_2031, "Allegato 4: 2027-2031 column sum"
+assert sum(r.y2027 + r.y2028 + r.y2029 + r.y2030 + r.y2031 for r in ALLEGATO4_ROWS) == ALLEGATO4_TOTALE_QUINQUENNIO_2027_2031, "Allegato 4: row sum matches column sum"
+assert ALLEGATO4_MINI_CONTRATTI_AUTOMOTIVE_TOTALE + ALLEGATO4_ACCORDI_INNOVAZIONE_AUTOMOTIVE_TOTALE == ALLEGATO4_AUTOMOTIVE_DL17_2022_TOTALE, "Allegato 4: combined D.L. 17/2022 automotive total"
+assert ALLEGATO4_IMPRESA_FEMMINILE_TOTALE + ALLEGATO4_AUTOMOTIVE_DL17_2022_TOTALE + ALLEGATO4_PROPRIETA_INDUSTRIALE_TOTALE == ALLEGATO4_TOTALE_QUINQUENNIO_2027_2031, "Allegato 4: authorization-grouped sum matches grand total"
+
+
+def allegato4_allocation(line: Allegato4Line, year: Int) -> Money:
+    """Allegato 4 (Art. 86 c. 4): maintained MIMIT budget allocation for a line and fiscal year."""
+    assume year >= 2027
+
+    rule "AC3174bis.all4.7342_18" if line == Allegato4Line.IMPRESA_FEMMINILE_7342_18 and year <= 2031:
+        "Cap. 7342, PG 18: Fondo a sostegno dell'impresa femminile (L. 178/2020 art. 1 c. 97)"
+        if year == 2027:
+            return €6_124_270
+        if year == 2028:
+            return €5_064_270
+        if year == 2031:
+            return €3_381_410
+        return €0
+
+    rule "AC3174bis.all4.7343_12" if line == Allegato4Line.MINI_CONTRATTI_AUTOMOTIVE_7343_12 and year <= 2031:
+        "Cap. 7343, PG 12: Contributi mini contratto di sviluppo per il settore dell'automotive (D.L. 17/2022 art. 22 c. 1)"
+        if year == 2027:
+            return €70_000_000
+        if year == 2028:
+            return €30_000_000
+        if year == 2029:
+            return €40_000_000
+        if year == 2030:
+            return €60_000_000
+        return €0
+
+    rule "AC3174bis.all4.7483_13" if line == Allegato4Line.ACCORDI_INNOVAZIONE_AUTOMOTIVE_7483_13 and year <= 2031:
+        "Cap. 7483, PG 13: Accordi per l'innovazione nel settore dell'automotive (D.L. 17/2022 art. 22 c. 1)"
+        if year == 2027:
+            return €244_600_000
+        if year == 2028:
+            return €84_000_000
+        if year == 2029:
+            return €74_000_000
+        if year == 2030:
+            return €94_740_000
+        return €0
+
+    rule "AC3174bis.all4.7496_01" if line == Allegato4Line.PROPRIETA_INDUSTRIALE_7496_01 and year <= 2031:
+        "Cap. 7496, PG 01: Risorse per la gestione di misure agevolative e progetti per la promozione e valorizzazione dei titoli di proprieta' industriale (L. 296/2006 art. 1 c. 851)"
+        if year == 2027:
+            return €17_977_360
+        if year == 2028:
+            return €27_824_557
+        if year == 2029:
+            return €5_526_183
+        if year == 2030:
+            return €6_000_000
+        return €0
+
+    rule "AC3174bis.all4.post2031" else:
+        "Nessuna autorizzazione di spesa riportata nell'Allegato 4 oltre l'anno 2031"
+        return €0
+
+
+def allegato4_year_total(year: Int) -> Money:
+    """Total Allegato 4 maintained authorizations in a given fiscal year."""
+    assume year >= 2027
+    return (
+        allegato4_allocation(Allegato4Line.IMPRESA_FEMMINILE_7342_18, year)
+        + allegato4_allocation(Allegato4Line.MINI_CONTRATTI_AUTOMOTIVE_7343_12, year)
+        + allegato4_allocation(Allegato4Line.ACCORDI_INNOVAZIONE_AUTOMOTIVE_7483_13, year)
+        + allegato4_allocation(Allegato4Line.PROPRIETA_INDUSTRIALE_7496_01, year)
+    )
+
+
+def allegato4_line_total(line: Allegato4Line) -> Money:
+    """Total 2027-2031 maintained authorization for one Allegato 4 line."""
+    return (
+        allegato4_allocation(line, 2027)
+        + allegato4_allocation(line, 2028)
+        + allegato4_allocation(line, 2029)
+        + allegato4_allocation(line, 2030)
+        + allegato4_allocation(line, 2031)
+    )
+
+
+def allegato4_is_in_table(capitolo: Int, piano_gestionale: Int) -> Bool:
+    """Checks whether a (capitolo, piano gestionale) pair is ring-fenced in Allegato 4."""
+    assume capitolo > 0 and piano_gestionale > 0
+    rule "AC3174bis.86.4.all4_listed" if (
+        (capitolo == 7342 and piano_gestionale == 18)
+        or (capitolo == 7343 and piano_gestionale == 12)
+        or (capitolo == 7483 and piano_gestionale == 13)
+        or (capitolo == 7496 and piano_gestionale == 1)
+    ):
+        "autorizzazioni di spesa indicate nella tabella di cui all'allegato 4 annesso alla presente legge"
+        return True
+    rule "AC3174bis.86.4.not_listed" else:
+        "capitolo e piano gestionale non ricompresi nella tabella di cui all'allegato 4"
+        return False
+
+
+def allegato4_original_discipline_applies(
+    capitolo: Int,
+    piano_gestionale: Int,
+    merged_into_art23_c2bis: Bool,
+    phase_is_concession_or_disbursement: Bool,
+) -> Bool:
+    """Art. 86 c. 4: original statutory and implementing discipline keeps applying ONLY
+    for non-merged Allegato 4 resources and strictly for concession and disbursement.
+    """
+    assume capitolo > 0 and piano_gestionale > 0
+    listed = allegato4_is_in_table(capitolo, piano_gestionale)
+    rule "AC3174bis.86.4.keep_original" if listed and not merged_into_art23_c2bis and phase_is_concession_or_disbursement:
+        "Per le risorse non confluite nei capitoli di bilancio di cui al comma 2-bis [...] relative alle autorizzazioni di spesa indicate nella tabella di cui all'allegato 4 [...] resta ferma l'applicazione, limitatamente alla concessione e all'erogazione delle agevolazioni, della disciplina prevista dalle predette autorizzazioni, ivi compresa quella attuativa"
+        return True
+    rule "AC3174bis.86.4.ordinary_fcs" else:
+        "fuori dall'ambito della clausola di salvaguardia dell'articolo 86, comma 4"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Z3 properties on Allegato 4
+# ---------------------------------------------------------------------------
+
+test allegato4_allocations_non_negative(line: Allegato4Line, year: Int):
+    """Every Allegato 4 allocation is non-negative and vanishes after 2031."""
+    assume year >= 2027
+    a = allegato4_allocation(line, year)
+    assert a >= €0
+    assert year <= 2031 or a == €0
+
+
+test allegato4_year_total_matches_constants(year: Int):
+    """Annual Allegato 4 totals match the exact audited column sums for 2027-2031."""
+    assume 2027 <= year <= 2031
+    tot = allegato4_year_total(year)
+    assert year != 2027 or tot == ALLEGATO4_TOTALE_2027
+    assert year != 2028 or tot == ALLEGATO4_TOTALE_2028
+    assert year != 2029 or tot == ALLEGATO4_TOTALE_2029
+    assert year != 2030 or tot == ALLEGATO4_TOTALE_2030
+    assert year != 2031 or tot == ALLEGATO4_TOTALE_2031
+
+
+test allegato4_line_total_positive_and_bounded(line: Allegato4Line):
+    """Each of the 4 Allegato 4 lines has strictly positive 2027-2031 funding within the grand total."""
+    tot = allegato4_line_total(line)
+    assert €0 < tot < ALLEGATO4_TOTALE_QUINQUENNIO_2027_2031
+
+
+test allegato4_2031_exclusively_impresa_femminile(line: Allegato4Line):
+    """In 2031, only Cap. 7342 PG 18 (Impresa femminile) has positive funding in Allegato 4."""
+    assume line != Allegato4Line.IMPRESA_FEMMINILE_7342_18
+    assert allegato4_allocation(line, 2031) == €0
+
+
+@expect("check-failed", "Cap. 7342 PG 18 (Fondo impresa femminile) has €6,124,270 in 2027 and €5,064,270 in 2028, drops to €0 in both 2029 and 2030, and then resumes at €3,381,410 in 2031 — creating a two-year funding gap inside its 2027-2031 horizon.")
+test allegato4_no_mid_horizon_zero_gap(line: Allegato4Line, year: Int):
+    """Checks whether every line funded both before and after a given year also has positive funding in that year."""
+    assume 2028 <= year <= 2030
+    has_before = allegato4_allocation(line, 2027) > €0
+    has_after = allegato4_allocation(line, 2031) > €0
+    assume has_before and has_after
+    assert allegato4_allocation(line, year) > €0

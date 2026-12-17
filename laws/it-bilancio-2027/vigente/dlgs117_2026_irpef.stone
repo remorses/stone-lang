@@ -1,0 +1,133 @@
+"""Draft-pack overlay of `std.law.it.dlgs117_2026.irpef` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs117_2026.irpef import (
+    FRINGE_2027_ENHANCED_LIMIT,
+    FRINGE_2027_GENERAL_LIMIT,
+    FRINGE_BASE_LIMIT,
+    FringeBenefits,
+    POLITICAL_DONATION_MAX,
+    POLITICAL_DONATION_MIN,
+    bracket_a_top,
+    in_scope_2027,
+    rate_a,
+    rate_b,
+    rate_c,
+)
+
+def bracket_b_top(year: Int) -> Money:
+    """Art. 11 c. 1 lett. b): upper threshold of the second IRPEF bracket."""
+    assume in_scope_2027(year)
+    rule "117/2026, 11.1.b_top":
+        "oltre euro 28.000 e fino a euro 50.000, 33 per cento"
+        return €50_000
+
+
+def gross_tax(year: Int, income: Money) -> Money:
+    """Art. 11 c. 1: imposta lorda on reddito complessivo net of art. 10 deductions."""
+    assume in_scope_2027(year)
+    top_a = bracket_a_top(year)
+    top_b = bracket_b_top(year)
+    base = max(income, €0)
+    a = min(base, top_a)
+    b = max(min(base, top_b) - top_a, €0)
+    c = max(base - top_b, €0)
+    return rate_a(year) * a + rate_b(year) * b + rate_c(year) * c
+
+
+def political_donation_irpef_rate(year: Int) -> Percent:
+    """Art. 15 c. 1: IRPEF detraction rate for cash donations to registered political parties."""
+    assume in_scope_2027(year)
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "117/2026, 15.1":
+        "A decorrere dall'anno 2014, dall'imposta lorda si detrae il 26 per cento delle erogazioni liberali in denaro effettuate dalle persone fisiche in favore dei partiti politici iscritti nella prima sezione del registro"
+        return 26%
+
+
+def political_donation_irpef_detraction(
+    year: Int,
+    donation: Money,
+    traceable_payment: Bool,
+    registered_party: Bool,
+) -> Money:
+    """Art. 15 cc. 1 and 3: IRPEF detraction on donations between €30 and €30,000."""
+    assume in_scope_2027(year)
+    assume donation >= €0
+    eligible = traceable_payment and registered_party and donation >= POLITICAL_DONATION_MIN
+    rule "117/2026, 15.1_amount" if eligible:
+        "per importi compresi tra euro 30 ed euro 30.000 annui"
+        return political_donation_irpef_rate(year) * min(donation, POLITICAL_DONATION_MAX)
+    rule "117/2026, 15.3_ineligible" else:
+        "Le detrazioni di cui al comma 1 e all'articolo 109, comma 5, sono consentite a condizione che il versamento sia eseguito tramite banca o ufficio postale"
+        return €0
+
+
+def political_donation_ires_rate(year: Int) -> Percent:
+    """Art. 109 c. 5: IRES detraction rate for cash donations to registered political parties."""
+    assume in_scope_2027(year)
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "117/2026, 109.5":
+        "A decorrere dall'anno 2014, ai fini dell'imposta sul reddito delle societa', si detrae, fino a concorrenza dell'ammontare dell'imposta lorda, un importo pari al 26 per cento dell'onere per le erogazioni liberali in denaro effettuate in favore dei partiti politici"
+        return 26%
+
+
+def political_donation_ires_detraction(
+    year: Int,
+    donation: Money,
+    gross_ires: Money,
+    eligible_entity: Bool,
+    traceable_payment: Bool,
+    registered_party: Bool,
+) -> Money:
+    """Art. 109 c. 5: IRES detraction capped at gross IRES and €30,000 eligible donation."""
+    assume in_scope_2027(year)
+    assume donation >= €0 and gross_ires >= €0
+    eligible = (
+        eligible_entity
+        and traceable_payment
+        and registered_party
+        and donation >= POLITICAL_DONATION_MIN
+    )
+    rule "117/2026, 109.5_amount" if eligible:
+        "si detrae, fino a concorrenza dell'ammontare dell'imposta lorda, un importo pari al 26 per cento dell'onere per le erogazioni liberali in denaro effettuate in favore dei partiti politici [...] per importi compresi tra euro 30 e euro 30.000 annui"
+        return min(
+            political_donation_ires_rate(year) * min(donation, POLITICAL_DONATION_MAX),
+            gross_ires,
+        )
+    rule "117/2026, 109.5_ineligible" else:
+        "limitatamente alle societa' e agli enti di cui all'articolo 82, comma 1, lettere a) e b), diversi dagli enti nei quali vi sia una partecipazione pubblica o i cui titoli siano negoziati in mercati regolamentati"
+        return €0
+
+
+def fringe_limit(f: FringeBenefits) -> Money:
+    """Art. 53 c. 4: annual fringe-benefit exemption threshold."""
+    rule "117/2026, 53.4.2027_general" if f.year == 2027 and not f.has_dependent_children:
+        "per i periodi d'imposta 2025, 2026 e 2027, in deroga a quanto previsto dalla prima parte del terzo periodo, non concorrono a formare il reddito, entro il limite complessivo di euro 1.000, il valore dei beni ceduti e dei servizi prestati ai lavoratori dipendenti, nonche' le somme erogate o rimborsate ai medesimi lavoratori dai datori di lavoro per il pagamento delle utenze domestiche"
+        return FRINGE_2027_GENERAL_LIMIT
+    rule "117/2026, 53.4.2027_children" if f.year == 2027 and f.has_dependent_children:
+        "Il limite di cui al primo periodo e' elevato a euro 2.000 per i lavoratori dipendenti con figli, compresi i figli nati fuori del matrimonio riconosciuti e i figli adottivi, affiliati o affidati, che si trovano nelle condizioni previste dall'articolo 12, comma 2"
+        return FRINGE_2027_ENHANCED_LIMIT
+    rule "117/2026, 53.4.base" if f.year >= 2028:
+        "Non concorre a formare il reddito il valore dei beni ceduti e dei servizi prestati se complessivamente di importo non superiore nel periodo d'imposta a euro 258,23"
+        return FRINGE_BASE_LIMIT
+
+
+def fringe_taxable(f: FringeBenefits) -> Money:
+    """Art. 53 c. 4: portion of fringe benefits entering taxable employment income."""
+    cap = fringe_limit(f)
+    total = f.goods + f.reimbursements
+    rule "117/2026, 53.4.2027_exempt" if f.year == 2027 and total <= cap:
+        "non concorrono a formare il reddito, entro il limite complessivo di euro 1.000, il valore dei beni ceduti e dei servizi prestati ai lavoratori dipendenti, nonche' le somme erogate o rimborsate"
+        return €0
+    rule "117/2026, 53.4.2027_cliff" if f.year == 2027 and total > cap:
+        "se il predetto valore e' superiore al citato limite, lo stesso concorre interamente a formare il reddito"
+        return total
+    rule "117/2026, 53.4.base_exempt" if f.year >= 2028 and f.goods <= cap:
+        "Non concorre a formare il reddito il valore dei beni ceduti e dei servizi prestati se complessivamente di importo non superiore nel periodo d'imposta a euro 258,23"
+        return f.reimbursements
+    rule "117/2026, 53.4.base_cliff" if f.year >= 2028 and f.goods > cap:
+        "se il predetto valore e' superiore al citato limite, lo stesso concorre interamente a formare il reddito"
+        return total

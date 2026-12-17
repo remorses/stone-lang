@@ -1,0 +1,137 @@
+"""Draft-pack overlay of `std.law.it.dlgs165_2001.pubblico_impiego` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs165_2001.pubblico_impiego import (
+    NonContractualCategory,
+    PublicSectorEntity,
+)
+
+def turnover_rate(
+    entity: PublicSectorEntity,
+    year: Int,
+    permanent_headcount: Int,
+) -> Percent:
+    """Enacted hiring turnover percentage of prior-year cessation expenditure by entity type and year."""
+    assume year >= 2024
+    assume permanent_headcount >= 0
+    rule "l56_2019.3.1.small" if entity == PublicSectorEntity.STATO_AGENZIE_EPNE and permanent_headcount <= 20:
+        "Per le amministrazioni di cui al primo periodo con piu' di 20 dipendenti in servizio con rapporto di lavoro a tempo indeterminato, la percentuale ivi prevista e' pari al 75 per cento per l'anno 2025 e al 100 per cento a decorrere dall'anno 2026"
+        return 100%
+    rule "l56_2019.3.1.2025" if entity == PublicSectorEntity.STATO_AGENZIE_EPNE and permanent_headcount > 20 and year == 2025:
+        "e' pari al 75 per cento per l'anno 2025"
+        return 75%
+    rule "l56_2019.3.1.2026plus" if entity == PublicSectorEntity.STATO_AGENZIE_EPNE and permanent_headcount > 20 and year != 2025:
+        "e al 100 per cento a decorrere dall'anno 2026"
+        return 100%
+    rule "l56_2019.3.1.magistrati" if entity == PublicSectorEntity.MAGISTRATI_AVVOCATURA:
+        "al personale togato delle magistrature e agli avvocati e procuratori dello Stato per i quali, a decorrere dall'anno 2025, le assunzioni sono consentite sino al 100 per cento delle unita' cessate nell'anno precedente"
+        return 100%
+    rule "dl112_2008.66.13bis.2025" if entity == PublicSectorEntity.UNIVERSITA_PERSONALE and year == 2025:
+        "del 75 per cento per l'anno 2025"
+        return 75%
+    rule "dl112_2008.66.13bis.2026plus" if entity == PublicSectorEntity.UNIVERSITA_PERSONALE and year != 2025:
+        "e del 100 per cento a decorrere dall'anno 2026"
+        return 100%
+    rule "dl112_2008.66.13bis.ric2026" if entity == PublicSectorEntity.UNIVERSITA_RICERCATORI and year == 2026:
+        "Per i ricercatori universitari la predetta facolta' e' fissata nella misura del 100 per cento per l'anno 2025 e nella misura del 75 per cento per l'anno 2026"
+        return 75%
+    rule "dl112_2008.66.13bis.ric_other" if entity == PublicSectorEntity.UNIVERSITA_RICERCATORI and year != 2026:
+        "Per i ricercatori universitari la predetta facolta' e' fissata nella misura del 100 per cento per l'anno 2025"
+        return 100%
+    rule "dlgs218_2016.9.2.2026" if entity == PublicSectorEntity.ENTI_RICERCA_EPR and year == 2026:
+        "Per l'anno 2026 gli enti e gli istituti di ricerca possono procedere ad assunzioni di personale con rapporto di lavoro a tempo indeterminato nei limiti della spesa determinata sulla base dell'ordinamento vigente ridotta di un importo pari al 25 per cento di quella relativa al personale di ruolo cessato nell'anno precedente"
+        return 75%
+    rule "dlgs218_2016.9.2.default" if entity == PublicSectorEntity.ENTI_RICERCA_EPR and year != 2026:
+        "Negli Enti tale rapporto non puo' superare l'80 per cento"
+        return 100%
+    rule "l205_2017.1.654.2025" if entity == PublicSectorEntity.AFAM and year == 2025:
+        "Per l'anno accademico 2025/2026, il turn over del personale delle istituzioni di cui al comma 653 e' pari al 75 per cento"
+        return 75%
+    rule "l205_2017.1.654.2026plus" if entity == PublicSectorEntity.AFAM and year != 2025:
+        "A decorrere dall'anno accademico 2026/2027 il turn over del personale delle istituzioni di cui al comma 653 e' pari al 100 per cento"
+        return 100%
+    rule "l207_2024.1.829.2025" if entity == PublicSectorEntity.AUTORITA_INDIPENDENTI and year == 2025:
+        "per l'anno 2025, possono procedere ad assunzioni di personale con rapporto di lavoro a tempo indeterminato nei limiti della spesa determinata sulla base dei rispettivi ordinamenti ridotta di un importo pari al 25 per cento"
+        return 75%
+    rule "l207_2024.1.829.default" if entity == PublicSectorEntity.AUTORITA_INDIPENDENTI and year != 2025:
+        "nei limiti della spesa determinata sulla base dei rispettivi ordinamenti"
+        return 100%
+
+
+def school_docenti_reduction(school_year_start: Int) -> Int:
+    """Cumulative teaching-staff (organico dell'autonomia) reduction under L. 207/2024 art. 1 c. 828."""
+    assume school_year_start >= 2024
+    rule "l207_2024.1.828.docenti" if school_year_start >= 2025:
+        "A decorrere dall'anno scolastico 2025/2026 la dotazione organica complessiva [...] e' ridotta di 5.660 posti dell'organico dell'autonomia"
+        return 5_660
+    rule "l207_2024.1.828.docenti_pre" if school_year_start < 2025:
+        "A decorrere dall'anno scolastico 2025/2026"
+        return 0
+
+
+def school_ata_reduction(school_year_start: Int) -> Int:
+    """Cumulative ATA staff reduction under L. 207/2024 art. 1 c. 828."""
+    assume school_year_start >= 2024
+    rule "l207_2024.1.828.ata" if school_year_start >= 2026:
+        "a decorrere dall'anno scolastico 2026/2027, una riduzione nel numero dei posti pari a 2.174 unita'"
+        return 2_174
+    rule "l207_2024.1.828.ata_pre" if school_year_start < 2026:
+        "a decorrere dall'anno scolastico 2026/2027"
+        return 0
+
+
+def pending_dpcm_age_retirement_replacement_allowed(year: Int) -> Bool:
+    """Whether age-limit retirements can be replaced before DPCM authorization (D.Lgs. 165/2001 art. 35 c. 4)."""
+    assume year >= 2024
+    rule "dlgs165_2001.35.4.dpcm_required":
+        "Con decreto del Presidente del Consiglio dei ministri di concerto con il Ministro dell'economia e delle finanze, sono autorizzati l'avvio delle procedure concorsuali e le relative assunzioni"
+        return False
+
+
+def art24_c1_annual_adjustment_covered(cat: NonContractualCategory) -> Bool:
+    """Categories receiving annual automatic ISTAT pay adjustment under enacted L. 448/1998 art. 24 c. 1."""
+    rule "l448_1998.24.1.core" if cat == NonContractualCategory.DOCENTI_RICERCATORI or cat == NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI:
+        "dei docenti e dei ricercatori universitari, del personale dirigente della Polizia di Stato e gradi di qualifiche corrispondenti, dei Corpi di polizia civili e militari, dei colonnelli e generali delle Forze armate"
+        return True
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "l448_1998.24.1.prefetti_diplomatici" if cat == NonContractualCategory.PREFETTIZIA or cat == NonContractualCategory.DIPLOMATICA:
+        "del personale dirigente della carriera prefettizia, nonche' del personale della carriera diplomatica"
+        return True
+    rule "l448_1998.24.4.magistrati" if cat == NonContractualCategory.MAGISTRATI_AVVOCATURA:
+        "Il criterio previsto dal comma 1 si applica anche al personale di magistratura ed agli avvocati e procuratori dello Stato ai fini del calcolo dell'adeguamento triennale"
+        return False
+
+
+def art24_excludes_arrears_and_weights_by_headcount() -> Bool:
+    """Whether L. 448/1998 art. 24 explicitly weights by headcount and nets out arrears (False pre-Art. 67)."""
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "l448_1998.24.1.unweighted_gross":
+        "sono adeguati di diritto annualmente in ragione degli incrementi medi, calcolati dall'ISTAT, conseguiti nell'anno precedente dalle categorie di pubblici dipendenti contrattualizzati sulle voci retributive [...] utilizzate dal medesimo Istituto per l'elaborazione degli indici delle retribuzioni contrattuali"
+        return False
+
+
+def technical_incentives_irap_included_in_fund() -> Bool:
+    """Whether enacted art. 45 c. 3 expressly states IRAP is charged inside the 2% fund (False before Art. 68)."""
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "dlgs36_2023.45.3.charges":
+        "Gli importi sono comprensivi anche degli oneri previdenziali e assistenziali a carico dell'amministrazione"
+        return False
+
+
+def public_lawyer_distributable_fees(
+    recovered_fees: Money,
+    employer_social_charges: Money,
+    irap: Money,
+) -> Money:
+    """Distributable share of recovered counterparty legal fees under enacted D.L. 90/2014 art. 9 c. 3
+    (before Art. 68 c. 2 authentic interpretation requiring deduction of employer social charges and IRAP)."""
+    assume recovered_fees >= €0
+    assume employer_social_charges >= €0
+    assume irap >= €0
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "dl90_2014.9.3.literal":
+        "Nelle ipotesi di sentenza favorevole con recupero delle spese legali a carico delle controparti, le somme recuperate sono ripartite tra gli avvocati dipendenti delle amministrazioni di cui al comma 1"
+        return recovered_fees

@@ -1,0 +1,386 @@
+"""A.C. 3174-bis (Legge di bilancio 2027), Titolo VII — Defense Safeguard Clause,
+Defense Funds, Armed Forces Infrastructure, International Missions & GCAP, and
+Strade Sicure Extension (Arts. 91, 92, 94, 95, 100).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato all'Assemblea
+il 4 novembre 2026), Arts. 91, 92, 94, 95, 100.
+
+Scope:
+- Art. 91: EU national escape clause for defense (Reg. (EU) 2024/1263 art. 26; European
+  Commission Recommendation COM(2026) 553 final of 8 Oct 2026), authorizing Arts. 92-95
+  (and NOT Capo II Arts. 96-103).
+- Art. 92: Defense legislative fund for Reserve Forces & defense capability upgrades plus
+  operational services valorization integration (2027-2032+; -€35M drop in integration from 2029).
+- Art. 94: Armed Forces infrastructure modernization fund (€17M 2027, €87M 2028), restricted
+  to Esercito, Marina, Aeronautica (excluding Carabinieri), with COM national-defense works
+  status, D.L. 77/2021 fast-track procurement, statutory public utility/urgency, 6-month DM
+  list deadline + 30-day Parliamentary communication, site priority hierarchy, and CUP monitoring.
+- Art. 95: International missions fund increment (L. 145/2016 art. 4 c. 1: €520M 2027,
+  €803,579,339 2028) and GCAP Convention increment (L. 184/2024 art. 1: €32,338,720 2027,
+  €15,563,360 2028).
+- Art. 100: Extension until 31 March 2027 of the 500-unit Strade Sicure Armed Forces contingent
+  (Milan territorial control, D.L. 190/2026 art. 8), €6,148,924 in 2027, D.L. 92/2008 art. 7-bis
+  cc. 1-3 powers (PS agent without PG for non-Carabinieri), and derogations from L. 231/1990
+  art. 10 c. 3 and D.Lgs. 75/2017 art. 23 c. 2.
+
+Sub-delegations not formalizable beyond statutory parameters:
+- Art. 92: substantive reserve-force and capability norms left to future legislative acts.
+- Art. 94 c. 2 lett. d): specific site list and design parameters left to DM Difesa/MIT/MEF.
+"""
+
+from std.law.it.dlgs66_2010.ordinamento_militare import (
+    STRADE_SICURE_EMERGENCY_ADDON_CAP,
+    StradeSicureDeployment,
+    strade_sicure_has_judicial_police_powers,
+    strade_sicure_has_public_security_powers,
+)
+from titolo7_difesa.carabinieri_riserva import art93_spending
+
+
+# ---------------------------------------------------------------------------
+# 1. Art. 91 — EU National Escape Clause for Defense
+# ---------------------------------------------------------------------------
+
+EU_REG_2024_1263_DATE = date(2024, 4, 29)
+EC_COM_2026_553_DATE = date(2026, 10, 8)
+
+
+def art91_under_defense_safeguard_clause(article_number: Int) -> Bool:
+    """Art. 91 c. 1: activates the EU national escape clause (Reg. (EU) 2024/1263 art. 26)
+    specifically for Arts. 92, 93, 94, and 95 (Capo I — Difesa), NOT Capo II (Arts. 96-103).
+    """
+    assume 91 <= article_number <= 103
+    rule "A.C. 3174-bis, art. 91, c. 1 (interventi autorizzati 92-95)" if 92 <= article_number <= 95:
+        "Tenuto conto della richiesta di attivazione della clausola di salvaguardia nazionale di cui all'articolo 26 del regolamento (UE) 2024/1263 [...] sono autorizzati gli interventi di cui agli articoli 92, 93, 94 e 95 della presente legge"
+        return True
+    rule "A.C. 3174-bis, art. 91, c. 1 (fuori clausola)" else:
+        "articolo non compreso nell'elenco chiuso degli articoli 92, 93, 94 e 95"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 2. Art. 92 — Defense Legislative Fund & Operational Valorization
+# ---------------------------------------------------------------------------
+
+def art92_reserve_and_capability_fund(year: Int) -> Money:
+    """Art. 92 c. 1, first sentence: fund for Defense Reserve Forces and capability upgrades."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 92, c. 1 (pre-2027)" if year < 2027:
+        "fondo istituito a decorrere dall'anno 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 92, c. 1 (2027)" if year == 2027:
+        "euro 26.430.000 per l'anno 2027"
+        return €26_430_000
+    rule "A.C. 3174-bis, art. 92, c. 1 (2028)" if year == 2028:
+        "euro 423.240.000 per l'anno 2028"
+        return €423_240_000
+    rule "A.C. 3174-bis, art. 92, c. 1 (2029)" if year == 2029:
+        "euro 434.900.000 per l'anno 2029"
+        return €434_900_000
+    rule "A.C. 3174-bis, art. 92, c. 1 (2030)" if year == 2030:
+        "euro 299.190.000 per l'anno 2030"
+        return €299_190_000
+    rule "A.C. 3174-bis, art. 92, c. 1 (2031)" if year == 2031:
+        "euro 242.090.000 per l'anno 2031"
+        return €242_090_000
+    rule "A.C. 3174-bis, art. 92, c. 1 (2032+)" if year >= 2032:
+        "euro 218.220.000 annui a decorrere dall'anno 2032"
+        return €218_220_000
+
+
+def art92_operational_valorization(year: Int) -> Money:
+    """Art. 92 c. 1, second sentence: integration for valorization of defense operational services."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 92, c. 1, secondo periodo (pre-2027)" if year < 2027:
+        "integrazione a decorrere dall'anno 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 92, c. 1, secondo periodo (2027-2028)" if 2027 <= year <= 2028:
+        "nella misura di euro 206.087.456 per ciascuno degli anni 2027 e 2028"
+        return €206_087_456
+    rule "A.C. 3174-bis, art. 92, c. 1, secondo periodo (2029+)" if year >= 2029:
+        "e di euro 171.087.456 annui a decorrere dall'anno 2029"
+        return €171_087_456
+
+
+def art92_total_fund(year: Int) -> Money:
+    """Total annual endowment of the Art. 92 Ministry of Defense fund."""
+    assume year >= 2026
+    return art92_reserve_and_capability_fund(year) + art92_operational_valorization(year)
+
+
+# ---------------------------------------------------------------------------
+# 3. Art. 94 — Armed Forces Infrastructure Modernization Fund
+# ---------------------------------------------------------------------------
+
+class ArmedForceBranch(Enum):
+    ESERCITO
+    MARINA
+    AERONAUTICA
+    CARABINIERI
+
+
+class InfraSiteMode(Enum):
+    DEMOLISH_REBUILD_DEMANIAL
+    JOINT_BARRACKS_MULTI_ORG
+    ACQUISITION_OR_STATE_BARTER
+    OTHER_PRIVATE_SITE
+
+
+class InfraProject:
+    branch: ArmedForceBranch
+    in_approved_list: Bool
+    project_approved: Bool
+    has_cup: Bool
+    site_mode: InfraSiteMode
+
+
+def art94_fund(year: Int) -> Money:
+    """Art. 94 c. 1: Armed Forces infrastructure modernization fund (€17M 2027, €87M 2028)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 94, c. 1 (2027)" if year == 2027:
+        "dotazione di euro 17.000.000 per l'anno 2027"
+        return €17_000_000
+    rule "A.C. 3174-bis, art. 94, c. 1 (2028)" if year == 2028:
+        "e di euro 87.000.000 per l'anno 2028"
+        return €87_000_000
+    rule "A.C. 3174-bis, art. 94, c. 1 (altri anni)" else:
+        "nessuno stanziamento fuori dal biennio 2027-2028"
+        return €0
+
+
+def art94_branch_eligible(branch: ArmedForceBranch) -> Bool:
+    """Art. 94 c. 1: strictly covers Esercito, Marina, and Aeronautica — NOT Carabinieri."""
+    rule "A.C. 3174-bis, art. 94, c. 1 (tre Forze armate)" if branch in [
+        ArmedForceBranch.ESERCITO,
+        ArmedForceBranch.MARINA,
+        ArmedForceBranch.AERONAUTICA,
+    ]:
+        "Per assicurare l'ammodernamento del parco infrastrutturale dell'Esercito italiano, della Marina militare e dell'Aeronautica militare"
+        return True
+    rule "A.C. 3174-bis, art. 94, c. 1 (Carabinieri esclusi)" if branch == ArmedForceBranch.CARABINIERI:
+        "l'Arma dei carabinieri non e' inclusa tra le Forze armate beneficiarie dell'articolo 94, comma 1"
+        return False
+
+
+def art94_preferred_site_mode(mode: InfraSiteMode) -> Bool:
+    """Art. 94 c. 2 lett. e): preferred real-estate modes (demolish/rebuild state barracks,
+    joint multi-organization barracks, acquisition/barter with State real estate).
+    """
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. e (modalita' preferenziali)" if mode in [
+        InfraSiteMode.DEMOLISH_REBUILD_DEMANIAL,
+        InfraSiteMode.JOINT_BARRACKS_MULTI_ORG,
+        InfraSiteMode.ACQUISITION_OR_STATE_BARTER,
+    ]:
+        "ricorrendo preferibilmente a stabili demaniali che possono essere abbattuti e ricostruiti sullo stesso sedime; all'accasermamento nel medesimo stabile di reparti di diverse organizzazioni funzionali; ad aree o immobili da acquisire anche mediante permuta con aree o fabbricati di proprieta' dello Stato"
+        return True
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. e (non preferenziale)" else:
+        "modalita' residuale non compresa tra quelle preferenziali"
+        return False
+
+
+def art94_fast_track_and_public_utility_applies(p: InfraProject) -> Bool:
+    """Art. 94 cc. 2-3: eligible branch + included in DM list + approved project + CUP
+    activates national-defense works status (COM L. II Tit. VII C. I), D.L. 77/2021 fast-track
+    procurement, and declaration of public utility, urgency, and non-deferrability.
+    """
+    branch_ok = art94_branch_eligible(p.branch)
+    rule "A.C. 3174-bis, art. 94, cc. 2-3 (regime speciale attivo)" if branch_ok and p.in_approved_list and p.project_approved and p.has_cup:
+        "opere destinate alla difesa nazionale [...] procedure D.L. 77/2021 [...] dichiarazione di pubblica utilita' nonche' di urgenza e indifferibilita' [...] codice unico di progetto"
+        return True
+    rule "A.C. 3174-bis, art. 94, cc. 2-3 (regime non attivato)" else:
+        "presupposti dei commi 2 e 3 non integralmente soddisfatti"
+        return False
+
+
+def art94_decree_and_parliament_notice_timely(
+    entry_into_force: Date,
+    approval_date: Date,
+    parliament_notice_date: Date,
+) -> Bool:
+    """Art. 94 c. 2 lett. d): DM approving the intervention list must be issued within 6 months
+    of entry into force, and communicated to Parliament Committees within 30 days of approval.
+    """
+    assume approval_date >= entry_into_force
+    assume parliament_notice_date >= approval_date
+    dm_deadline = add_months(entry_into_force, 6)
+    notice_days = parliament_notice_date - approval_date
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. d (termini rispettati)" if approval_date <= dm_deadline and notice_days <= 30:
+        "e' approvato con decreto [...] entro sei mesi dalla data di entrata in vigore della presente legge ed e' comunicato alle competenti Commissioni parlamentari entro trenta giorni dalla sua approvazione"
+        return True
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. d (termine superato)" else:
+        "termine di sei mesi o di trenta giorni superato"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 4. Art. 95 — International Missions Fund & GCAP Convention
+# ---------------------------------------------------------------------------
+
+def art95_international_missions_increment(year: Int) -> Money:
+    """Art. 95 c. 1: increment to L. 145/2016 art. 4 c. 1 international missions fund."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 95, c. 1 (2027)" if year == 2027:
+        "incrementato nella misura di euro 520.000.000 per l'anno 2027"
+        return €520_000_000
+    rule "A.C. 3174-bis, art. 95, c. 1 (2028)" if year == 2028:
+        "e di euro 803.579.339 per l'anno 2028"
+        return €803_579_339
+    rule "A.C. 3174-bis, art. 95, c. 1 (altri anni)" else:
+        "nessun incremento fuori dal biennio 2027-2028"
+        return €0
+
+
+def art95_gcap_increment(year: Int) -> Money:
+    """Art. 95 c. 2: increment to GCAP Convention resources (L. 184/2024 art. 1)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 95, c. 2 (2027)" if year == 2027:
+        "incrementate di euro 32.338.720 per l'anno 2027"
+        return €32_338_720
+    rule "A.C. 3174-bis, art. 95, c. 2 (2028)" if year == 2028:
+        "e di euro 15.563.360 per l'anno 2028"
+        return €15_563_360
+    rule "A.C. 3174-bis, art. 95, c. 2 (altri anni)" else:
+        "nessun incremento fuori dal biennio 2027-2028"
+        return €0
+
+
+def art95_total(year: Int) -> Money:
+    """Total annual increment authorized by Art. 95 (international missions + GCAP)."""
+    assume year >= 2026
+    return art95_international_missions_increment(year) + art95_gcap_increment(year)
+
+
+def art91_safeguard_envelope_total(year: Int) -> Money:
+    """Combined annual defense spending authorized under the Art. 91 EU national escape
+    clause (Arts. 92 + 93 + 94 + 95).
+    """
+    assume year >= 2026
+    return art92_total_fund(year) + art93_spending(year) + art94_fund(year) + art95_total(year)
+
+
+# ---------------------------------------------------------------------------
+# 5. Art. 100 — Strade Sicure Extension (Milan 500-unit contingent, Q1 2027)
+# ---------------------------------------------------------------------------
+
+ART100_START_DATE = date(2027, 1, 1)
+ART100_END_DATE = date(2027, 3, 31)
+ART100_CONTINGENT_UNITS = 500
+ART100_SPENDING_2027 = €6_148_924
+
+
+def art100_contingent_authorized(d: Date, units: Int) -> Bool:
+    """Art. 100 c. 1: extends the 500-unit D.L. 190/2026 art. 8 Armed Forces contingent
+    (Milan territorial control) through 31 March 2027.
+    """
+    assume units >= 0
+    rule "A.C. 3174-bis, art. 100, c. 1 (proroga Q1 2027)" if ART100_START_DATE <= d <= ART100_END_DATE and units <= ART100_CONTINGENT_UNITS:
+        "Fino al 31 marzo 2027, anche al fine di assicurare la prosecuzione del rafforzamento del controllo del territorio nella citta' di Milano, e' prorogato l'impiego del contingente di 500 unita' di personale delle Forze armate di cui all'articolo 8 del decreto-legge 22 ottobre 2026, n. 190"
+        return True
+    rule "A.C. 3174-bis, art. 100, c. 1 (fuori proroga o oltre contingente)" else:
+        "impiego fuori dal periodo di proroga fino al 31 marzo 2027 o eccedente 500 unita'"
+        return False
+
+
+def art100_spending(year: Int) -> Money:
+    """Art. 100 c. 1, second sentence: €6,148,924 authorized for 2027."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 100, c. 1 (spesa 2027)" if year == 2027:
+        "A tale fine e' autorizzata la spesa di euro 6.148.924 per l'anno 2027"
+        return ART100_SPENDING_2027
+    rule "A.C. 3174-bis, art. 100, c. 1 (altri anni)" else:
+        "spesa autorizzata limitatamente all'anno 2027"
+        return €0
+
+
+def art100_accessory_derogates_caps(d: Date, dep: StradeSicureDeployment) -> Bool:
+    """Art. 100 cc. 2-3: during Q1 2027 within the 500-unit authorized plan, accessory
+    spending derogates from both L. 231/1990 art. 10 c. 3 (individual overtime hour limits)
+    and D.Lgs. 75/2017 art. 23 c. 2 (2016 accessory-pay ceiling).
+    """
+    active = art100_contingent_authorized(d, dep.contingent_size) and dep.on_authorized_plan
+    rule "A.C. 3174-bis, art. 100, c. 3 (deroga limiti accessori)" if active:
+        "Le spese inerenti al trattamento economico accessorio del personale di cui al comma 1 si intendono in deroga ai limiti orari individuali di cui all'articolo 10, comma 3, della legge 8 agosto 1990, n. 231, e al limite di cui all'articolo 23, comma 2, del decreto legislativo 25 maggio 2017, n. 75"
+        return True
+    rule "A.C. 3174-bis, art. 100, c. 3 (nessuna deroga)" else:
+        "deroga non operante fuori dal contingente prorogato"
+        return False
+
+
+def art100_personnel_has_ps_powers(d: Date, dep: StradeSicureDeployment) -> Bool:
+    """Art. 100 c. 2 -> D.L. 92/2008 art. 7-bis c. 3: public-security agent powers during extension."""
+    return art100_contingent_authorized(d, dep.contingent_size) and strade_sicure_has_public_security_powers(dep)
+
+
+def art100_personnel_has_pg_powers(d: Date, dep: StradeSicureDeployment) -> Bool:
+    """Art. 100 c. 2 -> D.L. 92/2008 art. 7-bis c. 3: judicial police powers excluded for non-Carabinieri."""
+    return art100_contingent_authorized(d, dep.contingent_size) and strade_sicure_has_judicial_police_powers(dep)
+
+
+# ---------------------------------------------------------------------------
+# 6. Module-level assertions & Z3 properties
+# ---------------------------------------------------------------------------
+
+# Art. 92 combined annual totals & exact €35M drop in operational valorization from 2029
+assert art92_total_fund(2027) == €232_517_456
+assert art92_total_fund(2028) == €629_327_456
+assert art92_total_fund(2029) == €605_987_456
+assert art92_total_fund(2030) == €470_277_456
+assert art92_total_fund(2031) == €413_177_456
+assert art92_total_fund(2032) == €389_307_456
+assert art92_operational_valorization(2028) - art92_operational_valorization(2029) == €35_000_000
+
+# Art. 94 biennial total
+assert art94_fund(2027) + art94_fund(2028) == €104_000_000
+
+# Art. 95 biennial totals
+assert art95_international_missions_increment(2027) + art95_international_missions_increment(2028) == €1_323_579_339
+assert art95_gcap_increment(2027) + art95_gcap_increment(2028) == €47_902_080
+assert art95_total(2027) + art95_total(2028) == €1_371_481_419
+
+# Art. 91 EU defense safeguard clause combined envelope (Arts. 92 + 93 + 94 + 95)
+assert art91_safeguard_envelope_total(2027) == €843_634_132
+assert art91_safeguard_envelope_total(2028) == €1_618_265_674
+assert art91_safeguard_envelope_total(2029) == €724_377_355
+assert art91_safeguard_envelope_total(2030) == €626_786_767
+assert art91_safeguard_envelope_total(2031) == €554_619_673
+assert art91_safeguard_envelope_total(2032) == €530_749_673
+
+# Art. 100 contingent equals D.L. 92/2008 emergency add-on cap (500 units)
+assert ART100_CONTINGENT_UNITS == STRADE_SICURE_EMERGENCY_ADDON_CAP
+
+
+test art91_excludes_capo_ii_security_articles(article_number: Int):
+    """Art. 91's EU defense escape clause never covers Capo II articles (Arts. 96-103)."""
+    assume 96 <= article_number <= 103
+    assert not art91_under_defense_safeguard_clause(article_number)
+
+
+test art94_excludes_carabinieri_projects(p: InfraProject):
+    """Art. 94's infrastructure fund and fast-track regime never apply to Carabinieri projects."""
+    assume p.branch == ArmedForceBranch.CARABINIERI
+    assert not art94_fast_track_and_public_utility_applies(p)
+
+
+test art100_non_carabinieri_never_gain_pg_powers(d: Date, dep: StradeSicureDeployment):
+    """Under Art. 100 c. 2 (via D.L. 92/2008 art. 7-bis c. 3), non-Carabinieri Armed Forces
+    never exercise judicial police powers.
+    """
+    assume not dep.is_carabinieri
+    assert not art100_personnel_has_pg_powers(d, dep)
+
+
+test art100_expires_after_march_2027(d: Date, units: Int):
+    """No Strade Sicure Milan extension authorization exists after 31 March 2027."""
+    assume d > date(2027, 3, 31)
+    assume units >= 0
+    assert not art100_contingent_authorized(d, units)
+
+
+test defense_funds_non_negative(year: Int):
+    """Every defense fund and the Art. 91 safeguard envelope are non-negative in every year."""
+    assume year >= 2026
+    assert art92_total_fund(year) >= €0
+    assert art94_fund(year) >= €0
+    assert art95_total(year) >= €0
+    assert art91_safeguard_envelope_total(year) >= €0
+    assert art100_spending(year) >= €0

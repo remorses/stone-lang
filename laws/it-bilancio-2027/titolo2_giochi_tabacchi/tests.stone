@@ -1,0 +1,472 @@
+"""Hand-verified test suite for A.C. 3174-bis Titolo II Part C (Arts. 23–34 and Art. 38)."""
+
+from std.law.it.tulps.giochi import (
+    SlotDeviceKind,
+    levy_2015_concessionaire_share,
+    aml_cash_limit,
+)
+from vigente.tulps_giochi import (
+    awp_max_bet,
+    awp_max_win,
+    comma7a_max_bet,
+    comma7a_max_prize,
+    preu_rate,
+    bingo_proroga_monthly_fee,
+    bingo_relocation_min_distance_m,
+    small_parcel_customs_contribution,
+)
+from std.law.it.dlgs174_2024.tributi_minori import (
+    AmusementDeviceKind,
+    amusement_isi_rate,
+)
+from vigente.dlgs174_2024_tributi_minori import (
+    amusement_flat_taxable_base,
+    amusement_annual_isi_due,
+)
+from std.law.it.dlgs504_1995.tabacchi import TobaccoProduct
+from vigente.dlgs504_1995_tabacchi import (
+    cigarette_specific_fixed_per_1000,
+    cigarette_min_fiscal_burden_per_1000,
+    cigarillo_min_excise_per_kg,
+    fine_cut_min_excise_per_kg,
+    tobacco_base_rate,
+    cigarette_excise_per_1000,
+    heated_tobacco_equivalence_rate,
+    eliquid_equivalence_rate,
+    eliquid_deposit_and_retail_cumulative_allowed,
+    eu_fiscal_rep_allowed_for_nicotine_and_solid_heated,
+)
+from vigente.dpr131_1986_registro_auto import personalized_plate_statutory_fee
+from titolo2_giochi_tabacchi.giochi import (
+    slot_preu_due,
+    slot_operator_margin_rate,
+    LegacyDeviceCategory,
+    LegacyDeviceRegularization,
+    Art24ComplianceOutcome,
+    art24_legacy_device_eligible,
+    art24_regularization_outcome,
+    art24_one_off_fee,
+    art24_declaration_mismatch_fine,
+    LanHallCompliance,
+    lan_hall_meets_statutory_criteria,
+    lan_biennial_authorization_fee,
+    lan_max_tournament_adm_contribution,
+    lan_hall_annual_isi_due,
+    LanTransitionalHall,
+    lan_transitional_continuation_allowed,
+    lan_adm_decree_deadline,
+    betting_proroga_annual_fee,
+    betting_proroga_installment,
+    betting_proroga_three_year_total,
+    network_proroga_total_fee,
+    network_proroga_installment,
+    bingo_turnover_bracket_index,
+    bingo_proroga_fee_2027_2029,
+    bingo_proroga_fee_retroactive_2018_2026,
+    bingo_retroactive_settlement,
+    InstantLotteryInstallment,
+    instant_lottery_proroga_installment_amount,
+    instant_lottery_proroga_installment_due_date,
+    ExtraDrawGame,
+    ExtraDrawScheduleAction,
+    art29_extra_wednesday_draw_covered,
+    art29_wednesday_draw_reschedule,
+    art29_adm_decree_deadline,
+    InstantLotteryPayoutMode,
+    instant_receipt_lottery_payout_mode,
+    instant_receipt_lottery_can_pay_anonymously,
+    Levy2015SettlementRequest,
+    Levy2015SettlementStatus,
+    levy_2015_residual_due,
+    levy_2015_individual_reduction_rate,
+    levy_2015_reduced_payable,
+    levy_2015_installment_amount,
+    levy_2015_aggregate_cap_respected,
+    levy_2015_settlement_status,
+    levy_2015_recovery_on_default,
+)
+from titolo2_giochi_tabacchi.tabacchi import (
+    DistanceSaleProduct,
+    DistanceSaleActor,
+    distance_sale_admin_fine,
+    solid_heated_website_blocking_triggered,
+    RollingPaperOperatorKind,
+    rolling_paper_minimum_security_deposit,
+    RollingPaperAuthAction,
+    rolling_paper_authorization_action,
+    NicotineProductChannel,
+    RetailChannel,
+    art34_retail_channel_allowed,
+    VolumeExpanderOperation,
+    art34_volume_expander_operation_allowed,
+    Art34RetailConduct,
+    art34_retail_conduct_compliant,
+    Art34DisciplinaryHistory,
+    Art34DisciplinarySanction,
+    art34_is_habitual_violation,
+    art34_is_persistent_violation,
+    art34_disciplinary_sanction,
+    art34_dual_eliquid_holder_suspended,
+)
+from titolo2_giochi_tabacchi.veicoli_rca import (
+    VehicleRcaAuditRecord,
+    RcaEnforcementStatus,
+    rca_crosscheck_enforcement_status,
+    rca_crosscheck_frequency_compliant,
+    rca_implementation_budget_neutral,
+    PlateApplicantProfile,
+    art38_c5_literal_applicant_fee,
+    personalized_plate_total_cost,
+    personalized_plate_road_fund_earmarked_revenue,
+    PlateReassignmentRequest,
+    personalized_plate_reassignment_allowed,
+    provisional_plate_circulation_allowed,
+    road_maintenance_fund_municipality_eligible,
+)
+
+
+test "Art. 23: AWP bet/win caps, PREU 2026 vs 2027, and 70% payout cliff":
+    # 2026 baseline preserved
+    assert awp_max_bet(2026) == €1
+    assert awp_max_win(2026) == €100
+    assert preu_rate(2026, SlotDeviceKind.AWP, 65%) == 24%
+    assert preu_rate(2026, SlotDeviceKind.VLT, 83%) == 8.60%
+    # 2027 A.C. 3174-bis Art. 23
+    assert awp_max_bet(2027) == €2
+    assert awp_max_win(2027) == €200
+    assert preu_rate(2027, SlotDeviceKind.AWP, 65%) == 25%
+    assert preu_rate(2027, SlotDeviceKind.AWP, 69.9%) == 25%
+    assert preu_rate(2027, SlotDeviceKind.AWP, 70%) == 20%
+    assert preu_rate(2027, SlotDeviceKind.VLT, 83%) == 9.60%
+    # PREU on €100,000 wagered
+    assert slot_preu_due(2027, SlotDeviceKind.AWP, 69.9%, €100_000) == €25_000
+    assert slot_preu_due(2027, SlotDeviceKind.AWP, 70%, €100_000) == €20_000
+    assert slot_preu_due(2027, SlotDeviceKind.VLT, 83%, €100_000) == €9_600
+    # 70% payout cliff: margin jumps from 5.1% to 10.0%
+    assert slot_operator_margin_rate(2027, SlotDeviceKind.AWP, 69.9%) == 5.1%
+    assert slot_operator_margin_rate(2027, SlotDeviceKind.AWP, 70%) == 10%
+
+
+test "Art. 24: comma 7a €2 bet / €40 prize, legacy regularization and fines":
+    assert comma7a_max_bet(2026) == €1
+    assert comma7a_max_prize(2026, €1) == €20
+    assert comma7a_max_bet(2027) == €2
+    assert comma7a_max_prize(2027, €2) == €40
+    # Pre-2003 comma 7a device compliant within 60 days (2 Mar 2027) and paid by 30 Apr 2027
+    compliant = LegacyDeviceRegularization(
+        category=LegacyDeviceCategory.Comma7AOrC,
+        installed_date=date(2002, 12, 31),
+        still_installed_on_2026_12_31=True,
+        declaration_submitted=True,
+        declaration_date=date(2027, 3, 2),
+        attests_type_location_compliance_tamperproof=True,
+        paid_one_off_fee=True,
+        payment_date=date(2027, 4, 30),
+        device_count=3,
+    )
+    assert art24_legacy_device_eligible(compliant)
+    assert art24_regularization_outcome(compliant) == Art24ComplianceOutcome.MaintainedInOperation
+    assert art24_one_off_fee(3) == €3_000
+    # Late declaration (3 Mar 2027 -> day 61) -> confiscation
+    late_decl = replace(compliant, declaration_date=date(2027, 3, 3))
+    assert art24_regularization_outcome(late_decl) == Art24ComplianceOutcome.ConfiscatedAndNullaOstaLapsed
+    # Installed on 2003-01-01 -> out of scope
+    post_2003 = replace(compliant, installed_date=date(2003, 1, 1))
+    assert not art24_legacy_device_eligible(post_2003)
+    assert art24_regularization_outcome(post_2003) == Art24ComplianceOutcome.OutOfScope
+    # Fines for mismatches
+    loc_only = art24_declaration_mismatch_fine(2, True, False)
+    assert loc_only.min_fine == €100 and loc_only.max_fine == €500
+    char_only = art24_declaration_mismatch_fine(2, False, True)
+    assert char_only.min_fine == €8_000 and char_only.max_fine == €8_000
+    both = art24_declaration_mismatch_fine(2, True, True)
+    assert both.min_fine == €8_100 and both.max_fine == €8_500
+
+
+test "Art. 25: LAN halls (c-quater), biennial fees, ISI €15k/€25k @ 8% and transition":
+    # Amended ISI bases & annual ISI due (2026 None vs 2027 €1,200 / €2,000)
+    assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7CQuaterStandard, 2026) == None
+    assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7CQuaterStandard, 2027) == €15_000
+    assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7CQuaterLargeSimulator, 2027) == €25_000
+    assert amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard, 2027) == 8%
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterStandard, 2027) == €1_200
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterLargeSimulator, 2027) == €2_000
+    # 20 standard stations + 2 large simulators: 20*1200 + 2*2000 = €28,000
+    assert lan_hall_annual_isi_due(2027, 20, 2) == €28_000
+    # Biennial authorization: 20 devices (€4,000) + 1 hall (€1,000) + 5 games (€10,000) + 1 platform (€10,000) = €25,000
+    assert lan_biennial_authorization_fee(20, 1, 5, 1) == €25_000
+    # Tournament max 8% ADM contribution on €10,000 entry pool = €800
+    assert lan_max_tournament_adm_contribution(€10_000) == €800
+    # Hall compliance criteria
+    good_hall = LanHallCompliance(
+        only_c_quater_devices=True,
+        platform_exclusive_to_c_quater=True,
+        pc_log_retention_years=5,
+        platform_log_retention_years=5,
+        pegi_rated_and_commercial_license=True,
+        enforces_minor_pegi_filter=True,
+        installed_stations=20,
+        space_allows_time_perception=True,
+        no_betting_collection=True,
+    )
+    assert lan_hall_meets_statutory_criteria(good_hall)
+    assert not lan_hall_meets_statutory_criteria(replace(good_hall, installed_stations=19))
+    assert not lan_hall_meets_statutory_criteria(replace(good_hall, pc_log_retention_years=4))
+    # Transitional window & 8-month ADM decree deadline (1 Sep 2027)
+    assert lan_adm_decree_deadline() == date(2027, 9, 1)
+    tr = LanTransitionalHall(
+        active_on_entry_date=True,
+        declaration_date=date(2027, 3, 2),
+        has_tulps_art86_license=True,
+        no_antimafia_bar=True,
+        isi_paid=True,
+        adm_decree_date=date(2027, 9, 1),
+        check_date=date(2027, 10, 31),
+    )
+    assert lan_transitional_continuation_allowed(tr)
+    assert not lan_transitional_continuation_allowed(replace(tr, check_date=date(2027, 11, 1)))
+
+
+test "Art. 26: betting and AWP/VLT network concession proroghe to 2029":
+    # 10 principal (€142,500) + 20 accessory (€171,000) = €313,500/yr; €156,750/installment; €940,500 over 3 yrs
+    assert betting_proroga_annual_fee(10, 20) == €313_500
+    assert betting_proroga_installment(10, 20) == €156_750
+    assert betting_proroga_three_year_total(10, 20) == €940_500
+    # 900 AWP (€135,000) + 18 VLT (€135,000) = €270,000 total; 9 installments of €30,000
+    assert network_proroga_total_fee(900, 18) == €270_000
+    assert network_proroga_installment(900, 18) == €30_000
+
+
+test "Art. 27: bingo 81 turnover brackets, 15-day gap closure, retro settlement, 15 km distance":
+    # Amended stdlib function: 2027–2029 closes the 15-day gap; pre-2027 still has enacted gap
+    assert bingo_proroga_monthly_fee(15, 2027) == €3_250
+    assert bingo_proroga_monthly_fee(16, 2027) == €6_500
+    assert bingo_proroga_monthly_fee(15, 2029) == €3_250
+    assert fails(bingo_proroga_monthly_fee(15, 2026), "gap")
+    # Bracket index boundaries (0..80)
+    assert bingo_turnover_bracket_index(€0) == 0
+    assert bingo_turnover_bracket_index(€1_200_000) == 0
+    assert bingo_turnover_bracket_index(€1_200_000.01) == 1
+    assert bingo_turnover_bracket_index(€1_400_000) == 1
+    assert bingo_turnover_bracket_index(€1_400_000.01) == 2
+    assert bingo_turnover_bracket_index(€17_000_000) == 79
+    assert bingo_turnover_bracket_index(€17_000_000.01) == 80
+    # 2027–2029 monthly fees (> 15 days vs <= 15 days)
+    assert bingo_proroga_fee_2027_2029(€1_200_000, 30) == €6_500
+    assert bingo_proroga_fee_2027_2029(€1_200_000, 15) == €3_250
+    assert bingo_proroga_fee_2027_2029(€1_200_000.01, 30) == €6_600
+    assert bingo_proroga_fee_2027_2029(€17_000_000, 30) == €14_400
+    assert bingo_proroga_fee_2027_2029(€17_000_000.01, 30) == €14_500
+    assert bingo_proroga_fee_2027_2029(€17_000_000.01, 15) == €7_250
+    # Retroactive 2018–2026 monthly fees
+    assert bingo_proroga_fee_retroactive_2018_2026(€1_200_000, 30) == €3_250
+    assert bingo_proroga_fee_retroactive_2018_2026(€1_200_000, 15) == €1_625
+    assert bingo_proroga_fee_retroactive_2018_2026(€17_000_000.01, 30) == €11_250
+    assert bingo_proroga_fee_retroactive_2018_2026(€17_000_000.01, 15) == €5_625
+    # Retro settlement: overpayment credit vs debit in 12 installments
+    over = bingo_retroactive_settlement(€100_000, €136_000, 12)
+    assert over.credit_carried_to_future_months == €36_000 and over.debit_payable == €0
+    under = bingo_retroactive_settlement(€160_000, €100_000, 12)
+    assert under.debit_payable == €60_000 and under.monthly_debit_installment == €5_000
+    # Relocation minimum road distance (c. 4)
+    assert bingo_relocation_min_distance_m(False, 2026) == 30_000
+    assert bingo_relocation_min_distance_m(False, 2027) == 15_000
+    assert bingo_relocation_min_distance_m(True, 2027) == 1_000
+
+
+test "Arts. 28, 29, 30, 31: instant lotteries, Wednesday draw, €2 parcel repeal, receipt lottery":
+    # Art. 28: €188M in two €94M tranches (31 Mar & 30 Sep 2027)
+    assert instant_lottery_proroga_installment_amount(InstantLotteryInstallment.FirstMarch2027) == €94_000_000
+    assert instant_lottery_proroga_installment_amount(InstantLotteryInstallment.SecondSeptember2027) == €94_000_000
+    assert instant_lottery_proroga_installment_due_date(InstantLotteryInstallment.FirstMarch2027) == date(2027, 3, 31)
+    assert instant_lottery_proroga_installment_due_date(InstantLotteryInstallment.SecondSeptember2027) == date(2027, 9, 30)
+    # Art. 29: Wednesday draw & holiday rescheduling
+    assert art29_extra_wednesday_draw_covered(ExtraDrawGame.Lotto)
+    assert art29_extra_wednesday_draw_covered(ExtraDrawGame.SuperEnalotto)
+    assert not art29_extra_wednesday_draw_covered(ExtraDrawGame.OtherGame)
+    assert art29_wednesday_draw_reschedule(False, False) == ExtraDrawScheduleAction.HoldOnWednesday
+    assert art29_wednesday_draw_reschedule(True, False) == ExtraDrawScheduleAction.DeferToNextWorkingDay
+    assert art29_wednesday_draw_reschedule(True, True) == ExtraDrawScheduleAction.AnticipateToPriorWorkingDay
+    assert art29_adm_decree_deadline() == date(2027, 3, 2)
+    # Art. 30: €2 non-EU small-parcel fee repealed from 1 Jan 2027
+    assert small_parcel_customs_contribution(date(2026, 12, 31), True, €50) == €2
+    assert small_parcel_customs_contribution(date(2027, 1, 1), True, €50) == €0
+    assert small_parcel_customs_contribution(date(2027, 6, 15), True, €150) == €0
+    # Art. 31: instant receipt lottery anonymous payout strictly below €5,000
+    assert aml_cash_limit(date(2027, 2, 1)) == €5_000
+    assert instant_receipt_lottery_payout_mode(date(2027, 2, 1), €4_999.99) == InstantLotteryPayoutMode.BearerOnReceiptNoId
+    assert instant_receipt_lottery_payout_mode(date(2027, 2, 1), €5_000) == InstantLotteryPayoutMode.RequiresWinnerIdentification
+    assert instant_receipt_lottery_can_pay_anonymously(date(2027, 2, 1), €1_000, True, True, True, True, True, True)
+    assert not instant_receipt_lottery_can_pay_anonymously(date(2027, 2, 1), €5_000, True, True, True, True, True, True)
+
+
+test "Art. 32: L. 190/2014 c. 649 €500m levy settlement":
+    # Concessionaire with 10,000 / 400,000 devices -> €12,500,000 original share
+    orig = levy_2015_concessionaire_share(10_000, 400_000)
+    assert orig == €12_500_000
+    # Paid €7,500,000 (60% fulfillment) -> residual €5,000,000; if max_reduction_rate = 25%:
+    # individual reduction rate = 0.6 * 25% = 15%; reduction = €750,000; reduced payable = €4,250,000
+    assert levy_2015_residual_due(orig, €7_500_000) == €5_000_000
+    assert levy_2015_individual_reduction_rate(orig, €7_500_000, 25%) == 0.15
+    assert levy_2015_reduced_payable(orig, €7_500_000, 25%) == €4_250_000
+    assert 3 * levy_2015_installment_amount(orig, €7_500_000, 25%) == €4_250_000
+    # Aggregate 20% cap check: €750,000 <= 20% * €5,000,000 (€1,000,000)
+    assert levy_2015_aggregate_cap_respected(€750_000, €5_000_000)
+    assert not levy_2015_aggregate_cap_respected(€1_000_001, €5_000_000)
+    # Lifecycle statuses
+    req = Levy2015SettlementRequest(
+        original_due=orig,
+        already_paid=€7_500_000,
+        adm_decree_date=date(2027, 1, 31),
+        application_date=date(2027, 3, 15),
+        adm_notice_date=date(2027, 6, 10),
+        waiver_filed_date=date(2027, 7, 10),
+        acquiesced_and_waived_litigation=True,
+        max_reduction_rate=25%,
+        all_three_installments_timely_paid=True,
+        accrued_interest=€1_000_000,
+    )
+    assert levy_2015_settlement_status(req) == Levy2015SettlementStatus.Perfected
+    assert levy_2015_settlement_status(replace(req, all_three_installments_timely_paid=False)) == Levy2015SettlementStatus.ForfeitedDefaultedInstallment
+    assert levy_2015_settlement_status(replace(req, already_paid=orig)) == Levy2015SettlementStatus.IneligibleAlreadyFullySettled
+    assert levy_2015_recovery_on_default(orig, €1_000_000, €7_500_000) == €6_000_000
+
+
+test "Art. 33: 1 July 2027 tobacco step-up, premium-pack crossover, distance fines & cauzione":
+    # H1 2027 (30 Jun) vs H2 2027 (1 Jul) vs 2028
+    assert cigarette_specific_fixed_per_1000(date(2027, 6, 30)) == €35.50
+    assert cigarette_specific_fixed_per_1000(date(2027, 7, 1)) == €38.50
+    assert cigarette_specific_fixed_per_1000(date(2028, 1, 1)) == €38.50
+    assert cigarette_min_fiscal_burden_per_1000(date(2027, 6, 30)) == €221.00
+    assert cigarette_min_fiscal_burden_per_1000(date(2027, 7, 1)) == €227.00
+    assert cigarillo_min_excise_per_kg(date(2027, 6, 30)) == €49.00
+    assert cigarillo_min_excise_per_kg(date(2027, 7, 1)) == €51.00
+    assert fine_cut_min_excise_per_kg(date(2027, 6, 30)) == €165.50
+    assert fine_cut_min_excise_per_kg(date(2027, 7, 1)) == €169.50
+    assert tobacco_base_rate(TobaccoProduct.Cigarillos, date(2027, 7, 1)) == 28%
+    assert tobacco_base_rate(TobaccoProduct.Cigarettes, date(2027, 6, 30)) == 48.50%
+    assert tobacco_base_rate(TobaccoProduct.Cigarettes, date(2027, 7, 1)) == 48%
+    assert tobacco_base_rate(TobaccoProduct.FineCut, date(2027, 7, 1)) == 61.1%
+    assert heated_tobacco_equivalence_rate(date(2027, 6, 30)) == 41%
+    assert heated_tobacco_equivalence_rate(date(2027, 7, 1)) == 42%
+    assert eliquid_equivalence_rate(date(2027, 6, 30), True) == 20%
+    assert eliquid_equivalence_rate(date(2027, 7, 1), True) == 22%
+    assert eliquid_equivalence_rate(date(2027, 6, 30), False) == 15%
+    assert eliquid_equivalence_rate(date(2027, 7, 1), False) == 17%
+    # Exact crossover at €600/1000 (€12/pack of 20):
+    # At €600: H1 = €35.50 + 48.50%*€600 = €326.50; H2 = €38.50 + 48%*€600 = €326.50
+    assert cigarette_excise_per_1000(date(2027, 6, 30), €600) == €326.50
+    assert cigarette_excise_per_1000(date(2027, 7, 1), €600) == €326.50
+    # At €700 (€14/pack): H1 = €375.00 > H2 = €374.50 (excise drops by €0.50 on 1 Jul 2027!)
+    assert cigarette_excise_per_1000(date(2027, 6, 30), €700) == €375.00
+    assert cigarette_excise_per_1000(date(2027, 7, 1), €700) == €374.50
+    # Distance-sale fines & website blocking
+    assert solid_heated_website_blocking_triggered(True)
+    f_sh_mfr = distance_sale_admin_fine(DistanceSaleProduct.SolidHeatedNonTobacco62Quater2, DistanceSaleActor.ManufacturerOrImporter, False)
+    assert f_sh_mfr.min_fine == €30_000 and f_sh_mfr.max_fine == €150_000
+    f_rp_ret = distance_sale_admin_fine(DistanceSaleProduct.RollingPapersFilters62Quinquies, DistanceSaleActor.DistributorOrRetailer, False)
+    assert f_rp_ret.min_fine == €100 and f_rp_ret.max_fine == €1_000
+    # Art. 62-quinquies c. 4-quater cauzione & c. 4-quinquies decadenza/revoca
+    assert rolling_paper_minimum_security_deposit(RollingPaperOperatorKind.DomesticProducerOrSupplier, €500_000, €30_000) == €50_000
+    assert rolling_paper_minimum_security_deposit(RollingPaperOperatorKind.DomesticProducerOrSupplier, €100_000, €30_000) == €30_000
+    assert rolling_paper_minimum_security_deposit(RollingPaperOperatorKind.EuFiscalRepresentative, €500_000, €30_000) == €30_000
+    assert rolling_paper_authorization_action(True, False, False) == RollingPaperAuthAction.DecadenzaForfeiture
+    assert rolling_paper_authorization_action(True, False, True) == RollingPaperAuthAction.RevocaRevocation
+
+
+test "Art. 34: non-cumulation, EU fiscal rep repeal, volume expanders & disciplinary sanctions":
+    # Amended stdlib functions: 2026 allowed, 2027 prohibited
+    assert eliquid_deposit_and_retail_cumulative_allowed(date(2026, 12, 31))
+    assert not eliquid_deposit_and_retail_cumulative_allowed(date(2027, 1, 1))
+    assert eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(date(2026, 12, 31))
+    assert not eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(date(2027, 1, 1))
+    # Retail channels
+    assert art34_retail_channel_allowed(NicotineProductChannel.SolidHeatedNonTobacco62Quater2, RetailChannel.TobacconistArt16, True, False)
+    assert not art34_retail_channel_allowed(NicotineProductChannel.SolidHeatedNonTobacco62Quater2, RetailChannel.NeighborhoodShopPharmacyParapharmacy, True, False)
+    assert art34_retail_channel_allowed(NicotineProductChannel.NicotinePouch62Quater1, RetailChannel.NeighborhoodShopPharmacyParapharmacy, True, False)
+    assert not art34_retail_channel_allowed(NicotineProductChannel.NicotinePouch62Quater1, RetailChannel.NeighborhoodShopPharmacyParapharmacy, True, True)
+    # Tank volume-expander sell-off dates (1 Jun transfer, 31 Dec sell-off)
+    assert not art34_volume_expander_operation_allowed(VolumeExpanderOperation.PlaceNewProductOnMarket, date(2027, 1, 1))
+    assert art34_volume_expander_operation_allowed(VolumeExpanderOperation.TransferDepositToRetailStock, date(2027, 6, 1))
+    assert not art34_volume_expander_operation_allowed(VolumeExpanderOperation.TransferDepositToRetailStock, date(2027, 6, 2))
+    assert art34_volume_expander_operation_allowed(VolumeExpanderOperation.RetailSellOffExistingStock, date(2027, 12, 31))
+    assert not art34_volume_expander_operation_allowed(VolumeExpanderOperation.RetailSellOffExistingStock, date(2028, 1, 1))
+    # 8 retail conduct criteria
+    ok_conduct = Art34RetailConduct(
+        adequate_assortment=True,
+        neutral_display_no_brand_exclusivity=True,
+        no_tying_or_free_bundling=True,
+        adult_only_product_info=True,
+        no_exclusivity_agreements=True,
+        no_volume_or_share_incentives=True,
+        minor_sale_ban_and_age_check=True,
+        consistent_with_monopoly_rules=True,
+    )
+    assert art34_retail_conduct_compliant(ok_conduct)
+    assert not art34_retail_conduct_compliant(replace(ok_conduct, no_volume_or_share_incentives=False))
+    # Disciplinary sanctions: minor vs habitual vs persistent vs both
+    minor = Art34DisciplinaryHistory(breach_committed=True, prior_same_kind_in_two_years=2, months_since_last_same_kind=3, fined_breaches_in_two_years_total=3)
+    assert art34_disciplinary_sanction(minor) == Art34DisciplinarySanction.PecuniaryFine5To258
+    hab_only = Art34DisciplinaryHistory(breach_committed=True, prior_same_kind_in_two_years=3, months_since_last_same_kind=6, fined_breaches_in_two_years_total=3)
+    assert art34_is_habitual_violation(hab_only) and not art34_is_persistent_violation(hab_only)
+    assert art34_disciplinary_sanction(hab_only) == Art34DisciplinarySanction.SuspensionOrRevocationHabitual
+    pers_only = Art34DisciplinaryHistory(breach_committed=True, prior_same_kind_in_two_years=1, months_since_last_same_kind=8, fined_breaches_in_two_years_total=4)
+    assert art34_is_persistent_violation(pers_only) and not art34_is_habitual_violation(pers_only)
+    assert art34_disciplinary_sanction(pers_only) == Art34DisciplinarySanction.SuspensionOrRevocationPersistent
+    # Transitional 1-year grace period for dual e-liquid c. 2 + c. 5-bis holders (until 1 Jan 2028)
+    assert not art34_dual_eliquid_holder_suspended(True, False, date(2028, 1, 1))
+    assert art34_dual_eliquid_holder_suspended(True, False, date(2028, 1, 2))
+    assert not art34_dual_eliquid_holder_suspended(True, True, date(2028, 1, 2))
+
+
+test "Art. 38: uninsured RCA cross-check, personalized plate fees, reassignment & road fund":
+    # Quarterly frequency & budget neutrality
+    assert rca_crosscheck_frequency_compliant(3)
+    assert not rca_crosscheck_frequency_compliant(4)
+    assert rca_implementation_budget_neutral(€0)
+    assert not rca_implementation_budget_neutral(€1)
+    # RCA enforcement statuses
+    uninsured_car = VehicleRcaAuditRecord(
+        has_active_registered_rca=False,
+        in_national_vehicle_archive=True,
+        in_pra_or_reve_foreign_list=True,
+        in_end_of_life_register=False,
+        used_as_transport=True,
+        unfit_or_missing_essential_parts=False,
+        voluntarily_suspended_months=0,
+        is_historic_vehicle=False,
+    )
+    assert rca_crosscheck_enforcement_status(uninsured_car) == RcaEnforcementStatus.FlaggedUninsuredForEnforcement
+    assert rca_crosscheck_enforcement_status(replace(uninsured_car, has_active_registered_rca=True)) == RcaEnforcementStatus.CompliantInsured
+    assert rca_crosscheck_enforcement_status(replace(uninsured_car, in_end_of_life_register=True)) == RcaEnforcementStatus.ExemptEndOfLifeOrNotInScope
+    assert rca_crosscheck_enforcement_status(replace(uninsured_car, voluntarily_suspended_months=10)) == RcaEnforcementStatus.ExemptUnderArt122BisDerogation
+    assert rca_crosscheck_enforcement_status(replace(uninsured_car, voluntarily_suspended_months=11)) == RcaEnforcementStatus.FlaggedUninsuredForEnforcement
+    assert rca_crosscheck_enforcement_status(replace(uninsured_car, voluntarily_suspended_months=11, is_historic_vehicle=True)) == RcaEnforcementStatus.ExemptUnderArt122BisDerogation
+    # Personalized plates: pre-launch €0, launch window (1 Mar–31 May 2027), standard (1 Jun 2027+)
+    assert personalized_plate_statutory_fee(date(2027, 2, 28), True) == €0
+    assert personalized_plate_statutory_fee(date(2027, 3, 1), True) == €10_000
+    assert personalized_plate_statutory_fee(date(2027, 5, 31), True) == €10_000
+    assert personalized_plate_statutory_fee(date(2027, 6, 1), True) == €5_000
+    assert personalized_plate_statutory_fee(date(2027, 3, 1), False) == €1_000
+    assert personalized_plate_statutory_fee(date(2027, 5, 31), False) == €1_000
+    assert personalized_plate_statutory_fee(date(2027, 6, 1), False) == €500
+    # Sole proprietor (impresa individuale) triggers literal conflict in Art. 38 c. 5
+    sole_prop = PlateApplicantProfile(is_natural_person=True, is_enterprise_or_company_or_legal_entity=True)
+    assert fails(art38_c5_literal_applicant_fee(date(2027, 4, 1), sole_prop), "conflict")
+    # Total cost & net earmarked revenue to small-municipality road fund
+    assert personalized_plate_total_cost(date(2027, 6, 1), False, €45, €15) == €560
+    assert personalized_plate_road_fund_earmarked_revenue(date(2027, 6, 1), False, €45, €15) == €500
+    # Reassignment, provisional 30-day plate, <= 50,000 municipality road fund
+    re = PlateReassignmentRequest(
+        same_holder=True,
+        prior_vehicle_sold_or_deregistered=True,
+        combination_unused_in_ced=True,
+        transfer_to_another_person=False,
+    )
+    assert personalized_plate_reassignment_allowed(re)
+    assert not personalized_plate_reassignment_allowed(replace(re, transfer_to_another_person=True))
+    assert not personalized_plate_reassignment_allowed(replace(re, prior_vehicle_sold_or_deregistered=False))
+    assert provisional_plate_circulation_allowed(date(2027, 6, 1), date(2027, 7, 1), True)
+    assert not provisional_plate_circulation_allowed(date(2027, 6, 1), date(2027, 7, 2), True)
+    assert road_maintenance_fund_municipality_eligible(50_000, True)
+    assert not road_maintenance_fund_municipality_eligible(50_001, True)

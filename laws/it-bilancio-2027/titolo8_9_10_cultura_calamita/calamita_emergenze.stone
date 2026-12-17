@@ -1,0 +1,1041 @@
+"""A.C. 3174-bis (XIX Legislatura), Titolo X — Misure in materia di calamita' naturali
+ed emergenze nazionali e internazionali (Artt. 113-118, incl. all 29 commi of Art. 113
+and explicit stralcio of Art. 115 -> A.C. 3174-quinquies).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026), Tomo I, Arts. 113-118.
+Enacted prior statutes verified on Normattiva (vigente al 2026-12-16):
+- D.L. 17 ottobre 2016, n. 189, artt. 6 (c. 5), 28 (cc. 7, 13-ter), 28-bis (c. 2),
+  30, 44 (c. 1), 48 (c. 16) (std.law.it.enti_finanza.finanza_pubblica)
+- D.L. 28 settembre 2018, n. 109, artt. 17, 18, 31 (Ischia)
+- L. 30 dicembre 2023, n. 213, art. 1, cc. 123, 400, 560-bis
+- L. 30 dicembre 2025, n. 199, art. 1, cc. 572-615
+- D.L. 7 agosto 2026, n. 144, art. 18 (Struttura antimafia)
+- D.Lgs. 2 gennaio 2018, n. 1, art. 44 (Fondo per le emergenze nazionali)
+
+Coverage & legal findings:
+- Art. 113 (all 29 commi):
+  - c. 1: 2009 crater staffing/operations €3,003,900 for 2027 (€1,791,800 L'Aquila + €1,212,100 crater).
+  - cc. 2-4: D.L. 113/2016 art. 3 c. 1 (€5M/yr 2027-2029), art. 3 c. 2 (€1.5M/yr & €500k/yr 2026-2029),
+    L. 213/2023 c. 123 (€200k in 2027).
+  - c. 5: PNRR/PNC 2009 & 2016 craters deadline extended from 31 Dec 2026 to 31 Dec 2029.
+  - c. 6: Sisma 2016 Centro Italia current-fund caps (€91M / €86.07M / €78.27M for 2027-2029),
+    with c. 572 staff sub-earmarks (€484,580 / €501,371 / €501,371).
+  - c. 7: 2016 crater fixed-term contract derogation extended through 31 Dec 2029.
+    Drafting note: text says "fino al 31 dicembre 2029 ... limitatamente alla predetta annualita'"
+    (singular "annualita'" despite covering three years 2027-2029; cf. c. 26 which covers 2027 only).
+  - c. 8: `@amends(seismic_cdp_loan_deferral_offset_years)` adding FY 2027 -> 10th year after
+    amortization end (D.L. 189/2016 art. 44 c. 1).
+  - cc. 9-14: 2016 crater & Ischia extensions to 2027 (D.L. 148/2017 c. 25, utility reliefs,
+    art. 48 c. 16 IRPEF/IRES vs IMU, rubble deposits art. 28, +70% waste recovery art. 28-bis,
+    L. 145/2018 c. 986).
+    Statutory asymmetry (c. 11): D.L. 189/2016 art. 48 c. 16 extends IRPEF/IRES exclusion only
+    through tax year 2026 (lett. a), while extending IMU/TASI exemption through 31 Dec 2027
+    (lett. b) — leaving destroyed/unusable buildings IMU-exempt yet IRPEF/IRES-taxable in 2027.
+  - c. 15: PNC 2009 & 2016 administrative support extended to 31 Dec 2027 (€0.9M + €2.5M = €3.4M).
+  - c. 16: D.L. 189/2016 art. 6 c. 5 rewritten for second homes: 100% punctual damage in historic
+    centers/borghi; else 50% conventional cost conditioned on structural usability & external finishes.
+  - cc. 17-20: Marche 2022 / Umbria 2023 (Ancona & Umbertide): €300k IMU relief (2027, DM by 30 Apr 2027),
+    cc. 592-594 extended to 2027-2029 within €2.5M (2027) and €2.2M (2028-2029), and c. 20 allowing
+    public-reconstruction reallocation only when zero private reconstruction needs remain.
+  - cc. 21-24: Ischia Commissioner extended to 31 Dec 2027 (€14M cap, €3,695,000 staff earmark),
+    Fintecna support conventions (c. 22), art. 31 executive selection, 3-part seconded-staff pay
+    split, authentic interpretation removing sending-admin prior consent (c. 23), and €570k cost
+    absorbed inside the €3,695,000 staff earmark (c. 24).
+  - cc. 25-26: Sisma 2018 Area Etnea (€3,857,000; staff €2,686,775) & Molise (€1,000,000; staff
+    €275,137) = €4,857,000 total for 2027, plus 2027 fixed-term contract derogation.
+  - c. 27: May 2023 & Sept-Oct 2024 floods funding (€12.792M in 2027, €4.317M in 2028).
+  - c. 28: 2009 crater micro-historic-fabric restoration uplift (<= €20M within existing funds,
+    strictly < 150 inhabitants, < 30,000 sqm plan area, < 3 plan ambits).
+  - c. 29: 2009 crater damaged churches <= EU works threshold: municipality as implementing body
+    (delegable to Provveditorato OOPP, USR, or other municipality), financial invariance.
+- Art. 114: Casa Italia / Fintecna GEDISI platform conventions (CAD art. 69): €1.8M (2027),
+  €1.6M (2028), €650k (2029).
+- Art. 115: Explicitly modeled as STRALCIATO on 4 November 2026 into separate bill A.C.
+  3174-quinquies ("Modifiche alla legge 18 marzo 2025, n. 40"); no operative effect in A.C. 3174-bis.
+- Art. 116: Reprofiles L. 213/2023 art. 1 c. 400 public-building seismic mitigation fund from
+  €60M/yr (2027-2028) to €30M/yr (2027-2030) — exact €285M budget-neutral multi-year shift;
+  decree update deadline 31 March 2027.
+- Art. 117: Authorizes €572,212 in 2027 for Struttura prevenzione antimafia (D.L. 189/2016 art. 30 /
+  D.L. 144/2026 art. 18 c. 9-bis), reusing enacted `seismic_antimafia_registry_required`.
+- Art. 118: Caps use of prior-year residuals in Fondo per le emergenze nazionali (D.Lgs. 1/2018
+  art. 44) at €50M (2027), €100M (2028), €150M (2029) in addition to competence appropriations.
+"""
+
+from std.law.it.enti_finanza.finanza_pubblica import seismic_antimafia_registry_required
+from vigente.enti_finanza_finanza_pubblica import seismic_cdp_loan_deferral_offset_years
+
+
+# ---------------------------------------------------------------------------
+# Art. 113, cc. 1-5 — Sisma 2009 L'Aquila & cratere; PNRR/PNC 2009 & 2016
+# ---------------------------------------------------------------------------
+
+class Sisma2009C1Recipient(Enum):
+    COMUNE_LAQUILA
+    COMUNI_CRATERE
+
+
+def sisma2009_dl148_c38_grant(year: Int, recipient: Sisma2009C1Recipient) -> Money:
+    """Art. 113, c. 1: extends D.L. 148/2017 art. 2-bis c. 38 to 2027 (€1,791,800 L'Aquila +
+    €1,212,100 crater municipalities = €3,003,900 total).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 1 (L'Aquila 2027)" if year == 2027 and recipient == Sisma2009C1Recipient.COMUNE_LAQUILA:
+        "di cui euro 1.791.800 per il comune dell'Aquila"
+        return €1_791_800
+    rule "A.C. 3174-bis, art. 113, c. 1 (Comuni del cratere 2027)" if year == 2027 and recipient == Sisma2009C1Recipient.COMUNI_CRATERE:
+        "ed euro 1.212.100 per i comuni del cratere"
+        return €1_212_100
+    rule "A.C. 3174-bis, art. 113, c. 1 (post-2027)" else:
+        "proroga autorizzata fino all'anno 2027"
+        return €0
+
+
+def sisma2009_dl113_art3_c1_fund(year: Int) -> Money:
+    """Art. 113, c. 2: €5M/year for 2027, 2028, 2029 for D.L. 113/2016 art. 3 c. 1."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 113, c. 2 (2027-2029)" if 2027 <= year <= 2029:
+        "Per le finalita' di cui all'articolo 3, comma 1, del decreto-legge 24 giugno 2016, n. 113 [...] e' autorizzata la spesa di 5 milioni di euro annui per ciascuno degli anni 2027, 2028 e 2029"
+        return €5_000_000
+    rule "A.C. 3174-bis, art. 113, c. 2 (altri anni)" else:
+        "autorizzazione di spesa riferita agli anni 2027, 2028 e 2029"
+        return €0
+
+
+def sisma2009_dl113_art3_c2_sixth_fund(year: Int) -> Money:
+    """Art. 113, c. 3, lett. a): €1.5M/year for 2026-2029 (D.L. 113/2016 art. 3 c. 2 6th sent.)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 113, c. 3, lett. a) (2026-2029)" if 2026 <= year <= 2029:
+        "di 1,5 milioni di euro per ciascuno degli anni 2026, 2027, 2028 e 2029"
+        return €1_500_000
+    rule "A.C. 3174-bis, art. 113, c. 3, lett. a) (post-2029)" else:
+        "risorse autorizzate fino al 2029"
+        return €0
+
+
+def sisma2009_dl113_art3_c2_tenth_grant(year: Int) -> Money:
+    """Art. 113, c. 3, lett. b): €500,000/year for 2026-2029 (D.L. 113/2016 art. 3 c. 2 10th sent.)."""
+    assume year >= 2026
+    rule "A.C. 3174-bis, art. 113, c. 3, lett. b) (2026-2029)" if 2026 <= year <= 2029:
+        "Per ciascuno degli anni 2026, 2027, 2028 e 2029 il contributo di cui all'ottavo periodo e' riconosciuto nella misura di 500.000 euro annui"
+        return €500_000
+    rule "A.C. 3174-bis, art. 113, c. 3, lett. b) (post-2029)" else:
+        "contributo riconosciuto fino al 2029"
+        return €0
+
+
+def sisma_l213_c123_current_fund(year: Int) -> Money:
+    """Art. 113, c. 4: €200,000 for 2027 current spending (L. 213/2023 art. 1 c. 123 lett. a n. 2)."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 4 (2027)" if year == 2027:
+        "Per le finalita' di cui al comma 123, lettera a), numero 2), dell'articolo 1 della legge 30 dicembre 2023, n. 213, per l'anno 2027, e' autorizzata la spesa di 200.000 euro per interventi di parte corrente"
+        return €200_000
+    rule "A.C. 3174-bis, art. 113, c. 4 (post-2027)" else:
+        "autorizzazione limitata all'anno 2027"
+        return €0
+
+
+def pnrr_pnc_crater_2009_2016_term_active(d: Date, in_crater_2009_or_2016: Bool) -> Bool:
+    """Art. 113, c. 5: extends D.L. 13/2023 art. 8 c. 1 deadline from 31 Dec 2026 to 31 Dec 2029
+    for 2009 and 2016 crater municipalities implementing PNRR/PNC interventions.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 5 (proroga al 31 dicembre 2029)" if in_crater_2009_or_2016 and d <= date(2029, 12, 31):
+        "per i comuni compresi nei territori dei crateri sismici del 2009 e del 2016 incaricati dell'attuazione dei medesimi interventi, il termine del 31 dicembre 2026 di cui all'articolo 8, comma 1, del decreto-legge 24 febbraio 2023, n. 13 [...] e' prorogato al 31 dicembre 2029"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 5 (fuori ambito o scaduto)" else:
+        "comune fuori cratere 2009/2016 o termine del 31 dicembre 2029 superato"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 113, cc. 6-16 — Sisma 2016 Centro Italia (caps, staff, CDP deferral, taxes, waste, art. 6)
+# ---------------------------------------------------------------------------
+
+def sisma2016_centro_italia_cap(year: Int) -> Money:
+    """Art. 113, c. 6, first sentence: overall cap for L. 199/2025 cc. 572-588 from DM 9 Mar 2026."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 6 (2027)" if year == 2027:
+        "nei limiti complessivi di 91 milioni di euro per l'anno 2027"
+        return €91_000_000
+    rule "A.C. 3174-bis, art. 113, c. 6 (2028)" if year == 2028:
+        "di 86,07 milioni di euro per l'anno 2028"
+        return €86_070_000
+    rule "A.C. 3174-bis, art. 113, c. 6 (2029)" if year == 2029:
+        "e di 78,27 milioni di euro per l'anno 2029"
+        return €78_270_000
+    rule "A.C. 3174-bis, art. 113, c. 6 (post-2029)" else:
+        "limiti DM 9 marzo 2026 relativi al triennio 2027-2029"
+        return €0
+
+
+def sisma2016_c572_staff_earmark(year: Int) -> Money:
+    """Art. 113, c. 6, second sentence: sub-earmark for L. 199/2025 c. 572 personnel costs."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 6 (personale 2027)" if year == 2027:
+        "un importo pari a euro 484.580 per l'anno 2027"
+        return €484_580
+    rule "A.C. 3174-bis, art. 113, c. 6 (personale 2028-2029)" if 2028 <= year <= 2029:
+        "e a euro 501.371 per ciascuno degli anni 2028 e 2029 e' destinato alle spese di personale di cui al citato comma 572"
+        return €501_371
+    rule "A.C. 3174-bis, art. 113, c. 6 (personale post-2029)" else:
+        "nessuna quota personale oltre il 2029"
+        return €0
+
+
+def sisma2016_fixed_term_derogation_active(d: Date, is_usr_crater_or_art50_conv: Bool) -> Bool:
+    """Art. 113, c. 7: extension/renewal of fixed-term contracts for 2016 crater USRs, crater
+    entities, and D.L. 189/2016 art. 50 c. 3 lett. b)-c) conventions through 31 Dec 2029,
+    derogating from D.Lgs. 165/2001, CCNL, and D.Lgs. 81/2015 arts. 19, 21, 23.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 7 (deroga fino al 31 dicembre 2029)" if is_usr_crater_or_art50_conv and d <= date(2029, 12, 31):
+        "la proroga o il rinnovo fino al 31 dicembre 2029 sono effettuati in deroga, limitatamente alla predetta annualita', ai limiti temporali previsti dal decreto legislativo 30 marzo 2001, n. 165, e dalla contrattazione collettiva nazionale di lavoro [...] e in deroga ai limiti di cui agli articoli 19, 21 e 23 del decreto legislativo 15 giugno 2015, n. 81"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 7 (non applicabile)" else:
+        "personale fuori ambito o data successiva al 31 dicembre 2029"
+        return False
+
+
+@amends(seismic_cdp_loan_deferral_offset_years)
+def art113_c8_cdp_loan_deferral_2027(installment_year: Int) -> Int:
+    """Art. 113, c. 8: amends D.L. 189/2016 art. 44 c. 1 3rd sentence to defer 2027 CDP-
+    transferred municipal/provincial loan installments to the 10th year after amortization end.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 8 (2027 -> decimo anno)" if installment_year == 2027:
+        "le parole: «, 2024, 2025 e 2026» sono sostituite dalle seguenti: «, 2024, 2025, 2026 e 2027» e le parole: «, al settimo, all'ottavo e al nono anno» sono sostituite dalle seguenti: «, al settimo, all'ottavo, al nono e al decimo anno»"
+        return 10
+
+
+def sisma2016_dl148_c25_exemptions_active(d: Date) -> Bool:
+    """Art. 113, c. 9: extends D.L. 148/2017 art. 2-bis c. 25 2nd sentence exemptions through 31 Dec 2027."""
+    rule "A.C. 3174-bis, art. 113, c. 9 (fino al 31 dicembre 2027)" if d <= date(2027, 12, 31):
+        "Le esenzioni previste dall'articolo 2-bis, comma 25, secondo periodo, del decreto-legge 16 ottobre 2017, n. 148 [...] sono prorogate fino al 31 dicembre 2027"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 9 (scadute)" else:
+        "esenzioni scadute dopo il 31 dicembre 2027"
+        return False
+
+
+def sisma2016_ischia_utility_relief_active(d: Date, inagibilita_declared_by_apr30_2021: Bool) -> Bool:
+    """Art. 113, c. 10: extends D.L. 123/2019 art. 8 c. 1-ter 3rd sentence utility tariff reliefs
+    (2016 crater & Ischia uninhabitable properties declared by 30 Apr 2021) through 31 Dec 2027.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 10 (fino al 31 dicembre 2027)" if inagibilita_declared_by_apr30_2021 and d <= date(2027, 12, 31):
+        "All'articolo 8, comma 1-ter, terzo periodo, del decreto-legge 24 ottobre 2019, n. 123 [...] le parole: «fino al 31 dicembre 2026» sono sostituite dalle seguenti: «fino al 31 dicembre 2027»"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 10 (non applicabile)" else:
+        "dichiarazione di inagibilita' mancante o termine del 31 dicembre 2027 superato"
+        return False
+
+
+def sisma2016_art48_c16_irpef_ires_excluded(
+    year: Int,
+    destroyed_or_evacuated_by_2018: Bool,
+    reconstructed_or_usable: Bool,
+) -> Bool:
+    """Art. 113, c. 11, lett. a) amending D.L. 189/2016 art. 48 c. 16 1st sentence:
+    IRPEF/IRES cadastral-income exclusion extended only through tax year 2026.
+    """
+    assume year >= 2016
+    rule "A.C. 3174-bis, art. 113, c. 11, lett. a) (IRPEF/IRES fino al 2026)" if destroyed_or_evacuated_by_2018 and not reconstructed_or_usable and year <= 2026:
+        "al primo periodo, le parole: «fino all'anno d'imposta 2025» sono sostituite dalle seguenti: «fino all'anno d'imposta 2026»"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 11, lett. a) (non escluso)" else:
+        "fabbricato agibile/ricostruito, non sgomberato entro il 2018 o anno d'imposta successivo al 2026"
+        return False
+
+
+def sisma2016_art48_c16_imu_exempt(
+    year: Int,
+    destroyed_or_evacuated_by_2018: Bool,
+    reconstructed_or_usable: Bool,
+) -> Bool:
+    """Art. 113, c. 11, lett. b) amending D.L. 189/2016 art. 48 c. 16 2nd sentence:
+    IMU/TASI exemption extended through 31 December 2027 (one year beyond IRPEF/IRES!).
+    """
+    assume year >= 2016
+    rule "A.C. 3174-bis, art. 113, c. 11, lett. b) (IMU fino al 31 dicembre 2027)" if destroyed_or_evacuated_by_2018 and not reconstructed_or_usable and year <= 2027:
+        "al secondo periodo, le parole: «e comunque non oltre il 31 dicembre 2026» sono sostituite dalle seguenti: «e comunque non oltre il 31 dicembre 2027»"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 11, lett. b) (non esente)" else:
+        "fabbricato agibile/ricostruito, non sgomberato entro il 2018 o anno successivo al 2027"
+        return False
+
+
+def sisma2016_rubble_deposit_derogation_active(d: Date) -> Bool:
+    """Art. 113, c. 12: extends D.L. 189/2016 art. 28 cc. 7 & 13-ter rubble/waste temporary
+    and intermediate deposit authorizations through 31 December 2027.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 12 (fino al 31 dicembre 2027)" if d <= date(2027, 12, 31):
+        "All'articolo 28, commi 7 e 13-ter, del decreto-legge 17 ottobre 2016, n. 189 [...] le parole: «31 dicembre 2026», ovunque ricorrono, sono sostituite dalle seguenti: «31 dicembre 2027»"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 12 (scaduta)" else:
+        "deroga depositi temporanei e intermedi scaduta dopo il 31 dicembre 2027"
+        return False
+
+
+def sisma2016_waste_recovery_70pct_boost_active(d: Date) -> Bool:
+    """Art. 113, c. 13: extends D.L. 189/2016 art. 28-bis c. 2 (+70% non-hazardous C&D waste
+    recovery authorization limit) through 31 December 2027.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 13 (fino al 31 dicembre 2027)" if d <= date(2027, 12, 31):
+        "All'articolo 28-bis, comma 2, del decreto-legge 17 ottobre 2016, n. 189 [...] le parole: «31 dicembre 2026» sono sostituite dalle seguenti: «31 dicembre 2027»"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 13 (scaduta)" else:
+        "incremento del 70 per cento non applicabile dopo il 31 dicembre 2027"
+        return False
+
+
+def sisma2016_l145_c986_active(year: Int) -> Bool:
+    """Art. 113, c. 14: extends L. 145/2018 art. 1 c. 986 to FY 2027 (2024-2027)."""
+    assume year >= 2024
+    rule "A.C. 3174-bis, art. 113, c. 14 (2024-2027)" if 2024 <= year <= 2027:
+        "Al comma 986 dell'articolo 1 della legge 30 dicembre 2018, n. 145, le parole: «2024, 2025 e 2026» sono sostituite dalle seguenti: «2024, 2025, 2026 e 2027»"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 14 (post-2027)" else:
+        "comma 986 non prorogato oltre il 2027"
+        return False
+
+
+class PncSupportPart(Enum):
+    ART13TER_C1
+    ART13TER_C2
+
+
+def pnc_2009_2016_support_cap(year: Int, part: PncSupportPart) -> Money:
+    """Art. 113, c. 15: extends D.L. 228/2021 art. 13-ter cc. 1 & 2 through 31 Dec 2027
+    (€0.9M for c. 1 + €2.5M for c. 2 = €3.4M total in 2027).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 15 (comma 1, €0.9M)" if year == 2027 and part == PncSupportPart.ART13TER_C1:
+        "nel limite di 0,9 milioni di euro per l'anno 2027, per le finalita' del comma 1 dell'articolo 13-ter"
+        return €900_000
+    rule "A.C. 3174-bis, art. 113, c. 15 (comma 2, €2.5M)" if year == 2027 and part == PncSupportPart.ART13TER_C2:
+        "e di 2,5 milioni di euro per il medesimo anno 2027, per le finalita' del comma 2 dell'articolo 13-ter"
+        return €2_500_000
+    rule "A.C. 3174-bis, art. 113, c. 15 (post-2027)" else:
+        "proroga fino al 31 dicembre 2027"
+        return €0
+
+
+def sisma2016_art6_c5_second_home_grant(
+    in_historic_center_or_borgo: Bool,
+    punctual_damage: Money,
+    conventional_cost: Money,
+    guarantees_structural_usability: Bool,
+    restores_external_finishes: Bool,
+) -> Money:
+    """Art. 113, c. 16 replacing D.L. 189/2016 art. 6 c. 5 (second homes / c. 2 lett. c):
+    - In historic centers or characteristic hamlets: 100% of documented punctual seismic damage;
+    - Elsewhere: up to 50% of conventional cost (c. 7), conditioned on guaranteeing structural
+      usability AND restoring external finishes.
+    """
+    assume punctual_damage >= €0
+    assume conventional_cost >= €0
+    rule "A.C. 3174-bis, art. 113, c. 16 (centri storici e borghi, 100% danno)" if in_historic_center_or_borgo:
+        "da eseguire su immobili siti all'interno di centri storici e borghi caratteristici, la percentuale del contributo dovuto e' pari al 100 per cento del valore del danno puntuale cagionato dall'evento sismico, come documentato a norma dell'articolo 12"
+        return punctual_damage
+    rule "A.C. 3174-bis, art. 113, c. 16 (altri casi, 50% costo convenzionale)" if not in_historic_center_or_borgo and guarantees_structural_usability and restores_external_finishes:
+        "In tutti gli altri casi il contributo e' riconosciuto nel limite del 50 per cento del costo convenzionale di cui al comma 7, a condizione che vengano garantiti l'agibilita' strutturale e il ripristino delle finiture esterne"
+        return 50% * conventional_cost
+    rule "A.C. 3174-bis, art. 113, c. 16 (condizioni non garantite)" else:
+        "mancata garanzia di agibilita' strutturale o di ripristino delle finiture esterne"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# Art. 113, cc. 17-20 — Sisma 2022 Marche / 2023 Umbria (Ancona e Umbertide)
+# ---------------------------------------------------------------------------
+
+ANCONA_UMBERTIDE_IMU_DECREE_DEADLINE = date(2027, 4, 30)
+
+
+def ancona_umbertide_imu_relief_cap(year: Int) -> Money:
+    """Art. 113, c. 17: extends L. 213/2023 c. 560-bis IMU exemption to 2027 within €300,000 cap."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 17 (2027, €300.000)" if year == 2027:
+        "L'esenzione di cui al comma 560-bis dell'articolo 1 della legge 30 dicembre 2023, n. 213 [...] si applica anche per l'anno 2027 nel limite complessivo di 300.000 euro"
+        return €300_000
+    rule "A.C. 3174-bis, art. 113, c. 17 (post-2027)" else:
+        "esenzione IMU prorogata per l'anno 2027"
+        return €0
+
+
+def ancona_umbertide_c592_594_active(year: Int) -> Bool:
+    """Art. 113, c. 18: extends L. 199/2025 cc. 592-594 to 2027, 2028, and 2029."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 18 (2027-2029)" if 2027 <= year <= 2029:
+        "Le disposizioni di cui ai commi da 592 a 594 dell'articolo 1 della legge 30 dicembre 2025, n. 199, si applicano anche negli anni 2027, 2028 e 2029"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 18 (post-2029)" else:
+        "applicazione estesa agli anni 2027, 2028 e 2029"
+        return False
+
+
+def ancona_umbertide_overall_cap(year: Int) -> Money:
+    """Art. 113, c. 19: combined cap for cc. 17 & 18 from DM 9 Mar 2026 (€2.5M in 2027,
+    €2.2M/year in 2028-2029; difference €300k matches c. 17 IMU cap).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 19 (2027)" if year == 2027:
+        "nel limite di 2,5 milioni di euro per l'anno 2027"
+        return €2_500_000
+    rule "A.C. 3174-bis, art. 113, c. 19 (2028-2029)" if 2028 <= year <= 2029:
+        "e di 2,2 milioni di euro per ciascuno degli anni 2028 e 2029"
+        return €2_200_000
+    rule "A.C. 3174-bis, art. 113, c. 19 (post-2029)" else:
+        "risorse DM 9 marzo 2026 relative agli anni 2027-2029"
+        return €0
+
+
+def ancona_umbertide_public_reallocation_allowed(
+    remaining_private_reconstruction_needs: Money,
+) -> Bool:
+    """Art. 113, c. 20 amending L. 199/2025 art. 1 c. 615: Commissioner may use funds for
+    public reconstruction in Marche (9 Nov 2022) & Umbria (9 Mar 2023) ONLY after verifying
+    the absence of remaining financial needs for private reconstruction.
+    """
+    assume remaining_private_reconstruction_needs >= €0
+    rule "A.C. 3174-bis, art. 113, c. 20 (assenza esigenze private)" if remaining_private_reconstruction_needs == €0:
+        "Il Commissario straordinario, previa verifica dell'assenza di esigenze finanziarie per la ricostruzione privata, e' autorizzato a utilizzare le somme di cui al presente comma anche per il finanziamento degli interventi di ricostruzione pubblica"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 20 (priorita' ricostruzione privata)" else:
+        "esigenze finanziarie residue per la ricostruzione privata precludono l'impiego per la ricostruzione pubblica"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 113, cc. 21-24 — Sisma 2017 e frana 2022 Ischia (D.L. 109/2018)
+# ---------------------------------------------------------------------------
+
+ISCHIA_2027_OVERALL_CAP = €14_000_000
+ISCHIA_2027_STAFF_EARMARK = €3_695_000
+ISCHIA_C23B_SECONDMENT_COST_2027 = €570_000
+
+
+def ischia_commissioner_active(d: Date) -> Bool:
+    """Art. 113, c. 21, 1st sentence: extends D.L. 109/2018 art. 17 c. 2 term to 31 Dec 2027."""
+    rule "A.C. 3174-bis, art. 113, c. 21 (proroga al 31 dicembre 2027)" if d <= date(2027, 12, 31):
+        "Il termine di cui all'articolo 17, comma 2, terzo periodo, del decreto-legge 28 settembre 2018, n. 109 [...] e' prorogato al 31 dicembre 2027"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 21 (scaduto)" else:
+        "gestione commissariale scaduta dopo il 31 dicembre 2027"
+        return False
+
+
+def ischia_2027_cap(year: Int) -> Money:
+    """Art. 113, c. 21, 2nd sentence: €14M cap for 2027 (L. 199/2025 cc. 596-599)."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 21 (€14M 2027)" if year == 2027:
+        "si provvede nei limiti di 14 milioni di euro per l'anno 2027"
+        return ISCHIA_2027_OVERALL_CAP
+    rule "A.C. 3174-bis, art. 113, c. 21 (post-2027)" else:
+        "limite previsto per l'anno 2027"
+        return €0
+
+
+def ischia_fintecna_convention_allowed(is_fintecna_or_wholly_owned_sub: Bool) -> Bool:
+    """Art. 113, c. 22 amending D.L. 109/2018 art. 18 c. 5: authorizes technical support
+    conventions with Fintecna S.p.A. or its wholly-owned subsidiaries.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 22 (Fintecna o controllata 100%)" if is_fintecna_or_wholly_owned_sub:
+        "o della societa' Fintecna s.p.a. o di societa' da questa interamente controllate, mediante la stipulazione di apposite convenzioni, per assicurare il supporto tecnico-ingegneristico e tecnico-amministrativo"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 22 (altro soggetto)" else:
+        "soggetto diverso da Fintecna s.p.a. o da societa' interamente controllata"
+        return False
+
+
+class OriginAdminKind(Enum):
+    STATE_OR_TAX_AGENCY_OR_UNIVERSITY
+    OTHER_PUBLIC_ADMIN
+
+
+class IschiaSecondedStaff:
+    origin_kind: OriginAdminKind
+    fundamental_salary: Money
+    origin_admin_allowance: Money
+    pcm_admin_allowance: Money
+    other_accessory_pay: Money
+    assume fundamental_salary >= €0
+    assume origin_admin_allowance >= €0
+    assume pcm_admin_allowance >= €0
+    assume other_accessory_pay >= €0
+
+
+def ischia_secondment_commissioner_charge(s: IschiaSecondedStaff) -> Money:
+    """Art. 113, c. 23, lett. b) rewriting D.L. 109/2018 art. 31 c. 3:
+    1) State admins (incl. tax agencies, autonomous State admins, universities) bear fundamental
+       pay + origin admin allowance; Commissioner reimburses only max(€0, PCM - origin allowance)
+       plus all other accessory pay (n. 3).
+    2) Non-State public admins: Commissioner bears 100% of fundamental pay + admin allowance +
+       all other accessory pay (nn. 2-3).
+    """
+    allowance_diff = max(s.pcm_admin_allowance - s.origin_admin_allowance, €0)
+    rule "A.C. 3174-bis, art. 113, c. 23, lett. b), nn. 1 e 3 (statali/agenzie/universita')" if s.origin_kind == OriginAdminKind.STATE_OR_TAX_AGENCY_OR_UNIVERSITY:
+        "le amministrazioni statali di provenienza, ivi comprese le Agenzie fiscali, le amministrazioni statali ad ordinamento autonomo e le universita', provvedono, con oneri a proprio carico esclusivo, al pagamento del trattamento economico fondamentale, nonche' dell'indennita' di amministrazione; qualora l'indennita' di amministrazione risulti inferiore a quella prevista per il personale della Presidenza del Consiglio dei ministri, il Commissario straordinario provvede al rimborso delle sole somme eccedenti [...] ogni altro emolumento accessorio e' corrisposto con oneri a carico esclusivo del Commissario"
+        return allowance_diff + s.other_accessory_pay
+    rule "A.C. 3174-bis, art. 113, c. 23, lett. b), nn. 2 e 3 (altre PA)" if s.origin_kind == OriginAdminKind.OTHER_PUBLIC_ADMIN:
+        "per le amministrazioni pubbliche diverse da quelle di cui al numero 1), il trattamento economico fondamentale e l'indennita' di amministrazione sono a carico esclusivo del Commissario straordinario [...] ogni altro emolumento accessorio e' corrisposto con oneri a carico esclusivo del Commissario"
+        return s.fundamental_salary + s.origin_admin_allowance + s.other_accessory_pay
+
+
+def ischia_secondment_origin_admin_charge(s: IschiaSecondedStaff) -> Money:
+    """Share of seconded staff remuneration borne by the sending administration under Art. 113 c. 23 lett. b)."""
+    rule "A.C. 3174-bis, art. 113, c. 23, lett. b), n. 1 (a carico statale)" if s.origin_kind == OriginAdminKind.STATE_OR_TAX_AGENCY_OR_UNIVERSITY:
+        "provvedono, con oneri a proprio carico esclusivo, al pagamento del trattamento economico fondamentale, nonche' dell'indennita' di amministrazione"
+        return s.fundamental_salary + s.origin_admin_allowance
+    rule "A.C. 3174-bis, art. 113, c. 23, lett. b), n. 2 (altre PA rimborsate)" if s.origin_kind == OriginAdminKind.OTHER_PUBLIC_ADMIN:
+        "oneri a carico esclusivo del Commissario straordinario"
+        return €0
+
+
+def ischia_secondment_requires_origin_consent() -> Bool:
+    """Art. 113, c. 23, lett. c) inserting art. 31 c. 3-bis: authentic interpretation clarifying
+    that prior consent of the sending administration is NOT required.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 23, lett. c) (interpretazione autentica)":
+        "Le disposizioni di cui al comma 3, primo periodo, si interpretano nel senso che per il collocamento fuori ruolo o in posizione di comando, distacco o altro analogo istituto [...] non e' richiesto il previo assenso dell'amministrazione di provenienza"
+        return False
+
+
+def ischia_non_general_executive_valid(
+    selected_from_c2_contingent: Bool,
+    under_dlgs165_art19_c6: Bool,
+) -> Bool:
+    """Art. 113, c. 23, lett. a): non-general executive chosen by Commissioner under art. 19 c. 6
+    D.Lgs. 165/2001 from within the c. 2 contingent.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 23, lett. a) (dirigente art. 19 c. 6)" if selected_from_c2_contingent and under_dlgs165_art19_c6:
+        "L'unita' di personale dirigenziale di livello non generale di cui al secondo periodo e' scelta dal Commissario ai sensi dell'articolo 19, comma 6, del decreto legislativo 30 marzo 2001, n. 165, tra il personale di cui allo stesso secondo periodo"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 23, lett. a) (non conforme)" else:
+        "nomina dirigenziale non conforme all'articolo 31, comma 2"
+        return False
+
+
+def ischia_c24_remaining_staff_earmark_2027() -> Money:
+    """Art. 113, c. 24: €570,000 cost of c. 23 lett. b) is absorbed inside c. 21's €3,695,000 staff earmark."""
+    return ISCHIA_2027_STAFF_EARMARK - ISCHIA_C23B_SECONDMENT_COST_2027
+
+
+# ---------------------------------------------------------------------------
+# Art. 113, cc. 25-29 — Sisma 2018 Etnea/Molise, Alluvioni 2023/2024, Micro-borghi & Chiese 2009
+# ---------------------------------------------------------------------------
+
+class Sisma2018Area(Enum):
+    AREA_ETNEA
+    MOLISE
+
+
+def sisma2018_cap(year: Int, area: Sisma2018Area) -> Money:
+    """Art. 113, c. 25: 2027 caps for Sisma 2018 Area Etnea (€3,857,000) and Molise (€1,000,000)
+    = €4,857,000 total (L. 199/2025 cc. 600, 603).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 25 (Area etnea 2027)" if year == 2027 and area == Sisma2018Area.AREA_ETNEA:
+        "di cui euro 3.857.000 a valere sulle risorse di parte corrente gia' assegnate alla voce «sisma 2018 area etnea»"
+        return €3_857_000
+    rule "A.C. 3174-bis, art. 113, c. 25 (Molise 2027)" if year == 2027 and area == Sisma2018Area.MOLISE:
+        "e 1 milione di euro a valere sulle risorse di parte corrente gia' assegnate alla voce «sisma 2018 Molise»"
+        return €1_000_000
+    rule "A.C. 3174-bis, art. 113, c. 25 (post-2027)" else:
+        "limiti relativi all'anno 2027"
+        return €0
+
+
+def sisma2018_staff_earmark(year: Int, area: Sisma2018Area) -> Money:
+    """Art. 113, c. 25, 2nd & 3rd sentences: staff sub-earmarks (€2,686,775 Etnea; €275,137 Molise)."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 25 (personale Etnea 2027)" if year == 2027 and area == Sisma2018Area.AREA_ETNEA:
+        "un importo pari a euro 2.686.775 per l'anno 2027 per le spese di personale di cui al citato comma 600, lettere a) e b)"
+        return €2_686_775
+    rule "A.C. 3174-bis, art. 113, c. 25 (personale Molise 2027)" if year == 2027 and area == Sisma2018Area.MOLISE:
+        "un importo pari a euro 275.137 per l'anno 2027 per le spese di personale di cui al medesimo comma 600, lettera c)"
+        return €275_137
+    rule "A.C. 3174-bis, art. 113, c. 25 (personale post-2027)" else:
+        "quote personale limitate al 2027"
+        return €0
+
+
+def sisma2018_fixed_term_derogation_active(d: Date) -> Bool:
+    """Art. 113, c. 26: extension/renewal of D.L. 32/2019 art. 14-bis c. 1 fixed-term contracts
+    limited to FY 2027 (through 31 Dec 2027) in derogation of D.Lgs. 165/2001 & D.Lgs. 81/2015.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 26 (2027)" if date(2027, 1, 1) <= d <= date(2027, 12, 31):
+        "La proroga o il rinnovo fino al 31 dicembre 2027 dei contratti di lavoro del personale di cui all'articolo 14-bis, comma 1, del decreto-legge 18 aprile 2019, n. 32 [...] sono effettuati, limitatamente all'anno 2027, in deroga ai limiti temporali"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 26 (fuori 2027)" else:
+        "deroga limitata all'anno 2027"
+        return False
+
+
+def alluvioni_2023_2024_fund(year: Int) -> Money:
+    """Art. 113, c. 27: funding for May 2023 (ER, Marche, Toscana) and Sept-Oct 2024 (ER) floods."""
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 113, c. 27 (2027)" if year == 2027:
+        "e' autorizzata la spesa di 12,792 milioni di euro per l'anno 2027"
+        return €12_792_000
+    rule "A.C. 3174-bis, art. 113, c. 27 (2028)" if year == 2028:
+        "e di 4,317 milioni di euro per l'anno 2028"
+        return €4_317_000
+    rule "A.C. 3174-bis, art. 113, c. 27 (post-2028)" else:
+        "autorizzazione riferita agli anni 2027 e 2028"
+        return €0
+
+
+SISMA2009_MICRO_HISTORIC_MAX_FUND = €20_000_000
+SISMA2009_MICRO_MAX_POP_EXCL = 150
+SISMA2009_MICRO_MAX_AREA_SQM_EXCL = 30_000
+SISMA2009_MICRO_MAX_AMBITS_EXCL = 3
+
+
+class Sisma2009MicroHistoricRequest:
+    in_2009_crater_decrees_3_and_11: Bool
+    usrc_soprintendenza_agreement: Bool
+    motivated_municipal_request: Bool
+    unaltered_historic_fabric_and_techniques: Bool
+    population: Int
+    plan_area_sqm: Int
+    plan_ambits_count: Int
+    assume population >= 0
+    assume plan_area_sqm >= 0
+    assume plan_ambits_count >= 0
+
+
+def sisma2009_micro_historic_uplift_eligible(r: Sisma2009MicroHistoricRequest) -> Bool:
+    """Art. 113, c. 28: USRC restoration-like uplift (<= €20M within existing funds) strictly
+    limited to 2009 crater municipalities with unaltered historic fabric, population < 150,
+    reconstruction plan area < 30,000 sqm, and < 3 total plan ambits.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 28 (ammissibile maggiorazione restauro)" if (
+        r.in_2009_crater_decrees_3_and_11
+        and r.usrc_soprintendenza_agreement
+        and r.motivated_municipal_request
+        and r.unaltered_historic_fabric_and_techniques
+        and r.population < SISMA2009_MICRO_MAX_POP_EXCL
+        and r.plan_area_sqm < SISMA2009_MICRO_MAX_AREA_SQM_EXCL
+        and r.plan_ambits_count < SISMA2009_MICRO_MAX_AMBITS_EXCL
+    ):
+        "dei soli territori comunali che abbiano mantenuto prevalentemente inalterate nel tempo le peculiarita' del proprio tessuto storico architettonico e le tecniche costruttive originarie, che presentino una popolazione inferiore a 150 abitanti, con superficie del piano di ricostruzione inferiore a 30.000 metri quadri e con numero totale di ambiti del piano di ricostruzione inferiore a tre"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 28 (non ammissibile)" else:
+        "requisiti territoriali, demografici (<150), di superficie (<30.000 mq), di ambiti (<3) o procedimentali non soddisfatti"
+        return False
+
+
+class ChurchImplementingAuthority(Enum):
+    TERRITORIAL_MUNICIPALITY
+    ORDINARY_REGIME_ABOVE_THRESHOLD_OR_OUTSIDE
+
+
+class ChurchDelegationTarget(Enum):
+    PROVVEDITORATO_INTERREGIONALE_OOPP
+    UFFICIO_SPECIALE_RICOSTRUZIONE
+    OTHER_MUNICIPALITY
+    PRIVATE_OR_OTHER_BODY
+
+
+class EcclesiasticalBuilding2009:
+    damaged_by_2009_earthquake: Bool
+    owned_by_recognized_ecclesiastical_entity: Bool
+    used_for_art16a_worship: Bool
+    already_funded: Bool
+    works_amount: Money
+    eu_works_threshold: Money
+    assume works_amount >= €0
+    assume eu_works_threshold > €0
+
+
+def sisma2009_church_implementing_authority(
+    b: EcclesiasticalBuilding2009,
+) -> ChurchImplementingAuthority:
+    """Art. 113, c. 29 amending D.L. 78/2015 art. 11 c. 11-bis: for unfunded 2009-damaged
+    churches owned by civilly recognized ecclesiastical entities and used for worship, the
+    municipality is the implementing body when works <= EU public-works threshold (art. 14 D.Lgs. 36/2023).
+    """
+    rule "A.C. 3174-bis, art. 113, c. 29 (Comune soggetto attuatore)" if (
+        b.damaged_by_2009_earthquake
+        and b.owned_by_recognized_ecclesiastical_entity
+        and b.used_for_art16a_worship
+        and not b.already_funded
+        and b.works_amount <= b.eu_works_threshold
+    ):
+        "per i lavori di importo non superiore alla soglia di rilevanza europea di cui all'articolo 14 del codice dei contratti pubblici [...] sono individuati nei comuni territorialmente competenti"
+        return ChurchImplementingAuthority.TERRITORIAL_MUNICIPALITY
+    rule "A.C. 3174-bis, art. 113, c. 29 (fuori ambito o sopra soglia UE)" else:
+        "immobile gia' finanziato, non di culto o lavori superiori alla soglia di rilevanza europea"
+        return ChurchImplementingAuthority.ORDINARY_REGIME_ABOVE_THRESHOLD_OR_OUTSIDE
+
+
+def sisma2009_church_delegation_permitted(target: ChurchDelegationTarget) -> Bool:
+    """Art. 113, c. 29: municipalities may delegate qualified contracting-authority functions
+    only to Provveditorato interregionale OOPP, USRs, or other municipalities.
+    """
+    rule "A.C. 3174-bis, art. 113, c. 29 (delega ammessa)" if target in [
+        ChurchDelegationTarget.PROVVEDITORATO_INTERREGIONALE_OOPP,
+        ChurchDelegationTarget.UFFICIO_SPECIALE_RICOSTRUZIONE,
+        ChurchDelegationTarget.OTHER_MUNICIPALITY,
+    ]:
+        "possono delegare le funzioni di stazione appaltante qualificata ai competenti uffici periferici del Provveditorato interregionale per le opere pubbliche, agli Uffici speciali per la ricostruzione e ad altri comuni"
+        return True
+    rule "A.C. 3174-bis, art. 113, c. 29 (delega esclusa)" else:
+        "soggetto non ricompreso tra i delegatari autorizzati"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 114 — Piattaforma GEDISI (Dipartimento Casa Italia / Fintecna S.p.A.)
+# ---------------------------------------------------------------------------
+
+def gedisi_platform_cap(year: Int) -> Money:
+    """Art. 114, c. 1: annual cap for Casa Italia / Fintecna GEDISI platform conventions
+    (€1.8M in 2027, €1.6M in 2028, €650k in 2029; total €4.05M from DM 9 Mar 2026).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 114, c. 1 (2027)" if year == 2027:
+        "nel limite di 1.800.000 euro per l'anno 2027"
+        return €1_800_000
+    rule "A.C. 3174-bis, art. 114, c. 1 (2028)" if year == 2028:
+        "di 1.600.000 euro per l'anno 2028"
+        return €1_600_000
+    rule "A.C. 3174-bis, art. 114, c. 1 (2029)" if year == 2029:
+        "e di 650.000 euro per l'anno 2029"
+        return €650_000
+    rule "A.C. 3174-bis, art. 114, c. 1 (post-2029)" else:
+        "limiti previsti per il triennio 2027-2029"
+        return €0
+
+
+def gedisi_convention_authorized(
+    year: Int,
+    counterparty_is_fintecna: Bool,
+    respects_cad_art69_reuse: Bool,
+    annual_cost: Money,
+) -> Bool:
+    """Art. 114, c. 1: Casa Italia may contract with Fintecna respecting CAD art. 69 reuse
+    and annual spending limits.
+    """
+    assume year >= 2027
+    assume annual_cost >= €0
+    rule "A.C. 3174-bis, art. 114, c. 1 (convenzione GEDISI ammessa)" if (
+        counterparty_is_fintecna
+        and respects_cad_art69_reuse
+        and €0 < annual_cost <= gedisi_platform_cap(year)
+    ):
+        "nel rispetto di quanto previsto dall'articolo 69 del codice dell'amministrazione digitale [...] il Dipartimento Casa Italia [...] nei limiti delle risorse di cui al presente comma, puo' stipulare una o piu' convenzioni con la Societa' Fintecna s.p.a., per l'adeguamento alle proprie esigenze istituzionali della piattaforma «GEDISI»"
+        return True
+    rule "A.C. 3174-bis, art. 114, c. 1 (non ammessa)" else:
+        "controparte diversa da Fintecna, violazione art. 69 CAD o superamento del limite annuo"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 115 — Stralcio (Modifiche alla L. 18 marzo 2025, n. 40 -> A.C. 3174-quinquies)
+# ---------------------------------------------------------------------------
+
+class Art115StralcioStatus(Enum):
+    ACTIVE_IN_AC3174BIS
+    STRALCIATO_INTO_SEPARATE_BILL
+
+
+class Art115StralcioDisposition:
+    article: Int
+    status: Art115StralcioStatus
+    stralcio_date: Date
+    target_bill: Text
+    has_normative_effect_in_ac3174bis: Bool
+
+
+ART115_STRALCIO_COMMUNICATION_DATE = date(2026, 11, 4)
+
+
+def art115_stralcio_disposition(d: Date) -> Art115StralcioDisposition:
+    """Art. 115 of original DDL C. 3174 was stralciato on 4 November 2026 into A.C. 3174-quinquies."""
+    assume d >= date(2026, 10, 30)
+    rule "A.C. 3174-bis, art. 115 (stralciato -> A.C. 3174-quinquies)" if d >= ART115_STRALCIO_COMMUNICATION_DATE:
+        "Art. 115. (Modifiche alla legge 18 marzo 2025, n. 40) — stralciato con comunicazione all'Assemblea del 4 novembre 2026 e confluito nell'A.C. 3174-quinquies"
+        return Art115StralcioDisposition(
+            article=115,
+            status=Art115StralcioStatus.STRALCIATO_INTO_SEPARATE_BILL,
+            stralcio_date=ART115_STRALCIO_COMMUNICATION_DATE,
+            target_bill="A.C. 3174-quinquies",
+            has_normative_effect_in_ac3174bis=False,
+        )
+    rule "DDL C. 3174, art. 115 (pre-stralcio 30 ott - 3 nov 2026)" else:
+        "Art. 115 originariamente presentato nel DDL C. 3174 il 30 ottobre 2026 prima dello stralcio del 4 novembre 2026"
+        return Art115StralcioDisposition(
+            article=115,
+            status=Art115StralcioStatus.ACTIVE_IN_AC3174BIS,
+            stralcio_date=ART115_STRALCIO_COMMUNICATION_DATE,
+            target_bill="A.C. 3174",
+            has_normative_effect_in_ac3174bis=False,
+        )
+
+
+def art115_effective_in_ac3174bis() -> Bool:
+    """Art. 115 has zero operative text inside A.C. 3174-bis after the 4 Nov 2026 stralcio."""
+    return art115_stralcio_disposition(date(2027, 1, 1)).has_normative_effect_in_ac3174bis
+
+
+# ---------------------------------------------------------------------------
+# Art. 116 — Fondo mitigazione vulnerabilita' sismica edifici pubblici (L. 213/2023, art. 1, c. 400)
+# ---------------------------------------------------------------------------
+
+ART116_DECREE_UPDATE_DEADLINE = date(2027, 3, 31)
+
+
+def seismic_mitigation_fund_prior_law(year: Int) -> Money:
+    """Enacted L. 213/2023 art. 1 c. 400 baseline: €45M (2024) + €60M/yr (2025-2028) = €285M."""
+    assume year >= 2024
+    rule "L. 213/2023, art. 1, c. 400 (2024)" if year == 2024:
+        "dotazione pari a 45 milioni di euro per l'anno 2024"
+        return €45_000_000
+    rule "L. 213/2023, art. 1, c. 400 (2025-2028 previgente)" if 2025 <= year <= 2028:
+        "e a 60 milioni di euro per ciascuno degli anni 2025, 2026, 2027 e 2028"
+        return €60_000_000
+    rule "L. 213/2023, art. 1, c. 400 (post-2028 previgente)" else:
+        "nessuna dotazione oltre il 2028 nel testo previgente"
+        return €0
+
+
+def seismic_mitigation_fund_amended(year: Int) -> Money:
+    """Art. 116, c. 1 amending L. 213/2023 art. 1 c. 400: reprofiles €60M/yr (2027-2028) into
+    €30M/yr across 2027-2030 (exact budget-neutral total of €285M over 2024-2030).
+    """
+    assume year >= 2024
+    rule "L. 213/2023, art. 1, c. 400 (2024 confermato)" if year == 2024:
+        "dotazione pari a 45 milioni di euro per l'anno 2024"
+        return €45_000_000
+    rule "A.C. 3174-bis, art. 116, c. 1 (2025-2026, €60M)" if 2025 <= year <= 2026:
+        "a 60 milioni di euro per ciascuno degli anni 2025 e 2026"
+        return €60_000_000
+    rule "A.C. 3174-bis, art. 116, c. 1 (2027-2030, €30M)" if 2027 <= year <= 2030:
+        "e a 30 milioni di euro per ciascuno degli anni 2027, 2028, 2029 e 2030"
+        return €30_000_000
+    rule "A.C. 3174-bis, art. 116, c. 1 (post-2030)" else:
+        "nessuna dotazione oltre il 2030"
+        return €0
+
+
+# ---------------------------------------------------------------------------
+# Art. 117 — Struttura per la prevenzione antimafia (D.L. 189/2016 art. 30; D.L. 144/2026 art. 18 c. 9-bis)
+# ---------------------------------------------------------------------------
+
+def antimafia_structure_operating_fund(year: Int) -> Money:
+    """Art. 117, c. 1 adding D.L. 144/2026 art. 18 c. 9-bis: €572,212 for 2027 for the
+    Struttura di missione per la prevenzione antimafia (D.L. 189/2016 art. 30).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 117, c. 1 (2027, €572.212)" if year == 2027:
+        "Al fine di assicurare il funzionamento della Struttura di missione per la prevenzione antimafia, di cui all'articolo 30 del decreto-legge 17 ottobre 2016, n. 189 [...] e' autorizzata la spesa di euro 572.212 per l'anno 2027"
+        return €572_212
+    rule "A.C. 3174-bis, art. 117, c. 1 (post-2027)" else:
+        "autorizzazione di spesa limitata all'anno 2027"
+        return €0
+
+
+def antimafia_crater_screening_operational(
+    year: Int,
+    in_crater_municipality: Bool,
+    contract_value: Money,
+) -> Bool:
+    """Combines enacted D.L. 189/2016 art. 30 zero-threshold Anagrafe obligation (unchanged)
+    with Art. 117's 2027 operating authorization for the Struttura di missione.
+    """
+    assume year >= 2027
+    assume contract_value >= €0
+    rule "A.C. 3174-bis, art. 117 / D.L. 189/2016 art. 30 (vigente e finanziata 2027)" if antimafia_structure_operating_fund(year) > €0 and seismic_antimafia_registry_required(in_crater_municipality, contract_value):
+        "funzionamento della Struttura di missione per la prevenzione antimafia di cui all'articolo 30 del decreto-legge 17 ottobre 2016, n. 189"
+        return True
+    rule "A.C. 3174-bis, art. 117 (fuori ambito o non finanziata)" else:
+        "contratto fuori cratere/valore zero o esercizio privo dello stanziamento 2027"
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Art. 118 — Fondo per le emergenze nazionali (D.Lgs. 1/2018, art. 44)
+# ---------------------------------------------------------------------------
+
+def fen_prior_residuals_cap(year: Int) -> Money:
+    """Art. 118, c. 1: annual ceiling on using prior-year FEN residuals in PCM autonomous
+    budget in addition to annual competence appropriations (€50M / €100M / €150M for 2027-2029).
+    """
+    assume year >= 2027
+    rule "A.C. 3174-bis, art. 118, c. 1 (2027, €50M)" if year == 2027:
+        "nel limite massimo di 50 milioni di euro per l'anno 2027"
+        return €50_000_000
+    rule "A.C. 3174-bis, art. 118, c. 1 (2028, €100M)" if year == 2028:
+        "di 100 milioni di euro per l'anno 2028"
+        return €100_000_000
+    rule "A.C. 3174-bis, art. 118, c. 1 (2029, €150M)" if year == 2029:
+        "e di 150 milioni di euro per l'anno 2029, in aggiunta agli stanziamenti di competenza previsti per i medesimi anni"
+        return €150_000_000
+    rule "A.C. 3174-bis, art. 118, c. 1 (post-2029)" else:
+        "limite residui FEN previsto per il triennio 2027-2029"
+        return €0
+
+
+def fen_usable_spending_capacity(
+    year: Int,
+    competence_appropriation: Money,
+    prior_year_residuals: Money,
+) -> Money:
+    """Art. 118, c. 1: total usable FEN spending = competence appropriation + capped residuals."""
+    assume year >= 2027
+    assume competence_appropriation >= €0
+    assume prior_year_residuals >= €0
+    return competence_appropriation + min(prior_year_residuals, fen_prior_residuals_cap(year))
+
+
+# ---------------------------------------------------------------------------
+# Module-level financial assertions & Z3 properties
+# ---------------------------------------------------------------------------
+
+# Art. 113 c. 1: L'Aquila + crater = exact €3,003,900
+assert (
+    sisma2009_dl148_c38_grant(2027, Sisma2009C1Recipient.COMUNE_LAQUILA)
+    + sisma2009_dl148_c38_grant(2027, Sisma2009C1Recipient.COMUNI_CRATERE)
+    == €3_003_900
+), "Art. 113 c. 1: €1,791,800 + €1,212,100 == €3,003,900"
+
+# Art. 113 c. 6: Sisma 2016 Centro Italia 2027-2029 total & staff sub-earmarks
+assert (
+    sisma2016_centro_italia_cap(2027)
+    + sisma2016_centro_italia_cap(2028)
+    + sisma2016_centro_italia_cap(2029)
+    == €255_340_000
+), "Art. 113 c. 6: 2027-2029 Sisma 2016 total is €255.34M"
+
+# Art. 113 c. 15: PNC support 0.9M + 2.5M = €3.4M
+assert (
+    pnc_2009_2016_support_cap(2027, PncSupportPart.ART13TER_C1)
+    + pnc_2009_2016_support_cap(2027, PncSupportPart.ART13TER_C2)
+    == €3_400_000
+), "Art. 113 c. 15: €0.9M + €2.5M == €3.4M"
+
+# Art. 113 cc. 17 & 19: Ancona/Umbertide 2027-2029 total & exact €300k 2027 IMU delta
+assert ancona_umbertide_overall_cap(2027) - ancona_umbertide_overall_cap(2028) == ancona_umbertide_imu_relief_cap(2027), "Art. 113 cc. 17 & 19: €2.5M - €2.2M == €300k IMU cap"
+assert (
+    ancona_umbertide_overall_cap(2027)
+    + ancona_umbertide_overall_cap(2028)
+    + ancona_umbertide_overall_cap(2029)
+    == €6_900_000
+), "Art. 113 c. 19: 2027-2029 Ancona/Umbertide total is €6.9M"
+
+# Art. 113 cc. 21 & 24: Ischia staff earmark absorbs €570k c. 23b cost
+assert ischia_c24_remaining_staff_earmark_2027() == €3_125_000
+assert ISCHIA_C23B_SECONDMENT_COST_2027 <= ISCHIA_2027_STAFF_EARMARK <= ISCHIA_2027_OVERALL_CAP
+
+# Art. 113 c. 25: Sisma 2018 Area Etnea + Molise = exact €4,857,000
+assert (
+    sisma2018_cap(2027, Sisma2018Area.AREA_ETNEA)
+    + sisma2018_cap(2027, Sisma2018Area.MOLISE)
+    == €4_857_000
+), "Art. 113 c. 25: €3,857,000 + €1,000,000 == €4,857,000"
+assert (
+    sisma2018_staff_earmark(2027, Sisma2018Area.AREA_ETNEA)
+    <= sisma2018_cap(2027, Sisma2018Area.AREA_ETNEA)
+)
+assert (
+    sisma2018_staff_earmark(2027, Sisma2018Area.MOLISE)
+    <= sisma2018_cap(2027, Sisma2018Area.MOLISE)
+)
+
+# Art. 113 c. 27: Alluvioni 2027-2028 total
+assert alluvioni_2023_2024_fund(2027) + alluvioni_2023_2024_fund(2028) == €17_109_000
+
+# Art. 114: GEDISI 2027-2029 total
+assert gedisi_platform_cap(2027) + gedisi_platform_cap(2028) + gedisi_platform_cap(2029) == €4_050_000
+
+# Art. 115: stralciato into A.C. 3174-quinquies
+assert not art115_effective_in_ac3174bis(), "Art. 115 stralciato into A.C. 3174-quinquies has no effect in A.C. 3174-bis"
+
+# Art. 116: exact budget-neutral reprofiling across 2024-2030 (€285M == €285M)
+assert (
+    seismic_mitigation_fund_prior_law(2024)
+    + seismic_mitigation_fund_prior_law(2025)
+    + seismic_mitigation_fund_prior_law(2026)
+    + seismic_mitigation_fund_prior_law(2027)
+    + seismic_mitigation_fund_prior_law(2028)
+    + seismic_mitigation_fund_prior_law(2029)
+    + seismic_mitigation_fund_prior_law(2030)
+    == €285_000_000
+), "Prior L. 213/2023 c. 400 total (2024-2030) is €285M"
+assert (
+    seismic_mitigation_fund_amended(2024)
+    + seismic_mitigation_fund_amended(2025)
+    + seismic_mitigation_fund_amended(2026)
+    + seismic_mitigation_fund_amended(2027)
+    + seismic_mitigation_fund_amended(2028)
+    + seismic_mitigation_fund_amended(2029)
+    + seismic_mitigation_fund_amended(2030)
+    == €285_000_000
+), "Amended Art. 116 total (2024-2030) is unchanged at €285M"
+
+# Art. 118: FEN residuals 2027-2029 total
+assert fen_prior_residuals_cap(2027) + fen_prior_residuals_cap(2028) + fen_prior_residuals_cap(2029) == €300_000_000
+
+
+test art113_c8_cdp_deferral_linear_2018_to_2027_and_zero_from_2028(y: Int):
+    """After Art. 113 c. 8, every CDP installment from 2018 to 2027 is deferred by exactly
+    (y - 2017) years (1st..10th year), while 2028+ remains undeferred (0).
+    """
+    assume y >= 2018
+    if y <= 2027:
+        assert seismic_cdp_loan_deferral_offset_years(y) == y - 2017
+    else:
+        assert seismic_cdp_loan_deferral_offset_years(y) == 0
+
+
+@expect("check-failed", "Statutory asymmetry in Art. 113 c. 11 (amending D.L. 189/2016 art. 48 c. 16): lett. a) extends the IRPEF/IRES exclusion only through tax year 2026, while lett. b) extends the IMU/TASI exemption through 31 December 2027, leaving destroyed/unusable crater buildings IMU-exempt yet no longer IRPEF/IRES-excluded in 2027")
+test art113_c11_irpef_and_imu_exemptions_always_aligned(
+    year: Int,
+    evacuated: Bool,
+    usable: Bool,
+):
+    """Checks whether Art. 113 c. 11 keeps IRPEF/IRES exclusion and IMU exemption aligned
+    across tax years 2016-2028: FAILS at year == 2027!
+    """
+    assume 2016 <= year <= 2028
+    assert sisma2016_art48_c16_irpef_ires_excluded(year, evacuated, usable) == sisma2016_art48_c16_imu_exempt(year, evacuated, usable)
+
+
+test art113_c23b_seconded_staff_cost_conservation(s: IschiaSecondedStaff):
+    """Art. 113 c. 23 lett. b): total remuneration borne by Commissioner + sending admin equals
+    fundamental + max(origin, PCM) allowance + other accessory pay for State admins, and
+    fundamental + origin allowance + other accessory pay for non-State public admins.
+    """
+    total_borne = ischia_secondment_commissioner_charge(s) + ischia_secondment_origin_admin_charge(s)
+    if s.origin_kind == OriginAdminKind.STATE_OR_TAX_AGENCY_OR_UNIVERSITY:
+        assert total_borne == s.fundamental_salary + max(s.origin_admin_allowance, s.pcm_admin_allowance) + s.other_accessory_pay
+    else:
+        assert total_borne == s.fundamental_salary + s.origin_admin_allowance + s.other_accessory_pay
+
+
+test art113_c28_micro_historic_strict_upper_bounds(r: Sisma2009MicroHistoricRequest):
+    """Art. 113 c. 28 strictly excludes any municipality at or above 150 inhabitants,
+    30,000 sqm plan area, or 3 plan ambits.
+    """
+    if r.population >= 150 or r.plan_area_sqm >= 30_000 or r.plan_ambits_count >= 3:
+        assert not sisma2009_micro_historic_uplift_eligible(r)
+
+
+test art117_antimafia_zero_threshold_preserved_in_2027(v: Money):
+    """Art. 117 funds the Struttura in 2027 while preserving D.L. 189/2016 art. 30's zero-threshold rule."""
+    assume v > €0
+    assert antimafia_crater_screening_operational(2027, True, v)
+    assert not antimafia_crater_screening_operational(2027, False, v)
+
+
+test art118_fen_capacity_respects_annual_residual_cap(
+    year: Int,
+    comp: Money,
+    res: Money,
+):
+    """Art. 118: usable FEN capacity never exceeds competence appropriation + statutory residual cap."""
+    assume year >= 2027
+    assume comp >= €0
+    assume res >= €0
+    cap = fen_usable_spending_capacity(year, comp, res)
+    assert comp <= cap <= comp + fen_prior_residuals_cap(year)
+    assert cap <= comp + res

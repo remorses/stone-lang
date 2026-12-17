@@ -1,0 +1,72 @@
+"""Draft-pack overlay of `std.law.it.l232_2016.ape_sociale` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.l232_2016.ape_sociale import (
+    ApeApplicant,
+    ape_required_contribution_years,
+)
+
+def ape_expiry_date() -> Date:
+    """Statutory expiration date of experimental APE sociale under L. 199/2025 art. 1 c. 162."""
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "l199_2025.1.162.expiry":
+        "Le disposizioni di cui ai commi da 179 a 186 dell'articolo 1 della legge 11 dicembre 2016, n. 232, si applicano fino al 31 dicembre 2026"
+        return date(2026, 12, 31)
+
+
+def ape_min_age_months(claim_date: Date) -> Int:
+    """Minimum age in total months (63y 0m = 756 through 2023; 63y 5m = 761 from 2024 through 2026)."""
+    rule "l232_2016.1.179.age_pre2024" if claim_date <= date(2023, 12, 31):
+        "al compimento del requisito anagrafico dei 63 anni"
+        return 756
+    rule "l199_2025.1.162.age" if claim_date > date(2023, 12, 31):
+        "si applicano fino al 31 dicembre 2026 per i soggetti che si trovano in una delle condizioni di cui alle lettere da a) a d) del medesimo comma 179 al compimento dell'eta' di 63 anni e 5 mesi"
+        return 761
+
+
+def ape_income_compatible(a: ApeApplicant) -> Bool:
+    """Work-income compatibility under L. 232/2016 c. 183 (pre-2024) and L. 199/2025 c. 163 (2024-2026)."""
+    rule "l232_2016.1.183.pre2024" if a.claim_date <= date(2023, 12, 31):
+        "L'indennita' e' compatibile con la percezione dei redditi da lavoro dipendente o parasubordinato nel limite di 8.000 euro annui e dei redditi derivanti da attivita' di lavoro autonomo nel limite di 4.800 euro annui"
+        return a.employment_income <= €8_000 and (a.regular_self_employment_income + a.occasional_self_employment_income) <= €4_800
+    rule "l199_2025.1.163.strict" if a.claim_date > date(2023, 12, 31):
+        "Il beneficio di cui al comma 162 non e' cumulabile con i redditi di lavoro dipendente o autonomo, a eccezione di quelli derivanti da lavoro autonomo occasionale nel limite di 5.000 euro lordi annui"
+        return a.employment_income == €0 and a.regular_self_employment_income == €0 and a.occasional_self_employment_income <= €5_000
+
+
+def ape_eligible(a: ApeApplicant) -> Bool:
+    """Full eligibility for APE sociale under L. 232/2016 art. 1 cc. 179-183 and L. 199/2025 cc. 162-163."""
+    total_age_months = a.age_years * 12 + a.age_months
+    meets_reqs = (
+        date(2017, 5, 1) <= a.claim_date <= ape_expiry_date()
+        and total_age_months >= ape_min_age_months(a.claim_date)
+        and a.contribution_years >= ape_required_contribution_years(a)
+        and a.ceased_work
+        and not a.has_direct_pension
+        and not a.receives_unemployment_benefit
+        and ape_income_compatible(a)
+    )
+    rule "l232_2016.1.179_182.eligible" if meets_reqs:
+        "e' riconosciuta, alle condizioni di cui ai commi 185 e 186 del presente articolo, un'indennita' [...] La concessione dell'indennita' di cui al comma 179 e' subordinata alla cessazione dell'attivita' lavorativa e non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto"
+        return True
+    rule "l232_2016.1.179_182.ineligible" else:
+        "non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto [...] non e' compatibile con i trattamenti di sostegno al reddito connessi allo stato di disoccupazione involontaria"
+        return False
+
+
+def ape_monthly_amount(a: ApeApplicant) -> Money:
+    """Monthly APE sociale allowance (gross, 12 installments/year, capped at €1,500, non-revalued)."""
+    rule "l232_2016.1.181.payable" if ape_eligible(a):
+        "L'indennita' di cui al comma 179 e' erogata mensilmente su dodici mensilita' nell'anno ed e' pari all'importo della rata mensile della pensione calcolata al momento dell'accesso alla prestazione. L'importo dell'indennita' non puo' in ogni caso superare l'importo massimo mensile di 1.500 euro e non e' soggetto a rivalutazione"
+        return min(a.accrued_monthly_pension, €1_500)
+    rule "l232_2016.1.181.zero" else:
+        "non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto"
+        return €0
+
+
+def ape_annual_amount(a: ApeApplicant) -> Money:
+    """Annual gross APE sociale (12 monthly installments, no 13th month)."""
+    return 12 * ape_monthly_amount(a)

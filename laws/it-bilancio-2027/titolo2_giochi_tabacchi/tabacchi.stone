@@ -1,0 +1,626 @@
+"""A.C. 3174-bis (Legge di bilancio 2027), Titolo II, Capo IV — Accise sui tabacchi
+lavorati, prodotti succedanei e riordino della distribuzione di tabacco e nicotina
+(Articoli 33–34).
+
+Official parliamentary text: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026, aggiornato al 16 dicembre 2026).
+
+Scope:
+- Art. 33:
+  - c. 1 lett. a), b), c), f): Advances the enacted 2028 tobacco, heated-tobacco, and
+    e-liquid excise/consumption-tax step-up (L. 199/2025 art. 1 c. 119) by 6 months to
+    1 July 2027 across D.Lgs. 504/1995 (TUA) arts. 39-octies cc. 3/5/6, 39-terdecies c. 3,
+    62-quater c. 1-bis, and Allegato I voce "tabacchi lavorati" (lett. b, c, d).
+  - c. 1 lett. d): Distance-sale enforcement for non-tobacco solid heated products
+    (art. 62-quater.2 c. 16 website blocking under D.L. 104/2020 art. 102; new c. 16-bis
+    administrative fines: €30,000–€150,000 manufacturer/importer, €500–€5,000
+    distributor/retailer).
+  - c. 1 lett. e): Rolling papers & filters (art. 62-quinquies): new cc. 4-bis to 4-sexies
+    (ADM deposit authorization for domestic producers/suppliers; ADM authorization for EU
+    fiscal representatives; mandatory security deposit under c. 4-quater; forfeiture vs
+    revocation under c. 4-quinquies) and new c. 6-bis distance-sale fines (€6,000–€30,000
+    manufacturer/importer, €100–€1,000 distributor/retailer).
+- Art. 34:
+  - c. 1 lett. a): E-liquids (TUA art. 62-quater): D.M. 67/1999 arts. 2 & 4 deposit
+    standards; non-cumulation of deposit authorization (c. 2) with tobacconist (c. 5) or
+    retail (c. 5-bis) authorizations; computerized fiscal accounting (c. 4); repeal of
+    c. 5-bis lett. c); ADM tariff listing (90 days, c. 5-quater/sexies) and retail price
+    setting (40 working days, c. 5-quinquies/sexies); mandatory domestic authorized deposit
+    for EU/non-EU suppliers (c. 5-octies) and exclusive retail sourcing from authorized
+    deposits (c. 5-novies); urgent precautionary suspension (c. 7); ban on tank/cartridge
+    volume-expanding components exceeding D.Lgs. 6/2016 limits (c. 7-sexies) with stock
+    transfer to retail until 1 Jun 2027 and retail sell-off until 31 Dec 2027.
+  - c. 1 lett. b)–c): Nicotine pouches (art. 62-quater.1) and solid heated non-tobacco
+    products (art. 62-quater.2): repeal of EU fiscal representative regime, mandatory
+    domestic authorized deposit, exclusive sourcing and deposit/retail non-cumulation
+    (art. 62-quater.1 cc. 13-ter..13-quinquies; art. 62-quater.2 c. 11-bis), precautionary
+    suspension, and computerized fiscal accounting.
+  - cc. 2–5: MEF decrees within 180 days setting 8 retail display/neutrality/anti-tying/
+    anti-exclusivity/age-verification criteria (e-liquids & nicotine pouches at authorized
+    retailers; solid heated products exclusively at L. 1293/1957 art. 16 tobacconists);
+    disciplinary pecuniary fines (€5–€258) and suspension/revocation for habitual
+    (abitualità: 3 same-kind breaches in 2 yrs + 1 within 6 months) or persistent
+    (persistenza: 4 fined breaches of any kind in 2 yrs) violations.
+  - c. 6: Suppression of second sentence of D.Lgs. 6/2016 art. 21 c. 11.
+  - cc. 7–8: 1-year transitional deposit adaptation (to 1 Jan 2028) and 1-year grace period
+    for operators holding both art. 62-quater c. 2 and c. 5-bis authorizations on entry into
+    force (followed by mandatory ADM suspension until compliance).
+
+Legal drafting & analytical notes surfaced by formalization:
+1. Art. 33 c. 1 lett. a) n. 1 + lett. f) n. 2 (cigarette excise crossover): advancing the
+   2028 structure to 1 July 2027 raises the fixed specific component (+€3.00/1000, from
+   €35.50 to €38.50) while *lowering* the ad valorem rate (-0.50 pp, from 48.50% to 48%).
+   Z3 proves that for premium cigarettes priced above €600/1,000 (> €12.00 per 20-pack),
+   total excise actually *decreases* on 1 July 2027 (e.g., at €700/1000: €375.00 -> €374.50).
+2. Art. 33 c. 1 lett. e) vs Art. 34 c. 1 lett. b)–c) policy asymmetry: Art. 34 abolishes
+   the EU fiscal representative for nicotine pouches and solid heated products (mandating a
+   domestic deposit), while Art. 33 simultaneously codifies a new ADM-authorized EU fiscal
+   representative for rolling papers and filters (art. 62-quinquies c. 4-ter).
+3. Art. 34 c. 7 transitional grace-period omission: the 1-year reorganization grace period
+   for dual deposit+retail holders explicitly names only art. 62-quater c. 2 + c. 5-bis
+   (e-liquids), omitting both art. 62-quater c. 2 + c. 5 (tobacconists) and art. 62-quater.1
+   cc. 3/4-bis + c. 13 (nicotine pouches, newly barred by c. 13-quater).
+4. Non-formalizable sub-delegations: ADM directorial decrees (Art. 33 c. 1 lett. e)
+   c. 4-sexies; Art. 34 c. 8) and MEF decrees (Art. 34 cc. 2–4) are modeled via their
+   statutory deadlines, minimum criteria, and sanction thresholds.
+"""
+
+from std.law.it.dlgs504_1995.tabacchi import (
+    TobaccoProduct,
+    CIGARETTE_ABSOLUTE_MIN_EXCISE,
+)
+from vigente.dlgs504_1995_tabacchi import (
+    cigarette_specific_fixed_per_1000,
+    cigarette_min_fiscal_burden_per_1000,
+    cigarillo_min_excise_per_kg,
+    fine_cut_min_excise_per_kg,
+    tobacco_base_rate,
+    cigarette_excise_per_1000,
+    heated_tobacco_equivalence_rate,
+    eliquid_equivalence_rate,
+    eliquid_deposit_and_retail_cumulative_allowed,
+    eu_fiscal_rep_allowed_for_nicotine_and_solid_heated,
+)
+
+ENTRY_INTO_FORCE_2027 = date(2027, 1, 1)
+STEP_UP_DATE_2027_H2 = date(2027, 7, 1)
+YEAR_2028_START = date(2028, 1, 1)
+
+# Art. 33 distance-sale fine bounds
+SOLID_HEATED_DIST_FINE_MFR_MIN = €30_000
+SOLID_HEATED_DIST_FINE_MFR_MAX = €150_000
+SOLID_HEATED_DIST_FINE_RET_MIN = €500
+SOLID_HEATED_DIST_FINE_RET_MAX = €5_000
+ROLLING_PAPER_DIST_FINE_MFR_MIN = €6_000
+ROLLING_PAPER_DIST_FINE_MFR_MAX = €30_000
+ROLLING_PAPER_DIST_FINE_RET_MIN = €100
+ROLLING_PAPER_DIST_FINE_RET_MAX = €1_000
+ROLLING_PAPER_STOCK_CAUZIONE_RATE = 10%
+
+# Art. 34 deadlines and bounds
+ART34_TARIFF_LISTING_DAYS = 90
+ART34_PRICE_CHANGE_WORKING_DAYS = 40
+ART34_VOLUME_EXPANDER_TRANSFER_DEADLINE = date(2027, 6, 1)
+ART34_VOLUME_EXPANDER_SELLOFF_DEADLINE = date(2027, 12, 31)
+ART34_MEF_DECREE_DAYS = 180
+ART34_DISCIPLINARY_FINE_MIN = €5
+ART34_DISCIPLINARY_FINE_MAX = €258
+ART34_TRANSITIONAL_ADAPTATION_MONTHS = 12
+ART34_HABITUAL_PRIOR_SAME_KIND_COUNT = 3
+ART34_HABITUAL_FOLLOWUP_MAX_MONTHS = 6
+ART34_PERSISTENT_FINED_COUNT = 4
+
+# Structural assertions on fine ratios (62-quinquies c. 6-bis is exactly 1/5 of 62-quater.2 c. 16-bis)
+assert 5 * ROLLING_PAPER_DIST_FINE_MFR_MIN == SOLID_HEATED_DIST_FINE_MFR_MIN
+assert 5 * ROLLING_PAPER_DIST_FINE_MFR_MAX == SOLID_HEATED_DIST_FINE_MFR_MAX
+assert 5 * ROLLING_PAPER_DIST_FINE_RET_MIN == SOLID_HEATED_DIST_FINE_RET_MIN
+assert 5 * ROLLING_PAPER_DIST_FINE_RET_MAX == SOLID_HEATED_DIST_FINE_RET_MAX
+
+
+# =============================================================================
+# ART. 33, c. 1, lett. a), b), c), f) — Advancing 2028 step-up to 1 July 2027
+# =============================================================================
+
+@amends(cigarette_specific_fixed_per_1000)
+def art33_c1_a1_cigarette_specific_2027_h2(d: Date) -> Money:
+    """Art. 33, c. 1, lett. a), n. 1: advances €38.50/1,000 cigarette specific fixed
+    component from 1 Jan 2028 to 1 Jul 2027.
+    """
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. a), n. 1 (dal 1 lug 2027)" if STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, art. 39-octies, c. 3, lett. a) (2027)":
+        "dal 1° gennaio 2027 al 30 giugno 2027, in 35,50 euro per 1.000 sigarette e, a decorrere dal 1° luglio 2027, in 38,50 euro per 1.000 sigarette"
+        return €38.50
+
+
+@amends(cigarillo_min_excise_per_kg)
+def art33_c1_a21_cigarillo_min_2027_h2(d: Date) -> Money:
+    """Art. 33, c. 1, lett. a), n. 2.1: advances €51/kg cigarillo minimum excise to 1 Jul 2027."""
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. a), n. 2.1 (dal 1 lug 2027)" if STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. b) (2027)":
+        "dal 1° gennaio 2027 al 30 giugno 2027, euro 49 il chilogrammo convenzionale e, a decorrere dal 1° luglio 2027, euro 51 il chilogrammo convenzionale"
+        return €51.00
+
+
+@amends(fine_cut_min_excise_per_kg)
+def art33_c1_a22_fine_cut_min_2027_h2(d: Date) -> Money:
+    """Art. 33, c. 1, lett. a), n. 2.2: advances €169.50/kg fine-cut minimum excise to 1 Jul 2027."""
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. a), n. 2.2 (dal 1 lug 2027)" if STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, art. 39-octies, c. 5, lett. c) (2027)":
+        "euro 165,50 il chilogrammo dal 1° gennaio 2027 al 30 giugno 2027 ed euro 169,50 il chilogrammo a decorrere dal 1° luglio 2027"
+        return €169.50
+
+
+@amends(cigarette_min_fiscal_burden_per_1000)
+def art33_c1_a3_cigarette_min_burden_2027_h2(d: Date) -> Money:
+    """Art. 33, c. 1, lett. a), n. 3: advances €227/1,000 minimum fiscal burden to 1 Jul 2027."""
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. a), n. 3 (dal 1 lug 2027)" if STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, art. 39-octies, c. 6 (2027)":
+        "dal 1° gennaio 2027 al 30 giugno 2027, in 221 euro per 1.000 sigarette e, a decorrere dal 1° luglio 2027, in 227 euro per 1.000 sigarette"
+        return €227.00
+
+
+@amends(heated_tobacco_equivalence_rate)
+def art33_c1_b_heated_tobacco_2027_h2(d: Date) -> Percent:
+    """Art. 33, c. 1, lett. b): advances 42% heated-tobacco equivalence rate to 1 Jul 2027."""
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. b) (dal 1 lug 2027)" if STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, art. 39-terdecies, c. 3 (2027)":
+        "al 41 per cento dal 1° gennaio 2027 al 30 giugno 2027 e al 42 per cento a decorrere dal 1° luglio 2027"
+        return 42%
+
+
+@amends(eliquid_equivalence_rate)
+def art33_c1_c_eliquid_2027_h2(d: Date, contains_nicotine: Bool) -> Percent:
+    """Art. 33, c. 1, lett. c): advances 22% (nicotine) and 17% (nicotine-free) e-liquid
+    consumption-tax equivalence rates to 1 Jul 2027.
+    """
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. c) (nicotina dal 1 lug 2027)" if contains_nicotine and STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (nicotina 2027)":
+        "al 20 per cento e al 15 per cento dal 1° gennaio 2027 al 30 giugno 2027 e al 22 per cento e al 17 per cento a decorrere dal 1° luglio 2027"
+        return 22%
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. c) (senza nicotina dal 1 lug 2027)" if not contains_nicotine and STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, art. 62-quater, c. 1-bis (senza nicotina 2027)":
+        "al 22 per cento e al 17 per cento a decorrere dal 1° luglio 2027"
+        return 17%
+
+
+@amends(tobacco_base_rate)
+def art33_c1_f_allegato1_2027_h2(product: TobaccoProduct, d: Date) -> Percent:
+    """Art. 33, c. 1, lett. f): advances Allegato I ad valorem base rates (cigarillos 28%,
+    cigarettes 48%, fine-cut 61.1%) from 1 Jan 2028 to 1 Jul 2027.
+    """
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. f), n. 1 (sigaretti dal 1 lug 2027)" if product == TobaccoProduct.Cigarillos and STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, All. I, lett. b) (sigaretti 2027)":
+        "dal 1° gennaio 2027 al 30 giugno 2027 e 28 per cento a decorrere dal 1° luglio 2027"
+        return 28%
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. f), n. 2 (sigarette dal 1 lug 2027)" if product == TobaccoProduct.Cigarettes and STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, All. I, lett. c) (sigarette 2027)":
+        "dal 1° gennaio 2027 al 30 giugno 2027 e 48 per cento a decorrere dal 1° luglio 2027"
+        return 48%
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. f), n. 3 (trinciato dal 1 lug 2027)" if product == TobaccoProduct.FineCut and STEP_UP_DATE_2027_H2 <= d < YEAR_2028_START, beats "D.Lgs. 504/1995, All. I, lett. d) (trinciato 2027)":
+        "dal 1° gennaio 2027 al 30 giugno 2027 e 61,1 per cento a decorrere dal 1° luglio 2027"
+        return 61.1%
+
+
+# =============================================================================
+# ART. 33, c. 1, lett. d) & e) — Distance-sale fines & art. 62-quinquies regime
+# =============================================================================
+
+class DistanceSaleProduct(Enum):
+    SolidHeatedNonTobacco62Quater2
+    RollingPapersFilters62Quinquies
+
+
+class DistanceSaleActor(Enum):
+    ManufacturerOrImporter
+    DistributorOrRetailer
+
+
+class FineRange:
+    min_fine: Money
+    max_fine: Money
+    assume €0 <= min_fine <= max_fine
+
+
+def distance_sale_admin_fine(
+    product: DistanceSaleProduct,
+    actor: DistanceSaleActor,
+    constitutes_crime: Bool,
+) -> FineRange:
+    """Art. 33, c. 1, lett. d) n. 2 (TUA art. 62-quater.2 c. 16-bis) & lett. e) n. 2
+    (TUA art. 62-quinquies c. 6-bis): administrative pecuniary fines for prohibited
+    distance sales to consumers ('Salvo che il fatto costituisca reato').
+    """
+    rule "A.C. 3174-bis, art. 33 (clausola di riserva penale)" if constitutes_crime, beats "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 2 (produttore/importatore)", "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 2 (distributore/rivenditore)", "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 2 (produttore/importatore)", "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 2 (distributore/rivenditore)":
+        "Salvo che il fatto costituisca reato"
+        return FineRange(min_fine=€0, max_fine=€0)
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 2 (produttore/importatore)" if product == DistanceSaleProduct.SolidHeatedNonTobacco62Quater2 and actor == DistanceSaleActor.ManufacturerOrImporter:
+        "al fabbricante o all'importatore che, in violazione di quanto previsto dal comma 16, vende a distanza ai consumatori i prodotti di cui al comma 1 si applica la sanzione amministrativa pecuniaria del pagamento di una somma da euro 30.000 a euro 150.000."
+        return FineRange(min_fine=SOLID_HEATED_DIST_FINE_MFR_MIN, max_fine=SOLID_HEATED_DIST_FINE_MFR_MAX)
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 2 (distributore/rivenditore)" if product == DistanceSaleProduct.SolidHeatedNonTobacco62Quater2 and actor == DistanceSaleActor.DistributorOrRetailer:
+        "al soggetto distributore o al rivenditore che vende a distanza, in violazione di quanto previsto dal comma 16, i prodotti di cui al comma 1 si applica la sanzione amministrativa pecuniaria del pagamento di una somma da euro 500 a euro 5.000"
+        return FineRange(min_fine=SOLID_HEATED_DIST_FINE_RET_MIN, max_fine=SOLID_HEATED_DIST_FINE_RET_MAX)
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 2 (produttore/importatore)" if product == DistanceSaleProduct.RollingPapersFilters62Quinquies and actor == DistanceSaleActor.ManufacturerOrImporter:
+        "al fabbricante o all'importatore che, in violazione del comma 6, vende a distanza ai consumatori i prodotti di cui al comma 1 si applica la sanzione amministrativa pecuniaria del pagamento di una somma da euro 6.000 a euro 30.000."
+        return FineRange(min_fine=ROLLING_PAPER_DIST_FINE_MFR_MIN, max_fine=ROLLING_PAPER_DIST_FINE_MFR_MAX)
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 2 (distributore/rivenditore)" if product == DistanceSaleProduct.RollingPapersFilters62Quinquies and actor == DistanceSaleActor.DistributorOrRetailer:
+        "al soggetto distributore o al rivenditore che vende a distanza, in violazione del comma 6, i prodotti di cui al comma 1 si applica la sanzione amministrativa pecuniaria del pagamento di una somma da euro 100 a euro 1.000"
+        return FineRange(min_fine=ROLLING_PAPER_DIST_FINE_RET_MIN, max_fine=ROLLING_PAPER_DIST_FINE_RET_MAX)
+
+
+def solid_heated_website_blocking_triggered(unlawful_online_offer_detected: Bool) -> Bool:
+    """Art. 33, c. 1, lett. d), n. 1 (TUA art. 62-quater.2 c. 16): triggers ADM website
+    blocking under D.L. 104/2020 art. 102 on detected unlawful online offers.
+    """
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 1 (inibizione siti)" if unlawful_online_offer_detected:
+        "Qualora sia rilevata un'offerta di prodotti di cui al comma 1 effettuata in violazione del primo periodo, si applica [...] quanto previsto dall'articolo 102 del decreto-legge 14 agosto 2020, n. 104"
+        return True
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 1 (nessuna violazione)" else:
+        "Qualora sia rilevata un'offerta di prodotti di cui al comma 1 effettuata in violazione del primo periodo"
+        return False
+
+
+class RollingPaperOperatorKind(Enum):
+    DomesticProducerOrSupplier
+    EuFiscalRepresentative
+
+
+def rolling_paper_minimum_security_deposit(
+    operator: RollingPaperOperatorKind,
+    tax_on_avg_12m_stock: Money,
+    avg_monthly_tax_12m: Money,
+) -> Money:
+    """Art. 33, c. 1, lett. e), n. 1 (new TUA art. 62-quinquies c. 4-quater):
+    - Domestic producer/supplier: max(10% of tax on avg 12m stock, avg monthly tax of prior 12m).
+    - EU fiscal representative: at least avg monthly tax of prior 12m.
+    """
+    assume tax_on_avg_12m_stock >= €0
+    assume avg_monthly_tax_12m >= €0
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (cauzione produttore/fornitore nazionale)" if operator == RollingPaperOperatorKind.DomesticProducerOrSupplier:
+        "prestano una cauzione nella misura del 10 per cento dell'imposta dovuta sul prodotto mediamente in giacenza nei dodici mesi solari precedenti e, comunque, non inferiore alla media dell'imposta dovuta in relazione a ciascuno dei dodici mesi solari precedenti."
+        return max(ROLLING_PAPER_STOCK_CAUZIONE_RATE * tax_on_avg_12m_stock, avg_monthly_tax_12m)
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (cauzione rappresentante fiscale UE)" if operator == RollingPaperOperatorKind.EuFiscalRepresentative:
+        "Il rappresentante fiscale di cui al comma 4 presta una cauzione in misura non inferiore alla media dell'imposta dovuta in relazione a ciascuno dei dodici mesi solari precedenti."
+        return avg_monthly_tax_12m
+
+
+class RollingPaperAuthAction(Enum):
+    RemainsValid
+    DecadenzaForfeiture
+    RevocaRevocation
+
+
+def rolling_paper_authorization_action(
+    lost_subjective_requirements: Bool,
+    security_deposit_lapsed: Bool,
+    tax_or_vat_payment_breach: Bool,
+) -> RollingPaperAuthAction:
+    """Art. 33, c. 1, lett. e), n. 1 (new TUA art. 62-quinquies c. 4-quinquies):
+    - Loss of subjective requirements or security deposit -> decadenza.
+    - Consumption tax / VAT assessment or payment violation -> revoca (stronger sanction).
+    """
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (revoca)" if tax_or_vat_payment_breach, beats "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (decadenza)":
+        "In caso di violazione delle disposizioni in materia di liquidazione e di versamento dell'imposta di consumo e dell'imposta sul valore aggiunto è disposta la revoca dell'autorizzazione."
+        return RollingPaperAuthAction.RevocaRevocation
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (decadenza)" if lost_subjective_requirements or security_deposit_lapsed:
+        "la decadenza dell'autorizzazione prevista dal comma 4-bis o dal comma 4-ter è dichiarata dall'Agenzia delle dogane e dei monopoli qualora il soggetto autorizzato perda il possesso dei requisiti soggettivi [...] o venga meno la cauzione"
+        return RollingPaperAuthAction.DecadenzaForfeiture
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (valida)" else:
+        "il possesso dei requisiti per la gestione dei depositi fiscali di tabacchi lavorati"
+        return RollingPaperAuthAction.RemainsValid
+
+
+# =============================================================================
+# ART. 34 — Reorganization of tobacco, e-liquid & nicotine distribution
+# =============================================================================
+
+@amends(eliquid_deposit_and_retail_cumulative_allowed)
+def art34_c1_a1_ban_eliquid_deposit_retail_cumulation(d: Date) -> Bool:
+    """Art. 34, c. 1, lett. a), n. 1 (TUA art. 62-quater c. 2): bars holding both an e-liquid
+    deposit authorization (c. 2) and a tobacconist (c. 5) or retail (c. 5-bis) authorization
+    from 1 Jan 2027 (existing dual c. 2 + c. 5-bis holders get a 1-year grace period under c. 7).
+    """
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 1 (divieto cumulo deposito/vendita)" if d >= ENTRY_INTO_FORCE_2027, beats "D.Lgs. 504/1995, art. 62-quater, c. 2 (regime previgente)":
+        "L'autorizzazione di cui al presente comma non è cumulabile, nei riguardi del medesimo soggetto, con la titolarità delle rivendite di cui al comma 5 e con l'autorizzazione di cui al comma 5-bis"
+        return False
+
+
+@amends(eu_fiscal_rep_allowed_for_nicotine_and_solid_heated)
+def art34_c1_bc_repeal_eu_fiscal_rep(d: Date) -> Bool:
+    """Art. 34, c. 1, lett. b) n. 3 & lett. c) n. 3: repeals TUA arts. 62-quater.1 c. 4 and
+    62-quater.2 c. 4 from 1 Jan 2027, requiring foreign suppliers to use an ADM-authorized
+    domestic deposit.
+    """
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. b)-c) (abrogazione rappresentante fiscale UE)" if d >= ENTRY_INTO_FORCE_2027, beats "D.Lgs. 504/1995, artt. 62-quater.1 c. 4 e 62-quater.2 c. 4":
+        "il comma 4 è abrogato [...] si avvale di un soggetto autorizzato [...] titolare di un deposito situato nel territorio nazionale"
+        return False
+
+
+class NicotineProductChannel(Enum):
+    Eliquid62Quater
+    NicotinePouch62Quater1
+    SolidHeatedNonTobacco62Quater2
+
+
+class RetailChannel(Enum):
+    TobacconistArt16
+    NeighborhoodShopPharmacyParapharmacy
+    OtherUnlicensedChannel
+
+
+def art34_retail_channel_allowed(
+    product: NicotineProductChannel,
+    channel: RetailChannel,
+    sources_from_adm_deposit: Bool,
+    also_holds_deposit_auth: Bool,
+) -> Bool:
+    """Art. 34, cc. 1–3:
+    - Solid heated non-tobacco products (62-quater.2) sold EXCLUSIVELY at L. 1293/1957 art. 16
+      tobacconists (c. 3).
+    - E-liquids (62-quater) and nicotine pouches (62-quater.1) sold at tobacconists or
+      authorized neighborhood shops/pharmacies/parapharmacies (c. 2), exclusively sourced
+      from ADM-authorized deposits, and NOT cumulative with a deposit authorization.
+    """
+    rule "A.C. 3174-bis, art. 34, c. 3 (prodotti solidi riscaldati solo rivendite art. 16)" if product == NicotineProductChannel.SolidHeatedNonTobacco62Quater2:
+        "la commercializzazione, in via esclusiva, presso le rivendite di cui all'articolo 16 della legge 22 dicembre 1957, n. 1293, dei prodotti di cui all'articolo 62-quater.2, comma 1"
+        return channel == RetailChannel.TobacconistArt16 and sources_from_adm_deposit
+    rule "A.C. 3174-bis, art. 34, cc. 1-2 (liquidi e sacchetti nicotina)" if product in [NicotineProductChannel.Eliquid62Quater, NicotineProductChannel.NicotinePouch62Quater1]:
+        "presso le rivendite di cui all'articolo 16 [...] e gli esercizi di vicinato, le farmacie e le parafarmacie [...] si approvvigionano [...] esclusivamente presso i depositi autorizzati [...] non è cumulabile"
+        return (
+            channel in [RetailChannel.TobacconistArt16, RetailChannel.NeighborhoodShopPharmacyParapharmacy]
+            and sources_from_adm_deposit
+            and not also_holds_deposit_auth
+        )
+
+
+class VolumeExpanderOperation(Enum):
+    PlaceNewProductOnMarket
+    TransferDepositToRetailStock
+    RetailSellOffExistingStock
+
+
+def art34_volume_expander_operation_allowed(
+    op: VolumeExpanderOperation,
+    d: Date,
+) -> Bool:
+    """Art. 34, c. 1, lett. a), n. 6 (new TUA art. 62-quater c. 7-sexies):
+    bans placing tank/cartridge volume-expanding components on the market from 1 Jan 2027,
+    while allowing existing-stock transfers from deposits to retail until 1 Jun 2027 and
+    retail sell-off until 31 Dec 2027.
+    """
+    assume d >= ENTRY_INTO_FORCE_2027
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 6 (divieto nuova immissione)" if op == VolumeExpanderOperation.PlaceNewProductOnMarket:
+        "è vietata l'immissione nel mercato di componenti o elementi che [...] siano idonei ad aumentare il volume inalabile dei serbatoi e delle cartucce monouso oltre i limiti previsti"
+        return False
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 6 (trasferimento scorte entro 1 giu 2027)" if op == VolumeExpanderOperation.TransferDepositToRetailStock:
+        "le scorte di cui al secondo periodo possono essere trasferite dai depositi di distribuzione ai punti vendita entro il 1° giugno 2027"
+        return d <= ART34_VOLUME_EXPANDER_TRANSFER_DEADLINE
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 6 (smaltimento scorte entro 31 dic 2027)" if op == VolumeExpanderOperation.RetailSellOffExistingStock:
+        "È consentito lo smaltimento delle scorte dei componenti e degli elementi di cui al presente comma fino ad esaurimento delle stesse entro il 31 dicembre 2027."
+        return d <= ART34_VOLUME_EXPANDER_SELLOFF_DEADLINE
+
+
+class Art34RetailConduct:
+    adequate_assortment: Bool
+    neutral_display_no_brand_exclusivity: Bool
+    no_tying_or_free_bundling: Bool
+    adult_only_product_info: Bool
+    no_exclusivity_agreements: Bool
+    no_volume_or_share_incentives: Bool
+    minor_sale_ban_and_age_check: Bool
+    consistent_with_monopoly_rules: Bool
+
+
+def art34_retail_conduct_compliant(c: Art34RetailConduct) -> Bool:
+    """Art. 34, c. 2, lett. a)–h): the eight mandatory retail conduct standards to be
+    implemented by MEF decree within 180 days.
+    """
+    rule "A.C. 3174-bis, art. 34, c. 2 (condotta conforme)" if (
+        c.adequate_assortment
+        and c.neutral_display_no_brand_exclusivity
+        and c.no_tying_or_free_bundling
+        and c.adult_only_product_info
+        and c.no_exclusivity_agreements
+        and c.no_volume_or_share_incentives
+        and c.minor_sale_ban_and_age_check
+        and c.consistent_with_monopoly_rules
+    ):
+        "secondo i seguenti criteri: a) adeguatezza dell'assortimento [...] b) neutralità dell'esposizione [...] c) divieto di associare o di condizionare [...] d) consumatori adulti [...] e) divieto di accordi di esclusiva [...] f) divieto di accettare incentivi [...] g) divieto di vendita dei prodotti ai minori [...] h) coerenza [...] con quelle previste per i rivenditori di generi di monopolio"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 2 (violazione criteri)" else:
+        "secondo i seguenti criteri"
+        return False
+
+
+class Art34DisciplinaryHistory:
+    breach_committed: Bool
+    prior_same_kind_in_two_years: Int
+    months_since_last_same_kind: Int
+    fined_breaches_in_two_years_total: Int
+    assume prior_same_kind_in_two_years >= 0
+    assume months_since_last_same_kind >= 0
+    assume fined_breaches_in_two_years_total >= 0
+
+
+class Art34DisciplinarySanction(Enum):
+    NoSanction
+    PecuniaryFine5To258
+    SuspensionOrRevocationHabitual
+    SuspensionOrRevocationPersistent
+    SuspensionOrRevocationHabitualAndPersistent
+
+
+def art34_is_habitual_violation(h: Art34DisciplinaryHistory) -> Bool:
+    """Art. 34, c. 5, terzo periodo: abitualità = after 3 same-kind violations within a 2-year
+    period, a further same-kind violation within 6 months of the last prior violation.
+    """
+    rule "A.C. 3174-bis, art. 34, c. 5 (abitualita')" if (
+        h.breach_committed
+        and h.prior_same_kind_in_two_years >= ART34_HABITUAL_PRIOR_SAME_KIND_COUNT
+        and h.months_since_last_same_kind <= ART34_HABITUAL_FOLLOWUP_MAX_MONTHS
+    ):
+        "L'abitualità si realizza quando, dopo tre trasgressioni della stessa indole commesse entro un biennio, il titolare ne commetta un'altra, pure della stessa indole, nei sei mesi successivi all'ultima delle violazioni precedenti."
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 5 (non abituale)" else:
+        "dopo tre trasgressioni della stessa indole commesse entro un biennio"
+        return False
+
+
+def art34_is_persistent_violation(h: Art34DisciplinaryHistory) -> Bool:
+    """Art. 34, c. 5, quarto periodo: persistenza = 4 violations (even of different kinds)
+    committed within a 2-year period, each having received a pecuniary disciplinary fine.
+    """
+    rule "A.C. 3174-bis, art. 34, c. 5 (persistenza)" if h.fined_breaches_in_two_years_total >= ART34_PERSISTENT_FINED_COUNT:
+        "La persistenza si verifica allorquando, entro un biennio, il titolare abbia commesso quattro trasgressioni, anche di indole diversa, per ciascuna delle quali sia stata irrogata una pena pecuniaria disciplinare."
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 5 (non persistente)" else:
+        "entro un biennio, il titolare abbia commesso quattro trasgressioni, anche di indole diversa"
+        return False
+
+
+def art34_disciplinary_sanction(h: Art34DisciplinaryHistory) -> Art34DisciplinarySanction:
+    """Art. 34, c. 5: disciplinary sanction classification (€5–€258 fine for minor breaches;
+    suspension or revocation for habitual and/or persistent breaches).
+    """
+    hab = art34_is_habitual_violation(h)
+    pers = art34_is_persistent_violation(h)
+    rule "A.C. 3174-bis, art. 34, c. 5 (abitualita' e persistenza)" if hab and pers, beats "A.C. 3174-bis, art. 34, c. 5 (pena pecuniaria 5-258 euro)":
+        "può procedere alla sospensione o alla revoca delle autorizzazioni [...] nei casi di violazione abituale o persistente"
+        return Art34DisciplinarySanction.SuspensionOrRevocationHabitualAndPersistent
+    rule "A.C. 3174-bis, art. 34, c. 5 (sospensione/revoca per abitualita')" if hab and not pers, beats "A.C. 3174-bis, art. 34, c. 5 (pena pecuniaria 5-258 euro)":
+        "L'abitualità si realizza quando, dopo tre trasgressioni della stessa indole commesse entro un biennio"
+        return Art34DisciplinarySanction.SuspensionOrRevocationHabitual
+    rule "A.C. 3174-bis, art. 34, c. 5 (sospensione/revoca per persistenza)" if pers and not hab, beats "A.C. 3174-bis, art. 34, c. 5 (pena pecuniaria 5-258 euro)":
+        "La persistenza si verifica allorquando, entro un biennio, il titolare abbia commesso quattro trasgressioni"
+        return Art34DisciplinarySanction.SuspensionOrRevocationPersistent
+    rule "A.C. 3174-bis, art. 34, c. 5 (pena pecuniaria 5-258 euro)" if h.breach_committed:
+        "l'Agenzia delle dogane e dei monopoli può infliggere una pena pecuniaria disciplinare da euro 5 a euro 258."
+        return Art34DisciplinarySanction.PecuniaryFine5To258
+    rule "A.C. 3174-bis, art. 34, c. 5 (nessuna violazione)" else:
+        "In caso di inosservanza delle disposizioni stabilite dal decreto di cui al comma 2"
+        return Art34DisciplinarySanction.NoSanction
+
+
+def art34_dual_eliquid_holder_suspended(
+    held_c2_and_c5bis_on_entry: Bool,
+    adapted_organization: Bool,
+    d: Date,
+) -> Bool:
+    """Art. 34, c. 7, terzo e quarto periodo: existing dual holders of art. 62-quater c. 2
+    (deposit) and c. 5-bis (retail) have 1 year from entry into force (until 1 Jan 2028) to
+    reorganize; afterwards ADM suspends non-compliant authorizations until adaptation.
+    """
+    assume d >= ENTRY_INTO_FORCE_2027
+    deadline = add_months(ENTRY_INTO_FORCE_2027, ART34_TRANSITIONAL_ADAPTATION_MONTHS)
+    rule "A.C. 3174-bis, art. 34, c. 7 (sospensione dopo un anno)" if held_c2_and_c5bis_on_entry and not adapted_organization and d > deadline:
+        "Decorso il termine di cui al terzo periodo, con provvedimento dell'Agenzia delle dogane e dei monopoli è disposta la sospensione delle autorizzazioni non conformi alle disposizioni di cui ai commi 1, 2 e 3 fino all'avvenuto adeguamento."
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 7 (nessuna sospensione transitoria)" else:
+        "adeguano la propria organizzazione alle disposizioni introdotte dai commi 1, 2 e 3 del presente articolo entro un anno dalla data di entrata in vigore della presente legge."
+        return False
+
+
+# =============================================================================
+# Z3 VERIFICATION PROPERTIES
+# =============================================================================
+
+test art33_excise_component_schedules_monotone_and_step_up_on_2027_07_01(
+    d1: Date,
+    d2: Date,
+    nic: Bool,
+):
+    """All specific, minimum-burden, minimum-excise, heated-tobacco, e-liquid, cigarillo,
+    and fine-cut base rates remain weakly monotone in time after Art. 33 advances the 2028
+    step-up to 1 July 2027, and 2027 H2 equals 2028.
+    """
+    assume date(2026, 1, 1) <= d1 <= d2
+    assert cigarette_specific_fixed_per_1000(d1) <= cigarette_specific_fixed_per_1000(d2)
+    assert cigarette_min_fiscal_burden_per_1000(d1) <= cigarette_min_fiscal_burden_per_1000(d2)
+    assert cigarillo_min_excise_per_kg(d1) <= cigarillo_min_excise_per_kg(d2)
+    assert fine_cut_min_excise_per_kg(d1) <= fine_cut_min_excise_per_kg(d2)
+    assert heated_tobacco_equivalence_rate(d1) <= heated_tobacco_equivalence_rate(d2)
+    assert eliquid_equivalence_rate(d1, nic) <= eliquid_equivalence_rate(d2, nic)
+    assert tobacco_base_rate(TobaccoProduct.Cigarillos, d1) <= tobacco_base_rate(TobaccoProduct.Cigarillos, d2)
+    assert tobacco_base_rate(TobaccoProduct.FineCut, d1) <= tobacco_base_rate(TobaccoProduct.FineCut, d2)
+    assert eliquid_equivalence_rate(d1, True) - eliquid_equivalence_rate(d1, False) == 5%
+
+
+test art33_2027_h2_matches_2028_across_all_amended_rates(d_h2: Date, d_28: Date, nic: Bool, prod: TobaccoProduct):
+    """From 1 July 2027 onward, every amended tobacco and e-liquid rate already equals its
+    2028 level (6-month acceleration with no further jump on 1 Jan 2028).
+    """
+    assume date(2027, 7, 1) <= d_h2 < date(2028, 1, 1)
+    assume d_28 >= date(2028, 1, 1)
+    assert cigarette_specific_fixed_per_1000(d_h2) == cigarette_specific_fixed_per_1000(d_28)
+    assert cigarette_min_fiscal_burden_per_1000(d_h2) == cigarette_min_fiscal_burden_per_1000(d_28)
+    assert cigarillo_min_excise_per_kg(d_h2) == cigarillo_min_excise_per_kg(d_28)
+    assert fine_cut_min_excise_per_kg(d_h2) == fine_cut_min_excise_per_kg(d_28)
+    assert heated_tobacco_equivalence_rate(d_h2) == heated_tobacco_equivalence_rate(d_28)
+    assert eliquid_equivalence_rate(d_h2, nic) == eliquid_equivalence_rate(d_28, nic)
+    assert tobacco_base_rate(prod, d_h2) == tobacco_base_rate(prod, d_28)
+
+
+test art33_cigarette_excise_monotone_on_2027_step_up_up_to_600_per_1000(price: Money):
+    """For retail prices <= €600 per 1,000 cigarettes (<= €12.00 per pack of 20), the
+    1 July 2027 step-up never reduces total cigarette excise (and meets all statutory floors).
+    """
+    assume €0 <= price <= €600
+    h1 = cigarette_excise_per_1000(date(2027, 6, 30), price)
+    h2 = cigarette_excise_per_1000(date(2027, 7, 1), price)
+    assert h1 <= h2
+    assert h2 >= CIGARETTE_ABSOLUTE_MIN_EXCISE
+
+
+@expect(
+    "check-failed",
+    "Art. 33 c. 1 lett. a) n. 1 (+€3.00 fixed specific) and lett. f) n. 2 (-0.50 pp ad valorem, "
+    "48.50% -> 48%) cross over at €600/1,000 cigarettes (€12.00/pack of 20): for premium packs "
+    "priced strictly above €600/1,000, the 1 July 2027 step-up actually reduces total excise.",
+)
+test art33_cigarette_excise_monotone_for_all_prices(price: Money):
+    """Fails as expected above €600/1,000 cigarettes: Z3 finds a premium-pack witness."""
+    assume price >= €0
+    assert cigarette_excise_per_1000(date(2027, 6, 30), price) <= cigarette_excise_per_1000(date(2027, 7, 1), price)
+
+
+test art33_rolling_paper_domestic_cauzione_always_at_least_eu_rep(stock_tax: Money, avg_mo: Money):
+    """Under new art. 62-quinquies c. 4-quater, a domestic producer/supplier's required
+    security deposit is always >= an EU fiscal representative's security deposit for equal
+    monthly tax.
+    """
+    assume stock_tax >= €0
+    assume avg_mo >= €0
+    dom = rolling_paper_minimum_security_deposit(
+        RollingPaperOperatorKind.DomesticProducerOrSupplier, stock_tax, avg_mo
+    )
+    rep = rolling_paper_minimum_security_deposit(
+        RollingPaperOperatorKind.EuFiscalRepresentative, stock_tax, avg_mo
+    )
+    assert dom >= rep
+
+
+test art34_bans_cumulative_deposit_retail_and_eu_fiscal_rep_from_2027(d: Date):
+    """From 1 Jan 2027, Art. 34 prohibits cumulative e-liquid deposit+retail authorizations
+    and abolishes EU fiscal representatives for nicotine pouches and solid heated products.
+    """
+    assume d >= date(2027, 1, 1)
+    assert not eliquid_deposit_and_retail_cumulative_allowed(d)
+    assert not eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(d)
+
+
+test art34_solid_heated_restricted_strictly_to_tobacconists(
+    channel: RetailChannel,
+    from_deposit: Bool,
+    holds_deposit: Bool,
+):
+    """Art. 34 c. 3 restricts solid heated non-tobacco products exclusively to art. 16 tobacconists."""
+    if channel != RetailChannel.TobacconistArt16:
+        assert not art34_retail_channel_allowed(
+            NicotineProductChannel.SolidHeatedNonTobacco62Quater2,
+            channel,
+            from_deposit,
+            holds_deposit,
+        )
+
+
+test art34_habitual_or_persistent_always_triggers_suspension_or_revocation(h: Art34DisciplinaryHistory):
+    """Art. 34 c. 5: whenever either abitualità or persistenza holds, the sanction escalates
+    beyond the €5–€258 pecuniary fine to suspension/revocation.
+    """
+    s = art34_disciplinary_sanction(h)
+    if art34_is_habitual_violation(h) or art34_is_persistent_violation(h):
+        assert s in [
+            Art34DisciplinarySanction.SuspensionOrRevocationHabitual,
+            Art34DisciplinarySanction.SuspensionOrRevocationPersistent,
+            Art34DisciplinarySanction.SuspensionOrRevocationHabitualAndPersistent,
+        ]

@@ -1,0 +1,421 @@
+"""Hand-verified unit and integration tests for A.C. 3174-bis Titolo II Part A:
+Arts. 2–10, 39, and 41 (`laws/it-bilancio-2027/titolo2_famiglie/`).
+"""
+
+from std.law.it.dlgs117_2026.cedolare_sostitutive import LeaseKind
+from vigente.dlgs117_2026_cedolare_sostitutive import (
+    cedolare_rate,
+    cedolare_tax,
+    worker_bonus_dividend_cap,
+    worker_bonus_dividend_exempt_amount,
+    worker_bonus_dividend_exempt_share,
+)
+from std.law.it.dlgs117_2026.detrazioni_edilizie import BuildingBonusKind
+from vigente.dlgs117_2026_detrazioni_edilizie import (
+    building_bonus_annual_installment,
+    building_bonus_expense_cap,
+    building_bonus_rate,
+    building_bonus_total_detraction,
+)
+from std.law.it.dlgs117_2026.forfetario import (
+    ForfetarioAccessFacts,
+    exits_vat_same_year,
+    immediate_exit_cap_vat,
+    revenue_cap_vat,
+)
+from vigente.dlgs117_2026_forfetario import (
+    eligible_income_tax,
+    eligible_vat_exemption,
+    employment_income_exclusion_cap,
+    exits_income_tax_same_year,
+    immediate_exit_cap_income_tax,
+    revenue_cap_income_tax,
+    startup_predecessor_cap,
+    substitute_tax_rate,
+)
+from vigente.dlgs117_2026_irpef import (
+    bracket_b_top,
+    gross_tax,
+    political_donation_ires_detraction,
+    political_donation_ires_rate,
+    political_donation_irpef_detraction,
+    political_donation_irpef_rate,
+)
+from std.law.it.dpr131_1986.registro_auto import (
+    EuroClass,
+    FuelKind,
+    VehicleCategory,
+    bollo_auto_standard_tax,
+    prima_casa_prior_sale_deadline_months,
+)
+from vigente.dpr131_1986_registro_auto import (
+    dl162_2026_bollo_exempt,
+    prima_casa_credit_after_purchase_allowed,
+    prima_casa_credit_repurchase_months,
+    prima_casa_repurchase_deadline_months,
+    prima_casa_repurchase_tax_credit,
+    prima_casa_residence_deadline_months,
+)
+
+from titolo2_famiglie.casa_auto import (
+    ART3_LARGE_FAMILY_ANNUAL_BUDGET,
+    ART3_LARGE_FAMILY_CAP,
+    FirstHomeMortgageRequest,
+    LargeFamilyCarContributionFacts,
+    TieBreakChoice,
+    VehicleExemptionFacts,
+    art3_large_family_contribution,
+    art3_large_family_household_saving_with_c11,
+    art3_pick_exempt_car_or_moto,
+    art3_regional_compensation_transfer,
+    art3_vehicle_exempt,
+    art41_transitional_repurchase_months,
+    art41_transitional_residence_months,
+    fondo_prima_casa_endowment_increment,
+    fondo_prima_casa_max_guarantee_rate,
+    fondo_prima_casa_risk_provision_rate,
+    fondo_prima_casa_surroga_retains_guarantee,
+)
+from titolo2_famiglie.detrazioni_edilizie import (
+    APPLIANCE_BONUS_2027_FUND,
+    ApplianceGrant2027Facts,
+    Ecobonus2027Facts,
+    EcobonusIntervention,
+    FurnitureBonus2027Facts,
+    Sismabonus2027Facts,
+    appliance_bonus_2027_grant,
+    ecobonus_2027_aqe_required,
+    ecobonus_2027_detraction,
+    furniture_bonus_2027_detraction,
+    sismabonus_2027_detraction,
+    sismabonus_acquisti_2027_detraction,
+)
+from titolo2_famiglie.lavoro_cedolare import (
+    AccessoryPayFacts,
+    AccessoryPayKind,
+    CcnlRenewalIncrementFacts,
+    CommercialC1Lease2027,
+    ConcordatoLeaseFacts,
+    TourismBenefitFacts,
+    TourismPayKind,
+    art5_c1_commercial_cedolare_rate,
+    art5_concordato_effective_rate,
+    art6_ccnl_renewal_substitute_tax,
+    art6_pro_quota_2027_eligible_increment,
+    art7_accessory_substitute_tax,
+    art8_tourism_integrative_benefit,
+    art10_worker_dividend_tax_saving,
+)
+from titolo2_famiglie.irpef_forfetario import (
+    ForfetarioRegimeStatus,
+    art9_forfetario_access_status,
+    art9_income_tax_at_115k_boundary,
+    art9_irpef_2027_saving_vs_enacted,
+)
+
+
+test "Art. 2 Fondo di garanzia prima casa 2027-2029 extension and funding":
+    assert fondo_prima_casa_endowment_increment(2027) == €0
+    assert fondo_prima_casa_endowment_increment(2028) == €200_000_000
+    assert fondo_prima_casa_endowment_increment(2029) == €200_000_000
+    assert fondo_prima_casa_endowment_increment(2030) == €0
+
+    base = FirstHomeMortgageRequest(
+        request_date=date(2029, 12, 31),
+        mortgage_amount=€200_000,
+        purchase_price_with_costs=€220_000,
+        isee=€40_000,
+        is_base_priority_category=True,
+        children_under_21=0,
+        is_surroga=False,
+        surroga_same_or_better_and_neutral=True,
+    )
+    assert fondo_prima_casa_max_guarantee_rate(base) == 80%
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, isee=€40_001)) == 50%
+    # Exact 80% LTV fails "superiore all'80%" -> drops to ordinary 50%
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, mortgage_amount=€176_000)) == 50%
+    # Large family tiers (L. 213/2023 cc. 9-11 extended through 2029)
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, is_base_priority_category=False, children_under_21=3, isee=€40_000)) == 80%
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, is_base_priority_category=False, children_under_21=4, isee=€45_000)) == 85%
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, is_base_priority_category=False, children_under_21=5, isee=€50_000)) == 90%
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, is_base_priority_category=False, children_under_21=5, isee=€50_001)) == 50%
+    assert fondo_prima_casa_risk_provision_rate(3, date(2029, 12, 31)) == 8.5%
+    assert fondo_prima_casa_risk_provision_rate(4, date(2029, 12, 31)) == 9%
+    assert fondo_prima_casa_risk_provision_rate(5, date(2029, 12, 31)) == 10%
+    # Expiry on 1 Jan 2030
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, request_date=date(2030, 1, 1))) == 50%
+    assert fondo_prima_casa_surroga_retains_guarantee(date(2029, 12, 31), True, True, True)
+    assert not fondo_prima_casa_surroga_retains_guarantee(date(2030, 1, 1), True, True, True)
+    # Surroga at 90% still works through 2029
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, children_under_21=5, isee=€48_000, is_surroga=True)) == 90%
+    assert fondo_prima_casa_max_guarantee_rate(replace(base, is_surroga=True, surroga_same_or_better_and_neutral=False)) == 0%
+
+
+test "Art. 3 permanent bollo exemption, tie-breakers, transfers, and large-family €385.71 cap":
+    # Amended stdlib dl162_2026_bollo_exempt is now permanent (2028+) and moped is fuel-neutral
+    assert dl162_2026_bollo_exempt(2028, True, True, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 80, False)
+    assert not dl162_2026_bollo_exempt(2028, True, True, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 81, False)
+    assert dl162_2026_bollo_exempt(2028, True, True, VehicleCategory.Moped, FuelKind.ElectricOrOther, 4, False)
+    assert not dl162_2026_bollo_exempt(2028, True, True, VehicleCategory.Motorcycle, FuelKind.ElectricOrOther, 15, False)
+
+    # Full Art. 3 hierarchy (car -> moto -> moped), c. 5 lock-in, c. 7 special autonomy, c. 11 bar
+    car = VehicleExemptionFacts(
+        year=2027, is_natural_person=True, insured=True, payment_due_on_or_after_2027=True,
+        category=VehicleCategory.Car, fuel=FuelKind.DieselOrHybrid, kw=80,
+        owns_eligible_car=True, owns_eligible_motorcycle=False,
+        already_used_exemption_this_year=False, household_uses_large_family_contrib=False,
+        in_special_autonomy=False, special_autonomy_agreement_active=False,
+    )
+    assert art3_vehicle_exempt(car)
+    assert not art3_vehicle_exempt(replace(car, already_used_exemption_this_year=True))
+    assert not art3_vehicle_exempt(replace(car, household_uses_large_family_contrib=True))
+    assert not art3_vehicle_exempt(replace(car, in_special_autonomy=True, special_autonomy_agreement_active=False))
+    assert art3_vehicle_exempt(replace(car, in_special_autonomy=True, special_autonomy_agreement_active=True))
+    moped = replace(car, category=VehicleCategory.Moped, fuel=FuelKind.ElectricOrOther, kw=3, owns_eligible_car=False)
+    assert art3_vehicle_exempt(moped)
+    assert not art3_vehicle_exempt(replace(moped, owns_eligible_motorcycle=True))
+
+    # Tie-breaker: lowest kW -> lowest tax -> ascending plate rank
+    assert art3_pick_exempt_car_or_moto(50, €129, 2, 80, €206.40, 1) == TieBreakChoice.FirstVehicle
+    assert art3_pick_exempt_car_or_moto(70, €189, 1, 70, €180.60, 2) == TieBreakChoice.SecondVehicle
+    assert art3_pick_exempt_car_or_moto(70, €180.60, 1, 70, €180.60, 2) == TieBreakChoice.FirstVehicle
+
+    # Regional compensation transfers (c. 8) and INPS budget (c. 14)
+    assert art3_regional_compensation_transfer(2027) == €2_293_500_000
+    assert art3_regional_compensation_transfer(2028) == €2_316_200_000
+    assert art3_regional_compensation_transfer(2029) == €2_338_800_000
+    assert art3_regional_compensation_transfer(2030) == €2_361_500_000
+    assert ART3_LARGE_FAMILY_ANNUAL_BUDGET == €18_342_000
+
+    # Large-family contribution (c. 10) & €385.71 cap
+    euro4_133 = bollo_auto_standard_tax(EuroClass.Euro4OrHigher, 133)
+    euro3_133 = bollo_auto_standard_tax(EuroClass.Euro3, 133)
+    assert euro4_133 == ART3_LARGE_FAMILY_CAP
+    assert euro3_133 == €403.65
+    lf = LargeFamilyCarContributionFacts(
+        year=2027, children_count=4, has_minor_child_on_jan1=True,
+        seats=7, fuel=FuelKind.DieselOrHybrid, kw=133, bollo_paid=euro3_133,
+    )
+    assert art3_large_family_contribution(lf) == €385.71
+    assert art3_large_family_contribution(replace(lf, children_count=3)) == €0
+    assert art3_large_family_contribution(replace(lf, seats=5)) == €0
+    assert art3_large_family_contribution(replace(lf, kw=134)) == €0
+    assert art3_large_family_contribution(replace(lf, kw=80, bollo_paid=€206.40)) == €206.40
+    # c. 11 anomaly: two 80 kW Euro 4+ cars save €412.80 under cc. 1-4 vs max €385.71 under c. 10
+    assert art3_large_family_household_saving_with_c11(€385.71, €412.80, True) == €385.71
+    assert art3_large_family_household_saving_with_c11(€385.71, €412.80, False) == €412.80
+
+
+test "Art. 4 building deductions, bonus mobili (furniture only), and bonus elettrodomestici":
+    # Amended stdlib building bonuses in 2027
+    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, True, False) == 50%
+    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, False, False) == 36%
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €48_000
+    assert building_bonus_annual_installment(2027, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €4_800
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €100_000, False, False, False, 1) == €34_560
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €20_000, True, True, False, 1) == €0
+    # 2028 cliff
+    assert building_bonus_total_detraction(2028, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €14_400
+
+    # Sismabonus (360-bis) with continuation cap and acquisti 30-month window
+    sb = Sismabonus2027Facts(
+        seismic_zone=2, procedure_started_date=date(2026, 3, 1),
+        is_residential_or_productive=True, is_main_home_owner=True,
+        is_condo_common_parts=False, unit_count=1,
+        expense_2027=€70_000, prior_years_continuation_expense=€40_000,
+    )
+    assert sismabonus_2027_detraction(sb) == €28_000
+    assert sismabonus_2027_detraction(replace(sb, seismic_zone=4)) == €0
+    assert sismabonus_acquisti_2027_detraction(2, 1, 30, True, True, €150_000) == €48_000
+    assert sismabonus_acquisti_2027_detraction(2, 1, 31, True, True, €150_000) == €0
+
+    # Ecobonus (360-ter) unified €96k single-unit cap, AQE rules, fossil-boiler exclusion
+    assert building_bonus_expense_cap(2027, BuildingBonusKind.Ecobonus, False, 1) == €96_000
+    assert not ecobonus_2027_aqe_required(EcobonusIntervention.SolarThermalPanels)
+    assert not ecobonus_2027_aqe_required(EcobonusIntervention.WindowsAndFramesSingleUnit)
+    assert ecobonus_2027_aqe_required(EcobonusIntervention.OpaqueEnvelopeOver25Pct)
+    eco = Ecobonus2027Facts(
+        intervention=EcobonusIntervention.GlobalUpgrade20Pct,
+        is_main_home_owner=True, is_condo_common_parts=False, unit_count=1,
+        expense_2027=€200_000, prior_years_continuation_expense=€0,
+        technical_asseveration_valid=True, has_aqe_if_required=True,
+    )
+    assert ecobonus_2027_detraction(eco) == €48_000
+    assert ecobonus_2027_detraction(replace(eco, has_aqe_if_required=False)) == €0
+    assert ecobonus_2027_detraction(replace(eco, intervention=EcobonusIntervention.SingleFossilBoiler)) == €0
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Ecobonus, €150_000, False, False, True, 3) == €43_200
+
+    # Bonus Mobili (360-quater c. 2): furniture ONLY, €5,000 cap net of 2026 expenses
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.FurnitureBonus, €6_000, True, False, False, 1) == €2_500
+    mob = FurnitureBonus2027Facts(
+        renovation_start_date=date(2026, 1, 1), has_qualifying_renovation=True,
+        is_furniture_not_appliance=True, expense_2027=€6_000, prior_2026_furniture_expense=€2_000,
+    )
+    assert furniture_bonus_2027_detraction(mob) == €1_500
+    assert furniture_bonus_2027_detraction(replace(mob, is_furniture_not_appliance=False)) == €0
+    assert furniture_bonus_2027_detraction(replace(mob, renovation_start_date=date(2025, 12, 31))) == €0
+
+    # Bonus Elettrodomestici (Art. 4 c. 2 / L. 207/2024 cc. 107-109)
+    assert APPLIANCE_BONUS_2027_FUND == €50_000_000
+    app = ApplianceGrant2027Facts(
+        eu_manufactured=True, high_efficiency_eligible=True,
+        scraps_lower_class_appliance=True, first_appliance_for_household=True,
+        purchase_price=€1_000, isee=€24_999,
+    )
+    assert appliance_bonus_2027_grant(app) == €200
+    assert appliance_bonus_2027_grant(replace(app, isee=€25_000)) == €100
+    assert appliance_bonus_2027_grant(replace(app, purchase_price=€250)) == €75
+    assert appliance_bonus_2027_grant(replace(app, eu_manufactured=False)) == €0
+
+
+test "Arts. 5, 6, 7, 8, and 10 cedolare secca and employment substitute regimes":
+    # Art. 5: concordato 5% / 1% under-36 (2027-2031) & C/1 commercial 21% / 10%
+    assert cedolare_tax(2027, LeaseKind.ResidentialAgreedRent, €10_000, 35) == €100
+    assert cedolare_tax(2027, LeaseKind.ResidentialAgreedRent, €10_000, 36) == €500
+    assert cedolare_tax(2031, LeaseKind.ResidentialAgreedRent, €10_000, 35) == €100
+    assert cedolare_tax(2032, LeaseKind.ResidentialAgreedRent, €10_000, 35) == €1_000
+    c_lease = CommercialC1Lease2027(
+        stipulated_year=2027, is_prorogation_or_renewal_in_2027=False, is_category_c1=True,
+        net_sqm_excluding_appurtenances=200, in_metropolitan_capital=True,
+        exclusive_business_or_profession_use=True, had_early_terminated_lease_on_2026_09_30=False,
+    )
+    assert art5_c1_commercial_cedolare_rate(c_lease) == 10%
+    assert art5_c1_commercial_cedolare_rate(replace(c_lease, in_metropolitan_capital=False)) == 21%
+    assert art5_c1_commercial_cedolare_rate(replace(c_lease, net_sqm_excluding_appurtenances=201)) is None
+    assert art5_c1_commercial_cedolare_rate(replace(c_lease, is_prorogation_or_renewal_in_2027=True)) is None
+
+    conc = ConcordatoLeaseFacts(
+        stipulated_year=2027, rent_year=2030, is_prorogation_or_renewal_in_2027=False,
+        is_first_renewal_of_2027_lease=True, tenant_age_at_stipulation=34,
+        same_parties_early_term_on_2026_09_30=False, same_household_or_resident_after_early_term=False,
+    )
+    assert art5_concordato_effective_rate(conc) == 1%
+    assert art5_concordato_effective_rate(replace(conc, same_household_or_resident_after_early_term=True)) == 10%
+    assert art5_concordato_effective_rate(replace(conc, is_prorogation_or_renewal_in_2027=True)) == 10%
+
+    # Art. 6: CCNL renewal 5% substitute tax & pro-quota anti-cumulation
+    ccnl = CcnlRenewalIncrementFacts(
+        payment_year=2027, decorrenza_year=2025, renewal_signed_date=date(2024, 6, 1),
+        private_sector=True, income_2026=€33_000, opted_out_in_writing=False,
+        is_prior_year_ccnl_arrear=False, increment_amount=€2_000,
+    )
+    assert art6_ccnl_renewal_substitute_tax(ccnl) == €100
+    assert art6_ccnl_renewal_substitute_tax(replace(ccnl, income_2026=€33_001)) is None
+    assert art6_ccnl_renewal_substitute_tax(replace(ccnl, is_prior_year_ccnl_arrear=True)) is None
+    assert art6_pro_quota_2027_eligible_increment(€1_200, €2_400, 4, 8) == €2_000
+
+    # Art. 7: 15% accessory pay up to €1,500 (excludes tourism sector & disguised pay)
+    acc = AccessoryPayFacts(
+        year=2027, pay_kind=AccessoryPayKind.NightWork, private_sector=True,
+        is_tourism_hospitality_thermal=False, prior_year_employment_income=€40_000,
+        opted_out_in_writing=False, accessory_amount=€2_000, productivity_bonus_art228=€5_000,
+    )
+    assert art7_accessory_substitute_tax(acc) == €225
+    assert art7_accessory_substitute_tax(replace(acc, prior_year_employment_income=€40_001)) is None
+    assert art7_accessory_substitute_tax(replace(acc, is_tourism_hospitality_thermal=True)) is None
+    assert art7_accessory_substitute_tax(replace(acc, pay_kind=AccessoryPayKind.DisguisedOrdinary)) is None
+
+    # Art. 8: 15% tax-free tourism benefit (Jan 1 - Sep 30 in 2026 & 2027)
+    tour = TourismBenefitFacts(
+        work_date=date(2027, 9, 30), pay_kind=TourismPayKind.NightWork,
+        in_tourism_hospitality_thermal=True, private_sector=True,
+        prior_year_employment_income=€40_000, worker_requested_with_attestation=True,
+        gross_qualifying_pay=€2_000,
+    )
+    assert art8_tourism_integrative_benefit(tour) == €300
+    assert art8_tourism_integrative_benefit(replace(tour, work_date=date(2027, 10, 1))) == €0
+    assert art8_tourism_integrative_benefit(replace(tour, pay_kind=TourismPayKind.DaytimeShiftOnly)) == €0
+    assert art8_tourism_integrative_benefit(replace(tour, prior_year_employment_income=€40_001)) == €0
+
+    # Art. 10: 50% exempt worker bonus-share dividends up to €1,500 in 2027
+    assert worker_bonus_dividend_exempt_share(2027) == 50%
+    assert worker_bonus_dividend_cap(2027) == €1_500
+    assert worker_bonus_dividend_exempt_amount(2027, €1_500) == €750
+    assert worker_bonus_dividend_exempt_amount(2027, €3_000) == €750
+    assert art10_worker_dividend_tax_saving(2027, €1_500) == €195
+    assert worker_bonus_dividend_exempt_amount(2028, €1_500) == €0
+
+
+test "Arts. 9 and 39 IRPEF €55k bracket, split forfetario, and 19% political donations":
+    # Art. 9 c. 1: IRPEF 2027 €55k bracket (saving up to €500) vs 2028 reversion to €50k
+    assert bracket_b_top(2027) == €55_000
+    assert bracket_b_top(2028) == €50_000
+    assert gross_tax(2027, €50_000) == €13_700
+    assert gross_tax(2027, €55_000) == €15_350
+    assert gross_tax(2028, €55_000) == €15_850
+    assert art9_irpef_2027_saving_vs_enacted(€50_000) == €0
+    assert art9_irpef_2027_saving_vs_enacted(€52_500) == €250
+    assert art9_irpef_2027_saving_vs_enacted(€55_000) == €500
+    assert art9_irpef_2027_saving_vs_enacted(€100_000) == €500
+
+    # Art. 9 cc. 2-3: split forfetario thresholds (€100k/€115k income vs €85k/€100k VAT, €35k emp in 2027)
+    assert revenue_cap_income_tax(2027) == €100_000
+    assert revenue_cap_vat(2027) == €85_000
+    assert startup_predecessor_cap(2027) == €100_000
+    assert immediate_exit_cap_income_tax(2027) == €115_000
+    assert immediate_exit_cap_vat(2027) == €100_000
+    assert employment_income_exclusion_cap(2027) == €35_000
+    assert employment_income_exclusion_cap(2028) == €30_000
+
+    f = ForfetarioAccessFacts(
+        year=2027, prior_year_revenue=€90_000, prior_year_staff_expenses=€10_000,
+        prior_year_employment_income=€35_000, employment_ceased=False,
+        uses_special_vat_regime=False, italian_resident=True,
+        eu_eea_with_75pct_italian_income=False, prevalent_real_estate_or_new_vehicles=False,
+        has_conflicting_partnership_or_srl=False, prevalent_former_employer_client=False,
+        post_mandatory_apprenticeship=False,
+    )
+    assert eligible_income_tax(f)
+    assert not eligible_vat_exemption(f)
+    assert art9_forfetario_access_status(f) == ForfetarioRegimeStatus.IncomeTaxOnlyVatOrdinary
+    assert art9_forfetario_access_status(replace(f, prior_year_revenue=€85_000)) == ForfetarioRegimeStatus.FullForfetario
+    assert art9_forfetario_access_status(replace(f, year=2028)) == ForfetarioRegimeStatus.Excluded
+
+    # Startup 5% predecessor cap raised to €100,000
+    assert substitute_tax_rate(2027, 2, True, True, €95_000) == 5%
+    assert substitute_tax_rate(2027, 2, True, True, €100_001) == 15%
+
+    # Same-year split exit and €115,000 cliff
+    assert exits_vat_same_year(2027, €110_000)
+    assert not exits_income_tax_same_year(2027, €110_000)
+    assert exits_income_tax_same_year(2027, €115_001)
+    assert art9_income_tax_at_115k_boundary(2027, €115_000, 78%, €0) == €13_455
+    assert art9_income_tax_at_115k_boundary(2027, €115_100, 78%, €0) == €30_304.54
+
+    # Art. 39: political party donations cut from 26% to 19% (IRPEF & IRES)
+    assert political_donation_irpef_rate(2027) == 19%
+    assert political_donation_ires_rate(2027) == 19%
+    assert political_donation_irpef_detraction(2027, €29, True, True) == €0
+    assert political_donation_irpef_detraction(2027, €30, True, True) == €5.70
+    assert political_donation_irpef_detraction(2027, €1_000, True, True) == €190
+    assert political_donation_irpef_detraction(2027, €40_000, True, True) == €5_700
+    assert political_donation_ires_detraction(2027, €10_000, €1_500, True, True, True) == €1_500
+    assert political_donation_ires_detraction(2027, €10_000, €5_000, True, True, True) == €1_900
+
+
+test "Art. 41 prima casa 24-month harmonization and c. 2 transitional rule":
+    # Pre-2027 retains enacted deadlines
+    d26 = date(2026, 12, 31)
+    assert prima_casa_residence_deadline_months(d26) == 18
+    assert prima_casa_repurchase_deadline_months(d26) == 12
+    assert prima_casa_credit_repurchase_months(d26) == 12
+    assert not prima_casa_credit_after_purchase_allowed(d26)
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, False, d26) == €0
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, True, d26) == €0
+
+    # From 2027-01-01 all four deadlines are 24 months and after-purchase sale credit works
+    d27 = date(2027, 1, 1)
+    assert prima_casa_residence_deadline_months(d27) == 24
+    assert prima_casa_repurchase_deadline_months(d27) == 24
+    assert prima_casa_prior_sale_deadline_months() == 24
+    assert prima_casa_credit_repurchase_months(d27) == 24
+    assert prima_casa_credit_after_purchase_allowed(d27)
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, False, d27) == €3_500
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, True, d27) == €3_500
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 25, True, d27) == €0
+
+    # Art. 41 c. 2 transitional rule
+    assert art41_transitional_residence_months(date(2025, 7, 1), 18) == 24
+    assert art41_transitional_residence_months(date(2025, 5, 1), 19) == 18
+    assert art41_transitional_repurchase_months(date(2026, 1, 1), 12) == 24
+    assert art41_transitional_repurchase_months(date(2025, 11, 1), 13) == 12

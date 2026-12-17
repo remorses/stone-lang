@@ -1,0 +1,59 @@
+"""Draft-pack overlay of `std.law.it.dlgs117_2026.cedolare_sostitutive` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs117_2026.cedolare_sostitutive import (
+    LeaseKind,
+    in_scope_2027,
+)
+
+def cedolare_rate(year: Int, kind: LeaseKind, tenant_age: Int) -> Percent:
+    """Arts. 203 c. 2 and 207 c. 2: cedolare secca rate (`tenant_age` supports age-targeted amendments)."""
+    assume in_scope_2027(year)
+    assume tenant_age >= 18
+    rule "117/2026, 203.2_ordinary" if kind == LeaseKind.ResidentialOrdinary:
+        "Sul canone di locazione annuo stabilito dalle parti la cedolare secca si applica in ragione di un'aliquota del 21 per cento"
+        return 21%
+    rule "117/2026, 203.2_concordato" if kind == LeaseKind.ResidentialAgreedRent:
+        "Per i contratti stipulati secondo le disposizioni di cui all'articolo 2, comma 3, della legge 9 dicembre 1998, n. 431 [...] relativi ad abitazioni ubicate nei comuni [...] ad alta tensione abitativa [...] l'aliquota della cedolare secca calcolata sul canone pattuito dalle parti e' ridotta al 10 per cento"
+        return 10%
+    rule "117/2026, 207.2_first" if kind == LeaseKind.ShortTermDesignatedUnit:
+        "L'aliquota di cui al primo periodo e' ridotta al 21 per cento per i redditi derivanti dai contratti di locazione breve relativi a una unita' immobiliare individuata dal contribuente in sede di dichiarazione dei redditi"
+        return 21%
+    rule "117/2026, 207.2_other" if kind == LeaseKind.ShortTermAdditionalUnit:
+        "Ai redditi derivanti dai contratti di locazione breve si applicano le disposizioni degli articoli 203, 204, 205, comma 1, e 206, con l'aliquota del 26 per cento in caso di opzione per l'imposta sostitutiva nella forma della cedolare secca"
+        return 26%
+
+
+def cedolare_tax(year: Int, kind: LeaseKind, annual_rent: Money, tenant_age: Int) -> Money:
+    """Arts. 203 and 207: cedolare secca due on annual rent."""
+    assume in_scope_2027(year)
+    assume annual_rent >= €0 and tenant_age >= 18
+    return cedolare_rate(year, kind, tenant_age) * annual_rent
+
+
+def worker_bonus_dividend_exempt_share(year: Int) -> Percent:
+    """Art. 228 baseline: no income-tax exemption on dividends from worker bonus shares from 2027."""
+    assume in_scope_2027(year)
+    rule "117/2026, 228_dividends_ordinary":
+        "il valore delle azioni di cui all'articolo 53, comma 2, lettera l), ricevute, per scelta del lavoratore, in sostituzione, in tutto o in parte, delle somme di cui al comma 1"
+        return 0%
+
+
+def worker_bonus_dividend_cap(year: Int) -> Money:
+    """Art. 228 baseline: €0 exempt dividend cap prior to any temporary extension."""
+    assume in_scope_2027(year)
+    rule "117/2026, 228_dividends_cap":
+        "il valore delle azioni di cui all'articolo 53, comma 2, lettera l), ricevute, per scelta del lavoratore, in sostituzione, in tutto o in parte, delle somme di cui al comma 1"
+        return €0
+
+
+def worker_bonus_dividend_exempt_amount(year: Int, dividends: Money) -> Money:
+    """Art. 228: exempt portion of dividends from shares received in lieu of productivity bonuses."""
+    assume in_scope_2027(year)
+    assume dividends >= €0
+    return worker_bonus_dividend_exempt_share(year) * min(
+        dividends, worker_bonus_dividend_cap(year)
+    )

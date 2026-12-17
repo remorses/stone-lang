@@ -1,0 +1,343 @@
+"""A.C. 3174-bis (Legge di bilancio 2027), Titolo II, Capo V — Emersione dei veicoli
+privi di assicurazione obbligatoria RCA e targhe personalizzate (Articolo 38).
+
+Official parliamentary text: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026, aggiornato al 16 dicembre 2026).
+
+Scope:
+- Art. 38, cc. 1–2: Quarterly (at least every 3 months) MIT cross-check (with ACI and
+  designated entities) across 5 public databases (insurance coverage DB, National Vehicle
+  Archive, inspection data, PRA incl. REVE foreign-registered vehicles, and single telematic
+  end-of-life vehicle register) to identify uninsured vehicles subject to mandatory RCA under
+  D.Lgs. 209/2005 art. 122 without an art. 122-bis derogation.
+- Art. 38, cc. 3–4: Interministerial implementing decree (MIT + MEF + Interior + MIMIT,
+  hearing ACI & IVASS, Garante Privacy opinion) within 90 days from entry into force
+  (1 April 2027), with strict budget neutrality (invarianza finanziaria, €0 new outlays).
+- Art. 38, c. 5: Personalized license plates (CdS art. 100 c. 8) from 1 March 2027:
+  statutory fee (corrispettivo) in addition to IPZS production cost and MIT surcharge:
+  - Legal entities, companies, enterprises: €10,000 (1 Mar–31 May 2027), €5,000 (from 1 Jun 2027).
+  - Natural persons: €1,000 (1 Mar–31 May 2027), €500 (from 1 Jun 2027).
+- Art. 38, c. 6: One combination paired to one vehicle (by VIN/chassis); re-pairing by same
+  holder allowed only upon sale (alienazione) or deregistration (radiazione) of prior vehicle;
+  L. 264/1991 agencies verify uniqueness via MIT CED, issue DUC and CdS art. 102 c. 3
+  provisional plate; IPZS delivers personalized plate within 30 days (circulation permitted
+  with provisional plate in the interim); issued plate is non-transferable (non è alienabile).
+- Art. 38, c. 7: D.P.R. 495/1992 implementing regulation (L. 400/1988 art. 17 c. 1) and MIT
+  operational decree due within 60 days from entry into force.
+- Art. 38, cc. 8–9: Net additional c. 5 revenues (statutory fee, excluding IPZS cost and MIT
+  surcharge) earmarked to a MIT fund for ordinary/extraordinary road maintenance in
+  municipalities with population <= 50,000 inhabitants (per-municipality max linked to
+  D.Lgs. 36/2023 art. 50 thresholds).
+
+Legal drafting & analytical notes surfaced by formalization:
+1. Calendar/effective-date mismatch (Art. 38 c. 5 vs c. 7): entry into force is 1 Jan 2027,
+   and 2027 is a non-leap year, so "entro sessanta giorni dalla data di entrata in vigore"
+   expires on **2 March 2027** — one day *after* personalized plate applications open on
+   **1 March 2027**!
+2. 50% early-adopter cliff (Art. 38 c. 5): filing on 31 May 2027 costs double filing one day
+   later on 1 June 2027 (€10,000 -> €5,000 for entities; €1,000 -> €500 for natural persons).
+3. Sole-proprietor ("impresa individuale") classification conflict (Art. 38 c. 5): the statute
+   assigns €10,000/€5,000 to "le persone giuridiche, le società e le imprese" and €1,000/€500
+   to "le persone fisiche". An individual sole proprietor (impresa individuale) is both a
+   natural person and an enterprise; without explicit statutory priority, both tiers match.
+4. Non-formalizable sub-delegations: MIT-MEF-Interior-MIMIT data-flow decree (c. 3), MIT
+   surcharge and IPZS cost schedule (cc. 5, 7), and MIT-MEF road-fund grant decree (c. 9)
+   are modeled via their statutory deadlines, eligibility thresholds, and earmarking rules.
+"""
+
+from std.law.it.dpr131_1986.registro_auto import rca_insurance_required
+from vigente.dpr131_1986_registro_auto import personalized_plate_statutory_fee
+
+ENTRY_INTO_FORCE_2027 = date(2027, 1, 1)
+
+# Art. 38 cc. 1–4 constants (RCA cross-check)
+RCA_CROSSCHECK_MAX_INTERVAL_MONTHS = 3
+RCA_DECREE_DEADLINE_DAYS = 90
+RCA_MAX_NEW_PUBLIC_COST = €0
+
+# Art. 38 cc. 5–9 constants (personalized plates & road fund)
+PERSONALIZED_PLATE_LAUNCH_DATE = date(2027, 3, 1)
+PERSONALIZED_PLATE_PREMIUM_WINDOW_END = date(2027, 5, 31)
+PERSONALIZED_PLATE_STANDARD_START = date(2027, 6, 1)
+PLATE_FEE_ENTITY_LAUNCH = €10_000
+PLATE_FEE_ENTITY_STANDARD = €5_000
+PLATE_FEE_PERSON_LAUNCH = €1_000
+PLATE_FEE_PERSON_STANDARD = €500
+PLATE_IPZS_DELIVERY_DAYS = 30
+PLATE_REGULATION_DEADLINE_DAYS = 60
+ROAD_FUND_MAX_MUNICIPALITY_POPULATION = 50_000
+
+# Structural assertions on calendar and fee ratios
+assert ENTRY_INTO_FORCE_2027 + PLATE_REGULATION_DEADLINE_DAYS == date(2027, 3, 2)
+assert ENTRY_INTO_FORCE_2027 + PLATE_REGULATION_DEADLINE_DAYS > PERSONALIZED_PLATE_LAUNCH_DATE, "60-day decree deadline (2 Mar 2027) falls 1 day after the 1 Mar 2027 plate launch!"
+assert ENTRY_INTO_FORCE_2027 + RCA_DECREE_DEADLINE_DAYS == date(2027, 4, 1)
+assert PLATE_FEE_ENTITY_LAUNCH == 10 * PLATE_FEE_PERSON_LAUNCH
+assert PLATE_FEE_ENTITY_STANDARD == 10 * PLATE_FEE_PERSON_STANDARD
+assert PLATE_FEE_ENTITY_LAUNCH == 2 * PLATE_FEE_ENTITY_STANDARD
+assert PLATE_FEE_PERSON_LAUNCH == 2 * PLATE_FEE_PERSON_STANDARD
+
+
+# =============================================================================
+# ART. 38, cc. 1–4 — Uninsured vehicle detection via 5-database cross-check
+# =============================================================================
+
+class VehicleRcaAuditRecord:
+    has_active_registered_rca: Bool
+    in_national_vehicle_archive: Bool
+    in_pra_or_reve_foreign_list: Bool
+    in_end_of_life_register: Bool
+    used_as_transport: Bool
+    unfit_or_missing_essential_parts: Bool
+    voluntarily_suspended_months: Int
+    is_historic_vehicle: Bool
+    assume 0 <= voluntarily_suspended_months <= 12
+
+
+class RcaEnforcementStatus(Enum):
+    CompliantInsured
+    ExemptEndOfLifeOrNotInScope
+    ExemptUnderArt122BisDerogation
+    FlaggedUninsuredForEnforcement
+
+
+def rca_crosscheck_enforcement_status(v: VehicleRcaAuditRecord) -> RcaEnforcementStatus:
+    """Art. 38, cc. 1–2: cross-checks insurance DB, National Vehicle Archive, inspections,
+    PRA/REVE, and end-of-life vehicle register against D.Lgs. 209/2005 arts. 122 & 122-bis
+    (reusing std.law.it.dpr131_1986.registro_auto.rca_insurance_required).
+    """
+    in_public_registry = v.in_national_vehicle_archive or v.in_pra_or_reve_foreign_list
+    must_insure = rca_insurance_required(
+        v.used_as_transport,
+        v.unfit_or_missing_essential_parts,
+        v.voluntarily_suspended_months,
+        v.is_historic_vehicle,
+    )
+    max_suspension = 11 if v.is_historic_vehicle else 10
+    has_122bis_derogation = v.unfit_or_missing_essential_parts or (
+        1 <= v.voluntarily_suspended_months <= max_suspension
+    )
+    rule "A.C. 3174-bis, art. 38, cc. 1-2 (veicolo fuori uso o non iscritto)" if v.in_end_of_life_register or not in_public_registry, beats "A.C. 3174-bis, art. 38, c. 2 (assicurazione attiva)", "A.C. 3174-bis, art. 38, c. 2 (deroga art. 122-bis)", "A.C. 3174-bis, art. 38, c. 2 (segnalato privo di RCA)":
+        "nel registro unico telematico dei veicoli fuori uso di cui all'articolo 5, comma 10, del decreto legislativo 24 giugno 2003, n. 209"
+        return RcaEnforcementStatus.ExemptEndOfLifeOrNotInScope
+    rule "A.C. 3174-bis, art. 38, c. 2 (assicurazione attiva)" if v.has_active_registered_rca, beats "A.C. 3174-bis, art. 38, c. 2 (deroga art. 122-bis)", "A.C. 3174-bis, art. 38, c. 2 (segnalato privo di RCA)":
+        "individuazione dei veicoli per i quali non risulta registrata un'assicurazione in corso di validità"
+        return RcaEnforcementStatus.CompliantInsured
+    rule "A.C. 3174-bis, art. 38, c. 2 (deroga art. 122-bis)" if has_122bis_derogation, beats "A.C. 3174-bis, art. 38, c. 2 (segnalato privo di RCA)":
+        "e cui non si applica una delle deroghe di cui all'articolo 122-bis del codice delle assicurazioni private"
+        return RcaEnforcementStatus.ExemptUnderArt122BisDerogation
+    rule "A.C. 3174-bis, art. 38, c. 2 (segnalato privo di RCA)" if must_insure:
+        "l'individuazione dei veicoli per i quali non risulta registrata un'assicurazione in corso di validità e cui non si applica una delle deroghe di cui all'articolo 122-bis [...] messa a disposizione delle posizioni agli organi competenti per i controlli e per l'accertamento delle violazioni"
+        return RcaEnforcementStatus.FlaggedUninsuredForEnforcement
+    rule "A.C. 3174-bis, art. 38, c. 2 (fuori obbligo art. 122)" else:
+        "assicurazione obbligatoria prevista dall'articolo 122 del codice delle assicurazioni private"
+        return RcaEnforcementStatus.ExemptEndOfLifeOrNotInScope
+
+
+def rca_crosscheck_frequency_compliant(months_between_runs: Int) -> Bool:
+    """Art. 38, c. 1: cross-checks must be conducted at least quarterly (every <= 3 months)."""
+    assume months_between_runs >= 1
+    rule "A.C. 3174-bis, art. 38, c. 1 (periodicita' trimestrale)" if months_between_runs <= RCA_CROSSCHECK_MAX_INTERVAL_MONTHS:
+        "procede, con periodicità almeno trimestrale, al raffronto dei dati contenuti"
+        return True
+    rule "A.C. 3174-bis, art. 38, c. 1 (periodicita' insufficiente)" else:
+        "procede, con periodicità almeno trimestrale"
+        return False
+
+
+def rca_implementation_budget_neutral(new_or_greater_public_burden: Money) -> Bool:
+    """Art. 38, c. 4: zero new or increased burdens on public finances (invarianza finanziaria)."""
+    assume new_or_greater_public_burden >= €0
+    rule "A.C. 3174-bis, art. 38, c. 4 (invarianza finanziaria)":
+        "senza nuovi o maggiori oneri a carico della finanza pubblica."
+        return new_or_greater_public_burden == RCA_MAX_NEW_PUBLIC_COST
+
+
+# =============================================================================
+# ART. 38, cc. 5–9 — Personalized license plates & <= 50,000-resident road fund
+# =============================================================================
+
+@amends(personalized_plate_statutory_fee)
+def art38_c5_personalized_plate_fee(d: Date, is_legal_entity: Bool) -> Money:
+    """Art. 38, c. 5: from 1 March 2027, introduces statutory personalized-plate fees:
+    €10,000 (1 Mar–31 May 2027) / €5,000 (from 1 Jun 2027) for legal entities, companies,
+    and enterprises; €1,000 (1 Mar–31 May 2027) / €500 (from 1 Jun 2027) for natural persons.
+    """
+    rule "A.C. 3174-bis, art. 38, c. 5 (enti 1 mar - 31 mag 2027)" if PERSONALIZED_PLATE_LAUNCH_DATE <= d <= PERSONALIZED_PLATE_PREMIUM_WINDOW_END and is_legal_entity, beats "D.Lgs. 285/1992, art. 100, c. 8":
+        "per le persone giuridiche, le società e le imprese in 10.000 euro, per le richieste presentate fino al 31 maggio 2027"
+        return PLATE_FEE_ENTITY_LAUNCH
+    rule "A.C. 3174-bis, art. 38, c. 5 (enti dal 1 giu 2027)" if d >= PERSONALIZED_PLATE_STANDARD_START and is_legal_entity, beats "D.Lgs. 285/1992, art. 100, c. 8":
+        "e in 5.000 euro, per quelle presentate a decorrere dal 1° giugno 2027"
+        return PLATE_FEE_ENTITY_STANDARD
+    rule "A.C. 3174-bis, art. 38, c. 5 (persone fisiche 1 mar - 31 mag 2027)" if PERSONALIZED_PLATE_LAUNCH_DATE <= d <= PERSONALIZED_PLATE_PREMIUM_WINDOW_END and not is_legal_entity, beats "D.Lgs. 285/1992, art. 100, c. 8":
+        "e per le persone fisiche in 1.000 euro, per le richieste presentate fino al 31 maggio 2027"
+        return PLATE_FEE_PERSON_LAUNCH
+    rule "A.C. 3174-bis, art. 38, c. 5 (persone fisiche dal 1 giu 2027)" if d >= PERSONALIZED_PLATE_STANDARD_START and not is_legal_entity, beats "D.Lgs. 285/1992, art. 100, c. 8":
+        "e in 500 euro, per quelle presentate a decorrere dal 1° giugno 2027."
+        return PLATE_FEE_PERSON_STANDARD
+
+
+class PlateApplicantProfile:
+    is_natural_person: Bool
+    is_enterprise_or_company_or_legal_entity: Bool
+    assume is_natural_person or is_enterprise_or_company_or_legal_entity
+
+
+@expect(
+    "conflict",
+    "Art. 38 c. 5 assigns €10,000/€5,000 to 'le persone giuridiche, le società e le imprese' "
+    "and €1,000/€500 to 'le persone fisiche' without a tie-break rule for an individual sole "
+    "proprietor (impresa individuale), who is simultaneously a natural person and an enterprise.",
+)
+def art38_c5_literal_applicant_fee(d: Date, p: PlateApplicantProfile) -> Money:
+    """Literal reading of Art. 38 c. 5 applicant categories, surfacing the statutory overlap
+    for sole proprietors (imprese individuali) who satisfy both 'persona fisica' and 'impresa'.
+    """
+    assume d >= PERSONALIZED_PLATE_LAUNCH_DATE
+    rule "A.C. 3174-bis, art. 38, c. 5 (persone giuridiche, societa' e imprese)" if p.is_enterprise_or_company_or_legal_entity:
+        "per le persone giuridiche, le società e le imprese in 10.000 euro, per le richieste presentate fino al 31 maggio 2027, e in 5.000 euro, per quelle presentate a decorrere dal 1° giugno 2027"
+        return personalized_plate_statutory_fee(d, True)
+    rule "A.C. 3174-bis, art. 38, c. 5 (persone fisiche)" if p.is_natural_person:
+        "e per le persone fisiche in 1.000 euro, per le richieste presentate fino al 31 maggio 2027, e in 500 euro, per quelle presentate a decorrere dal 1° giugno 2027."
+        return personalized_plate_statutory_fee(d, False)
+
+
+def personalized_plate_total_cost(
+    d: Date,
+    is_legal_entity: Bool,
+    ipzs_production_cost: Money,
+    mit_surcharge: Money,
+) -> Money:
+    """Art. 38, c. 5, terzo periodo: total applicant payment = statutory fee + IPZS cost + MIT surcharge."""
+    assume d >= PERSONALIZED_PLATE_LAUNCH_DATE
+    assume ipzs_production_cost >= €0
+    assume mit_surcharge >= €0
+    return personalized_plate_statutory_fee(d, is_legal_entity) + ipzs_production_cost + mit_surcharge
+
+
+def personalized_plate_road_fund_earmarked_revenue(
+    d: Date,
+    is_legal_entity: Bool,
+    ipzs_production_cost: Money,
+    mit_surcharge: Money,
+) -> Money:
+    """Art. 38, c. 8: net revenue earmarked to the MIT small-municipality road fund equals
+    total applicant payment minus IPZS production cost and MIT surcharge (i.e. the c. 5
+    statutory fee itself).
+    """
+    assume d >= PERSONALIZED_PLATE_LAUNCH_DATE
+    assume ipzs_production_cost >= €0
+    assume mit_surcharge >= €0
+    total = personalized_plate_total_cost(d, is_legal_entity, ipzs_production_cost, mit_surcharge)
+    rule "A.C. 3174-bis, art. 38, c. 8 (destinazione al fondo strade comunali)":
+        "Le maggiori entrate derivanti dal comma 5, al netto di quelle previste dal terzo periodo del medesimo comma, sono destinate a un apposito fondo"
+        return total - ipzs_production_cost - mit_surcharge
+
+
+class PlateReassignmentRequest:
+    same_holder: Bool
+    prior_vehicle_sold_or_deregistered: Bool
+    combination_unused_in_ced: Bool
+    transfer_to_another_person: Bool
+
+
+def personalized_plate_reassignment_allowed(r: PlateReassignmentRequest) -> Bool:
+    """Art. 38, c. 6: a personalized plate is non-transferable (non è alienabile) and may be
+    paired to a single vehicle (by VIN/chassis), with re-pairing by the SAME holder allowed
+    only after sale (alienazione) or deregistration (radiazione) of the previously paired vehicle.
+    """
+    rule "A.C. 3174-bis, art. 38, c. 6 (divieto di alienazione)" if r.transfer_to_another_person or not r.same_holder, beats "A.C. 3174-bis, art. 38, c. 6 (nuovo abbinamento ammesso)":
+        "La targa rilasciata non è alienabile."
+        return False
+    rule "A.C. 3174-bis, art. 38, c. 6 (nuovo abbinamento ammesso)" if r.same_holder and r.prior_vehicle_sold_or_deregistered and r.combination_unused_in_ced:
+        "con possibilità, da parte dello stesso titolare, di nuovo abbinamento, in tutti i casi di alienazione o radiazione del veicolo precedentemente abbinato."
+        return True
+    rule "A.C. 3174-bis, art. 38, c. 6 (nuovo abbinamento negato)" else:
+        "La specifica combinazione di cui al comma 5 è utilizzabile per un solo veicolo, individuato con il numero di telaio"
+        return False
+
+
+def provisional_plate_circulation_allowed(duc_issue_date: Date, check_date: Date, provisional_plate_affixed: Bool) -> Bool:
+    """Art. 38, c. 6, terzo periodo: circulation with provisional plate is permitted during
+    the 30-day IPZS delivery window following DUC issuance.
+    """
+    assume check_date >= duc_issue_date
+    rule "A.C. 3174-bis, art. 38, c. 6 (circolazione con targa provvisoria)" if provisional_plate_affixed and check_date <= duc_issue_date + PLATE_IPZS_DELIVERY_DAYS:
+        "Alla consegna delle targhe di cui al comma 5 del presente articolo provvede direttamente l'Istituto poligrafico e Zecca dello Stato nel termine di trenta giorni dal rilascio del documento unico di circolazione, nelle more del quale è consentita la circolazione previa apposizione al veicolo della targa provvisoria"
+        return True
+    rule "A.C. 3174-bis, art. 38, c. 6 (circolazione non consentita)" else:
+        "nel termine di trenta giorni dal rilascio del documento unico di circolazione, nelle more del quale è consentita la circolazione previa apposizione al veicolo della targa provvisoria"
+        return False
+
+
+def road_maintenance_fund_municipality_eligible(
+    population: Int,
+    for_municipal_road_maintenance: Bool,
+) -> Bool:
+    """Art. 38, c. 8: MIT road-maintenance fund is open to municipalities with population
+    up to 50,000 inhabitants for ordinary and extraordinary municipal road maintenance.
+    """
+    assume population >= 1
+    rule "A.C. 3174-bis, art. 38, c. 8 (comune fino a 50.000 abitanti)" if population <= ROAD_FUND_MAX_MUNICIPALITY_POPULATION and for_municipal_road_maintenance:
+        "destinato ai comuni con popolazione fino a 50.000 abitanti per la realizzazione di interventi di manutenzione ordinaria e straordinaria delle strade comunali."
+        return True
+    rule "A.C. 3174-bis, art. 38, c. 8 (comune escluso)" else:
+        "destinato ai comuni con popolazione fino a 50.000 abitanti"
+        return False
+
+
+# =============================================================================
+# Z3 VERIFICATION PROPERTIES
+# =============================================================================
+
+test art38_plate_entity_always_10x_person_and_halves_on_june_1(d_launch: Date, d_std: Date, ent: Bool):
+    """From 1 March 2027, legal entities always pay 10x natural persons, and applications from
+    1 June 2027 pay exactly half of applications during the 1 March–31 May 2027 launch window.
+    """
+    assume PERSONALIZED_PLATE_LAUNCH_DATE <= d_launch <= PERSONALIZED_PLATE_PREMIUM_WINDOW_END
+    assume d_std >= PERSONALIZED_PLATE_STANDARD_START
+    assert personalized_plate_statutory_fee(d_launch, True) == 10 * personalized_plate_statutory_fee(d_launch, False)
+    assert personalized_plate_statutory_fee(d_std, True) == 10 * personalized_plate_statutory_fee(d_std, False)
+    assert personalized_plate_statutory_fee(d_launch, ent) == 2 * personalized_plate_statutory_fee(d_std, ent)
+
+
+test art38_road_fund_earmark_equals_statutory_fee_net_of_ipzs_and_mit(
+    d: Date,
+    ent: Bool,
+    ipzs: Money,
+    mit: Money,
+):
+    """Art. 38 c. 8 earmarked road-fund revenue equals the statutory fee exactly, independent
+    of IPZS production cost and MIT surcharge.
+    """
+    assume d >= PERSONALIZED_PLATE_LAUNCH_DATE
+    assume ipzs >= €0
+    assume mit >= €0
+    assert personalized_plate_road_fund_earmarked_revenue(d, ent, ipzs, mit) == personalized_plate_statutory_fee(d, ent)
+
+
+test art38_rca_never_flags_insured_end_of_life_or_122bis_exempt(v: VehicleRcaAuditRecord):
+    """Art. 38 cc. 1–2 enforcement cross-check never flags a vehicle that has active RCA,
+    is registered as end-of-life, or qualifies for a D.Lgs. 209/2005 art. 122-bis derogation.
+    """
+    status = rca_crosscheck_enforcement_status(v)
+    if v.has_active_registered_rca or v.in_end_of_life_register or v.unfit_or_missing_essential_parts:
+        assert status != RcaEnforcementStatus.FlaggedUninsuredForEnforcement
+    if 1 <= v.voluntarily_suspended_months <= 10:
+        assert status != RcaEnforcementStatus.FlaggedUninsuredForEnforcement
+
+
+test art38_personalized_plate_never_transferable_to_third_party(r: PlateReassignmentRequest):
+    """Art. 38 c. 6 strictly forbids alienation/transfer of a personalized plate to another person."""
+    if r.transfer_to_another_person or not r.same_holder:
+        assert not personalized_plate_reassignment_allowed(r)
+
+
+@expect(
+    "check-failed",
+    "Art. 38 c. 5 sets a 50% early-adopter premium cliff between 31 May 2027 and 1 June 2027: "
+    "filing one day later cuts the fee from €10,000 to €5,000 (entities) and €1,000 to €500 (individuals).",
+)
+test art38_plate_fee_non_decreasing_from_launch(d1: Date, d2: Date, ent: Bool):
+    """Fails as expected: fee drops 50% on 1 June 2027."""
+    assume PERSONALIZED_PLATE_LAUNCH_DATE <= d1 <= d2
+    assert personalized_plate_statutory_fee(d1, ent) <= personalized_plate_statutory_fee(d2, ent)

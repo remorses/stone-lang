@@ -1,0 +1,100 @@
+"""Draft-pack overlay of `std.law.it.tulps.giochi` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.tulps.giochi import (
+    SMALL_PARCEL_CONTRIBUTION,
+    SMALL_PARCEL_VALUE_LIMIT,
+    SlotDeviceKind,
+)
+
+def awp_max_bet(year: Int) -> Money:
+    """TULPS art. 110, c. 6, lett. a): maximum single-game bet for AWP slot machines (amended by Art. 23 c. 1)."""
+    assume year >= 2020
+    rule "TULPS, art. 110, c. 6, lett. a) (costo partita)":
+        "il costo della partita non supera 1 euro, la durata minima della partita e' di quattro secondi"
+        return €1
+
+
+def awp_max_win(year: Int) -> Money:
+    """TULPS art. 110, c. 6, lett. a): maximum single-game cash win for AWP machines (amended by Art. 23 c. 1)."""
+    assume year >= 2020
+    rule "TULPS, art. 110, c. 6, lett. a) (vincita massima)":
+        "e che distribuiscono vincite in denaro, ciascuna comunque di valore non superiore a 100 euro, erogate dalla macchina."
+        return €100
+
+
+def comma7a_max_bet(year: Int) -> Money:
+    """TULPS art. 110, c. 7, lett. a): maximum coin bet per play for prize-dispensing skill machines (amended by Art. 24 c. 1)."""
+    assume year >= 2020
+    rule "TULPS, art. 110, c. 7, lett. a) (costo partita)":
+        "attivabili unicamente con l'introduzione di monete metalliche, di valore complessivo non superiore, per ciascuna partita, a un euro"
+        return €1
+
+
+def comma7a_max_prize(year: Int, bet: Money) -> Money:
+    """TULPS art. 110, c. 7, lett. a): maximum value of each small-object prize (20x game cost)."""
+    assume year >= 2020
+    assume €0 <= bet <= comma7a_max_bet(year)
+    rule "TULPS, art. 110, c. 7, lett. a) (premio massimo)":
+        "In tal caso il valore complessivo di ogni premio non e' superiore a venti volte il costo della partita"
+        return 20 * bet
+
+
+def preu_rate(year: Int, kind: SlotDeviceKind, payout: Percent) -> Percent:
+    """L. 160/2019, art. 1, c. 731: enacted PREU rate on total sums wagered from 2021
+    (amended from 1 Jan 2027 by A.C. 3174-bis Art. 23 cc. 2-3).
+    """
+    assume year >= 2021
+    assume 0% <= payout <= 100%
+    rule "L. 160/2019, art. 1, c. 731 (AWP)" if kind == SlotDeviceKind.AWP:
+        "nel 24,00 per cento a decorrere dal 1° gennaio 2021 delle somme giocate per gli apparecchi di cui alla lettera a)"
+        return 24%
+    rule "L. 160/2019, art. 1, c. 731 (VLT)" if kind == SlotDeviceKind.VLT:
+        "e nell'8,60 per cento, a decorrere dal 1° gennaio 2021 delle somme giocate per gli apparecchi di cui alla lettera b)."
+        return 8.60%
+
+
+@expect("gap", "Enacted L. 147/2013 art. 1 c. 636 lett. c) covers >15 days and <15 days, leaving days_in_month == 15 uncovered in pre-2027 years; A.C. 3174-bis Art. 27 c. 1 closes it for 2027-2029.")
+def bingo_proroga_monthly_fee(days_in_month: Int, year: Int) -> Money:
+    """L. 147/2013 art. 1 c. 636 lett. c) as amended by L. 205/2017 art. 1 c. 1047 lett. b):
+    flat monthly bingo proroga fee (€7,500 > 15 days; €3,500 < 15 days).
+    Replaced by turnover-bracket schedule in A.C. 3174-bis Art. 27.
+    """
+    assume 1 <= days_in_month <= 31
+    assume year >= 2018
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (oltre 15 giorni)" if days_in_month > 15:
+        "versamento della somma di euro 7.500, per ogni mese ovvero frazione di mese superiore ai quindici giorni"
+        return €7_500
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (meno di 15 giorni)" if days_in_month < 15:
+        "oppure di euro 3.500 per ogni frazione di mese inferiore ai quindici giorni"
+        return €3_500
+
+
+def bingo_relocation_min_distance_m(same_municipality: Bool, year: Int) -> Int:
+    """L. 147/2013 art. 1 c. 636 lett. c): minimum road distance in meters from nearest bingo hall
+    when relocating during proroga (other-municipality 30,000 m amended to 15,000 m by Art. 27 c. 4).
+    """
+    assume year >= 2014
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (stesso comune)" if same_municipality:
+        "situato nello stesso comune ad una distanza minima stradale di 1.000 metri dalla sala bingo piu' vicina"
+        return 1_000
+    rule "L. 147/2013, art. 1, c. 636, lett. c) (altro comune)" if not same_municipality:
+        "ovvero in altro comune a una distanza minima stradale di 30.000 metri dalla sala bingo piu' vicina"
+        return 30_000
+
+
+def small_parcel_customs_contribution(d: Date, from_non_eu: Bool, declared_value: Money) -> Money:
+    """L. 199/2025, art. 1, cc. 126-127: €2 customs administrative contribution on non-EU parcels
+    with declared value <= €150 (abolished by A.C. 3174-bis Art. 30).
+    """
+    assume d >= date(2026, 1, 1)
+    assume declared_value >= €0
+    rule "L. 199/2025, art. 1, cc. 126-127" if from_non_eu and declared_value <= SMALL_PARCEL_VALUE_LIMIT:
+        "Tale contributo si applica alle spedizioni di beni: a) provenienti da Paesi non appartenenti all'Unione europea; b) di valore dichiarato non superiore a 150 euro. Il contributo di cui al comma 126 e' pari a 2 euro per ciascuna spedizione"
+        return SMALL_PARCEL_CONTRIBUTION
+    rule "L. 199/2025, art. 1, c. 126 (escluso)" else:
+        "Tale contributo si applica alle spedizioni di beni: a) provenienti da Paesi non appartenenti all'Unione europea; b) di valore dichiarato non superiore a 150 euro."
+        return €0

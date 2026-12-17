@@ -1,0 +1,131 @@
+"""Draft-pack overlay of `std.law.it.l448_1998.pensioni_tfs` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.l448_1998.pensioni_tfs import (
+    TfsCessationReason,
+    early_retirement_months_required,
+)
+
+def perequazione_increase(
+    year: Int,
+    monthly_pension: Money,
+    minimum_pension: Money,
+    istat_rate: Percent,
+) -> Money:
+    """Structural marginal-bracket pension revaluation (L. 448/1998 art. 34 c. 1; L. 160/2019 art. 1 c. 478)."""
+    assume year >= 2022
+    assume monthly_pension >= €0
+    assume minimum_pension > €0
+    assume istat_rate >= 0%
+    cap4 = 4 * minimum_pension
+    cap5 = 5 * minimum_pension
+    band1 = min(monthly_pension, cap4)
+    band2 = max(€0, min(monthly_pension, cap5) - cap4)
+    band3 = max(€0, monthly_pension - cap5)
+    rule "l160_2019.1.478.structural":
+        "a) nella misura del 100 per cento per le fasce di importo dei trattamenti pensionistici fino a quattro volte il trattamento minimo INPS; b) nella misura del 90 per cento per le fasce di importo dei trattamenti pensionistici comprese tra quattro e cinque volte il trattamento minimo INPS; c) nella misura del 75 per cento per le fasce di importo dei trattamenti pensionistici superiori a cinque volte il predetto trattamento minimo"
+        return (100% * (istat_rate * band1)) + (90% * (istat_rate * band2)) + (75% * (istat_rate * band3))
+
+
+def tfs_delay_months(reason: TfsCessationReason, eligibility_date: Date) -> Int:
+    """Months before TFS liquidation starts under D.L. 79/1997 art. 3 cc. 2 & 5 and L. 199/2025 c. 198."""
+    rule "dl79_1997.3.5.inability_death" if reason == TfsCessationReason.INABILITY_OR_DEATH:
+        "Le disposizioni di cui al presente articolo non trovano applicazione nei casi di cessazione dal servizio per inabilita' derivante o meno da causa di servizio, nonche' per decesso del dipendente"
+        return 0
+    rule "dl79_1997.3.2.pre2027_age_limit" if reason == TfsCessationReason.AGE_OR_SERVICE_LIMIT and eligibility_date < date(2027, 1, 1):
+        "nei casi di cessazione dal servizio per raggiungimento dei limiti di eta' o di servizio [...] decorsi dodici mesi dalla cessazione del rapporto di lavoro"
+        return 12
+    rule "l199_2025.1.198.age_limit_9m" if reason == TfsCessationReason.AGE_OR_SERVICE_LIMIT and eligibility_date >= date(2027, 1, 1):
+        "Con effetto dal 1° gennaio 2027 e con riferimento ai soggetti che maturano i requisiti per il pensionamento a decorrere dalla predetta data [...] le parole: «dodici mesi» sono sostituite dalle seguenti: «nove mesi»"
+        return 9
+    rule "dl79_1997.3.2.other_24m" if reason == TfsCessationReason.OTHER_CESSATION:
+        "l'ente erogatore provvede decorsi ventiquattro mesi dalla cessazione del rapporto di lavoro"
+        return 24
+
+
+def tfs_first_tranche_threshold(reason: TfsCessationReason, eligibility_date: Date) -> Money:
+    """First annual installment threshold under D.L. 78/2010 art. 12 c. 7 (€50,000)."""
+    rule "dl78_2010.12.7.threshold":
+        "in un unico importo annuale se l'ammontare complessivo della prestazione, al lordo delle relative trattenute fiscali, e' complessivamente pari o inferiore a 50.000 euro"
+        return €50_000
+
+
+def tfs_installment_count(
+    gross_tfs: Money,
+    reason: TfsCessationReason,
+    eligibility_date: Date,
+) -> Int:
+    """Number of annual TFS installments under D.L. 78/2010 art. 12 c. 7."""
+    assume gross_tfs >= €0
+    t1 = tfs_first_tranche_threshold(reason, eligibility_date)
+    rule "dl78_2010.12.7.a" if gross_tfs <= t1:
+        "in un unico importo annuale se l'ammontare complessivo della prestazione, al lordo delle relative trattenute fiscali, e' complessivamente pari o inferiore a 50.000 euro"
+        return 1
+    rule "dl78_2010.12.7.b" if t1 < gross_tfs < €100_000:
+        "in due importi annuali se l'ammontare complessivo della prestazione, al lordo delle relative trattenute fiscali, e' complessivamente superiore a 50.000 euro ma inferiore a 100.000 euro"
+        return 2
+    rule "dl78_2010.12.7.c" if gross_tfs >= €100_000 and gross_tfs > t1:
+        "in tre importi annuali se l'ammontare complessivo della prestazione, al lordo delle relative trattenute fiscali, e' complessivamente uguale o superiore a 100.000 euro"
+        return 3
+
+
+def tfs_first_tranche_amount(
+    gross_tfs: Money,
+    reason: TfsCessationReason,
+    eligibility_date: Date,
+) -> Money:
+    """Amount paid in the first TFS annual installment under D.L. 78/2010 art. 12 c. 7."""
+    assume gross_tfs >= €0
+    t1 = tfs_first_tranche_threshold(reason, eligibility_date)
+    return min(gross_tfs, t1)
+
+
+def bonus_maroni_eligible(
+    is_employee: Bool,
+    contribution_months: Int,
+    is_woman: Bool,
+    requirement_met_date: Date,
+) -> Bool:
+    """Eligibility for employee IVS opt-out (Bonus Maroni, L. 197/2022 art. 1 c. 286 as in force through 2026)."""
+    assume contribution_months >= 0
+    meets_contrib = contribution_months >= early_retirement_months_required(is_woman)
+    rule "l197_2022.1.286.eligible" if is_employee and meets_contrib and date(2023, 1, 1) <= requirement_met_date <= date(2026, 12, 31):
+        "I lavoratori dipendenti che abbiano maturato i requisiti minimi previsti [...] possono rinunciare all'accredito contributivo della quota dei contributi a proprio carico"
+        return True
+    rule "l197_2022.1.286.ineligible" else:
+        "entro il 31 dicembre 2026"
+        return False
+
+
+def prestazione_universale_isee_cap(year: Int) -> Money:
+    """ISEE sociosanitario ceiling for Prestazione Universale (D.Lgs. 29/2024 art. 34 c. 1 & art. 35 c. 1 lett. c)."""
+    assume year >= 2024
+    rule "dlgs29_2024.35.1.c" if 2025 <= year <= 2026:
+        "E' istituita, in via sperimentale, dal 1° gennaio 2025 al 31 dicembre 2026 [...] un valore dell'Indicatore della situazione economica equivalente (ISEE) per le prestazioni agevolate di natura sociosanitaria [...] non superiore a euro 6.000"
+        return €6_000
+    rule "dlgs29_2024.34.1.inactive" else:
+        "E' istituita, in via sperimentale, dal 1° gennaio 2025 al 31 dicembre 2026"
+        return €0
+
+
+def prestazione_universale_assegno_mensile(
+    year: Int,
+    age: Int,
+    gravissimo_need: Bool,
+    isee_sociosanitario: Money,
+    has_accompagnamento: Bool,
+) -> Money:
+    """Monthly 'assegno di assistenza' under D.Lgs. 29/2024 arts. 34-36 (€850/month for 2025-2026)."""
+    assume year >= 2024
+    assume age >= 0
+    assume isee_sociosanitario >= €0
+    cap = prestazione_universale_isee_cap(year)
+    rule "dlgs29_2024.36.2.b" if cap > €0 and age >= 80 and gravissimo_need and isee_sociosanitario <= cap and has_accompagnamento:
+        "una quota integrativa definita «assegno di assistenza», pari ad euro 850 mensili"
+        return €850
+    rule "dlgs29_2024.35.1.ineligible" else:
+        "alla persona anziana non autosufficiente, in possesso dei seguenti requisiti: a) un'eta' anagrafica di almeno 80 anni; b) un livello di bisogno assistenziale gravissimo; c) un valore dell'ISEE [...] non superiore a euro 6.000; d) titolarita' dell'indennita' di accompagnamento"
+        return €0

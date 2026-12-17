@@ -1,0 +1,199 @@
+"""Draft-pack overlay of `std.law.it.enti_finanza.finanza_pubblica` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.enti_finanza.finanza_pubblica import (
+    CompartmentComplianceCheck,
+    ContributionMethod,
+    DebtInstrument,
+    LepEnforcementMode,
+    TerritorialTier,
+)
+
+def constitutes_indebtedness_art119(year: Int, instrument: DebtInstrument) -> Bool:
+    """L. 350/2003 art. 3 c. 17 & D.L. 34/2020 art. 116 c. 2 (enacted): transactions counted
+    as indebtedness for art. 119 c. 6 Cost. (PPP/concession works not yet listed in c. 17).
+    """
+    assume year >= 2015
+    rule "L. 350/2003, art. 3, c. 17 (indebitamento)" if instrument in [
+        DebtInstrument.LOAN_MUTUO,
+        DebtInstrument.BOND_ISSUE,
+        DebtInstrument.SECURITIZATION,
+        DebtInstrument.SWAP_UPFRONT,
+        DebtInstrument.FINANCIAL_LEASING_FROM_2015,
+        DebtInstrument.CALLED_GUARANTEE,
+    ]:
+        "costituiscono indebitamento, agli effetti dell'art. 119, sesto comma, della Costituzione, l'assunzione di mutui, l'emissione di prestiti obbligazionari, le cartolarizzazioni [...] l'eventuale somma incassata al momento del perfezionamento delle operazioni derivate di swap (cosiddetto upfront), le operazioni di leasing finanziario stipulate dal 1° gennaio 2015, il residuo debito garantito dall'ente a seguito della definitiva escussione della garanzia"
+        return True
+    rule "D.L. 34/2020, art. 116, c. 2 (anticipazioni liquidita)" if instrument == DebtInstrument.LIQUIDITY_ADVANCE_DL35_DL34:
+        "non costituiscono indebitamento ai sensi dell'articolo 3, comma 17, della legge 24 dicembre 2003, n. 350"
+        return False
+    rule "L. 350/2003, art. 3, c. 17 (esclusioni)" else:
+        "operazione non qualificata come indebitamento dal testo vigente dell'articolo 3, comma 17"
+        return False
+
+
+def l213_2023_contribution_method(year: Int, tier: TerritorialTier) -> ContributionMethod:
+    """L. 213/2023 art. 1 cc. 527, 535 (enacted): collected via direct withholding/payment
+    through 2028 (prior to A.C. 3174-bis art. 128 switching 2027-2028 to L. 207/2024 cc. 789-794).
+    """
+    assume 2024 <= year <= 2028
+    rule "L. 213/2023, art. 1, cc. 527 e 535 (trattenuta vigente)":
+        "Il contributo alla finanza pubblica, come determinato ai sensi del comma 534, e' trattenuto dal Ministero dell'interno a valere sulle somme spettanti a titolo di Fondo di solidarieta' comunale"
+        return ContributionMethod.DIRECT_WITHHOLDING_L213
+
+
+def compartment_objective_missed_c792(c: CompartmentComplianceCheck) -> Bool:
+    """L. 207/2024 art. 1 c. 792 (enacted): compartment non-compliance tested on the
+    algebraic sum of c. 785 balance minus missed c. 789 provisions (< €0).
+    """
+    algebraic_sum = c.compartment_balance_c785 - c.compartment_missed_provision_c789
+    rule "L. 207/2024, art. 1, c. 792 (somma algebrica negativa)" if algebraic_sum < €0:
+        "Nel caso di mancato rispetto degli obiettivi di cui al primo periodo, determinato come somma algebrica del saldo di cui al comma 785 e dei mancati accantonamenti di cui al comma 789"
+        return True
+    rule "L. 207/2024, art. 1, c. 792 (comparto conforme)" else:
+        "obiettivi di comparto complessivamente rispettati nella somma algebrica"
+        return False
+
+
+def fund_increment_penalty_c792(c: CompartmentComplianceCheck) -> Money:
+    """L. 207/2024 art. 1 c. 792: required increase in Mission-20 fund for non-compliant entity
+    when the compartment misses its objective: |negative balance| + missed provision.
+    """
+    neg_balance = -c.entity_balance_c785 if c.entity_balance_c785 < €0 else €0
+    missed_prov = c.entity_required_contribution - c.entity_provisioned_c789
+    rule "L. 207/2024, art. 1, c. 792 (incremento fondo)" if compartment_objective_missed_c792(c):
+        "e' determinato l'incremento del fondo di cui al comma 789 [...] pari alla sommatoria in valore assoluto: a) del saldo di cui al comma 785 registrato nell'esercizio precedente [...] e dei mancati accantonamenti"
+        return neg_balance + missed_prov
+    rule "L. 207/2024, art. 1, c. 792 (nessun incremento)" else:
+        "nessun incremento sanzionatorio in caso di rispetto degli obiettivi di comparto"
+        return €0
+
+
+def lep_enforcement_mechanism_l199_c703(year: Int) -> LepEnforcementMode:
+    """L. 199/2025 art. 1 c. 703 (enacted): missed LEP targets from 2027 apply the SOSE +
+    Interior Ministry commissioner procedure of L. 213/2023 art. 1 cc. 498 ff.
+    """
+    assume year >= 2027
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 199/2025, art. 1, c. 703 (rinvio L. 213/2023 cc. 498 ss.)":
+        "Nel caso in cui, a seguito del monitoraggio, risulti, per ciascuno degli anni 2027 e successivi, il mancato raggiungimento degli obiettivi assegnati, si applicano le disposizioni di cui all'articolo 1, commi 498 e seguenti, della legge 30 dicembre 2023, n. 213"
+        return LepEnforcementMode.SOSE_AND_INTERIOR_COMMISSIONER_L213
+
+
+def seismic_cdp_loan_deferral_offset_years(installment_year: Int) -> Int:
+    """D.L. 189/2016 art. 44 c. 1 (enacted): years after original amortization end to which
+    2018-2026 CDP-transferred municipal/provincial loan installments are deferred (1st..9th year;
+    0 for 2027+ prior to A.C. 3174-bis art. 113 c. 8).
+    """
+    assume installment_year >= 2018
+    rule "D.L. 189/2016, art. 44, c. 1 (2018-2026)" if 2018 <= installment_year <= 2026:
+        "il pagamento delle rate in scadenza negli esercizi 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025 e 2026 e' altresi' differito, senza applicazione di sanzioni e interessi, rispettivamente al primo, al secondo, al terzo, al quarto, al quinto, al sesto, al settimo, all'ottavo e al nono anno immediatamente successivi alla data di scadenza del periodo di ammortamento"
+        return installment_year - 2017
+    rule "D.L. 189/2016, art. 44, c. 1 (2027+ non differito)" else:
+        "rata non differita nel testo vigente dell'articolo 44, comma 1"
+        return 0
+
+
+def fsc_cash_limit_l199_2025(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 750 (enacted): annual FSC cash-transfer ceiling (2026-2039)."""
+    assume 2026 <= year <= 2039
+    rule "L. 199/2025, art. 1, c. 750 (2026)" if year == 2026:
+        "entro l'importo di 7.134 milioni di euro per l'anno 2026"
+        return €7_134_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 199/2025, art. 1, c. 750 (2027)" if year == 2027:
+        "8.684 milioni di euro per l'anno 2027"
+        return €8_684_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 199/2025, art. 1, c. 750 (2028)" if year == 2028:
+        "8.954 milioni di euro per l'anno 2028"
+        return €8_954_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 199/2025, art. 1, c. 750 (2029-2034)" if 2029 <= year <= 2034:
+        "8.500 milioni di euro per ciascuno degli anni dal 2029 al 2034"
+        return €8_500_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 199/2025, art. 1, c. 750 (2035)" if year == 2035:
+        "8.000 milioni di euro per l'anno 2035"
+        return €8_000_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2036)" if year == 2036:
+        "3.300 milioni di euro per l'anno 2036"
+        return €3_300_000_000
+    rule "L. 199/2025, art. 1, c. 750 (2037)" if year == 2037:
+        "2.300 milioni di euro per l'anno 2037"
+        return €2_300_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 199/2025, art. 1, c. 750 (2038)" if year == 2038:
+        "1.700 milioni di euro per l'anno 2038"
+        return €1_700_000_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "L. 199/2025, art. 1, c. 750 (2039)" if year == 2039:
+        "e 835 milioni di euro per l'anno 2039"
+        return €835_000_000
+
+
+def mef_current_fund_l199_c757(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 757 (first sentence): MEF current-spending fund (€98.9M from 2028)."""
+    assume year >= 2026
+    rule "L. 199/2025, art. 1, c. 757 (2026-2027)" if year <= 2027:
+        "dotazione decorrente dall'anno 2028"
+        return €0
+    rule "L. 199/2025, art. 1, c. 757 (2028+)" if year >= 2028:
+        "e' istituito un fondo da ripartire di parte corrente con una dotazione di 98,9 milioni di euro annui a decorrere dall'anno 2028"
+        return €98_900_000
+
+
+def litigation_fund_l199_c785(year: Int) -> Money:
+    """L. 199/2025 art. 1 c. 785: MEF national/EU litigation reserve fund (€2,200M for 2026)."""
+    assume year >= 2026
+    rule "L. 199/2025, art. 1, c. 785 (2026)" if year == 2026:
+        "e' istituito un fondo da ripartire con una dotazione di 2.200 milioni di euro per l'anno 2026 destinato a far fronte agli effetti finanziari derivanti da contenziosi nazionali ed europei"
+        return €2_200_000_000
+    rule "L. 199/2025, art. 1, c. 785 (2027+)" else:
+        "nessuna dotazione prevista oltre il 2026 nel testo vigente"
+        return €0
+
+
+def adi_benefit_spending_cap_dl48_2023(year: Int) -> Money:
+    """D.L. 48/2023 art. 13 c. 8 lett. a): Assegno di inclusione economic-benefit spending cap."""
+    assume year >= 2024
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2024)" if year == 2024:
+        "5.573,8 milioni di euro per l'anno 2024"
+        return €5_573_800_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2025)" if year == 2025:
+        "5.731 milioni di euro per l'anno 2025"
+        return €5_731_000_000
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2026)" if year == 2026:
+        "5.607,3 milioni di euro per l'anno 2026"
+        return €5_607_300_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2027)" if year == 2027:
+        "5.775,2 milioni di euro per l'anno 2027"
+        return €5_775_200_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2028)" if year == 2028:
+        "5.823,8 milioni di euro per l'anno 2028"
+        return €5_823_800_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2029)" if year == 2029:
+        "5.885,3 milioni di euro per l'anno 2029"
+        return €5_885_300_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2030)" if year == 2030:
+        "5.939,1 milioni di euro per l'anno 2030"
+        return €5_939_100_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2031)" if year == 2031:
+        "6.004,3 milioni di euro per l'anno 2031"
+        return €6_004_300_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2032)" if year == 2032:
+        "6.072,6 milioni di euro per l'anno 2032"
+        return €6_072_600_000
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "D.L. 48/2023, art. 13, c. 8, lett. a (2033+)" if year >= 2033:
+        "e 6.143,3 milioni di euro annui a decorrere dall'anno 2033"
+        return €6_143_300_000

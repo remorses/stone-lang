@@ -1,0 +1,534 @@
+"""Hand-verified executable tests for A.C. 3174-bis Titolo II Part B:
+Arts. 11–22, 35–37, 40 and Allegato 2 (`titolo2_imprese/`).
+
+Every expected value below was computed by hand directly from the official
+A.C. 3174-bis text (4 Nov 2026 + Errata Corrige 19PDL0223480) and the amended
+enacted Italian statutes in `std.law.it.*`.
+"""
+
+from std.law.it.dlgs117_2026.imprese import (
+    DtaDeferredComponent,
+    EntityKind,
+    VehicleUser,
+    vehicle_rental_cap,
+)
+from vigente.dlgs117_2026_imprese import (
+    advertising_deduction_years,
+    advertising_first_year_deduction,
+    deductible_financial_interest,
+    deductible_vehicle_acquisition_cost,
+    dta_deferred_share,
+    dta_loss_offset_cap_rate,
+    facilitated_assignment_open,
+    farmer_land_income_taxable,
+    financial_interest_deductibility_rate,
+    ires_surcharge_detraction,
+    ires_surcharge_rate,
+    ires_total_rate,
+    non_business_exit_tax,
+    non_commercial_dividend_exempt_rate,
+    non_commercial_taxable_dividends,
+    vehicle_acquisition_cap,
+    vehicle_deduction_rate,
+)
+from std.law.it.dlgs174_2024.tributi_minori import MarketVenue
+from vigente.dlgs174_2024_tributi_minori import (
+    hft_tax_due,
+    hft_tax_rate,
+    tobin_tax_base_rate,
+    tobin_tax_due,
+    tobin_tax_rate,
+)
+from vigente.dlgs33_2025_versamenti import (
+    b2b_withholding_due,
+    b2b_withholding_rate,
+    commercial_diesel_credit_compensable,
+    f24_compensation_blocked_by_roles,
+    life_reserves_credit_cap_rate,
+    life_reserves_tax_due,
+    overdue_tax_roles_ban_threshold,
+    superbonus_2023_credit_installments,
+)
+from std.law.it.dlgs446_1997.art16 import IrapTaxpayerKind
+from vigente.dlgs446_1997_art16 import (
+    irap_energy_surcharge,
+    irap_tax_due,
+    irap_total_rate,
+)
+from std.law.it.l160_2019.plastic_sugar import SweetenedBeverageKind
+from vigente.l160_2019_plastic_sugar import (
+    plastic_tax_due,
+    plastic_tax_effective_date,
+    sugar_tax_due,
+    sugar_tax_effective_date,
+)
+from titolo2_imprese.agricoltura_cloud_beni import (
+    AssignmentOperationKind,
+    CloudCreditClaim,
+    EstromissioneCase,
+    FacilitatedAssignmentCase,
+    RealEstateRevalKind,
+    RevaluationCase,
+    TuirPart4Article,
+    TuirPart4Chapter,
+    art11_farmer_land_income_all_years,
+    art11_l232_2016_c44_repealed,
+    art11_part4_chapter_placement,
+    art12_cloud_credit_eligible,
+    art12_cloud_credit_max_allowable,
+    art12_cloud_f24_exempt_from_caps,
+    art12_cloud_full_30pct_feasible,
+    art12_cloud_spending_cap,
+    art12_implementing_decree_deadline,
+    art13_assignment_eligible,
+    art13_estromissione_plan,
+    art13_reduced_registration_tax_rate,
+    art13_reference_value,
+    art13_shareholder_new_basis,
+    art13_substitute_rate,
+    art13_total_substitute_tax,
+    art14_affrancamento_tax,
+    art14_depreciation_base,
+    art14_disposal_fiscal_cost,
+    art14_net_saldo_attivo,
+    art14_revaluation_eligible,
+    art14_step_up_substitute_tax,
+    art22_agent_max_annual_rental_deduction,
+)
+from titolo2_imprese.finanza_banche_energia import (
+    Art19IrapEntity,
+    DestinationJurisdiction,
+    ENERGY_ATECO_CATALOG,
+    EnergyAtecoCode,
+    ExitTaxDisposalKind,
+    ExitTaxEntityKind,
+    TwoAssetExitPortfolio,
+    art16_2027_acconto_reference_tax,
+    art17_deferral_years,
+    art17_deferred_balance_or_refund,
+    art17_deferred_final_tax,
+    art17_payment_deadline,
+    art17_portfolio_exit_tax,
+    art18_2027_acconto_reference_ires,
+    art18_dta_conversion_allowed,
+    art18_ires_tax_exact,
+    art18_surcharge_autonomous_including_insurers,
+    art19_irap_admin_and_depr_deduction_rate,
+    art19_irap_net_extra_burden,
+    art20_dta_2027_impact,
+    art21_acconto_recalculated_surcharge,
+    art21_irap_surcharge_by_ateco,
+    art21_no_pass_through_norm,
+    in_allegato_2_art21,
+    in_dl21_tabella_1,
+)
+from titolo2_imprese.versamenti_accise import (
+    CreditTransferEffect,
+    art36_f24_usable_credit,
+    art37_commercial_diesel_f24_accepted,
+    art37_superbonus_2023_annual_usable,
+    art37_vat_cessation_credit_ban_norm,
+    art37_vat_cessation_credit_transfer_effect,
+)
+
+
+test "Art. 11 — Agriculture land-income brackets, Errata Corrige, and repeal":
+    # Progressive brackets in 2027 for enrolled CD/IAP (not art. 287 company)
+    assert farmer_land_income_taxable(2027, €8_000, True, False) == €0
+    assert farmer_land_income_taxable(2027, €10_000, True, False) == €0
+    # €12,000 -> 50% * €2,000 = €1,000
+    assert farmer_land_income_taxable(2027, €12_000, True, False) == €1_000
+    # €15,000 -> 50% * €5,000 = €2,500
+    assert farmer_land_income_taxable(2027, €15_000, True, False) == €2_500
+    # €20,000 -> €2,500 + €5,000 = €7,500 (max €12,500 reduction)
+    assert farmer_land_income_taxable(2027, €20_000, True, False) == €7_500
+    # Art. 287 company excluded -> 100% taxable
+    assert farmer_land_income_taxable(2027, €20_000, True, True) == €20_000
+    # Sunset in 2028 -> 100% taxable
+    assert farmer_land_income_taxable(2028, €20_000, True, False) == €20_000
+    # Full statutory 2024-2027 window
+    assert art11_farmer_land_income_all_years(2024, €15_000, True, False) == €2_500
+    assert art11_farmer_land_income_all_years(2026, €15_000, True, False) == €2_500
+    # Errata Corrige 19PDL0223480 fixes art. 362 & 362-bis placement in Capo I
+    assert art11_part4_chapter_placement(TuirPart4Article.Art362_FinancialDta, True) == TuirPart4Chapter.CapoI_IresTransitory
+    assert art11_part4_chapter_placement(TuirPart4Article.Art362Bis_FinancialIresSurcharge, True) == TuirPart4Chapter.CapoI_IresTransitory
+    assert art11_part4_chapter_placement(TuirPart4Article.Art362Bis_FinancialIresSurcharge, False) == TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
+    assert art11_part4_chapter_placement(TuirPart4Article.Art363Bis_FarmerLandRelief, True) == TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
+    # Repeal of L. 232/2016 art. 1 c. 44 effective 1 Jan 2027
+    assert not art11_l232_2016_c44_repealed(date(2026, 12, 31))
+    assert art11_l232_2016_c44_repealed(date(2027, 1, 1))
+
+
+test "Art. 12 — Cloud computing tax credit (2027-2029)":
+    assert art12_cloud_spending_cap(2026) == €0
+    assert art12_cloud_spending_cap(2027) == €30_000_000
+    assert art12_cloud_spending_cap(2029) == €30_000_000
+    assert art12_cloud_spending_cap(2030) == €0
+    # Standard eligible claim: 30% * €100,000 = €30,000
+    c1 = CloudCreditClaim(
+        year=2027,
+        resident_or_italian_pe=True,
+        allegato_f_intangible_cloud=True,
+        accrual_subscription_cost=€100_000,
+        other_aids_on_same_cost=€0,
+        tax_exemption_benefit=€8_370,
+    )
+    assert art12_cloud_credit_eligible(c1)
+    assert art12_cloud_credit_max_allowable(c1) == €30_000
+    assert art12_cloud_f24_exempt_from_caps(c1)
+    # Cumulation cap binds: €100,000 - €75,000 aid - €7,000 tax benefit = €18,000 < €30,000
+    c2 = CloudCreditClaim(
+        year=2028,
+        resident_or_italian_pe=True,
+        allegato_f_intangible_cloud=True,
+        accrual_subscription_cost=€100_000,
+        other_aids_on_same_cost=€75_000,
+        tax_exemption_benefit=€7_000,
+    )
+    assert art12_cloud_credit_max_allowable(c2) == €18_000
+    # National €30M cap funds 30% up to €100M spend
+    assert art12_cloud_full_30pct_feasible(€100_000_000)
+    assert not art12_cloud_full_30pct_feasible(€100_000_001)
+    # 60-day implementing decree deadline from 1 Jan 2027 = 2 Mar 2027
+    assert art12_implementing_decree_deadline(date(2027, 1, 1)) == date(2027, 3, 2)
+
+
+test "Art. 13 — Facilitated assignment, transformation, and estromissione (TUIR 364-bis)":
+    assert facilitated_assignment_open(2027)
+    assert not facilitated_assignment_open(2028)
+    # Assignment with cadastral option + €50,000 cancelled suspended reserve
+    # Gain = €300,000 - €150,000 = €150,000 -> 8% = €12,000; reserve 13% * €50,000 = €6,500 -> total €18,500
+    a1 = FacilitatedAssignmentCase(
+        operation=AssignmentOperationKind.AssignmentToShareholders,
+        qualifying_company_form=True,
+        asset_non_instrumental=True,
+        exclusive_or_main_management_object=False,
+        operation_date=date(2027, 9, 30),
+        all_shareholders_enrolled_by_sep30_2026=True,
+        enrolled_within_30d_with_prior_title=False,
+        non_operative_years_in_last_3=1,
+        normal_value=€400_000,
+        cadastral_value=€300_000,
+        use_cadastral_value=True,
+        sale_consideration=€0,
+        fiscal_cost=€150_000,
+        cancelled_suspended_reserves=€50_000,
+        assumed_debts=€50_000,
+    )
+    assert art13_assignment_eligible(a1)
+    assert art13_substitute_rate(1) == 8%
+    assert art13_substitute_rate(2) == 10.5%
+    assert art13_reference_value(a1) == €300_000
+    assert art13_total_substitute_tax(a1) == €18_500
+    # Sale floor: consideration €250k < min(normal €400k, cadastral €300k) = €300k -> €300k; shell company 10.5%
+    a2 = FacilitatedAssignmentCase(
+        operation=AssignmentOperationKind.SaleToShareholders,
+        qualifying_company_form=True,
+        asset_non_instrumental=True,
+        exclusive_or_main_management_object=False,
+        operation_date=date(2027, 6, 15),
+        all_shareholders_enrolled_by_sep30_2026=False,
+        enrolled_within_30d_with_prior_title=True,
+        non_operative_years_in_last_3=2,
+        normal_value=€400_000,
+        cadastral_value=€300_000,
+        use_cadastral_value=False,
+        sale_consideration=€250_000,
+        fiscal_cost=€100_000,
+        cancelled_suspended_reserves=€0,
+        assumed_debts=€0,
+    )
+    assert art13_reference_value(a2) == €300_000
+    # 10.5% * (€300,000 - €100,000) = €21,000
+    assert art13_total_substitute_tax(a2) == €21_000
+    # Halved registration tax (9% -> 4.5%) and basis adjustments
+    assert art13_reduced_registration_tax_rate(9%, True) == 4.5%
+    assert art13_shareholder_new_basis(AssignmentOperationKind.TransformationToSocietaSemplice, €100_000, €150_000, €0, €0) == €250_000
+    assert art13_shareholder_new_basis(AssignmentOperationKind.AssignmentToShareholders, €400_000, €150_000, €300_000, €50_000) == €150_000
+    # Estromissione c. 8: €200,000 gain * 8% = €16,000 -> 60% = €9,600 (30 Nov 2027) + 40% = €6,400 (30 Jun 2028)
+    e1 = EstromissioneCase(
+        is_sole_proprietor=True,
+        instrumental_real_estate_owned_sep30_2026=True,
+        exclusion_date=date(2027, 5, 31),
+        reference_value=€300_000,
+        fiscal_cost=€100_000,
+    )
+    p1 = art13_estromissione_plan(e1)
+    assert p1.eligible
+    assert p1.total_tax == €16_000
+    assert p1.first_installment_nov30_2027 == €9_600
+    assert p1.second_installment_jun30_2028 == €6_400
+    assert p1.effective_from == date(2027, 1, 1)
+
+
+test "Art. 14 — Real estate revaluation and recapture window (TUIR 364-ter)":
+    r_dep = RevaluationCase(
+        adopts_ifrs=False,
+        is_realignment_option=False,
+        asset_kind=RealEstateRevalKind.Depreciable,
+        in_fy2025_balance_sheet=True,
+        reval_year=2026,
+        approval_after_entry_into_force=True,
+        pre_reval_cost=€500_000,
+        step_up=€1_000_000,
+        release_reserve_amount=€920_000,
+    )
+    assert art14_revaluation_eligible(r_dep)
+    # 8% * €1,000,000 = €80,000; net saldo attivo = €920,000; 10% affrancamento = €92,000
+    assert art14_step_up_substitute_tax(r_dep) == €80_000
+    assert art14_net_saldo_attivo(r_dep) == €920_000
+    assert art14_affrancamento_tax(r_dep) == €92_000
+    # Depreciation recognized from 2029 (2026+3); disposal recognized only from 2032 (2026+6)
+    assert art14_depreciation_base(r_dep, 2028) == €500_000
+    assert art14_depreciation_base(r_dep, 2029) == €1_500_000
+    assert art14_disposal_fiscal_cost(r_dep, 2031) == €500_000
+    assert art14_disposal_fiscal_cost(r_dep, 2032) == €1_500_000
+    # Buildable land excluded; IFRS realignment eligible at 4% for non-depreciable
+    r_land = RevaluationCase(
+        adopts_ifrs=False,
+        is_realignment_option=False,
+        asset_kind=RealEstateRevalKind.BuildableLand,
+        in_fy2025_balance_sheet=True,
+        reval_year=2026,
+        approval_after_entry_into_force=True,
+        pre_reval_cost=€200_000,
+        step_up=€300_000,
+        release_reserve_amount=€0,
+    )
+    assert not art14_revaluation_eligible(r_land)
+    r_ifrs = RevaluationCase(
+        adopts_ifrs=True,
+        is_realignment_option=True,
+        asset_kind=RealEstateRevalKind.NonDepreciable,
+        in_fy2025_balance_sheet=True,
+        reval_year=2026,
+        approval_after_entry_into_force=True,
+        pre_reval_cost=€400_000,
+        step_up=€500_000,
+        release_reserve_amount=€480_000,
+    )
+    assert art14_revaluation_eligible(r_ifrs)
+    assert art14_step_up_substitute_tax(r_ifrs) == €20_000
+    assert art14_net_saldo_attivo(r_ifrs) == €480_000
+    assert art14_affrancamento_tax(r_ifrs) == €48_000
+
+
+test "Art. 15 — Tobin Tax and HFT doubled again from 2027":
+    assert tobin_tax_base_rate(2025) == 0.2%
+    assert tobin_tax_base_rate(2026) == 0.4%
+    assert tobin_tax_base_rate(2027) == 0.8%
+    assert tobin_tax_rate(2027, MarketVenue.RegulatedOrMTF, €1_000_000_000, False) == 0.4%
+    assert tobin_tax_due(2027, MarketVenue.OTC, €1_000_000_000, False, €100_000) == €800
+    assert tobin_tax_due(2027, MarketVenue.RegulatedOrMTF, €1_000_000_000, False, €100_000) == €400
+    assert tobin_tax_due(2027, MarketVenue.RegulatedOrMTF, €499_999_999.99, False, €100_000) == €0
+    assert hft_tax_rate(2026) == 0.04%
+    assert hft_tax_rate(2027) == 0.08%
+    assert hft_tax_due(2027, €10_000_000, 75%) == €8_000
+
+
+test "Art. 16 — Non-commercial entity dividend exclusion cut 50% -> 45%":
+    assert non_commercial_dividend_exempt_rate(2027, True, False) == 45%
+    assert non_commercial_taxable_dividends(2027, €100_000, True, False) == €55_000
+    # 24% * €55,000 = €13,200 (up from €12,000)
+    assert art16_2027_acconto_reference_tax(€100_000, True, False) == €13_200
+    assert non_commercial_taxable_dividends(2027, €100_000, True, True) == €100_000
+
+
+test "Art. 17 — Non-business exit tax (TUIR 307-bis): cliffs, no-loss-offset, white-list bonds, deferral":
+    # €800k fair-value cliff & 6-of-10 residency cliff
+    assert non_business_exit_tax(2027, €799_999.99, €500_000, 10, True) == €0
+    assert non_business_exit_tax(2027, €800_000, €500_000, 10, True) == €130_000
+    assert non_business_exit_tax(2027, €1_000_000, €500_000, 5, True) == €0
+    assert non_business_exit_tax(2027, €1_000_000, €500_000, 6, True) == €130_000
+    # Net-zero portfolio (+€200k equity gain, -€200k equity loss): taxed on +€200k = €52,000!
+    p_asym = TwoAssetExitPortfolio(
+        entity=ExitTaxEntityKind.Individual,
+        loss_of_residence_date=date(2027, 1, 1),
+        resident_years_in_last_10=8,
+        loses_italian_taxing_right=True,
+        destination=DestinationJurisdiction.EuMemberState,
+        asset1_normal_value=€500_000,
+        asset1_cost=€300_000,
+        asset1_is_whitelist_bond=False,
+        asset2_normal_value=€500_000,
+        asset2_cost=€700_000,
+        asset2_is_whitelist_bond=False,
+    )
+    assert art17_portfolio_exit_tax(p_asym) == €52_000
+    # White-list gov bond: €100,000 gain * 48.08% * 26% = €12,500.80
+    p_bond = TwoAssetExitPortfolio(
+        entity=ExitTaxEntityKind.SocietaSempliceOrArt5,
+        loss_of_residence_date=date(2027, 1, 1),
+        resident_years_in_last_10=6,
+        loses_italian_taxing_right=True,
+        destination=DestinationJurisdiction.NonEuMutualAssistance,
+        asset1_normal_value=€900_000,
+        asset1_cost=€800_000,
+        asset1_is_whitelist_bond=True,
+        asset2_normal_value=€0,
+        asset2_cost=€0,
+        asset2_is_whitelist_bond=False,
+    )
+    assert art17_portfolio_exit_tax(p_bond) == €12_500.80
+    # 180-day payment deadline from 1 Jan 2027 = 30 Jun 2027
+    assert art17_payment_deadline(date(2027, 1, 1)) == date(2027, 6, 30)
+    # Deferral windows: 5 yrs EU, 10 yrs qualifying non-EU, 0 non-qualifying
+    assert art17_deferral_years(DestinationJurisdiction.EuMemberState, True) == 5
+    assert art17_deferral_years(DestinationJurisdiction.NonEuMutualAssistance, True) == 10
+    assert art17_deferral_years(DestinationJurisdiction.NonEuNoMutualAssistance, True) == 0
+    # Post-exit downward adjustment on arm's-length sale vs no adjustment on gift/related party
+    # Exit gain €200k -> 50% advance = €26k. Sold later for €150k over €100k cost -> realized gain €50k -> final tax €13k -> refund €13k (-€13k)
+    assert art17_deferred_final_tax(€200_000, €150_000, €100_000, ExitTaxDisposalKind.ArmLengthSale) == €13_000
+    assert art17_deferred_balance_or_refund(€200_000, €150_000, €100_000, ExitTaxDisposalKind.ArmLengthSale) == -€13_000
+    # Related-party transfer: no downward adjustment -> final tax €52k -> balance due +€26k
+    assert art17_deferred_balance_or_refund(€200_000, €150_000, €100_000, ExitTaxDisposalKind.GratuitousOrRelatedPartyTransfer) == €26_000
+    # Held past deferral window -> full €26k advance refunded
+    assert art17_deferred_balance_or_refund(€200_000, €0, €0, ExitTaxDisposalKind.NotDisposedWithinWindow) == -€26_000
+
+
+test "Art. 18 — IRES +3 pp financial/insurer surcharge, IMEL exclusion, €200k cap, and 2026 life reserves cap":
+    assert ires_surcharge_rate(2027, EntityKind.FinancialIntermediary) == 6.5%
+    assert ires_total_rate(2027, EntityKind.FinancialIntermediary) == 30.5%
+    assert ires_surcharge_rate(2027, EntityKind.ElectronicMoneyInstitution) == 3.5%
+    assert ires_total_rate(2027, EntityKind.ElectronicMoneyInstitution) == 27.5%
+    assert ires_surcharge_rate(2027, EntityKind.InsuranceCompany) == 3%
+    assert ires_total_rate(2027, EntityKind.InsuranceCompany) == 27%
+    assert ires_surcharge_rate(2029, EntityKind.FinancialIntermediary) == 3.5%
+    assert ires_surcharge_rate(2029, EntityKind.InsuranceCompany) == 0%
+    assert ires_surcharge_detraction(2027, EntityKind.FinancialIntermediary) == €200_000
+    # Below €6,666,666.67 kink: bank pays base 27.5% = €275,000 on €1M; insurer pays base 24% = €240,000 on €1M
+    assert art18_ires_tax_exact(2027, EntityKind.FinancialIntermediary, €1_000_000) == €275_000
+    assert art18_ires_tax_exact(2027, EntityKind.InsuranceCompany, €1_000_000) == €240_000
+    # Above kink (€10M): bank = 30.5% * €10M - €200k = €2,850,000; insurer = 27% * €10M - €200k = €2,500,000
+    assert art18_ires_tax_exact(2027, EntityKind.FinancialIntermediary, €10_000_000) == €2_850_000
+    assert art18_ires_tax_exact(2027, EntityKind.InsuranceCompany, €10_000_000) == €2_500_000
+    assert art18_2027_acconto_reference_ires(EntityKind.InsuranceCompany, €10_000_000) == €2_500_000
+    assert art18_surcharge_autonomous_including_insurers(2027, EntityKind.InsuranceCompany)
+    assert not art18_dta_conversion_allowed(True)
+    # Art. 18 c. 2: retroactive 1.285% cap from 2026 on €100M reserves (cap = €1,285,000 vs prior €1,250,000)
+    assert life_reserves_credit_cap_rate(2025) == 1.25%
+    assert life_reserves_credit_cap_rate(2026) == 1.285%
+    # Prior credit €1,000,000 + €500,000 raw = €1,500,000 > €1,285,000 -> excess €215,000 -> tax due €285,000 (was €250,000!)
+    assert life_reserves_tax_due(2026, €100_000_000, €1_000_000) == €285_000
+
+
+test "Art. 19 — IRAP admin 30% cut + €90k detraction, 3-yr advertising, 96% bank interest":
+    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.BankOrFinancialArt6C1) == 30%
+    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.InsuranceArt7) == 30%
+    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.SimSgrSicavArt6C5) == 90%
+    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.BankOfItalyArt6C7) == 90%
+    # Bank with €10M admin/depr costs at 6.65% IRAP: extra taxable = €6M -> gross extra = €399,000 -> net after €90k = €309,000
+    assert art19_irap_net_extra_burden(2027, Art19IrapEntity.BankOrFinancialArt6C1, €10_000_000, 6.65%) == €309_000
+    # Small bank with €2M admin/depr costs: extra taxable = €1.2M -> gross extra = €79,800 <= €90k -> net = €0
+    assert art19_irap_net_extra_burden(2027, Art19IrapEntity.BankOrFinancialArt6C1, €2_000_000, 6.65%) == €0
+    # 3-year advertising deferral (non-IMEL financial and Tabella 1 energy)
+    assert advertising_deduction_years(2027, True, False) == 3
+    assert advertising_deduction_years(2027, False, True) == 3
+    assert advertising_deduction_years(2027, False, False) == 1
+    assert advertising_first_year_deduction(2027, €300_000, True, False) == €100_000
+    # 2027 bank/IMEL interest deductibility lowered 97% -> 96%
+    assert financial_interest_deductibility_rate(2027, EntityKind.FinancialIntermediary) == 96%
+    assert financial_interest_deductibility_rate(2027, EntityKind.ElectronicMoneyInstitution) == 96%
+    assert deductible_financial_interest(2027, EntityKind.FinancialIntermediary, €1_000_000) == €960_000
+    assert financial_interest_deductibility_rate(2028, EntityKind.FinancialIntermediary) == 98%
+
+
+test "Art. 20 — 2027 DTA deferral shares and 25% loss/ACE offset cap":
+    assert dta_deferred_share(2027, DtaDeferredComponent.CreditWriteDowns) == 6.32%
+    assert dta_deferred_share(2027, DtaDeferredComponent.GoodwillIntangibles) == 20.58%
+    assert dta_deferred_share(2027, DtaDeferredComponent.Ifrs9FirstAdoption) == 15.83%
+    assert dta_loss_offset_cap_rate(2027) == 25%
+    assert dta_loss_offset_cap_rate(2028) == 80%
+    # €10M each -> deferred = €632,000 + €2,058,000 + €1,583,000 = €4,273,000
+    # With €5M losses available: cap = 25% * €4,273,000 = €1,068,250; net increase = €3,204,750; recovery = €2,136,500/yr
+    res = art20_dta_2027_impact(€10_000_000, €10_000_000, €10_000_000, €5_000_000)
+    assert res.total_deferred_2027 == €4_273_000
+    assert res.max_loss_ace_offset_2027 == €1_068_250
+    assert res.net_taxable_increase_2027 == €3_204_750
+    assert res.recovery_2028 == €2_136_500
+    assert res.recovery_2029 == €2_136_500
+
+
+test "Art. 21 + Allegato 2 — Energy IRAP +5 pp (2027), +3 pp (2028-2029), ATECO 19.2 gap":
+    assert len(ENERGY_ATECO_CATALOG) == 7
+    assert in_allegato_2_art21(EnergyAtecoCode.ATECO_06_ExtractionOilGas)
+    assert in_allegato_2_art21(EnergyAtecoCode.ATECO_35_1_ElectricityProdTransDist)
+    assert in_allegato_2_art21(EnergyAtecoCode.ATECO_49_50_1_GasPipelineTransport)
+    # Oil refining (19.2) is in D.L. 21/2026 Tabella 1 but OMITTED from Allegato 2!
+    assert not in_allegato_2_art21(EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels)
+    assert in_dl21_tabella_1(EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels)
+    # Ordinary energy company in Allegato 2: 3.90% + 5.00% = 8.90% (2027); 3.90% + 3.00% = 6.90% (2028-2029); 3.90% (2030)
+    assert irap_energy_surcharge(2026, True, IrapTaxpayerKind.Ordinary) == 2%
+    assert irap_energy_surcharge(2027, True, IrapTaxpayerKind.Ordinary) == 5%
+    assert irap_energy_surcharge(2028, True, IrapTaxpayerKind.Ordinary) == 3%
+    assert irap_energy_surcharge(2029, True, IrapTaxpayerKind.Ordinary) == 3%
+    assert irap_energy_surcharge(2030, True, IrapTaxpayerKind.Ordinary) == 0%
+    assert irap_total_rate(2027, IrapTaxpayerKind.Ordinary, True, 0%) == 8.90%
+    assert irap_tax_due(2027, IrapTaxpayerKind.Ordinary, True, 0%, €10_000_000) == €890_000
+    assert irap_tax_due(2028, IrapTaxpayerKind.Ordinary, True, 0%, €10_000_000) == €690_000
+    # Oil refiner 19.2 stays at +2% in 2027 and 0% in 2028
+    assert art21_irap_surcharge_by_ateco(2027, EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels, IrapTaxpayerKind.Ordinary) == 2%
+    assert art21_irap_surcharge_by_ateco(2028, EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels, IrapTaxpayerKind.Ordinary) == 0%
+    # Acconti recalculation (c. 3) & pass-through prohibition norm (c. 4)
+    assert art21_acconto_recalculated_surcharge(2027, EnergyAtecoCode.ATECO_35_1_ElectricityProdTransDist, IrapTaxpayerKind.Ordinary) == 5%
+    assert art21_acconto_recalculated_surcharge(2028, EnergyAtecoCode.ATECO_35_1_ElectricityProdTransDist, IrapTaxpayerKind.Ordinary) == 3%
+    assert art21_no_pass_through_norm("Energia SpA").kind == "must_not"
+
+
+test "Art. 22 — Commercial agent EV/hybrid vehicle deduction (90% / €35,000)":
+    assert vehicle_deduction_rate(2027, VehicleUser.CommercialAgent, True) == 90%
+    assert vehicle_deduction_rate(2027, VehicleUser.CommercialAgent, False) == 80%
+    assert vehicle_acquisition_cap(2027, VehicleUser.CommercialAgent, True) == €35_000
+    assert vehicle_acquisition_cap(2027, VehicleUser.CommercialAgent, False) == €25_822.84
+    assert vehicle_rental_cap(2027, VehicleUser.CommercialAgent) == €5_164.57
+    # €40,000 EV car -> 90% * €35,000 = €31,500; €40,000 ICE car -> 80% * €25,822.84 = €20,658.272
+    assert deductible_vehicle_acquisition_cost(2027, VehicleUser.CommercialAgent, True, €40_000) == €31_500
+    assert deductible_vehicle_acquisition_cost(2027, VehicleUser.CommercialAgent, False, €40_000) == 80% * €25_822.84
+    # Rental cap unchanged at €5,164.57: EV annual max = 90% * €5,164.57 vs ICE 80% * €5,164.57
+    assert art22_agent_max_annual_rental_deduction(2027, True) == 90% * €5_164.57
+    assert art22_agent_max_annual_rental_deduction(2027, False) == 80% * €5_164.57
+
+
+test "Arts. 35, 36, 37, 40 — B2B withholding, €30k cliff, Superbonus 2023, diesel ADM cap, VAT ban, plastic/sugar deferral":
+    # Art. 35: B2B withholding doubled to 1% (2028) and 2% (2029+)
+    assert b2b_withholding_rate(2027, False, False, False) == 0%
+    assert b2b_withholding_rate(2028, False, False, False) == 1%
+    assert b2b_withholding_rate(2029, False, False, False) == 2%
+    assert b2b_withholding_due(2028, €10_000, False, False, False) == €100
+    assert b2b_withholding_due(2029, €10_000, False, False, False) == €200
+    assert b2b_withholding_due(2029, €10_000, True, False, False) == €0
+    assert b2b_withholding_due(2029, €10_000, False, False, True) == €0
+    # Art. 36: €30,000 overdue tax-roles cliff from 2027
+    assert overdue_tax_roles_ban_threshold(2026) == €50_000
+    assert overdue_tax_roles_ban_threshold(2027) == €30_000
+    assert not f24_compensation_blocked_by_roles(2027, €30_000, False, False)
+    assert f24_compensation_blocked_by_roles(2027, €30_000.01, False, False)
+    assert art36_f24_usable_credit(2027, €500_000, €30_000, False, False) == €500_000
+    assert art36_f24_usable_credit(2027, €500_000, €30_000.01, False, False) == €0
+    # Art. 37 c. 1: Superbonus 2023 2027 tranche re-spread into 10 installments (4x inversion!)
+    assert superbonus_2023_credit_installments(2026, False) == 4
+    assert superbonus_2023_credit_installments(2027, False) == 10
+    assert superbonus_2023_credit_installments(2027, True) == 10
+    # €400,000 credit: ordinary gets €100k/yr (2024-2026) then €10k/yr (2027-2036); 10-yr option gets €40k/yr (2024-2033)
+    assert art37_superbonus_2023_annual_usable(€400_000, 2026, False) == €100_000
+    assert art37_superbonus_2023_annual_usable(€400_000, 2027, False) == €10_000
+    assert art37_superbonus_2023_annual_usable(€400_000, 2036, False) == €10_000
+    assert art37_superbonus_2023_annual_usable(€400_000, 2027, True) == €40_000
+    # Art. 37 c. 2: ADM automated cap on commercial diesel F24 credit
+    assert commercial_diesel_credit_compensable(2026, €50_000, €10_000)
+    assert not commercial_diesel_credit_compensable(2027, €50_000, €10_000)
+    assert commercial_diesel_credit_compensable(2027, €10_000, €10_000)
+    assert art37_commercial_diesel_f24_accepted(date(2027, 2, 1), date(2027, 4, 1), €50_000, €10_000)
+    assert not art37_commercial_diesel_f24_accepted(date(2027, 4, 1), date(2027, 4, 1), €50_000, €10_000)
+    # Art. 37 c. 3: VAT cessation credit transfer ban
+    assert art37_vat_cessation_credit_transfer_effect(True, False, True) == CreditTransferEffect.DeemedNeverOccurred
+    assert art37_vat_cessation_credit_transfer_effect(False, True, False) == CreditTransferEffect.DeemedNeverOccurred
+    assert art37_vat_cessation_credit_transfer_effect(False, False, True) == CreditTransferEffect.Valid
+    assert art37_vat_cessation_credit_ban_norm("Alfa Srl").kind == "must_not"
+    # Art. 40: plastic & sugar tax deferred from 1 Jan 2027 to 1 Jul 2027
+    assert plastic_tax_effective_date() == date(2027, 7, 1)
+    assert sugar_tax_effective_date() == date(2027, 7, 1)
+    assert plastic_tax_due(date(2027, 6, 30), 1000, False, False) == €0
+    assert plastic_tax_due(date(2027, 7, 1), 1000, False, False) == €450
+    assert sugar_tax_due(date(2027, 6, 30), SweetenedBeverageKind.FinishedProduct, 50, 26, False) == €0
+    assert sugar_tax_due(date(2027, 7, 1), SweetenedBeverageKind.FinishedProduct, 50, 26, False) == €500

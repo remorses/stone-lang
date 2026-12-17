@@ -1,0 +1,195 @@
+"""A.C. 3174-bis (XIX Legislatura), Art. 137 c. 3 and Tabelle A & B (Fondi speciali).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026), Tomo I PDF:
+- Art. 137 c. 3: sets the amounts of the special funds under Art. 21, c. 1-ter,
+  lett. d), L. 31 dicembre 2009, n. 196, for legislative bills expected to be
+  approved in 2027, for each of the years 2027, 2028 and 2029.
+- Tabella A (Fondo speciale di parte corrente): printed p. 301 (PDF p. 305).
+- Tabella B (Fondo speciale di conto capitale): printed p. 302 (PDF p. 306).
+
+Verification against the official PDF:
+- Every column of Tabella A and Tabella B sums to the exact printed total to the
+  euro (zero discrepancy).
+- Both "DI CUI REGOLAZIONE DEBITORIA" and "DI CUI LIMITE IMPEGNO" are zero ("-")
+  across 2027–2029 in both Tabella A and Tabella B.
+- For every single ministry in both Tabella A and Tabella B, the 2028 and 2029
+  allocations are identical.
+- In Tabella B for 2027, Ministero dell'istruzione e del merito (MIM) has a zero
+  allocation ("-"), rising to €15,000,000 in 2028 and 2029; all other 14
+  ministries have strictly positive allocations in all three years.
+"""
+
+from bilancio.quadro import MinistryId
+
+
+class FondoSpecialeKind(Enum):
+    PARTE_CORRENTE
+    CONTO_CAPITALE
+
+
+class Accantonamento:
+    ministry: MinistryId
+    nome: Text
+    y2027: Money
+    y2028: Money
+    y2029: Money
+
+
+# Art. 137 c. 3, Tabella A: Fondo speciale di parte corrente (printed p. 301 / PDF p. 305).
+TABELLA_A = [
+    Accantonamento(ministry=MEF, nome="Ministero dell'economia e delle finanze", y2027=€148_627_143, y2028=€158_374_143, y2029=€158_374_143),
+    Accantonamento(ministry=MIMIT, nome="Ministero delle imprese e del made in Italy", y2027=€24_236_222, y2028=€26_395_606, y2029=€26_395_606),
+    Accantonamento(ministry=MLPS, nome="Ministero del lavoro e delle politiche sociali", y2027=€14_951_804, y2028=€22_021_804, y2029=€22_021_804),
+    Accantonamento(ministry=GIUSTIZIA, nome="Ministero della giustizia", y2027=€18_365_214, y2028=€28_451_319, y2029=€28_451_319),
+    Accantonamento(ministry=MAECI, nome="Ministero degli affari esteri e della cooperazione internazionale", y2027=€28_023_017, y2028=€33_679_472, y2029=€33_679_472),
+    Accantonamento(ministry=MIM, nome="Ministero dell'istruzione e del merito", y2027=€18_000_854, y2028=€20_000_722, y2029=€20_000_722),
+    Accantonamento(ministry=INTERNO, nome="Ministero dell'interno", y2027=€20_354_800, y2028=€20_939_664, y2029=€20_939_664),
+    Accantonamento(ministry=MASE, nome="Ministero dell'ambiente e della sicurezza energetica", y2027=€16_175_711, y2028=€30_044_091, y2029=€30_044_091),
+    Accantonamento(ministry=MIT, nome="Ministero delle infrastrutture e dei trasporti", y2027=€20_246_063, y2028=€22_510_663, y2029=€22_510_663),
+    Accantonamento(ministry=MUR, nome="Ministero dell'università e della ricerca", y2027=€29_257_824, y2028=€35_597_824, y2029=€35_597_824),
+    Accantonamento(ministry=DIFESA, nome="Ministero della difesa", y2027=€28_512_099, y2028=€53_998_099, y2029=€53_998_099),
+    Accantonamento(ministry=MASAF, nome="Ministero dell'agricoltura, della sovranità alimentare e delle foreste", y2027=€45_807_124, y2028=€37_918_124, y2029=€37_918_124),
+    Accantonamento(ministry=CULTURA, nome="Ministero della cultura", y2027=€17_084_214, y2028=€25_084_214, y2029=€25_084_214),
+    Accantonamento(ministry=SALUTE, nome="Ministero della salute", y2027=€25_382_486, y2028=€32_166_486, y2029=€32_166_486),
+    Accantonamento(ministry=TURISMO, nome="Ministero del turismo", y2027=€9_925_495, y2028=€14_275_495, y2029=€14_275_495),
+]
+
+TABELLA_A_TOTALE_2027 = €464_950_070
+TABELLA_A_TOTALE_2028 = €561_457_726
+TABELLA_A_TOTALE_2029 = €561_457_726
+TABELLA_A_REGOLAZIONE_DEBITORIA = €0
+TABELLA_A_LIMITE_IMPEGNO = €0
+
+# Art. 137 c. 3, Tabella B: Fondo speciale di conto capitale (printed p. 302 / PDF p. 306).
+TABELLA_B = [
+    Accantonamento(ministry=MEF, nome="Ministero dell'economia e delle finanze", y2027=€185_503_664, y2028=€177_303_664, y2029=€177_303_664),
+    Accantonamento(ministry=MIMIT, nome="Ministero delle imprese e del made in Italy", y2027=€27_292_071, y2028=€27_492_071, y2029=€27_492_071),
+    Accantonamento(ministry=MLPS, nome="Ministero del lavoro e delle politiche sociali", y2027=€23_187_979, y2028=€23_187_979, y2029=€23_187_979),
+    Accantonamento(ministry=GIUSTIZIA, nome="Ministero della giustizia", y2027=€5_000_000, y2028=€15_000_000, y2029=€15_000_000),
+    Accantonamento(ministry=MAECI, nome="Ministero degli affari esteri e della cooperazione internazionale", y2027=€13_528_048, y2028=€17_528_048, y2029=€17_528_048),
+    Accantonamento(ministry=MIM, nome="Ministero dell'istruzione e del merito", y2027=€0, y2028=€15_000_000, y2029=€15_000_000),
+    Accantonamento(ministry=INTERNO, nome="Ministero dell'interno", y2027=€16_122_836, y2028=€16_522_836, y2029=€16_522_836),
+    Accantonamento(ministry=MASE, nome="Ministero dell'ambiente e della sicurezza energetica", y2027=€531_828, y2028=€15_031_828, y2029=€15_031_828),
+    Accantonamento(ministry=MIT, nome="Ministero delle infrastrutture e dei trasporti", y2027=€40_683_481, y2028=€29_383_481, y2029=€29_383_481),
+    Accantonamento(ministry=MUR, nome="Ministero dell'università e della ricerca", y2027=€25_606_655, y2028=€25_606_655, y2029=€25_606_655),
+    Accantonamento(ministry=DIFESA, nome="Ministero della difesa", y2027=€21_842_369, y2028=€21_842_369, y2029=€21_842_369),
+    Accantonamento(ministry=MASAF, nome="Ministero dell'agricoltura, della sovranità alimentare e delle foreste", y2027=€18_421_083, y2028=€22_421_083, y2029=€22_421_083),
+    Accantonamento(ministry=CULTURA, nome="Ministero della cultura", y2027=€20_270_902, y2028=€20_270_902, y2029=€20_270_902),
+    Accantonamento(ministry=SALUTE, nome="Ministero della salute", y2027=€45_292_072, y2028=€45_292_072, y2029=€45_292_072),
+    Accantonamento(ministry=TURISMO, nome="Ministero del turismo", y2027=€10_971_858, y2028=€10_971_858, y2029=€10_971_858),
+]
+
+TABELLA_B_TOTALE_2027 = €454_254_846
+TABELLA_B_TOTALE_2028 = €482_854_846
+TABELLA_B_TOTALE_2029 = €482_854_846
+TABELLA_B_REGOLAZIONE_DEBITORIA = €0
+TABELLA_B_LIMITE_IMPEGNO = €0
+
+# Exact euro reconciliation of all 15 ministry rows against printed totals.
+assert sum(r.y2027 for r in TABELLA_A) == TABELLA_A_TOTALE_2027, "Tabella A: 2027 sum"
+assert sum(r.y2028 for r in TABELLA_A) == TABELLA_A_TOTALE_2028, "Tabella A: 2028 sum"
+assert sum(r.y2029 for r in TABELLA_A) == TABELLA_A_TOTALE_2029, "Tabella A: 2029 sum"
+assert sum(r.y2027 for r in TABELLA_B) == TABELLA_B_TOTALE_2027, "Tabella B: 2027 sum"
+assert sum(r.y2028 for r in TABELLA_B) == TABELLA_B_TOTALE_2028, "Tabella B: 2028 sum"
+assert sum(r.y2029 for r in TABELLA_B) == TABELLA_B_TOTALE_2029, "Tabella B: 2029 sum"
+
+# Structural properties of the printed tables: 2028 == 2029 for every ministry.
+assert all(r.y2028 == r.y2029 for r in TABELLA_A), "Tabella A: 2028 equals 2029 for all 15 ministries"
+assert all(r.y2028 == r.y2029 for r in TABELLA_B), "Tabella B: 2028 equals 2029 for all 15 ministries"
+
+
+def accantonamento_ministry(kind: FondoSpecialeKind, ministry: MinistryId, year: Int) -> Money:
+    """Art. 137 c. 3: ministry allocation in Tabella A (parte corrente) or
+    Tabella B (conto capitale) for 2027, 2028 or 2029.
+    """
+    assume 2027 <= year <= 2029, "Art. 137 c. 3 covers 2027-2029"
+
+    rule "art137.tabA" if kind == PARTE_CORRENTE:
+        "Tabella A: indicazione delle voci da includere nel fondo speciale di parte corrente."
+        row = next(r for r in TABELLA_A if r.ministry == ministry)
+        if year == 2027:
+            return row.y2027
+        if year == 2028:
+            return row.y2028
+        return row.y2029
+
+    rule "art137.tabB" if kind == CONTO_CAPITALE:
+        "Tabella B: indicazione delle voci da includere nel fondo speciale di conto capitale."
+        row = next(r for r in TABELLA_B if r.ministry == ministry)
+        if year == 2027:
+            return row.y2027
+        if year == 2028:
+            return row.y2028
+        return row.y2029
+
+
+def totale_tabella(kind: FondoSpecialeKind, year: Int) -> Money:
+    """Art. 137 c. 3: printed grand total of Tabella A or Tabella B."""
+    assume 2027 <= year <= 2029, "Art. 137 c. 3 covers 2027-2029"
+
+    rule "art137.totA.2027" if kind == PARTE_CORRENTE and year == 2027:
+        "Tabella A, Totale accantonamenti 2027: euro 464.950.070."
+        return TABELLA_A_TOTALE_2027
+
+    rule "art137.totA.2028_29" if kind == PARTE_CORRENTE and (year == 2028 or year == 2029):
+        "Tabella A, Totale accantonamenti 2028 e 2029: euro 561.457.726."
+        return TABELLA_A_TOTALE_2028
+
+    rule "art137.totB.2027" if kind == CONTO_CAPITALE and year == 2027:
+        "Tabella B, Totale accantonamenti 2027: euro 454.254.846."
+        return TABELLA_B_TOTALE_2027
+
+    rule "art137.totB.2028_29" if kind == CONTO_CAPITALE and (year == 2028 or year == 2029):
+        "Tabella B, Totale accantonamenti 2028 e 2029: euro 482.854.846."
+        return TABELLA_B_TOTALE_2028
+
+
+def totale_fondi_speciali(year: Int) -> Money:
+    """Combined special funds (Tabella A + Tabella B) for a given year."""
+    assume 2027 <= year <= 2029, "Art. 137 c. 3 covers 2027-2029"
+    return totale_tabella(PARTE_CORRENTE, year) + totale_tabella(CONTO_CAPITALE, year)
+
+
+def can_cover_bill(kind: FondoSpecialeKind, ministry: MinistryId, year: Int, onere: Money) -> Bool:
+    """Whether a legislative provision with charge `onere` can be covered within
+    the ministry's special-fund allocation under Art. 137 c. 3 and Art. 21 c. 1-ter
+    lett. d) L. 196/2009.
+    """
+    assume 2027 <= year <= 2029, "Art. 137 c. 3 covers 2027-2029"
+    assume onere >= €0, "charge must be non-negative"
+    cap = accantonamento_ministry(kind, ministry, year)
+
+    rule "art137.c3.covered" if onere <= cap:
+        "Gli importi da iscrivere nei fondi speciali per il finanziamento dei provvedimenti legislativi sono determinati nelle misure indicate dalle tabelle A e B."
+        return True
+
+    rule "art137.c3.uncovered" else:
+        "Onere eccedente l'accantonamento di competenza del Ministero nella tabella A o B."
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Z3 verified properties
+# ---------------------------------------------------------------------------
+
+test all_allocations_non_negative(kind: FondoSpecialeKind, ministry: MinistryId, year: Int):
+    assume 2027 <= year <= 2029
+    amt = accantonamento_ministry(kind, ministry, year)
+    assert amt >= €0, "No ministry has a negative special-fund allocation"
+    assert amt <= totale_tabella(kind, year), "No single ministry exceeds its table total"
+
+
+test allocations_flat_2028_2029(kind: FondoSpecialeKind, ministry: MinistryId):
+    assert accantonamento_ministry(kind, ministry, 2028) == accantonamento_ministry(kind, ministry, 2029), "2028 and 2029 allocations coincide across all 15 ministries"
+
+
+test tabella_a_strictly_positive(ministry: MinistryId, year: Int):
+    assume 2027 <= year <= 2029
+    assert accantonamento_ministry(PARTE_CORRENTE, ministry, year) > €0, "Every ministry has a strictly positive Tabella A allocation in 2027-2029"
+
+
+@expect("check-failed", "Tabella B (printed p. 302 / PDF p. 306) sets MIM (Ministero dell'istruzione e del merito) to '-' (€0) in 2027; all other 14 ministries and all 2028-2029 cells are strictly positive.")
+test tabella_b_strictly_positive(ministry: MinistryId, year: Int):
+    assume 2027 <= year <= 2029
+    assert accantonamento_ministry(CONTO_CAPITALE, ministry, year) > €0, "MIM has €0 in Tabella B for 2027"

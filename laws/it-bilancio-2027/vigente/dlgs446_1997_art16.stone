@@ -1,0 +1,60 @@
+"""Draft-pack overlay of `std.law.it.dlgs446_1997.art16` (enacted baseline prior to A.C. 3174-bis).
+Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
+inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""
+
+from std.law.it.dlgs446_1997.art16 import (
+    IrapTaxpayerKind,
+    REGIONAL_VARIATION_MAX,
+    irap_base_rate,
+    irap_financial_detraction_cap,
+    irap_financial_surcharge,
+)
+
+def irap_energy_surcharge(year: Int, is_energy_ateco: Bool, kind: IrapTaxpayerKind) -> Percent:
+    """D.L. 21/2026 conv. L. 49/2026, art. 3, c. 1: enacted +2 pp energy-sector IRAP surcharge
+    for 2026 and 2027 (superseded for 2027-2029 by A.C. 3174-bis Art. 21).
+    """
+    assume year >= 2025
+    rule "D.L. 21/2026, art. 3, c. 1" if is_energy_ateco and (year == 2026 or year == 2027) and kind != IrapTaxpayerKind.PublicBodyNonCommercial:
+        "Per il periodo d'imposta successivo a quello in corso al 31 dicembre 2025 e per quello successivo, l'aliquota di cui all'articolo 16, commi 1 e 1-bis, del decreto legislativo 15 dicembre 1997, n. 446, e' aumentata di due punti percentuali per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO di cui alla tabella 1 allegata al presente decreto."
+        return 2%
+    rule "D.L. 21/2026, art. 3, c. 1 (fuori ambito)" else:
+        "per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO di cui alla tabella 1 allegata al presente decreto."
+        return 0%
+
+
+def irap_total_rate(
+    year: Int,
+    kind: IrapTaxpayerKind,
+    is_energy_ateco: Bool,
+    regional_variation: Percent,
+) -> Percent:
+    """Art. 16, cc. 1, 1-bis, 2, 3 plus enacted sector surcharges."""
+    assume year >= 2025
+    assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
+    reg = 0% if kind == IrapTaxpayerKind.PublicBodyNonCommercial else regional_variation
+    return (
+        irap_base_rate(kind)
+        + irap_financial_surcharge(year, kind)
+        + irap_energy_surcharge(year, is_energy_ateco, kind)
+        + reg
+    )
+
+
+def irap_tax_due(
+    year: Int,
+    kind: IrapTaxpayerKind,
+    is_energy_ateco: Bool,
+    regional_variation: Percent,
+    production_value: Money,
+) -> Money:
+    """Net IRAP payable on net production value, applying the L. 199/2025 c. 74 detraction cap."""
+    assume year >= 2025
+    assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
+    assume production_value >= €0
+    gross = irap_total_rate(year, kind, is_energy_ateco, regional_variation) * production_value
+    surcharge_diff = irap_financial_surcharge(year, kind) * production_value
+    detraction = min(irap_financial_detraction_cap(year, kind), surcharge_diff)
+    return max(gross - detraction, €0)

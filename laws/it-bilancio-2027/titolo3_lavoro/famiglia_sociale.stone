@@ -1,0 +1,558 @@
+"""A.C. 3174-bis (XIX Legislatura), Titolo III, Capi II e III — Arts. 57–64:
+Working mothers €100/month cash bonus & repeal of L. 207/2024 cc. 219–220 (Art. 57),
+Fondo «Valore nuovi nati» (Art. 58), expanded 80% parental leave by child order
+(Art. 59), childcare vouchers for self-employed parents (Art. 60), women victims
+of violence fund & 2024–2029 hiring relief (Art. 61), Third Sector Fund section 2
+structural increment (Art. 62), ETS disability-adapted vehicle 18% grant (Art. 63),
+and CIP intellectual/relational disability sports funding (Art. 64).
+
+Official source: A.C. 3174-bis (testo risultante dallo stralcio comunicato
+all'Assemblea il 4 novembre 2026).
+
+Reuses and amends enacted stdlib modules:
+- `std.law.it.l207_2024.lavoro_famiglia` (Arts. 57, 61, 62, 63)
+- `std.law.it.dlgs151_2001.congedo_parentale` (Art. 59)
+
+Legal reading and drafting findings:
+- **Art. 57**: Introduces a €100/month (€1,200/year, paid quarterly, tax-free,
+  contribution-free, ISEE-exempt) cash bonus from 2027 and repeals L. 207/2024
+  art. 1 cc. 219–220. Unlike repealed c. 219, Art. 57 covers `forfettari` and
+  permanent employees with 3+ children, as well as private professional pension
+  funds (D.Lgs. 509/1994 and D.Lgs. 103/1996). However, the €40,000 work-income
+  cap remains an all-or-nothing cliff (€1,200/yr lost for €1 extra income).
+- **Art. 58**: Establishes Fondo «Valore nuovi nati» from 1 Jan 2027 (€100/year
+  State deposit up to age 18, CDP financial management, 19% IRPEF detraction on
+  voluntary family contributions up to €1,000/yr -> max €190/yr, non-deductible
+  upon transfer to complementary pension at age 18). Drafting ambiguities noted:
+  (1) c. 4 does not specify whether the €1,000/yr cap applies *per contributor*
+      or *per minor account* across parents, relatives <=3rd deg, and in-laws <=2nd deg;
+  (2) "fino al compimento del diciottesimo anno" leaves open whether 18 or 19
+      annual €100 deposits occur (modeled as ages 0..17 = 18 deposits = €1,800);
+  (3) sharp birth-date cliff between 31 Dec 2026 (€0) and 1 Jan 2027.
+- **Art. 59**: Expands 80%-indemnified parental leave from 3 months (2025–2026)
+  to 4 months (1st child), 5 months (2nd child), and 6 months (3rd+ child) for
+  maternity/paternity leave ending after 31 Dec 2026 (sharp date cliff on
+  31 Dec 2026 vs 1 Jan 2027 worth up to 1.5 full months of salary for a 3rd child).
+- **Art. 60 — Statutory exclusion of professional pension funds**:
+  Unlike Art. 57 (which expressly includes D.Lgs. 509/1994 and D.Lgs. 103/1996
+  professional funds), Art. 60 limits the €500/month x 3 months childcare voucher
+  strictly to INPS autonomous schemes and Gestione Separata — excluding self-employed
+  professionals (lawyers, doctors, accountants, engineers, architects). Moreover,
+  Art. 60 excludes the voucher from ISEE *only* for Assegno Unico (D.Lgs. 230/2021),
+  not general ISEE.
+- **Art. 63**: Extends D.Lgs. 117/2017 art. 76 to ANY RUNTS-registered ETS buying
+  new art. 54 c. 1 lett. f) CdS vehicles (<= 3,000 cc, <= 130 kW, factory lift or
+  adapted within 1 month of registration) from H2 2027, up to 18% net of VAT.
+  Fiscal asymmetry: 2027 allocates €4.59M = €4.50M net + €90k admin (2% on top),
+  whereas 2028+ allocates €9.00M inclusive of €180k admin (€8.82M net). Technical
+  thresholds (3,000 cc and 130 kW) are all-or-nothing cliffs.
+"""
+
+from std.law.it.l207_2024.lavoro_famiglia import MotherWorker
+from vigente.l207_2024_lavoro_famiglia import (
+    art76_vehicle_grant_eligible,
+    bonus_madri_monthly_amount,
+    l207_2024_c219_exemption_eligible,
+    third_sector_fund_sec2_increment,
+    violence_survivor_hiring_exemption_cap,
+)
+from std.law.it.dlgs151_2001.congedo_parentale import ParentalLeaveClaim
+from vigente.dlgs151_2001_congedo_parentale import (
+    extra_months_at_80pct,
+    max_months_at_80pct,
+    paid_months_at_80pct,
+    total_indemnity_months_equivalent,
+)
+
+
+# =============================================================================
+# Art. 57 — Bonus lavoratrici madri (€100/mese dal 2027, abrogazione L. 207/2024)
+# =============================================================================
+
+ART57_BONUS_MADRI_MONTHLY: Money = €100
+ART57_BONUS_MADRI_INCOME_CAP: Money = €40_000
+
+
+@amends(bonus_madri_monthly_amount)
+def art57_c1_bonus_madri_2027(m: MotherWorker) -> Money:
+    """Art. 57 c. 1: €100/month tax-free & ISEE-exempt cash bonus from 2027 (includes permanent 3+ kids & forfettari)."""
+    rule "ac3174bis.57.1.2027" if (
+        m.year >= 2027
+        and not m.is_domestic_worker
+        and m.annual_work_income <= ART57_BONUS_MADRI_INCOME_CAP
+        and (
+            (m.children_count == 2 and m.youngest_child_age_years <= 10)
+            or (m.children_count >= 3 and m.youngest_child_age_years <= 18)
+        )
+    ):
+        "A decorrere dall'anno 2027, alle lavoratrici madri dipendenti, con esclusione dei rapporti di lavoro domestico, e alle lavoratrici madri autonome iscritte a gestioni previdenziali obbligatorie autonome, comprese le casse di previdenza professionali [...] e la Gestione separata [...] con due o più figli [...] una somma, non imponibile ai fini fiscali e contributivi, pari a 100 euro mensili [...] titolare di reddito di lavoro non superiore a 40.000 euro su base annua"
+        return ART57_BONUS_MADRI_MONTHLY
+
+
+@amends(l207_2024_c219_exemption_eligible)
+def art57_c3_repeal_l207_c219(m: MotherWorker) -> Bool:
+    """Art. 57 c. 3: repeals L. 207/2024 art. 1 cc. 219–220 partial IVS exemption."""
+    rule "ac3174bis.57.3.repealed" if m.year >= 2027, beats "l207_2024.1.219.eligible":
+        "I commi 219 e 220 dell'articolo 1 della legge 30 dicembre 2024, n. 207, sono abrogati"
+        return False
+
+
+def art57_c2_quarterly_payout(m: MotherWorker, active_months_in_quarter: Int) -> Money:
+    """Art. 57 cc. 1–2: quarterly INPS payout (€100 per active month or fraction of month, max €300/quarter)."""
+    assume 0 <= active_months_in_quarter <= 3
+    return bonus_madri_monthly_amount(m) * active_months_in_quarter
+
+
+# =============================================================================
+# Art. 58 — Fondo «Valore nuovi nati»
+# =============================================================================
+
+ART58_STATE_ANNUAL_DEPOSIT: Money = €100
+ART58_STATE_DEPOSIT_YEARS: Int = 18
+ART58_STATE_TOTAL_PRINCIPAL: Money = ART58_STATE_ANNUAL_DEPOSIT * ART58_STATE_DEPOSIT_YEARS
+ART58_VOLUNTARY_DETRACTION_CAP: Money = €1_000
+ART58_VOLUNTARY_DETRACTION_RATE: Percent = 19%
+ART58_MAX_ANNUAL_DETRACTION: Money = ART58_VOLUNTARY_DETRACTION_RATE * ART58_VOLUNTARY_DETRACTION_CAP
+ART58_ENROLLMENT_DEADLINE_MONTHS: Int = 3
+ART58_DECREE_DEADLINE_DAYS: Int = 180
+
+assert ART58_STATE_TOTAL_PRINCIPAL == €1_800
+assert ART58_MAX_ANNUAL_DETRACTION == €190
+
+
+class Art58ContributorRelation(Enum):
+    PARENT
+    RELATIVE_WITHIN_3RD_DEGREE
+    IN_LAW_WITHIN_2ND_DEGREE
+    OTHER_THIRD_PARTY
+
+
+def art58_minor_eligible(birth_date: Date) -> Bool:
+    """Art. 58 c. 1: open to children born on or after 1 January 2027."""
+    rule "ac3174bis.58.1.eligible" if birth_date >= date(2027, 1, 1):
+        "a decorrere dal 1° gennaio 2027 è istituito con contabilità separata, presso l'Istituto nazionale della previdenza sociale (INPS), il Fondo denominato «Valore nuovi nati», in favore dei nati a decorrere dalla medesima data"
+        return True
+    rule "ac3174bis.58.1.born_before_2027" else:
+        "in favore dei nati a decorrere dalla medesima data"
+        return False
+
+
+def art58_state_annual_deposit(birth_date: Date, child_age_years: Int) -> Money:
+    """Art. 58 c. 2: €100/year State contribution up to turning 18 (ages 0..17)."""
+    assume child_age_years >= 0
+    rule "ac3174bis.58.2.deposit" if art58_minor_eligible(birth_date) and child_age_years < 18:
+        "Entro tre mesi dalla nascita, l'INPS costituisce una posizione individuale nell'ambito del Fondo, intestata al minore, con un versamento a carico dello Stato pari a 100 euro annui fino al compimento del diciottesimo anno di età"
+        return ART58_STATE_ANNUAL_DEPOSIT
+    rule "ac3174bis.58.2.none" else:
+        "fino al compimento del diciottesimo anno di età"
+        return €0
+
+
+def art58_voluntary_irpef_detraction(
+    birth_date: Date,
+    child_age_years: Int,
+    relation: Art58ContributorRelation,
+    annual_voluntary_contribution: Money,
+) -> Money:
+    """Art. 58 cc. 2 & 4: 19% IRPEF detraction on up to €1,000/yr of voluntary deposits by eligible family members."""
+    assume child_age_years >= 0 and annual_voluntary_contribution >= €0
+    eligible_contributor = relation != Art58ContributorRelation.OTHER_THIRD_PARTY
+    rule "ac3174bis.58.4.detraction" if (
+        art58_minor_eligible(birth_date)
+        and child_age_years < 18
+        and eligible_contributor
+    ):
+        "I versamenti di cui al comma 2 effettuati da parte dei genitori, dei parenti e degli affini, come individuati al medesimo comma 2, fino al compimento del diciottesimo anno di età del beneficiario, entro un importo massimo pari a 1.000 euro annui, sono detraibili ai fini dell'imposta sul reddito delle persone fisiche nella misura del 19 per cento"
+        return ART58_VOLUNTARY_DETRACTION_RATE * min(annual_voluntary_contribution, ART58_VOLUNTARY_DETRACTION_CAP)
+    rule "ac3174bis.58.4.ineligible" else:
+        "i genitori, i parenti entro il terzo grado e gli affini entro il secondo grado [...] fino al compimento del diciottesimo anno di età del beneficiario"
+        return €0
+
+
+def art58_c5_transfer_allowed(birth_date: Date, beneficiary_age: Int, requested_by_beneficiary: Bool) -> Bool:
+    """Art. 58 c. 5: transfer to complementary pension fund (D.Lgs. 252/2005) from age 18 on beneficiary's request."""
+    assume beneficiary_age >= 0
+    rule "ac3174bis.58.5.transferable" if art58_minor_eligible(birth_date) and beneficiary_age >= 18 and requested_by_beneficiary:
+        "Le somme accantonate nel Fondo sono trasferite, a partire dal compimento del diciottesimo anno di età del beneficiario e su sua richiesta, a una forma pensionistica complementare, anche individuale, di cui al decreto legislativo 5 dicembre 2005, n. 252"
+        return True
+    rule "ac3174bis.58.5.locked" else:
+        "a partire dal compimento del diciottesimo anno di età del beneficiario e su sua richiesta"
+        return False
+
+
+def art58_c5_transferred_sum_deductible_art8_dlgs252() -> Bool:
+    """Art. 58 c. 5 third sentence: transferred sums do NOT qualify for D.Lgs. 252/2005 art. 8 deduction."""
+    rule "ac3174bis.58.5.no_double_deduction":
+        "Le somme trasferite non sono considerate contributi versati alla forma pensionistica complementare ai fini della deduzione di cui all'articolo 8 del citato decreto legislativo n. 252 del 2005"
+        return False
+
+
+# =============================================================================
+# Art. 59 — Congedo parentale all'80% (4 / 5 / 6 mesi per ordine del figlio)
+# =============================================================================
+
+@amends(extra_months_at_80pct)
+def art59_c1_extra_80pct_months_2027(
+    child_order: Int,
+    maternity_or_paternity_end_date: Date,
+) -> Int:
+    """Art. 59 c. 1 (D.Lgs. 151/2001 art. 34 c. 1): 2 extra months (1st child), 3 (2nd), 4 (3rd+) after 31 Dec 2026."""
+    rule "ac3174bis.59.1.first_child" if maternity_or_paternity_end_date > date(2026, 12, 31) and child_order == 1, beats "dlgs151.34.1.80pct_extra":
+        "per la durata massima complessiva di ulteriori due mesi, elevata a tre mesi nel caso di secondo figlio e a quattro mesi nel caso di figlio successivo al secondo [...] successivamente al 31 dicembre 2026"
+        return 2
+    rule "ac3174bis.59.1.second_child" if maternity_or_paternity_end_date > date(2026, 12, 31) and child_order == 2, beats "dlgs151.34.1.80pct_extra":
+        "elevata a tre mesi nel caso di secondo figlio [...] successivamente al 31 dicembre 2026"
+        return 3
+    rule "ac3174bis.59.1.third_plus_child" if maternity_or_paternity_end_date > date(2026, 12, 31) and child_order >= 3, beats "dlgs151.34.1.80pct_extra":
+        "e a quattro mesi nel caso di figlio successivo al secondo [...] successivamente al 31 dicembre 2026"
+        return 4
+
+
+# =============================================================================
+# Art. 60 — Voucher per i servizi dell'infanzia per lavoratori autonomi
+# =============================================================================
+
+ART60_ANNUAL_CAP: Money = €15_000_000
+ART60_MONTHLY_VOUCHER_CAP: Money = €500
+ART60_MAX_MONTHS: Int = 3
+ART60_WINDOW_MONTHS_AFTER_LEAVE: Int = 11
+ART60_DECREE_DEADLINE_DAYS: Int = 60
+
+assert 3 * ART60_ANNUAL_CAP == €45_000_000
+assert ART60_MAX_MONTHS * ART60_MONTHLY_VOUCHER_CAP == €1_500
+
+
+class SelfEmployedScheme(Enum):
+    INPS_AUTONOMOUS_SCHEME
+    INPS_GESTIONE_SEPARATA
+    PRIVATE_PROFESSIONAL_FUND_509_103
+    DEPENDENT_EMPLOYEE
+
+
+class ChildcareVoucherClaim:
+    year: Int
+    scheme: SelfEmployedScheme
+    months_after_maternity_or_paternity: Int
+    requested_months: Int
+    monthly_service_expense: Money
+    in_alternative_to_parental_leave: Bool
+    other_parent_already_claimed: Bool
+    assume year >= 2026
+    assume months_after_maternity_or_paternity >= 0
+    assume requested_months >= 0
+    assume monthly_service_expense >= €0
+
+
+def art60_childcare_voucher_funding(year: Int) -> Money:
+    """Art. 60 c. 1: €15M/year spending limit for 2027, 2028, and 2029."""
+    assume year >= 2026
+    rule "ac3174bis.60.1.cap" if 2027 <= year <= 2029:
+        "nel limite di spesa di 15 milioni di euro per ciascuno degli anni 2027, 2028 e 2029"
+        return ART60_ANNUAL_CAP
+    rule "ac3174bis.60.1.other_year" else:
+        "per ciascuno degli anni 2027, 2028 e 2029"
+        return €0
+
+
+def art60_childcare_voucher_total(c: ChildcareVoucherClaim) -> Money:
+    """Art. 60 c. 1: total childcare voucher (up to €500/month x 3 months within 11 months after leave).
+
+    Excludes professionals enrolled in private statutory pension funds (D.Lgs. 509/1994 & 103/1996).
+    """
+    eligible_scheme = (
+        c.scheme == SelfEmployedScheme.INPS_AUTONOMOUS_SCHEME
+        or c.scheme == SelfEmployedScheme.INPS_GESTIONE_SEPARATA
+    )
+    eligible = (
+        2027 <= c.year <= 2029
+        and eligible_scheme
+        and c.months_after_maternity_or_paternity <= ART60_WINDOW_MONTHS_AFTER_LEAVE
+        and c.in_alternative_to_parental_leave
+        and not c.other_parent_already_claimed
+    )
+    months = min(c.requested_months, ART60_MAX_MONTHS)
+    monthly_amount = min(c.monthly_service_expense, ART60_MONTHLY_VOUCHER_CAP)
+    rule "ac3174bis.60.1.payable" if eligible:
+        "ai genitori lavoratori autonomi iscritti alle gestioni previdenziali obbligatorie presso l'Istituto nazionale della previdenza sociale e iscritti alla Gestione separata [...] per un periodo massimo di tre mesi nell'arco degli undici mesi successivi, su richiesta e in alternativa al relativo congedo parentale. Il contributo non può eccedere la misura di 500 euro mensili"
+        return monthly_amount * months
+    rule "ac3174bis.60.1.ineligible" else:
+        "Per i genitori entrambi lavoratori autonomi, il contributo è corrisposto ad un solo genitore"
+        return €0
+
+
+# =============================================================================
+# Art. 61 — Misure in favore delle donne vittime di violenza
+# =============================================================================
+
+ART61_REDDITO_LIBERTA_ANNUAL_INC: Money = €2_000_000
+assert 3 * ART61_REDDITO_LIBERTA_ANNUAL_INC == €6_000_000
+
+
+def art61_c1_reddito_liberta_increment(year: Int) -> Money:
+    """Art. 61 c. 1: +€2M/year for 2027–2029 to the D.L. 223/2006 art. 19 c. 3 Fund for Reddito di libertà."""
+    assume year >= 2026
+    rule "ac3174bis.61.1.2027_2029" if 2027 <= year <= 2029:
+        "Per le finalità di cui all'articolo 105-bis del decreto-legge 19 maggio 2020, n. 34 [...] il Fondo di cui all'articolo 19, comma 3, del decreto-legge 4 luglio 2006, n. 223 [...] è incrementato di 2 milioni di euro per ciascuno degli anni 2027, 2028 e 2029"
+        return ART61_REDDITO_LIBERTA_ANNUAL_INC
+    rule "ac3174bis.61.1.other" else:
+        "per ciascuno degli anni 2027, 2028 e 2029"
+        return €0
+
+
+@amends(violence_survivor_hiring_exemption_cap)
+def art61_c2_extend_violence_hiring_2027_2029(
+    year: Int,
+    reddito_liberta_beneficiary: Bool,
+) -> Money:
+    """Art. 61 c. 2: extends L. 213/2023 art. 1 c. 191 €8,000/yr hiring exemption from 2024–2026 to 2024–2029."""
+    rule "ac3174bis.61.2" if 2027 <= year <= 2029 and reddito_liberta_beneficiary:
+        "Al comma 191, primo periodo, dell'articolo 1 della legge 30 dicembre 2023, n. 213, le parole: «triennio 2024-2026» sono sostituite dalle seguenti: «periodo 2024-2029»"
+        return €8_000
+
+
+# =============================================================================
+# Art. 62 — Fondo per il Terzo settore (sezione 2, D.Lgs. 117/2017 art. 72)
+# =============================================================================
+
+ART62_THIRD_SECTOR_ANNUAL_INC: Money = €15_000_000
+
+
+@amends(third_sector_fund_sec2_increment)
+def art62_c1_third_sector_fund_increment(year: Int) -> Money:
+    """Art. 62 cc. 1–2: adds €15M/year structurally from 2027 to D.Lgs. 117/2017 art. 72 section 2 (€20M -> €35M)."""
+    rule "ac3174bis.62.1" if year >= 2027:
+        "la dotazione della seconda sezione del Fondo di cui all'articolo 72 del codice del Terzo settore, di cui al decreto legislativo 3 luglio 2017, n. 117, è incrementata di 15 milioni di euro annui a decorrere dall'anno 2027"
+        return prior + ART62_THIRD_SECTOR_ANNUAL_INC
+
+
+# =============================================================================
+# Art. 63 — Contributo autoveicoli nuovi per persone con disabilità motoria
+# =============================================================================
+
+ART63_FUND_2027: Money = €4_590_000
+ART63_FUND_2028_PLUS: Money = €9_000_000
+ART63_ADMIN_CAP_2027: Money = €90_000
+ART63_ADMIN_CAP_2028_PLUS: Money = €180_000
+ART63_NET_GRANTS_2027: Money = ART63_FUND_2027 - ART63_ADMIN_CAP_2027
+ART63_NET_GRANTS_2028_PLUS: Money = ART63_FUND_2028_PLUS - ART63_ADMIN_CAP_2028_PLUS
+ART63_MAX_GRANT_RATE: Percent = 18%
+ART63_MAX_DISPLACEMENT_CC: Int = 3000
+ART63_MAX_POWER_KW: Int = 130
+ART63_ADAPTATION_MAX_DAYS: Int = 30
+
+assert ART63_NET_GRANTS_2027 == €4_500_000
+assert ART63_NET_GRANTS_2028_PLUS == €8_820_000
+
+
+@amends(art76_vehicle_grant_eligible)
+def art63_c1a_ets_disability_vehicle_eligible(
+    is_odv: Bool,
+    is_ets_runts: Bool,
+    is_ambulance_or_health_vehicle: Bool,
+    is_disability_adapted_vehicle: Bool,
+) -> Bool:
+    """Art. 63 c. 1 lett. a) (D.Lgs. 117/2017 art. 76 c. 3-bis): extends art. 76 grants to RUNTS ETS for disability vehicles."""
+    rule "ac3174bis.63.1.a" if is_ets_runts and is_disability_adapted_vehicle, beats "dlgs117_2017.76.1.odv_health":
+        "contributi agli enti iscritti nel Registro di cui all'articolo 45 del presente codice che abbiano acquistato autoveicoli nuovi di cui all'articolo 54, comma 1, lettera f), del codice della strada [...] muniti di serie di sollevatori elettro-idraulici per il trasporto di soggetti di cui all'articolo 3 della legge 5 febbraio 1992, n. 104, con ridotte o impedite capacità motorie permanenti o adattati permanentemente entro un mese dall'immatricolazione"
+        return True
+
+
+class DisabilityVehicleGrantClaim:
+    is_ets_runts: Bool
+    is_new_vehicle: Bool
+    is_cds_art54_1_f: Bool
+    displacement_cc: Int
+    power_kw: Int
+    has_factory_lift: Bool
+    adapted_days_after_registration: Int  # ignored if has_factory_lift; <= 30 (~1 month) otherwise
+    purchase_date: Date
+    vehicle_cost_net_vat: Money
+    adaptation_cost_net_vat: Money
+    assume displacement_cc >= 0 and power_kw >= 0
+    assume adapted_days_after_registration >= 0
+    assume vehicle_cost_net_vat >= €0 and adaptation_cost_net_vat >= €0
+
+
+def art63_max_vehicle_grant(c: DisabilityVehicleGrantClaim) -> Money:
+    """Art. 63 c. 1 lett. a)–b): max grant (18% of purchase + adaptation net of VAT) from H2 2027."""
+    adapted_ok = c.has_factory_lift or c.adapted_days_after_registration <= ART63_ADAPTATION_MAX_DAYS
+    eligible = (
+        c.is_ets_runts
+        and c.is_new_vehicle
+        and c.is_cds_art54_1_f
+        and c.displacement_cc <= ART63_MAX_DISPLACEMENT_CC
+        and c.power_kw <= ART63_MAX_POWER_KW
+        and adapted_ok
+        and c.purchase_date >= date(2027, 7, 1)
+    )
+    rule "ac3174bis.63.1.a.grant" if eligible:
+        "di cilindrata sino a 3.000 cc e potenza sino a 130 kw, muniti di serie di sollevatori elettro-idraulici [...] o adattati permanentemente entro un mese dall'immatricolazione. Il contributo non può superare il 18 per cento del costo complessivo, al netto dell'imposta sul valore aggiunto, sostenuto per l'acquisto dell'autoveicolo e per l'adattamento [...] a partire da quelli per gli autoveicoli acquistati nel secondo semestre dell'anno 2027"
+        return ART63_MAX_GRANT_RATE * (c.vehicle_cost_net_vat + c.adaptation_cost_net_vat)
+    rule "ac3174bis.63.1.a.ineligible" else:
+        "Il contributo non può superare il 18 per cento del costo complessivo, al netto dell'imposta sul valore aggiunto"
+        return €0
+
+
+def art63_total_spending_cap(year: Int) -> Money:
+    """Art. 63 c. 1 lett. a): €4.59M in 2027 and €9M/year structurally from 2028."""
+    assume year >= 2026
+    rule "ac3174bis.63.1.a.2027" if year == 2027:
+        "È autorizzata la spesa di 4,59 milioni di euro nell'anno 2027"
+        return ART63_FUND_2027
+    rule "ac3174bis.63.1.a.2028_plus" if year >= 2028:
+        "e di 9 milioni di euro annui a decorrere dall'anno 2028"
+        return ART63_FUND_2028_PLUS
+    rule "ac3174bis.63.1.a.pre2027" else:
+        "nell'anno 2027"
+        return €0
+
+
+# =============================================================================
+# Art. 64 — Sport per persone con disabilità intellettiva e relazionale (CIP)
+# =============================================================================
+
+ART64_CIP_ANNUAL_FUND: Money = €700_000
+assert 3 * ART64_CIP_ANNUAL_FUND == €2_100_000
+
+
+def art64_cip_sport_funding(year: Int) -> Money:
+    """Art. 64 c. 1: €0.7M/year to CIP for 2027, 2028, and 2029 (total €2.1M)."""
+    assume year >= 2026
+    rule "ac3174bis.64.1.2027_2029" if 2027 <= year <= 2029:
+        "è autorizzata la spesa di 0,7 milioni di euro per ciascuno degli anni 2027, 2028 e 2029 in favore del Comitato italiano paralimpico (CIP), da destinare alla realizzazione di specifici progetti di promozione, avviamento e diffusione della pratica sportiva nel territorio nazionale"
+        return ART64_CIP_ANNUAL_FUND
+    rule "ac3174bis.64.1.other" else:
+        "per ciascuno degli anni 2027, 2028 e 2029"
+        return €0
+
+
+def art64_cip_project_authorized(
+    in_cip_annual_program: Bool,
+    intesa_disability_dept: Bool,
+    intesa_sport_dept: Bool,
+    targets_intellectual_relational_disability: Bool,
+) -> Bool:
+    """Art. 64 cc. 1–2: governance preconditions for CIP projects (annual program with dual PCM intesa)."""
+    rule "ac3174bis.64.2.authorized" if (
+        in_cip_annual_program
+        and intesa_disability_dept
+        and intesa_sport_dept
+        and targets_intellectual_relational_disability
+    ):
+        "nell'ambito di un programma annuale di interventi predisposto dal CIP, d'intesa con il Dipartimento per le politiche in favore delle persone con disabilità e con il Dipartimento per lo sport della Presidenza del Consiglio dei ministri"
+        return True
+    rule "ac3174bis.64.2.unauthorized" else:
+        "d'intesa con il Dipartimento per le politiche in favore delle persone con disabilità e con il Dipartimento per lo sport"
+        return False
+
+
+# =============================================================================
+# Z3 Formal Checks (Arts. 57–64)
+# =============================================================================
+
+
+@expect("check-failed", "Art. 57 c. 1 keeps the €40,000 work-income cap as an all-or-nothing cliff while raising the bonus to €100/month: earning €40,001 instead of €40,000 forfeits the entire €1,200/year tax-free bonus.")
+test art57_bonus_madri_2027_no_40k_cliff(m1: MotherWorker, m2: MotherWorker):
+    assume m1.year == 2027 and m2.year == 2027
+    assume m1.children_count == m2.children_count and m1.youngest_child_age_years == m2.youngest_child_age_years
+    assume m1.is_domestic_worker == m2.is_domestic_worker and m1.is_permanent_employee == m2.is_permanent_employee
+    assume m1.is_forfettario == m2.is_forfettario
+    assume m1.annual_work_income <= m2.annual_work_income <= m1.annual_work_income + €1
+    assert 12 * bonus_madri_monthly_amount(m1) - 12 * bonus_madri_monthly_amount(m2) <= €1
+
+
+test art57_repeals_l207_c219_for_all_2027_plus(m: MotherWorker):
+    assume m.year >= 2027
+    assert not l207_2024_c219_exemption_eligible(m)
+
+
+test art58_voluntary_detraction_bounded_at_190(
+    bdate: Date,
+    age: Int,
+    rel: Art58ContributorRelation,
+    contrib: Money,
+):
+    assume age >= 0 and contrib >= €0
+    d = art58_voluntary_irpef_detraction(bdate, age, rel, contrib)
+    assert €0 <= d <= €190
+
+
+@expect("check-failed", "Art. 58 c. 1 limits Fondo «Valore nuovi nati» strictly to births from 1 January 2027: a child born on 31 December 2026 receives €0 State funding and €0 19% tax detraction, whereas a child born one day later receives €100/year up to age 18 (€1,800) plus up to €190/year IRPEF detraction.")
+test art58_no_birth_date_cliff(d1: Date, d2: Date):
+    assume date(2026, 12, 30) <= d1 <= d2 <= date(2027, 1, 2)
+    assert art58_state_annual_deposit(d1, 0) == art58_state_annual_deposit(d2, 0)
+
+
+test art59_parental_leave_80pct_monotone_in_child_order(o1: Int, o2: Int, d: Date):
+    assume 1 <= o1 <= o2
+    assume d > date(2026, 12, 31)
+    m1 = max_months_at_80pct(o1, d)
+    m2 = max_months_at_80pct(o2, d)
+    assert 4 <= m1 <= m2 <= 6
+
+
+@expect("check-failed", "Art. 59 c. 1 applies only when maternity/paternity leave ends after 31 December 2026: for a 3rd+ child, ending leave on 31 Dec 2026 grants 3 months at 80% whereas ending on 1 Jan 2027 grants 6 months at 80% (+1.5 full months of salary equivalent).")
+test art59_no_year_end_cliff_for_third_child(d1: Date, d2: Date):
+    assume date(2026, 12, 30) <= d1 <= d2 <= date(2027, 1, 2)
+    assert max_months_at_80pct(3, d1) == max_months_at_80pct(3, d2)
+
+
+test art60_childcare_voucher_bounded_at_1500(c: ChildcareVoucherClaim):
+    v = art60_childcare_voucher_total(c)
+    assert €0 <= v <= €1_500
+
+
+@expect("check-failed", "Art. 60 c. 1 restricts self-employed childcare vouchers exclusively to INPS autonomous schemes and Gestione Separata, excluding professionals enrolled in private statutory pension funds (D.Lgs. 509/1994 and D.Lgs. 103/1996) — unlike Art. 57 Bonus madri, which expressly includes them.")
+test art60_covers_all_self_employed_schemes(scheme: SelfEmployedScheme):
+    assume scheme != SelfEmployedScheme.DEPENDENT_EMPLOYEE
+    c = ChildcareVoucherClaim(
+        year=2027,
+        scheme=scheme,
+        months_after_maternity_or_paternity=3,
+        requested_months=3,
+        monthly_service_expense=€500,
+        in_alternative_to_parental_leave=True,
+        other_parent_already_claimed=False,
+    )
+    assert art60_childcare_voucher_total(c) == €1_500
+
+
+test art61_and_art62_structural_extensions(year: Int):
+    assume year >= 2027
+    assert third_sector_fund_sec2_increment(year) == €35_000_000
+    if year <= 2029:
+        assert violence_survivor_hiring_exemption_cap(year, True) == €8_000
+    else:
+        assert violence_survivor_hiring_exemption_cap(year, True) == €0
+
+
+test art63_vehicle_grant_bounded_at_18pct(c: DisabilityVehicleGrantClaim):
+    g = art63_max_vehicle_grant(c)
+    assert €0 <= g <= 18% * (c.vehicle_cost_net_vat + c.adaptation_cost_net_vat)
+
+
+@expect("check-failed", "Art. 63 c. 1 lett. a) (D.Lgs. 117/2017 art. 76 c. 3-bis) enforces hard technical ceilings of 3,000 cc and 130 kW: exceeding 130 kW by 1 kW (or 3,000 cc by 1 cc) reduces the 18% ETS disability-vehicle grant to €0.")
+test art63_no_power_threshold_cliff(kw1: Int, kw2: Int):
+    assume 125 <= kw1 <= kw2 <= kw1 + 1
+    c1 = DisabilityVehicleGrantClaim(
+        is_ets_runts=True,
+        is_new_vehicle=True,
+        is_cds_art54_1_f=True,
+        displacement_cc=2500,
+        power_kw=kw1,
+        has_factory_lift=True,
+        adapted_days_after_registration=0,
+        purchase_date=date(2027, 9, 1),
+        vehicle_cost_net_vat=€40_000,
+        adaptation_cost_net_vat=€10_000,
+    )
+    c2 = replace(c1, power_kw=kw2)
+    assert art63_max_vehicle_grant(c1) - art63_max_vehicle_grant(c2) <= €100
+
+
+test art64_cip_funding_active_2027_to_2029(year: Int):
+    assume year >= 2026
+    if 2027 <= year <= 2029:
+        assert art64_cip_sport_funding(year) == €700_000
+    else:
+        assert art64_cip_sport_funding(year) == €0

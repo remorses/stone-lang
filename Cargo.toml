@@ -1,6 +1,6 @@
 [package]
 name = "stone"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "A small, Python-syntax language for writing laws, contracts and norms that can be executed and checked with an SMT solver"
 license = "MIT"

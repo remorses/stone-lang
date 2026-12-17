@@ -2,7 +2,7 @@
 #
 #   irm https://stonelang.org/install.ps1 | iex
 #
-# $env:STONE_VERSION      release tag to install, like v0.1.0 (default: the latest release)
+# $env:STONE_VERSION      release tag to install, like v0.2.0 (default: the latest release)
 # $env:STONE_INSTALL_DIR  folder for stone.exe (default: ~\.local\bin, added to the user PATH)
 #
 # Errors throw instead of `exit`, so `iex` does not close the user's shell.

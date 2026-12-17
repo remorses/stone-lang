@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://stonelang.org/install.sh | sh
 #
-# STONE_VERSION      release tag to install, like v0.1.0 (default: the latest release)
+# STONE_VERSION      release tag to install, like v0.2.0 (default: the latest release)
 # STONE_INSTALL_DIR  folder for the `stone` binary (default: ~/.local/bin)
 #
 # Windows: irm https://stonelang.org/install.ps1 | iex

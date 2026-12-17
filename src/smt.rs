@@ -804,59 +804,165 @@ pub enum Answer {
     Unknown(String),
 }
 
-/// Z3's output for one script, run in a fresh context: in the worker `exe`, else in this process.
+/// Recycle persistent worker processes periodically so Z3 allocator arenas stay bounded.
+const MAX_QUERIES_PER_WORKER: usize = 512;
+
+/// A persistent `stone __solve` child process that evaluates each script in a fresh `Z3_context`.
+/// Keeps process-level isolation (memory cap, hard kill, separate native state) without paying
+/// OS process spawn overhead on every query.
+pub(crate) struct Worker {
+    child: std::process::Child,
+    stdin: Option<std::process::ChildStdin>,
+    stdout: std::io::BufReader<std::process::ChildStdout>,
+    queries: usize,
+}
+
+impl Worker {
+    pub(crate) fn spawn(exe: &Path, rlimit: u32) -> Result<Worker, String> {
+        use std::process::{Command, Stdio};
+
+        let mut command = Command::new(exe);
+        command.arg("__solve").arg(rlimit.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // `--profile`: the worker's spans join this trace under the current span.
+        if let Some(traceparent) = crate::otlp_json::current_traceparent() {
+            command.env(crate::profile::CHILD_ENV, "1").env("TRACEPARENT", traceparent);
+        }
+        let mut child = command.spawn().map_err(|e| format!("could not start Stone solver: {e}"))?;
+        let stdin = child.stdin.take().ok_or_else(|| "Stone solver has no stdin".to_string())?;
+        let stdout = child.stdout.take().ok_or_else(|| "Stone solver has no stdout".to_string())?;
+        Ok(Worker { child, stdin: Some(stdin), stdout: std::io::BufReader::new(stdout), queries: 0 })
+    }
+
+    /// Evaluate one script on this worker. Returns `(result, reusable)`: callers must drop the
+    /// worker when `reusable` is false (OOM, hard timeout, crash, or query cap reached).
+    pub(crate) fn eval(&mut self, script: &str) -> (Result<String, String>, bool) {
+        use std::io::{Read, Write};
+
+        let len = match u32::try_from(script.len()) {
+            Ok(n) => n,
+            Err(_) => return (Err("SMT-LIB script exceeds 4 GiB".into()), true),
+        };
+        let Some(stdin) = self.stdin.as_mut() else {
+            return (Err("Stone solver stdin is closed".into()), false);
+        };
+        if let Err(e) = stdin.write_all(&len.to_le_bytes()).and_then(|()| stdin.write_all(script.as_bytes())).and_then(|()| stdin.flush()) {
+            return (Err(self.exit_error(Some(format!("could not send script to Stone solver: {e}")))), false);
+        }
+        let mut header = [0u8; 5];
+        if let Err(e) = self.stdout.read_exact(&mut header) {
+            return (Err(self.exit_error(Some(format!("could not read solver response: {e}")))), false);
+        }
+        let tag = header[0];
+        let resp_len = u32::from_le_bytes([header[1], header[2], header[3], header[4]]) as usize;
+        let mut payload = vec![0u8; resp_len];
+        if let Err(e) = self.stdout.read_exact(&mut payload) {
+            return (Err(self.exit_error(Some(format!("could not read solver payload: {e}")))), false);
+        }
+        let text = String::from_utf8_lossy(&payload).into_owned();
+        self.queries += 1;
+        match tag {
+            0 => (Ok(text), self.queries < MAX_QUERIES_PER_WORKER),
+            // Tag 1 = recoverable error (still fresh context), tag 2 = fatal/OOM (worker exits).
+            1 => (Err(text), self.queries < MAX_QUERIES_PER_WORKER),
+            _ => (Err(text), false),
+        }
+    }
+
+    /// Close stdin so the worker starts exiting on EOF before `Drop` waits for it.
+    pub(crate) fn close_stdin(&mut self) {
+        self.stdin.take();
+    }
+
+    fn exit_error(&mut self, fallback: Option<String>) -> String {
+        use std::io::Read;
+
+        self.stdin.take();
+        let mut stderr = String::new();
+        if let Some(mut err) = self.child.stderr.take() {
+            let _ = err.read_to_string(&mut stderr);
+        }
+        match self.child.wait() {
+            Ok(status) if !status.success() => {
+                if status.code() == Some(101) && stderr.is_empty() {
+                    return "out of memory".into();
+                }
+                if status.code() == Some(124) && stderr.is_empty() {
+                    return "timeout".into();
+                }
+                format!("Stone solver exited with {status}: {}", stderr.trim())
+            }
+            Ok(_) if !stderr.trim().is_empty() => format!("Stone solver failed: {}", stderr.trim()),
+            Ok(_) => fallback.unwrap_or_else(|| "Stone solver closed unexpectedly".into()),
+            Err(e) => fallback.unwrap_or_else(|| format!("could not wait for Stone solver: {e}")),
+        }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        // Close stdin first so an idle worker exits cleanly on EOF; kill only if stuck.
+        self.stdin.take();
+        if matches!(self.child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(200);
+        while std::time::Instant::now() < deadline {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Z3's output for one script, run in a fresh context: in a worker `exe`, else in this process.
 /// The output ends with `(:rlimit n)`, the work it used.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn run_script(script: &str, rlimit: u32, exe: Option<&Path>) -> Result<String, String> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-
     let Some(exe) = exe else { return z3::eval(script, rlimit) };
-    let mut command = Command::new(exe);
-    command.arg("__solve").arg(rlimit.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    // `--profile`: the worker's spans join this trace under the current span.
-    if let Some(traceparent) = crate::otlp_json::current_traceparent() {
-        command.env(crate::profile::CHILD_ENV, "1").env("TRACEPARENT", traceparent);
-    }
-    let mut child = command.spawn().map_err(|e| format!("could not start Stone solver: {e}"))?;
-
-    // The child reads to EOF before it evaluates the script or writes its answer.
-    let written = child.stdin.take().ok_or_else(|| "Stone solver has no stdin".to_string())
-        .and_then(|mut stdin| stdin.write_all(script.as_bytes()).map_err(|e| e.to_string()));
-    let out = child.wait_with_output().map_err(|e| format!("could not wait for Stone solver: {e}"))?;
-    if !out.status.success() {
-        if out.status.code() == Some(101) && out.stderr.is_empty() {
-            return Err("out of memory".into());
-        }
-        if out.status.code() == Some(124) && out.stderr.is_empty() {
-            return Err("timeout".into());
-        }
-        return Err(format!("Stone solver exited with {}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
-    }
-    written.map_err(|e| format!("could not send script to Stone solver: {e}"))?;
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    let mut worker = Worker::spawn(exe, rlimit)?;
+    worker.eval(script).0
 }
 
 #[doc(hidden)]
 pub fn solver_stdio(rlimit: u32) -> Result<(), String> {
-    use std::io::{Read, Write};
+    use std::io::{BufReader, Read, Write};
 
     // Cap per-worker memory so DAG blowups stop deterministically instead of thrashing.
     z3::set_memory_limit_mb(2048);
-    let mut script = String::new();
-    std::io::stdin().read_to_string(&mut script).map_err(|e| format!("could not read SMT-LIB: {e}"))?;
-    // Enforce a hard wall-clock safety net (like external `z3 -T:`) for Z3 inner loops
-    // such as `nla::patcher` that do not poll the soft `:timeout` or `:rlimit`.
-    if let Some(ms) = script_timeout_ms(&script)
-        && ms > 0
-    {
-        let hard = std::time::Duration::from_millis(u64::from(ms) + 5_000);
-        std::thread::spawn(move || {
-            std::thread::sleep(hard);
-            std::process::exit(124);
-        });
+    let watchdog = z3::Watchdog::start();
+    let mut stdin = BufReader::new(std::io::stdin().lock());
+    let mut stdout = std::io::stdout().lock();
+    loop {
+        let mut len_buf = [0u8; 4];
+        match stdin.read_exact(&mut len_buf) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) => return Err(format!("could not read SMT-LIB length: {e}")),
+        }
+        let len = u32::from_le_bytes(len_buf) as usize;
+        let mut bytes = vec![0u8; len];
+        stdin.read_exact(&mut bytes).map_err(|e| format!("could not read SMT-LIB: {e}"))?;
+        let script = String::from_utf8(bytes).map_err(|e| format!("invalid UTF-8 in SMT-LIB: {e}"))?;
+        let solved = tracing::info_span!("solver.worker", rlimit).in_scope(|| z3::eval_guarded(&script, rlimit, Some(&watchdog)));
+        let (tag, payload, exit_after) = match solved {
+            Ok(out) => (0u8, out, false),
+            Err(err) => {
+                let oom = err == "out of memory";
+                (if oom { 2u8 } else { 1u8 }, err, oom)
+            }
+        };
+        let resp_len = u32::try_from(payload.len()).map_err(|_| "solver response exceeds 4 GiB".to_string())?;
+        let mut header = [0u8; 5];
+        header[0] = tag;
+        header[1..5].copy_from_slice(&resp_len.to_le_bytes());
+        stdout.write_all(&header).and_then(|()| stdout.write_all(payload.as_bytes())).and_then(|()| stdout.flush()).map_err(|e| format!("could not write solver output: {e}"))?;
+        if exit_after {
+            return Ok(());
+        }
     }
-    let output = z3::eval(&script, rlimit)?;
-    std::io::stdout().write_all(output.as_bytes()).map_err(|e| format!("could not write solver output: {e}"))
 }
 
 /// Z3 work units a script used: the `(:rlimit n)` line `z3::eval` appends.
@@ -875,7 +981,7 @@ pub fn z3_version() -> String {
 
 /// The settings z3 gets before every script. A setting that can change an answer goes here.
 fn settings(rlimit: u32) -> String {
-    format!("(set-option :reproducible-resource-limit {rlimit})")
+    format!("(set-option :reproducible-resource-limit {rlimit})\n(set-option :smt.random_seed 0)\n(set-option :sat.random_seed 0)")
 }
 
 /// With a script's body, everything that decides z3's answer: the solver build and its settings.
@@ -895,13 +1001,127 @@ fn script_timeout_ms(script: &str) -> Option<u32> {
 
 mod z3 {
     use std::ffi::{CStr, CString};
-    use std::sync::Mutex;
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::Duration;
     use z3_sys::*;
 
     static SETTINGS: Mutex<()> = Mutex::new(());
 
     // Z3 puts SMT-LIB errors in the output, including get-value after unsat.
     extern "C" fn on_error(_: Z3_context, _: Z3_error_code) {}
+
+    /// Raw context pointer passed to a watchdog thread so it can call `Z3_interrupt` safely
+    /// while guarded by a mutex cleared before `Z3_del_context`.
+    struct InterruptHandle(Z3_context);
+    // SAFETY: Z3 explicitly permits calling `Z3_interrupt` on a context from another thread,
+    // and we clear the `Option<InterruptHandle>` under the mutex before `Z3_del_context`.
+    unsafe impl Send for InterruptHandle {}
+
+    /// Terminate immediately without running C++ `atexit` destructors while Z3's main thread
+    /// is still mutating global state.
+    fn hard_exit(code: i32) -> ! {
+        #[cfg(unix)]
+        {
+            unsafe extern "C" {
+                fn _exit(status: std::ffi::c_int) -> !;
+            }
+            // SAFETY: Async-signal-safe process termination with no C++ destructor races.
+            unsafe { _exit(code) }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = code;
+            std::process::abort()
+        }
+    }
+
+    struct WatchState {
+        /// Active context, generation token, and deadlines (`soft`: `Z3_interrupt`, `hard`: `_exit(124)`).
+        active: Option<(u64, InterruptHandle, std::time::Instant, std::time::Instant)>,
+        epoch: u64,
+        shutdown: bool,
+    }
+
+    /// One persistent watchdog thread per worker process: arms/disarms per query without spawning
+    /// a thread per script.
+    pub(super) struct Watchdog {
+        state: Arc<(Mutex<WatchState>, Condvar)>,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Watchdog {
+        pub(super) fn start() -> Watchdog {
+            let state = Arc::new((Mutex::new(WatchState { active: None, epoch: 0, shutdown: false }), Condvar::new()));
+            let bg = Arc::clone(&state);
+            let handle = std::thread::spawn(move || {
+                let (lock, cv) = &*bg;
+                let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                let mut interrupted_epoch = 0u64;
+                loop {
+                    if guard.shutdown {
+                        return;
+                    }
+                    let Some((epoch, ctx, soft, hard)) = guard.active.as_ref().map(|(e, c, s, h)| (*e, c.0, *s, *h)) else {
+                        guard = cv.wait(guard).unwrap_or_else(|e| e.into_inner());
+                        continue;
+                    };
+                    let now = std::time::Instant::now();
+                    if interrupted_epoch != epoch {
+                        if now < soft {
+                            let (g, _) = cv.wait_timeout(guard, soft - now).unwrap_or_else(|e| e.into_inner());
+                            guard = g;
+                            continue;
+                        }
+                        // SAFETY: `ctx` stays valid while `guard.active` is `Some` under the mutex.
+                        unsafe { Z3_interrupt(ctx) };
+                        interrupted_epoch = epoch;
+                    }
+                    let now = std::time::Instant::now();
+                    if now < hard {
+                        let (g, _) = cv.wait_timeout(guard, hard - now).unwrap_or_else(|e| e.into_inner());
+                        guard = g;
+                        continue;
+                    }
+                    hard_exit(124);
+                }
+            });
+            Watchdog { state, handle: Some(handle) }
+        }
+
+        fn arm(&self, context: Z3_context, timeout_ms: u32) {
+            let now = std::time::Instant::now();
+            let soft = now + Duration::from_millis(u64::from(timeout_ms) + 1_000);
+            let hard = now + Duration::from_millis(u64::from(timeout_ms) + 5_000);
+            let (lock, cv) = &*self.state;
+            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+            guard.epoch += 1;
+            let epoch = guard.epoch;
+            guard.active = Some((epoch, InterruptHandle(context), soft, hard));
+            cv.notify_one();
+        }
+
+        fn disarm(&self) {
+            let (lock, cv) = &*self.state;
+            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+            guard.active = None;
+            cv.notify_one();
+        }
+    }
+
+    impl Drop for Watchdog {
+        fn drop(&mut self) {
+            let (lock, cv) = &*self.state;
+            {
+                let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                guard.active = None;
+                guard.shutdown = true;
+            }
+            cv.notify_one();
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
 
     pub(super) fn set_memory_limit_mb(mb: u32) {
         let value = CString::new(mb.to_string()).expect("decimal digits have no NUL");
@@ -912,9 +1132,23 @@ mod z3 {
     }
 
     pub(super) fn eval(script: &str, rlimit: u32) -> Result<String, String> {
+        eval_guarded(script, rlimit, None)
+    }
+
+    /// Evaluate `script` in a fresh Z3 context. When `watchdog` is passed (inside a worker child
+    /// process), arm it to send `Z3_interrupt` past `:timeout` and `_exit(124)` for inner loops
+    /// like `nla::patcher` that ignore soft limits.
+    pub(super) fn eval_guarded(script: &str, rlimit: u32, watchdog: Option<&Watchdog>) -> Result<String, String> {
         let (timeout, body) = super::split_timeout(script).ok_or("z3 script is missing its timeout option")?;
+        let timeout_ms = super::script_timeout_ms(script).unwrap_or(0);
         let setup = CString::new(format!("{timeout}\n{}", super::settings(rlimit))).map_err(|_| "z3 settings contain a NUL byte")?;
-        let body = CString::new(format!("{body}\n(get-info :rlimit)")).map_err(|_| "z3 script contains a NUL byte")?;
+        // Split standard scripts before `(get-info :reason-unknown)` so `unsat` skips parsing
+        // `(get-value ...)` (which can be 10+ KB on large functions) and `sat` skips `:reason-unknown`.
+        let split = body.split_once("\n(get-info :reason-unknown)\n");
+        let first_cmd = match split {
+            Some((head, _)) => CString::new(head).map_err(|_| "z3 script contains a NUL byte")?,
+            None => CString::new(format!("{body}\n(get-info :rlimit)")).map_err(|_| "z3 script contains a NUL byte")?,
+        };
         // SAFETY: The context stays on this thread. Copy its output before deleting it.
         unsafe {
             let config = Z3_mk_config().ok_or("could not create z3 configuration")?;
@@ -923,27 +1157,188 @@ mod z3 {
             Z3_del_config(config);
             let context = context.ok_or("could not create z3 context")?;
             Z3_set_error_handler(context, Some(on_error));
+            let armed = watchdog.filter(|_| timeout_ms > 0);
+            if let Some(w) = armed {
+                w.arm(context, timeout_ms);
+            }
             // `:timeout` uses a global parameter before copying it into this context.
             let setup_output = {
                 let _guard = SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
                 Z3_eval_smtlib2_string(context, setup.as_ptr())
             };
-            let output = if Z3_get_error_code(context) == Z3_error_code::Ok {
-                Z3_eval_smtlib2_string(context, body.as_ptr())
-            } else {
-                setup_output
-            };
-            let result = if Z3_get_error_code(context) == Z3_error_code::MemoutFail {
+            let setup_err = Z3_get_error_code(context);
+            let setup_text = if setup_output.is_null() { None } else { Some(CStr::from_ptr(setup_output).to_string_lossy().into_owned()) };
+            // Surface any SMT-LIB option error from `setup` instead of silently running `body`.
+            let result = if setup_err == Z3_error_code::MemoutFail {
                 Err("out of memory".into())
-            } else if output.is_null() {
-                Err("z3 did not return script output".into())
+            } else if setup_err != Z3_error_code::Ok || setup_text.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+                match setup_text {
+                    Some(text) => Ok(text),
+                    None => Err("z3 failed while applying solver settings".into()),
+                }
             } else {
-                Ok(CStr::from_ptr(output).to_string_lossy().into_owned())
+                let eval_part = |cmd: &CStr| -> Result<String, String> {
+                    let output = Z3_eval_smtlib2_string(context, cmd.as_ptr());
+                    if Z3_get_error_code(context) == Z3_error_code::MemoutFail {
+                        Err("out of memory".into())
+                    } else if output.is_null() {
+                        Err("z3 did not return script output".into())
+                    } else {
+                        Ok(CStr::from_ptr(output).to_string_lossy().into_owned())
+                    }
+                };
+                match eval_part(&first_cmd) {
+                    Ok(mut out) => match split {
+                        None => Ok(out),
+                        Some((_, tail)) => {
+                            let followup = match out.trim() {
+                                "unsat" => "(get-info :rlimit)\n".to_string(),
+                                "sat" => format!("{tail}(get-info :rlimit)\n"),
+                                _ => "(get-info :reason-unknown)\n(get-info :rlimit)\n".to_string(),
+                            };
+                            let followup = CString::new(followup).map_err(|_| "z3 followup contains a NUL byte".to_string());
+                            match followup.and_then(|c| eval_part(&c)) {
+                                Ok(more) => {
+                                    out.push_str(&more);
+                                    Ok(out)
+                                }
+                                Err(err) => Err(err),
+                            }
+                        }
+                    },
+                    Err(err) => Err(err),
+                }
             };
+            if let Some(w) = armed {
+                w.disarm();
+            }
             Z3_del_context(context);
             result
         }
     }
+}
+
+/// Why Z3 stopped on a script: separates deterministic results (cacheable) from non-deterministic
+/// wall-clock timeouts and memory exhaustion (never cached).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Stop {
+    /// `sat` or `unsat`.
+    Decided,
+    /// `unknown` due to Z3's deterministic work limit (`rlimit`).
+    Rlimit,
+    /// `unknown` due to the wall-clock `:timeout` safety net.
+    Timeout,
+    /// `unknown` due to Z3 running out of memory (`memout`).
+    Memout,
+    /// `unknown` for another deterministic reason (e.g. `incomplete`) or an SMT error.
+    Other,
+}
+
+/// Classify a solver output using its parsed S-expressions and `(:rlimit n)` counter rather than
+/// raw substring matching on stdout.
+pub(crate) fn classify_stop(stdout: &str, rlimit_limit: u32, timeout_ms: u32, wall_timed_out: bool) -> Stop {
+    let sexps = parse_sexps(stdout);
+    let header = parse_header(&sexps);
+    if let Some(err) = header.error {
+        if is_rlimit_reason(&err) {
+            return Stop::Rlimit;
+        }
+        if is_memout_reason(&err) {
+            return Stop::Memout;
+        }
+        return Stop::Other;
+    }
+    match header.status {
+        Some("sat" | "unsat") => Stop::Decided,
+        Some(_) => {
+            if is_memout_reason(&header.reason) {
+                Stop::Memout
+            } else if is_rlimit_reason(&header.reason) {
+                Stop::Rlimit
+            } else if header.reason == "timeout" {
+                Stop::Timeout
+            } else if header.reason == "canceled" {
+                // A tactic strategy (`check-sat-using`) reports both timeout and rlimit exhaustion
+                // as `canceled`. Z3's `(:rlimit n)` counter reaches `rlimit_limit` on rlimit stops.
+                if rlimit_limit > 0 && header.rlimit.is_some_and(|used| used >= u64::from(rlimit_limit)) {
+                    Stop::Rlimit
+                } else if timeout_ms > 0 && (rlimit_limit == 0 || wall_timed_out || header.rlimit.is_some_and(|used| used < u64::from(rlimit_limit))) {
+                    Stop::Timeout
+                } else {
+                    Stop::Rlimit
+                }
+            } else {
+                Stop::Other
+            }
+        }
+        None => Stop::Other,
+    }
+}
+
+fn is_rlimit_reason(reason: &str) -> bool {
+    reason.contains("max. resource limit") || reason.contains("resource limits reached")
+}
+
+fn is_memout_reason(reason: &str) -> bool {
+    reason == "memout" || reason.contains("out of memory")
+}
+
+fn is_benign_error(status: Option<&str>, msg: &str) -> bool {
+    let model_unavailable = msg.ends_with("model is not available") || msg.contains("Cannot get model") || msg.contains("context is unsatisfiable");
+    (matches!(status, Some("unsat" | "unknown")) && model_unavailable)
+        || (matches!(status, Some("sat" | "unsat")) && msg.contains("last result wasn't unknown"))
+}
+
+struct OutputHeader {
+    status: Option<&'static str>,
+    reason: String,
+    rlimit: Option<u64>,
+    error: Option<String>,
+}
+
+fn parse_header(output: &[Sexp]) -> OutputHeader {
+    let mut status: Option<&'static str> = None;
+    let mut reason = String::new();
+    let mut rlimit = None;
+    let mut error = None;
+    for s in output {
+        match s {
+            Sexp::Atom(a) if status.is_none() && matches!(a.as_str(), "sat" | "unsat" | "unknown" | "timeout") => {
+                status = Some(match a.as_str() {
+                    "sat" => "sat",
+                    "unsat" => "unsat",
+                    _ => "unknown",
+                });
+                if a == "timeout" {
+                    reason = "timeout".into();
+                }
+            }
+            Sexp::List(items) => match items.first() {
+                Some(Sexp::Atom(head)) if head == "error" => {
+                    let msg = match items.get(1) {
+                        Some(Sexp::Str(m)) => m.as_str(),
+                        _ => "",
+                    };
+                    if !is_benign_error(status, msg) && error.is_none() {
+                        error = Some(msg.to_string());
+                    }
+                }
+                Some(Sexp::Atom(head)) if head == ":reason-unknown" => {
+                    if let Some(Sexp::Str(r) | Sexp::Atom(r)) = items.get(1) {
+                        reason = r.clone();
+                    }
+                }
+                Some(Sexp::Atom(head)) if head == ":rlimit" => {
+                    if let Some(Sexp::Atom(n)) = items.get(1) {
+                        rlimit = n.parse().ok();
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    OutputHeader { status, reason, rlimit, error }
 }
 
 pub(crate) fn parse_answer(stdout: &str, values: usize) -> Answer {
@@ -972,7 +1367,13 @@ fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
                         Some(Sexp::Str(m)) => m.as_str(),
                         _ => "",
                     };
-                    if !matches!(status, Some("unsat" | "unknown")) || !msg.ends_with("model is not available") {
+                    if !is_benign_error(status, msg) {
+                        if is_rlimit_reason(msg) {
+                            return Answer::Unknown("max. resource limit exceeded".into());
+                        }
+                        if is_memout_reason(msg) {
+                            return Answer::Unknown("memout".into());
+                        }
                         return Answer::Unknown(format!("z3 error: {msg}"));
                     }
                 }
@@ -982,7 +1383,7 @@ fn decode_answer(output: &[Sexp], values: usize, stdout: &str) -> Answer {
                     }
                 }
                 Some(Sexp::Atom(head)) if head == ":rlimit" => {}
-                _ if status == Some("sat") => {
+                _ if status == Some("sat") && model.is_none() => {
                     let pairs: Option<Vec<Option<MVal>>> = items
                         .iter()
                         .map(|p| match p {
@@ -5992,6 +6393,35 @@ mod tests {
         assert!(t.script(&[pos], &[], 1000).contains("(check-sat-using (then simplify solve-eqs smt))\n"));
         assert_eq!(unescape_string("caf\\u{e9}"), "café");
         assert_eq!(encode_string("a\"b\\é"), "\"a\"\"b\\u{5c}\\u{e9}\"");
+    }
+
+    #[test]
+    fn stop_classification_and_answer_hardening() {
+        // Variable or string containing "timeout" in a sat witness is decided, never a timeout.
+        let sat_timeout_var = "sat\n(:reason-unknown \"\")\n((|timeout_days| 0))\n(:rlimit 72)\n";
+        assert_eq!(classify_stop(sat_timeout_var, 40_000_000, 30_000, true), Stop::Decided);
+        assert_eq!(parse_answer(sat_timeout_var, 1), Answer::Sat(vec![Some(MVal::Num(BigRational::zero()))]));
+
+        // Trailing S-expression list after get-value must not overwrite the parsed model.
+        let sat_trailing = "sat\n(:reason-unknown \"\")\n((|x| 7))\n(warning \"note\")\n(:rlimit 10)\n";
+        assert_eq!(parse_answer(sat_trailing, 1), Answer::Sat(vec![Some(MVal::Num(BigRational::from_integer(7.into())))]));
+
+        // Tactic `canceled` with rlimit reached is deterministic even if wall clock crossed timeout_ms.
+        let rlimit_canceled = "unknown\n(:reason-unknown \"canceled\")\n(error \"model is not available\")\n(:rlimit 40004880)\n";
+        assert_eq!(classify_stop(rlimit_canceled, 40_000_000, 30_000, true), Stop::Rlimit);
+
+        // Tactic `canceled` well below rlimit is a timeout even if wall_timed_out flag was false.
+        let timeout_canceled = "unknown\n(:reason-unknown \"canceled\")\n(error \"model is not available\")\n(:rlimit 209353)\n";
+        assert_eq!(classify_stop(timeout_canceled, 40_000_000, 30_000, false), Stop::Timeout);
+
+        // Explicit memout and resource limits reached.
+        assert_eq!(classify_stop("unknown\n(:reason-unknown \"memout\")\n(:rlimit 50)\n", 40_000_000, 30_000, false), Stop::Memout);
+        assert_eq!(classify_stop("unknown\n(:reason-unknown \"resource limits reached\")\n(:rlimit 50)\n", 40_000_000, 30_000, false), Stop::Rlimit);
+        assert_eq!(parse_answer("(error \"line 1: max. resource limit exceeded\")\nunknown\n", 0), Answer::Unknown("max. resource limit exceeded".into()));
+
+        // Invalid setup option must surface its error instead of silently running the body.
+        let bad_setup = run_script("(set-option :timeout bad)\n(check-sat)", 0, None).unwrap_or_default();
+        assert!(matches!(parse_answer(&bad_setup, 0), Answer::Unknown(reason) if reason.starts_with("z3 error:")), "{bad_setup}");
     }
 
 }

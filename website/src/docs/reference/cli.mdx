@@ -117,7 +117,7 @@ Runs the **quoted cases**, including generated rows, of the named files (default
 
 ## Answer cache
 
-`--rlimit` decides every answer, so the same query gives the same answer on every machine. Each answer is stored under a hash of the Z3 version, `--rlimit` and the SMT-LIB script. The next `stone check` reads it instead of running Z3 again, so a check after a small edit solves only the queries that changed. Answers stopped by `--timeout` or a crashed worker are never cached. Delete the directory to clear it.
+`--rlimit` decides every answer, so the same query gives the same answer on every machine. Each answer is stored under a SHA-256 hash of the Z3 version, `--rlimit`, deterministic solver seeds and the SMT-LIB script. The next `stone check` reads it instead of running Z3 again, so a check after a small edit solves only the queries that changed. Answers stopped by `--timeout`, out-of-memory or a crashed worker are never cached. Delete the directory to clear it.
 
 ## Sharding across machines
 

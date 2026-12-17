@@ -524,7 +524,7 @@ test night_gets_ten(s: Shift):
 
 The same run now prints `"10%"`. The command `stone check user.stone` proves `night_gets_ten` without an expected conflict. Keep readings in separate roots because an amendment affects all callers under its root.
 
-`stone check` runs each SMT-LIB query in a child process of the Stone binary (one worker per core, with a 2 GB per-worker memory limit). Z3 is statically linked, so no separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 40 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 30,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.
+`stone check` runs SMT-LIB queries in a pool of persistent child processes of the Stone binary (one worker per core, with a fresh Z3 context per query and a 2 GB per-worker memory limit). Z3 is statically linked, so no separate Z3 install is required. `--rlimit n` limits solver work independently of machine speed (default: 40 million Z3 work units). `--timeout ms` sets a wall-clock safety limit (default: 30,000 ms). Both limits apply per query, and `0` disables either limit. If a limit stops a query, the result is `unknown`.
 
 Use `--dump-smt dir` to save the generated `.smt2` files. The files include the timeout. The embedded solver applies the work limit separately.
 
@@ -534,7 +534,7 @@ Use `--dump-smt dir` to save the generated `.smt2` files. The files include the 
 
 The work limit decides answers, so the same query gives the same answer on every machine. `stone check` uses this in two ways.
 
-**Cache.** Each answer is stored under a key: a hash of the Z3 version, the solver settings (`--rlimit`) and the SMT-LIB script (without its timeout line). The next run reads the answer instead of solving the query again, so a check after a small edit solves only the queries that changed. The default directory is `$XDG_CACHE_HOME/stone`, else `~/.cache/stone`, shared by every checkout. `--cache dir` picks another directory, `--no-cache` always runs Z3. Answers stopped by `--timeout` or a crashed worker are never cached; answers stopped by `--rlimit` are. Delete the directory to clear it.
+**Cache.** Each answer is stored under a SHA-256 key of the Z3 version, the solver settings (`--rlimit` and deterministic random seeds) and the SMT-LIB script (without its timeout line). The next run reads the answer instead of solving the query again, so a check after a small edit solves only the queries that changed. The default directory is `$XDG_CACHE_HOME/stone`, else `~/.cache/stone`, shared by every checkout. `--cache dir` picks another directory, `--no-cache` always runs Z3. Answers stopped by `--timeout`, out-of-memory or a crashed worker are never cached; answers stopped by `--rlimit` are. Delete the directory to clear it.
 
 **Shards.** A unit is one function or constant with all its questions. Its queries depend on each other (a dead-rule query waits for another one, a witness is polished), so units are never split. A unit's ID is its qualified name, like `us.usc.t26.s164.salt_cap` (`#2`, `#3` for later units with the same name).
 

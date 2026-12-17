@@ -723,7 +723,7 @@ fn classify(unit: &Unit, leaves: &[TermId], approximations: usize, asserts: &[Te
 }
 
 /// Run one script. A tactic strategy reports both an expired timeout and an exhausted
-/// work limit as `canceled`; classify it from the active limits and elapsed time.
+/// work limit as `canceled`; classify it from the parsed output, `(:rlimit n)` and timeout state.
 fn ask(solver: &Solver, unit: usize, script: &str, values: usize) -> Answer {
     let record = solver.run(unit, script);
     let output = match record.output {
@@ -732,14 +732,12 @@ fn ask(solver: &Solver, unit: usize, script: &str, values: usize) -> Answer {
     };
     let options = solver.options;
     match smt::parse_answer(&output, values) {
-        Answer::Unknown(reason) if reason == "canceled" => {
-            let timed_out = options.timeout_ms > 0 && (options.rlimit == 0 || record.timed_out);
-            let label = if timed_out { "timeout" } else { "resource limit exceeded" };
-            Answer::Unknown(label.into())
-        }
-        Answer::Unknown(reason) if reason.contains("max. resource limit") => {
-            Answer::Unknown("resource limit exceeded".into())
-        }
+        Answer::Unknown(reason) => match smt::classify_stop(&output, options.rlimit, options.timeout_ms, record.timed_out) {
+            smt::Stop::Rlimit => Answer::Unknown("resource limit exceeded".into()),
+            smt::Stop::Timeout => Answer::Unknown("timeout".into()),
+            smt::Stop::Memout => Answer::Unknown("out of memory".into()),
+            smt::Stop::Decided | smt::Stop::Other => Answer::Unknown(reason),
+        },
         answer => answer,
     }
 }
@@ -795,30 +793,149 @@ pub fn default_cache_dir() -> Option<PathBuf> {
     base.or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"))).map(|dir| dir.join("stone"))
 }
 
-/// FNV-1a, 128 bits: stable on every machine and Rust version, unlike `DefaultHasher`.
+/// FNV-1a, 128 bits: stable shard assignment hash for unit IDs.
 fn fnv(text: &str) -> u128 {
     text.bytes().fold(0x6c62272e07bb014262b821756295c58d, |h, b| (h ^ b as u128).wrapping_mul(0x0000000001000000000000000000013b))
+}
+
+/// SHA-256 (FIPS 180-4) in pure Rust with no extra crate: collision-resistant cache & merge keys
+/// for large SMT-LIB scripts that often differ by a single assertion.
+fn sha256_hex(parts: &[&[u8]]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut state: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    let mut block = [0u8; 64];
+    let mut blen = 0usize;
+    let mut total_bytes = 0u64;
+    let compress = |state: &mut [u32; 8], chunk: &[u8; 64]| {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (s, v) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *s = s.wrapping_add(v);
+        }
+    };
+    for &part in parts {
+        total_bytes += part.len() as u64;
+        let mut rest = part;
+        if blen > 0 {
+            let take = (64 - blen).min(rest.len());
+            block[blen..blen + take].copy_from_slice(&rest[..take]);
+            blen += take;
+            rest = &rest[take..];
+            if blen == 64 {
+                compress(&mut state, &block);
+                blen = 0;
+            }
+        }
+        while rest.len() >= 64 {
+            let chunk: &[u8; 64] = rest[..64].try_into().unwrap();
+            compress(&mut state, chunk);
+            rest = &rest[64..];
+        }
+        if !rest.is_empty() {
+            block[..rest.len()].copy_from_slice(rest);
+            blen = rest.len();
+        }
+    }
+    block[blen] = 0x80;
+    blen += 1;
+    if blen > 56 {
+        block[blen..64].fill(0);
+        compress(&mut state, &block);
+        blen = 0;
+    }
+    block[blen..56].fill(0);
+    block[56..64].copy_from_slice(&(total_bytes * 8).to_be_bytes());
+    compress(&mut state, &block);
+    let mut out = String::with_capacity(64);
+    for word in state {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{word:08x}");
+    }
+    out
 }
 
 /// Everything that decides a z3 answer: the solver build and settings (`smt::solver_id`) and the
 /// script. The timeout line is left out: only answers it did not stop are cached.
 fn record_key(solver_id: &str, script: &str) -> String {
     let body = smt::split_timeout(script).map_or(script, |(_, body)| body);
-    format!("{:032x}", fnv(&format!("{solver_id}\n{body}")))
+    sha256_hex(&[solver_id.as_bytes(), b"\n", body.as_bytes()])
 }
 
-/// Where answers come from: recorded answers (`--merge`), else the cache, else z3.
+/// Pool of idle persistent `stone __solve` workers; closes all stdins in parallel on drop.
+struct WorkerPool(Mutex<Vec<smt::Worker>>);
+
+impl Drop for WorkerPool {
+    fn drop(&mut self) {
+        let mut workers = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for w in workers.iter_mut() {
+            w.close_stdin();
+        }
+        workers.clear();
+    }
+}
+
+/// Where answers come from: recorded answers (`--merge`), else the cache, else a pooled z3 worker.
 struct Solver<'a> {
     options: &'a Options,
     /// `smt::solver_id`: part of every key.
     id: String,
+    /// Idle persistent `stone __solve` workers reused across queries (fresh `Z3_context` each).
+    workers: WorkerPool,
     /// Every record used, with the unit (index into this run's units) that asked.
     used: Mutex<Vec<(usize, Record)>>,
 }
 
 impl Solver<'_> {
     fn new(options: &Options) -> Solver<'_> {
-        Solver { options, id: smt::solver_id(options.rlimit), used: Mutex::new(vec![]) }
+        Solver { options, id: smt::solver_id(options.rlimit), workers: WorkerPool(Mutex::new(vec![])), used: Mutex::new(vec![]) }
+    }
+
+    fn eval(&self, script: &str) -> Result<String, String> {
+        let Some(exe) = self.options.solver_exe.as_deref() else {
+            return smt::run_script(script, self.options.rlimit, None);
+        };
+        let mut worker = match self.workers.0.lock().unwrap_or_else(|e| e.into_inner()).pop() {
+            Some(worker) => worker,
+            None => smt::Worker::spawn(exe, self.options.rlimit)?,
+        };
+        let (result, reusable) = worker.eval(script);
+        if reusable {
+            self.workers.0.lock().unwrap_or_else(|e| e.into_inner()).push(worker);
+        }
+        result
     }
 
     fn run(&self, unit: usize, script: &str) -> Record {
@@ -835,11 +952,20 @@ impl Solver<'_> {
         } else {
             span.record("source", "z3");
             let started = std::time::Instant::now();
-            let output = smt::run_script(script, options.rlimit, options.solver_exe.as_deref());
+            let raw_output = self.eval(script);
             let wall_timed_out = options.timeout_ms > 0 && started.elapsed() >= std::time::Duration::from_millis(options.timeout_ms as u64);
-            let solver_timed_out = output.as_deref().is_ok_and(|s| s.contains("timeout"));
-            let timed_out = wall_timed_out || solver_timed_out;
-            let rlimit = output.as_deref().ok().and_then(smt::rlimit_used).unwrap_or(options.rlimit as u64);
+            let rlimit = raw_output.as_deref().ok().and_then(smt::rlimit_used).unwrap_or(options.rlimit as u64);
+            let (output, timed_out) = match raw_output {
+                Ok(text) => match smt::classify_stop(&text, options.rlimit, options.timeout_ms, wall_timed_out) {
+                    smt::Stop::Timeout => (Ok(text), true),
+                    smt::Stop::Memout => (Err("out of memory".into()), false),
+                    smt::Stop::Decided | smt::Stop::Rlimit | smt::Stop::Other => (Ok(text), false),
+                },
+                Err(err) => {
+                    let timed_out = err == "timeout";
+                    (Err(err), timed_out)
+                }
+            };
             let record = Record { key, output, timed_out, rlimit };
             if let Some(dir) = &options.cache
                 && record.deterministic()
@@ -1897,4 +2023,20 @@ fn report_invariant_failure(
         }
     }
     out.add(Finding { kind: "state-invariant", func: f.qualified.clone(), subject, span: at, status: Status::Failed { witness }, diagnostic: None, via: None }, Some(d));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sha256_hex;
+
+    #[test]
+    fn sha256_matches_fips_vectors() {
+        assert_eq!(sha256_hex(&[]), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(sha256_hex(&[b"abc"]), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        // Multi-block NIST vector split across arbitrary part boundaries.
+        let msg = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+        let expected = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
+        assert_eq!(sha256_hex(&[msg]), expected);
+        assert_eq!(sha256_hex(&[&msg[..13], &msg[13..40], &msg[40..]]), expected);
+    }
 }

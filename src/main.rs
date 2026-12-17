@@ -155,7 +155,7 @@ fn main() -> ExitCode {
         let [rlimit] = rest else { return ExitCode::from(2) };
         let Ok(rlimit) = rlimit.parse() else { return ExitCode::from(2) };
         let _profile = std::env::var_os(stone::profile::CHILD_ENV).map(|_| stone::profile::init());
-        let solved = tracing::info_span!("solver.worker", rlimit).in_scope(|| stone::smt::solver_stdio(rlimit));
+        let solved = stone::smt::solver_stdio(rlimit);
         return match solved {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {

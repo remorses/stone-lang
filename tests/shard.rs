@@ -149,10 +149,32 @@ fn cache_answers_the_same_question_once() {
     }
     assert_eq!(cached(&[]), fresh);
     assert!(first.iter().all(|f| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(f).unwrap()).is_ok()));
-    // An answer the wall clock may have stopped is never stored: 1 ms is over before z3 starts.
+    // A query that actually hits the wall-clock timeout is never cached.
+    let stopped_root = out.join("stopped-src");
+    std::fs::create_dir_all(&stopped_root).unwrap();
+    std::fs::write(
+        stopped_root.join("slow.stone"),
+        "test cubic(x: Int, y: Int, z: Int):\n    assert x * x * x + y * y * y + z * z * z != 42\n",
+    )
+    .unwrap();
     let stopped = out.join("stopped");
-    stone(&dir, &[file, "--cache", stopped.to_str().unwrap(), "--timeout", "1"]);
+    let (_, _, _) = stone(&stopped_root, &["slow.stone", "--cache", stopped.to_str().unwrap(), "--timeout", "1", "--rlimit", "0"]);
     assert_eq!(records(&stopped), Vec::<PathBuf>::new());
+
+    // A sat witness whose variable name contains "timeout" IS deterministic and cached.
+    let var_root = out.join("timeout-var-src");
+    std::fs::create_dir_all(&var_root).unwrap();
+    std::fs::write(
+        var_root.join("t.stone"),
+        "def f(timeout_days: Int) -> Int:\n    rule \"1\" if timeout_days > 0:\n        return timeout_days\n",
+    )
+    .unwrap();
+    let var_cache = out.join("timeout-var-cache");
+    let var_json = out.join("timeout-var.json");
+    stone(&var_root, &["t.stone", "--cache", var_cache.to_str().unwrap(), "--json", var_json.to_str().unwrap()]);
+    assert!(!records(&var_cache).is_empty(), "sat query with timeout_days parameter must be cached");
+    let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&var_json).unwrap()).unwrap();
+    assert!(json["records"].as_array().unwrap().iter().all(|r| r["timed_out"].is_null()), "{json}");
 }
 
 #[test]

@@ -6,7 +6,7 @@ Language reference: `docs/spec.md` (the contract between all phases). Copied des
 
 ## Goal and vision
 
-Stone exists to **formalize real law** and find its logical errors: conflicts, gaps, cycles, dead rules, cliffs. The output is better laws and better contracts. The name means "written in stone", like Roman law cut in stone, not brittle text on paper.
+Stone exists to **formalize real law** and identify textual or logical defects that the official text demonstrates, such as contradictory duties or broken cross-references. The output is better laws and better contracts. The name means "written in stone", like Roman law cut in stone, not brittle text on paper.
 
 - **Two jobs, one program.** `stone run` works like a judge: facts in (JSON), outcome out (a tax, a penalty, a sentence, a duty), with a trace of the rules and quotes that decided it. `stone check` works like a careful drafter: Z3 searches every input and returns a concrete witness for each problem.
 - **Users:** lawyers, drafters, policy people and Python programmers. Not type theorists. The code must be easier to read than the law text it encodes.
@@ -71,6 +71,8 @@ Tommy made or approved each of these. Do not change one without asking.
 - **Run `cargo test --test checks` once, at the end.** Only one full run goes at a time on this machine: the test holds `~/.cache/stone/checks.lock` and waits with a message while another worktree runs it. While you iterate, run `stone check` on the files you touched; the answer cache makes a rerun take seconds. Only answers stopped by the 30 s wall clock depend on machine load: before you debug a `timeout`, run that check again alone.
 - **Expectations live in the code.** A run is a `test` block (facts built as records, `at date(...)`, `fails(expr, "kind")` for errors) in the `tests.stone` of its folder. `stone check` is the test of a law: every `test` must be proved and every finding needs an `@expect(kind, reason)` on its function, constant or rule (dead rules), with the reason being the analysis of the text; an unused `@expect` is an error (docs/spec.md section 9). Keep JSON inputs only for `stone run --input` commands the docs show; `tests/examples.rs` runs those commands. Update tests and expects in the same change as the code.
 - **Law work.** Read the official text first. Compute every expected value by hand, then compare with `stone run`. Mark each legal reading or uncertain source in the module docstring. Write language problems to the pack's `ISSUES.md`; do not change the compiler from a pack task.
+- **Legal errors.** Cite and quote the applicable provisions. Show a concrete case and explain why the defect follows from the text. Check for missing exceptions, amendments and modeling mistakes first.
+- **Policy choices.** Do not seek, count or report expected policy cliffs or merely undesirable outcomes as legal errors. A failed `test` that a modeler invented, such as “earning more must never reduce take-home pay,” says nothing about whether the law is wrong unless the text requires that property.
 - **Never invent outputs or sources.** Copy every documented output from a real CLI run. A docs draft once had invented Lean proofs.
 - **Docs.** When the language changes, update `docs/spec.md`, the plan, the README and the `website/` guides and reference in the same change. Deploy the site only when asked.
 - **Commits.** End the message with `Discord: https://discord.com/channels/1422625037164351591/1579971185213444170`. Push only when asked.

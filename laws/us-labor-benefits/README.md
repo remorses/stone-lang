@@ -117,7 +117,7 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 | File | Precondition | Why |
 | --- | --- | --- |
-| `s206`, `s207` | `on >= RATES_FROM` (1997-09-01); `Workweek` invariant on `starts` | oldest rate encoded |
+| `s206`, `s207` | `on >= RATES_FROM` (1997-09-01), also on `w.starts` | oldest rate encoded |
 | `s207` | `w.hours > 0`; `Workweek` invariant: hours, rate and bonus ≥ 0 | 778.109 divides by hours worked |
 | `p825` | `EarlierService` invariant: left ≤ returned | a return before leaving is not a break |
 | `s2612` | `Request` invariants: weeks used ≥ 0, request from 1993 | the Act is from 5 February 1993 |

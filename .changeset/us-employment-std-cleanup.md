@@ -6,7 +6,7 @@
 
 | Removed | Use instead |
 | ------- | ----------- |
-| `s206.in_scope(on)` | `on >= RATES_FROM` (1 September 1997); `s207.Workweek` checks it as an invariant |
+| `s206.in_scope(on)` | `on >= RATES_FROM` (1 September 1997), also on `w.starts` in the s207 functions that use the federal rate |
 | `s515.ca_wage_year_in_scope(y)` | `y in CA_WAGE_YEARS` |
 | `p825.realistic(e)`, `p825.realistic_service(s)` | nothing: `EarlierService` requires `left <= returned` |
 | `s2612.plausible(r)` | nothing: `Request` requires weeks used ≥ 0 and `starts >= FMLA_ENACTED` |

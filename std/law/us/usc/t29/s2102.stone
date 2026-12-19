@@ -33,7 +33,7 @@ def warn_notice(employer: Text, enterprise: Int, site: Int, losses: Int) -> Opti
     assume 0 <= losses <= site <= enterprise
     rule "29 USC §2102(a)" if federal_mass_layoff(enterprise, site, losses):
         "An employer shall not order a plant closing or mass layoff until the end of a 60-day period after the employer serves written notice of such an order"
-        return must(employer, "serve written notice of the mass layoff 60 days before ordering it, to the affected employees or their representative, the State rapid response unit and the chief elected local official")
+        return must(employer, "serve written notice of the mass layoff 60 days before ordering it, to each representative of the affected employees (or, if there is none, to each affected employee), the State rapid response unit and the chief elected local official")
     rule "29 USC §2102(a)" else:
         return None
 
@@ -48,11 +48,12 @@ def aggregated_mass_layoff(g: TwoGroups) -> Bool:
         "employment losses for 2 or more groups at a single site of employment, each of which is less than the minimum number of employees specified in section 2101(a)(2) or (3) of this title but which in the aggregate exceed that minimum number, and which occur within any 90-day period shall be considered to be a plant closing or mass layoff"
         return True
     rule "29 USC §2102(d)" if not (g.days_apart < 30 and federal_mass_layoff(g.site, g.site, g.first + g.second)) and not (g.days_apart < 90 and g.first + g.second > 50):
+        "but which in the aggregate exceed that minimum number, and which occur within any 90-day period"
         return False
     rule "20 CFR §639.5(a)(1)(ii)" if g.days_apart < 90 and g.first + g.second >= 50:
         "Look ahead 90 days and behind 90 days to determine whether employment actions both taken and planned each of which separately is not of sufficient size to trigger WARN coverage will, in the aggregate for any 90-day period, reach the minimum numbers for a plant closing or a mass layoff and thus trigger the notice requirement."
         return True
-    rule "29 USC §2102(d), unless" if g.separate_causes and g.no_evasion, beats "29 USC §2102(d)", "20 CFR §639.5(a)(1)(ii)":
+    rule "29 USC §2102(d), unless" if g.days_apart < 90 and g.first + g.second >= 50 and g.separate_causes and g.no_evasion, beats "29 USC §2102(d)", "20 CFR §639.5(a)(1)(ii)":
         "unless the employer demonstrates that the employment losses are the result of separate and distinct actions and causes and are not an attempt by the employer to evade the requirements of this chapter"
         return False
 

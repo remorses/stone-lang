@@ -83,7 +83,7 @@ CAPITALIZATION = {
 
 @expect("check-failed", "Stale text only: §167(g)(8)(C)(ii)(II) points at gross receipts, not §263A(j)(2). Section 167(g)(8)(E) bars elections for tax years beginning after 2010.")
 test music_exception(simplified: Bool, creative_expenses: Bool, section_197: Bool):
-    """Audit the clause in isolation, not an available election."""
+    """The clause alone, though 167(g)(8)(E) no longer allows the election."""
     if simplified and not creative_expenses and not section_197:
         assert CAPITALIZATION["i(2)"] == "simplified procedures"
 
@@ -126,8 +126,9 @@ test reit_reduction(difference: Money, paid_out_of_difference: Money):
 REFUNDING = {1: "In general", 2: "Advance refunding", 3: "Regulations"}
 
 
-def small_issuer(other: Money, refund: Money, outstanding: Money, days_before: Int) -> Bool:
-    """§265(b)(3)(C)(i)-(ii), one issuer, no private activity or transition bonds.
+def small_issuer_obligations(other: Money, refund: Money, outstanding: Money, days_before: Int) -> Money:
+    """§265(b)(3)(C)(i)-(ii): obligations of the year counted against the $10,000,000 limit.
+    One issuer, no private activity or transition bonds.
     Count only otherwise tax-exempt obligations. Advance refunding bonds can
     themselves lose exemption under §149(d)(1); callers must filter them first.
     """
@@ -135,18 +136,18 @@ def small_issuer(other: Money, refund: Money, outstanding: Money, days_before: I
     rule "§265(b)(3)(C)(ii)(III), reading §149(d)(2)":
         "an obligation issued to refund (other than to advance refund within the meaning of section 149(d)(5)) any obligation to the extent the amount of the refunding obligation does not exceed the outstanding amount of the refunded obligation."
         ignored = min(refund, outstanding) if days_before <= 90 else $0
-        return other + refund - ignored <= $10_000_000
+        return other + refund - ignored
 
 
 @expect("check-failed", "§265(b)(3)(C)(ii)(III) cites §149(d)(5), but the definition moved to (2) and the subsection ends at (3).")
 test refunding_definition(days_before: Int):
     assume 0 <= days_before <= 90
-    if small_issuer($10_000_000, $1_000_000, $1_000_000, days_before):
+    if small_issuer_obligations($10_000_000, $1_000_000, $1_000_000, days_before) <= $10_000_000:
         assert 5 in REFUNDING
 
 
-def construction_exception(year: Int, units: Int, qualifying_costs: Money, total: Money) -> Bool:
-    """Calendar-year §56(a)(3), one long-term contract, one building, no rowhouses or townhouses.
+def residential_construction_contract(year: Int, units: Int, qualifying_costs: Money, total: Money) -> Bool:
+    """The definition §56(a)(3) uses for its exception. Calendar year, one long-term contract, one building, no rowhouses or townhouses.
     Year-end estimates cover dwelling units and directly related on-site improvements.
     Pub. L. 119-21 §70430 applies from the 2026 contract cohort here.
     """
@@ -165,17 +166,17 @@ test amt_contract_reference(year: Int, units: Int):
     assume year in [2024, 2025, 2026] and units > 0
     printed = 4 if year >= 2026 else 6
     definitions = 4 if year >= 2026 else 5
-    if construction_exception(year, units, $80000, $100000):
+    if residential_construction_contract(year, units, $80000, $100000):
         assert printed == definitions
 
 
 test "current refunding excludes principal only up to the amount outstanding":
-    assert small_issuer($10_000_000, $1_000_000, $1_000_000, 90)
-    assert not small_issuer($10_000_000, $1_000_001, $1_000_000, 90)
+    assert small_issuer_obligations($10_000_000, $1_000_000, $1_000_000, 90) == $10_000_000
+    assert small_issuer_obligations($10_000_000, $1_000_001, $1_000_000, 90) == $10_000_001
 
 
 test "§70430 changes both the citation and the apartment building test":
-    assert construction_exception(2025, 4, $80000, $100000)
-    assert not construction_exception(2025, 5, $80000, $100000)
-    assert construction_exception(2026, 5, $80000, $100000)
-    assert not construction_exception(2026, 5, $79999, $100000)
+    assert residential_construction_contract(2025, 4, $80000, $100000)
+    assert not residential_construction_contract(2025, 5, $80000, $100000)
+    assert residential_construction_contract(2026, 5, $80000, $100000)
+    assert not residential_construction_contract(2026, 5, $79999, $100000)

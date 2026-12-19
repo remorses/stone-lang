@@ -1,23 +1,23 @@
 """Concrete boundary cases that confirm the assume domain is non-empty and lock in thresholds."""
 
 from aca_checks import in_window
-from std.law.us.usc.t26.s36b import reconcile
+from std.law.us.usc.t26.s36b import excess_advance_payments, premium_tax_credit
 
 
 test "2025 window covers both sides of the 400% boundary":
     assert in_window(2025, 60239, $7200)
     assert in_window(2025, 60240, $7200)
     assert in_window(2025, 60241, $7200)
-    assert reconcile(2025, 60239, $7200).repayment == $1625
-    assert reconcile(2025, 60240, $7200).repayment == $2720
+    assert excess_advance_payments(2025, 60239, $7200) == $1625
+    assert excess_advance_payments(2025, 60240, $7200) == $2720
 
 
 test "2026 window includes both sides of the 400% cliff":
     assert in_window(2026, 62600, $7200)
     assert in_window(2026, 62601, $7200)
-    assert reconcile(2026, 62600, $7200).credit == $3365
-    assert reconcile(2026, 62601, $7200).credit == $0
+    assert premium_tax_credit(2026, 62600) == $3365
+    assert premium_tax_credit(2026, 62601) == $0
 
 
 test "incomes outside the model window fail assume":
-    assert fails(reconcile(2026, 50000, $0), "assume")
+    assert fails(premium_tax_credit(2026, 50000), "assume")

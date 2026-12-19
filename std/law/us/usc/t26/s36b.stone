@@ -15,7 +15,8 @@ https://www.irs.gov/irb/2025-32_IRB
 Single US citizen, no dependents, contiguous states, wages only. All other
 conditions met: pays for the same $800/month Exchange benchmark silver plan
 all year, no other minimum essential coverage. Whole dollars, annual method
-(Form 8962 line 11). Use the prior year's guideline at open enrollment
+(Form 8962 line 11): the credit is the yearly benchmark, $9,600, less the
+expected contribution. Use the prior year's guideline at open enrollment
 under §36B(d)(3)(B). Pub. L. 117-169 §12001 extends the temporary rates
 and eligibility through 2025 only. Pub. L. 119-21 §71305 removes repayment
 limits from 2026. The 2026 draft Worksheet 2 tests income against four
@@ -23,57 +24,65 @@ times the guideline before dropping decimals. Line 8a rounds to dollars.
 """
 
 
-class Settlement:
-    credit: Money
-    repayment: Money
-    additional_credit: Money
-
-
 def poverty(year: Int) -> Int:
     assume year in [2025, 2026]
     return 15060 if year == 2025 else 15650
 
 
-def reconcile(year: Int, income: Int, advance: Money) -> Settlement:
+def premium_tax_credit(year: Int, income: Int) -> Money:
+    """(b)(2) for the whole year, with (c)(1)(A) for 2026."""
+    assume year in [2025, 2026]
+    assume 399 * poverty(year) <= 100 * income <= 401 * poverty(year)
+    # Form 8962 (2025), worksheet 2 and table 2: truncate to 399 below the limit.
+    # Rev. Proc. 2025-25 §3.01: flat 9.96% from 300% through 400% in 2026.
+    rate = (8.48% if 100 * income < 400 * poverty(year) else 8.5%) if year == 2025 else 9.96%
+    rule "§36B(b)(2)(B)":
+        "the excess (if any) of— (i) the adjusted monthly premium for such month for the applicable second lowest cost silver plan with respect to the taxpayer, over (ii) an amount equal to 1/12 of the product of the applicable percentage and the taxpayer’s household income for the taxable year"
+        return $9600 - round($1 * income * rate)
+    rule "§36B(c)(1)(A)" if year == 2026 and income > 4 * poverty(year), beats "§36B(b)(2)(B)":
+        "a taxpayer whose household income for the taxable year equals or exceeds 100 percent but does not exceed 400 percent of an amount equal to the poverty line for a family of the size involved"
+        return $0
+
+
+def excess_advance_payments(year: Int, income: Int, advance: Money) -> Money:
+    """(f)(2): the increase in tax when the advance payments exceed the credit."""
     assume year in [2025, 2026]
     assume 399 * poverty(year) <= 100 * income <= 401 * poverty(year)
     assume $0 <= advance <= $9600
-    limit = 4 * poverty(year)
-    # Form 8962 (2025), worksheet 2 and table 2: truncate to 399 below the limit.
-    # Rev. Proc. 2025-25 §3.01: flat 9.96% from 300% through 400% in 2026.
-    rate = (8.48% if income < limit else 8.5%) if year == 2025 else 9.96%
-    contribution = round($1 * income * rate)
-    credit = $9600 - contribution if year == 2025 or income <= limit else $0
-    excess = max($0, advance - credit)
-    additional = max($0, credit - advance)
-    rule "§36B(f)(2)(B), §1.36B-4(a)(3), 2025 Form 8962 table 5" if year == 2025 and income < limit:
+    excess = max($0, advance - premium_tax_credit(year, income))
+    rule "§36B(f)(2)(A), Pub. L. 119-21 §71305":
+        "If the advance payments to a taxpayer under section 1412 of the Patient Protection and Affordable Care Act for a taxable year exceed the credit allowed by this section (determined without regard to paragraph (1)), the tax imposed by this chapter for the taxable year shall be increased by the amount of such excess."
+        return excess
+    rule "§36B(f)(2)(B), §1.36B-4(a)(3), 2025 Form 8962 table 5" if year == 2025 and income < 4 * poverty(year), beats "§36B(f)(2)(A), Pub. L. 119-21 §71305":
         "The additional tax imposed under paragraph (a)(1) of this section on a taxpayer whose household income is less than 400 percent of the Federal poverty line is limited to the amounts provided in the table in paragraph (a)(3)(ii) of this section (or successor tables)."
-        return Settlement(credit=credit, repayment=min(excess, $1625), additional_credit=additional)
-    rule "§36B(f), §1.36B-4(a)(1)(i), Pub. L. 119-21 §71305" else:
-        "A taxpayer whose advance credit payments for the taxable year exceed the taxpayer's premium tax credit owes the excess as an additional income tax liability."
-        return Settlement(credit=credit, repayment=excess, additional_credit=additional)
+        return min(excess, $1625)
+
+
+def net_premium_tax_credit(year: Int, income: Int, advance: Money) -> Money:
+    """(f)(1): the credit left after the advance payments (Form 8962 line 26)."""
+    assume year in [2025, 2026]
+    assume 399 * poverty(year) <= 100 * income <= 401 * poverty(year)
+    assume $0 <= advance <= $9600
+    rule "§36B(f)(1)":
+        "The amount of the credit allowed under this section for any taxable year shall be reduced (but not below zero) by the amount of any advance payment of such credit"
+        return max($0, premium_tax_credit(year, income) - advance)
 
 
 test full_reconciliation_2026(income: Int, advance: Money):
     assume 62444 <= income <= 62756
     assume $0 <= advance <= $9600
-    result = reconcile(2026, income, advance)
-    assert advance + result.additional_credit - result.repayment == result.credit
+    paid = advance + net_premium_tax_credit(2026, income, advance) - excess_advance_payments(2026, income, advance)
+    assert paid == premium_tax_credit(2026, income)
 
 
 test "2025: the repayment limit ends at 400%, not the credit":
-    below = reconcile(2025, 60239, $7200)
-    assert below.credit == $4492 and below.repayment == $1625
-    at_limit = reconcile(2025, 60240, $7200)
-    assert at_limit.credit == $4480 and at_limit.repayment == $2720
-    above = reconcile(2025, 60241, $4200)
-    assert above.additional_credit == $280 and above.repayment == $0
+    assert premium_tax_credit(2025, 60239) == $4492 and excess_advance_payments(2025, 60239, $7200) == $1625
+    assert premium_tax_credit(2025, 60240) == $4480 and excess_advance_payments(2025, 60240, $7200) == $2720
+    assert net_premium_tax_credit(2025, 60241, $4200) == $280 and excess_advance_payments(2025, 60241, $4200) == $0
 
 
 test "2026: no repayment limit below 400%, no credit above it":
-    below = reconcile(2026, 62599, $7200)
-    assert below.credit == $3365 and below.repayment == $3835
-    at_limit = reconcile(2026, 62600, $7200)
-    assert at_limit.credit == $3365 and at_limit.repayment == $3835
-    above = reconcile(2026, 62601, $7200)
-    assert above.credit == $0 and above.repayment == $7200
+    assert premium_tax_credit(2026, 62599) == $3365 and excess_advance_payments(2026, 62599, $7200) == $3835
+    assert premium_tax_credit(2026, 62600) == $3365 and excess_advance_payments(2026, 62600, $7200) == $3835
+    assert premium_tax_credit(2026, 62601) == $0 and excess_advance_payments(2026, 62601, $7200) == $7200
+    assert "§36B(c)(1)(A)" in cites(premium_tax_credit(2026, 62601))

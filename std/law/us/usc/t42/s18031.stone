@@ -29,8 +29,9 @@ PHSA = {
 }
 
 
-def dental_exception(offered: Bool, only_missing_benefit: Bool) -> Bool:
-    """Same Exchange. Only the missing pediatric dental benefit under
+def treated_as_qualified_health_plan(offered: Bool, only_missing_benefit: Bool) -> Bool:
+    """Whether a medical plan stays a qualified health plan without pediatric dental benefits.
+    Same Exchange. Only the missing pediatric dental benefit under
     §18022(b)(1)(J) is at issue. The individual need not buy the dental plan.
     """
     rule "42 USC §18022(b)(4)(F), reading §18031(d)(2)(B)(ii)":
@@ -48,7 +49,7 @@ def monthly_premium(medical: Money, enrolled: Bool, pediatric_share: Money) -> M
 
 @expect("check-failed", "§18022(b)(4)(F) cites §18031(b)(2)(B)(ii). The merger paragraph has no (B); the dental clause is under (d).")
 test offered_plan_resolves(offered: Bool, only_missing_benefit: Bool):
-    if dental_exception(offered, only_missing_benefit):
+    if treated_as_qualified_health_plan(offered, only_missing_benefit):
         assert "b(2)(B)(ii)" in OFFERINGS
 
 
@@ -81,8 +82,8 @@ test portal_has_document_source(qualified_plans: Int):
 
 
 test "offer alone protects the medical plan; enrollment changes the premium":
-    assert dental_exception(True, True)
-    assert not dental_exception(True, False)
+    assert treated_as_qualified_health_plan(True, True)
+    assert not treated_as_qualified_health_plan(True, False)
     # 26 CFR §1.36B-3(k)(3): $620 in premiums, not the $605 credit.
     assert monthly_premium($600, False, $20) == $600
     assert monthly_premium($600, True, $20) == $620

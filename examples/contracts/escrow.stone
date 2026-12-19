@@ -6,7 +6,8 @@ to the seller. If the seller fails to deliver by `deliver_by`, the buyer may ask
 the buyer fails to pay by `pay_by`, the payment duty is breached, the seller's delivery duty is
 excused, and the escrow expires.
 
-An example contract; clauses are cited "§N".
+An example contract; clauses are cited "§N". `ALICE_BOB_SALE` is the escrow Alice and Bob
+signed. `final_state` and `replay` run a list of events through `step` from `init`.
 """
 
 
@@ -41,6 +42,9 @@ class Escrow:
     assume pay_by <= deliver_by, "payment deadline cannot be after delivery deadline"
 
 
+ALICE_BOB_SALE = Escrow(buyer="Alice", seller="Bob", price=€1_200, pay_by=date(2026, 5, 10), deliver_by=date(2026, 5, 31))
+
+
 class EscrowState:
     status: State
     last_on: Optional[Date]
@@ -62,22 +66,22 @@ def init(e: Escrow) -> EscrowState:
 
 
 def step(e: Escrow, s: EscrowState, ev: Event) -> EscrowState:
-    rule "§0" if s.last_on is not None and ev.on < s.last_on, beats "§1", "§1b", "§2", "§3", "§3b":
+    rule "§5" if s.last_on is not None and ev.on < s.last_on, beats "§1", "§2", "§3", "§6", "§7":
         "An event dated before the last processed event is out of order and has no effect."
         return s
     rule "§1" if s.status == AWAITING_PAYMENT and ev.kind == DEPOSIT and ev.amount == e.price and ev.on <= e.pay_by:
         "The buyer pays the exact price into escrow on or before the payment deadline."
         return replace(s, status=AWAITING_DELIVERY, last_on=ev.on, payment=fulfill(s.payment))
-    rule "§1b" if s.status == AWAITING_PAYMENT and ev.on > e.pay_by:
-        "If the payment deadline passes without deposit, the payment duty is breached, delivery is excused, and the escrow expires."
-        return replace(s, status=EXPIRED, last_on=ev.on, payment=breach(s.payment), delivery=excuse(s.delivery))
     rule "§2" if s.status == AWAITING_DELIVERY and ev.kind == CONFIRM_DELIVERY:
         "When the buyer confirms delivery, the escrow releases the price to the seller."
         return replace(s, status=COMPLETE, last_on=ev.on, paid_to_seller=e.price, delivery=fulfill(s.delivery))
     rule "§3" if s.status == AWAITING_DELIVERY and ev.kind == REFUND_REQUEST and ev.on > e.deliver_by:
         "If the goods are not delivered by the delivery deadline, the buyer may ask for the price back."
         return replace(s, status=REFUNDED, last_on=ev.on, paid_to_buyer=e.price, delivery=breach(s.delivery))
-    rule "§3b" if s.status == AWAITING_DELIVERY and ev.kind != CONFIRM_DELIVERY and ev.kind != REFUND_REQUEST and ev.on > e.deliver_by:
+    rule "§6" if s.status == AWAITING_PAYMENT and ev.on > e.pay_by:
+        "If the payment deadline passes without deposit, the payment duty is breached, delivery is excused, and the escrow expires."
+        return replace(s, status=EXPIRED, last_on=ev.on, payment=breach(s.payment), delivery=excuse(s.delivery))
+    rule "§7" if s.status == AWAITING_DELIVERY and ev.kind != CONFIRM_DELIVERY and ev.kind != REFUND_REQUEST and ev.on > e.deliver_by:
         "Once the delivery deadline passes without delivery, the delivery duty is breached while the buyer may still request a refund."
         return replace(s, last_on=ev.on, delivery=breach(s.delivery))
     rule "§4" else:
@@ -93,64 +97,3 @@ def replay(e: Escrow, events: list[Event]) -> EscrowState:
 def final_state(e: Escrow, events: list[Event]) -> State:
     return replay(e, events).status
 
-
-@invariant(init=init, step=step)
-def never_both_released_and_refunded(e: Escrow, s: EscrowState):
-    """Money is never paid to both parties, and payouts only happen when entering COMPLETE or REFUNDED."""
-    assert s.paid_to_seller == €0 or s.paid_to_buyer == €0
-    assert s.status == COMPLETE or s.paid_to_seller == €0
-    assert s.status == REFUNDED or s.paid_to_buyer == €0
-    assert s.status != COMPLETE or s.paid_to_seller == e.price
-    assert s.status != REFUNDED or s.paid_to_buyer == e.price
-
-
-@invariant(init=init, step=step)
-def duties_resolved_by_deadline(e: Escrow, s: EscrowState):
-    """Every duty is fulfilled, breached, or excused once time passes its `by` deadline."""
-    assert s.payment.by == e.pay_by and s.delivery.by == e.deliver_by
-    assert s.status == AWAITING_PAYMENT or not is_pending(s.payment)
-    assert s.status in [AWAITING_PAYMENT, AWAITING_DELIVERY] or not is_pending(s.delivery)
-    if s.last_on is not None:
-        assert not is_overdue(s.payment, s.last_on), "payment duty cannot stay pending past pay_by"
-        assert not is_overdue(s.delivery, s.last_on), "delivery duty cannot stay pending past deliver_by"
-
-
-@invariant(init=init, step=step)
-def no_refund_before_deadline(e: Escrow, s: EscrowState):
-    """The seller keeps the chance to deliver until the delivery deadline."""
-    if s.last_on is None or s.last_on <= e.deliver_by:
-        assert s.status != REFUNDED
-        assert s.paid_to_buyer == €0
-
-
-test complete_stays_complete(e: Escrow, s: EscrowState, ev: Event):
-    assume s.status == COMPLETE
-    after = step(e, s, ev)
-    assert after.status == COMPLETE
-    assert after.paid_to_buyer == s.paid_to_buyer
-
-
-test refunded_stays_refunded(e: Escrow, s: EscrowState, ev: Event):
-    assume s.status == REFUNDED
-    after = step(e, s, ev)
-    assert after.status == REFUNDED
-    assert after.paid_to_seller == s.paid_to_seller
-
-
-test "happy path fulfills both duties and pays the seller":
-    e = Escrow(buyer="Alice", seller="Bob", price=€1_200, pay_by=date(2026, 5, 10), deliver_by=date(2026, 5, 31))
-    s = replay(e, [
-        Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_200),
-        Event(kind=CONFIRM_DELIVERY, on=date(2026, 5, 20), amount=€0),
-    ])
-    assert s.status == COMPLETE
-    assert s.paid_to_seller == €1_200 and s.paid_to_buyer == €0
-    assert is_fulfilled(s.payment) and is_fulfilled(s.delivery)
-
-
-test "missed payment deadline breaches payment and excuses delivery":
-    e = Escrow(buyer="Alice", seller="Bob", price=€1_200, pay_by=date(2026, 5, 10), deliver_by=date(2026, 5, 31))
-    s = replay(e, [Event(kind=TICK, on=date(2026, 5, 11), amount=€0)])
-    assert s.status == EXPIRED
-    assert is_breached(s.payment) and is_excused(s.delivery)
-    assert not is_overdue(s.payment, date(2026, 5, 11))

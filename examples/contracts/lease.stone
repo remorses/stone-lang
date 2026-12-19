@@ -1,149 +1,145 @@
-"""Residential lease, Italian "4+4" free-rent contract (L. 9 dicembre 1998, n. 431, art. 2 c. 1).
+"""Residential lease, Italian "4+4" free-rent contract (L. 9 dicembre 1998, n. 431, art. 2 c. 1),
+and the lease Luca Bianchi signed with it (`LUCA_LEASE`).
 
-An example contract, not a statute. Its own clauses are cited "Contract §N"; the statutes
-it relies on are cited by article: L. 27 luglio 1978, n. 392 (equo canone, articles still in
-force for residential leases), L. 431/1998 and the Codice civile.
+Written for this example; its clauses are cited "Contract §N" and the text of each clause is
+the quote of its rule. `italy.stone` adds the statutes that override clauses with `@amends`:
+
+| Clause                                        | Law that overrides it                          |
+| --------------------------------------------- | ---------------------------------------------- |
+| §2 the landlord cannot end the lease early    | art. 5 L. 392/1978, art. 1453 c.c.: rent unpaid for twenty days |
+| §5 deposit of the agreed amount               | art. 11 L. 392/1978: at most three months' rent |
+
+The facts of a dispute are the tenant's `Payment`s and the day `on` they are counted to,
+passed next to the lease. Terms in months use the builtin `add_months`, which follows art.
+2963 c. 4 c.c.: "Se nel mese di scadenza manca tale giorno, il termine si compie con l'ultimo
+giorno dello stesso mese."
 """
-
-
-class Payment:
-    installment: Int                # 0 = rent of the first month
-    paid_on: Date
 
 
 class Lease:
     landlord: Text
     tenant: Text
     start: Date
-    term_months: Int                # Contract §2: 48 months, renewed for 48 more (art. 2 c. 1 L. 431/1998)
-    monthly_rent: Money
-    first_due: Date                 # Contract §3: due date of the first installment; later ones fall monthly
-    grace_days: Int                 # Contract §4: no late fee for this many days
-    late_fee_per_day: Money
-    late_fee_cap: Money             # Contract §4: per installment
-    deposit: Money
-    payments: list[Payment]
+    term_months: Int                # §2
+    monthly_rent: Money             # §3
+    first_due: Date                 # §3: due date of the first installment; later ones fall monthly
+    grace_days: Int                 # §4
+    late_fee_per_day: Money         # §4
+    late_fee_cap: Money             # §4: per installment
+    deposit: Money                  # §5
+    assume 1 <= term_months <= 360, "a lease longer than thirty years is cut to thirty (art. 1573 c.c.)"
+    assume monthly_rent > €0 and deposit >= €0
+    assume grace_days >= 0 and late_fee_per_day >= €0 and late_fee_cap >= €0
 
 
-# Terms in months use the builtin `add_months`, which follows art. 2963 c. 4 c.c.: "Se nel
-# mese di scadenza manca tale giorno, il termine si compie con l'ultimo giorno dello stesso mese."
+class Payment:
+    """One rent payment the tenant made."""
+    installment: Int                # 0 = rent of the first month
+    paid_on: Date
 
 
-def realistic(l: Lease) -> Bool:
-    """Domain limits, used as preconditions. A lease longer than 30 years is cut to 30
-    (art. 1573 c.c.)."""
-    return 0 <= l.term_months <= 360
+LUCA_LEASE = Lease(
+    landlord="Maria Rossi",
+    tenant="Luca Bianchi",
+    start=date(2026, 1, 1),
+    term_months=48,
+    monthly_rent=€900,
+    first_due=date(2026, 1, 5),
+    grace_days=3,
+    late_fee_per_day=€10,
+    late_fee_cap=€150,
+    deposit=€2_700,
+)
+
+DEPOSIT_RETURN_DAYS = 30            # §6
+
+
+def lease_end(l: Lease) -> Date:
+    rule "Contract §2":
+        "La locazione dura il numero di mesi indicato dalla data di inizio e si rinnova per altri quattro anni (art. 2 c. 1 L. 431/1998)."
+        return add_months(l.start, l.term_months)
+
+
+def early_termination(l: Lease, payments: list[Payment], on: Date) -> Norm:
+    """The landlord's position on ending the lease before its term, on `on`. The clause does not
+    read the payments; art. 5 L. 392/1978, which amends it, does."""
+    rule "Contract §2":
+        "Prima della scadenza il locatore non può porre fine alla locazione."
+        return must_not(l.landlord, "end the lease before the end of the term", else_="damages to the tenant")
 
 
 def due_date(l: Lease, k: Int) -> Date:
-    assume realistic(l)
     assume 0 <= k <= l.term_months      # installments exist only during the term
     rule "Contract §3":
         "Il canone è pagato in rate mensili anticipate; ogni rata scade lo stesso giorno del mese della prima."
         return add_months(l.first_due, k)
 
 
-def lease_end(l: Lease) -> Date:
-    assume realistic(l)
-    return add_months(l.start, l.term_months)
+@expect("unknown", "The checker cannot prove that the next installment index stays within the term for due_date: a witness may need lists longer than 3 items (issue 1).")
+def rent_duty(l: Lease, on: Date) -> Norm:
+    """The next installment that falls due after `on`. The renewal of §2 is not modeled, so
+    there is none after the last installment of the term."""
+    assume installments_due(l, on) < l.term_months, "an installment of the term is still to fall due"
+    rule "Contract §3":
+        "Il canone è pagato in rate mensili anticipate; ogni rata scade lo stesso giorno del mese della prima."
+        return must(l.tenant, "pay the next monthly rent", by=due_date(l, installments_due(l, on)), else_=l.late_fee_cap)
+
+
+def late_fee(l: Lease, days_late: Int) -> Money:
+    """The late charge of one installment paid `days_late` days after it fell due."""
+    rule "Contract §4" if days_late > l.grace_days:
+        "Per ogni giorno di ritardo oltre il periodo di tolleranza è dovuta una penale giornaliera, entro il massimo indicato per ciascuna rata."
+        return min(l.late_fee_per_day * (days_late - l.grace_days), l.late_fee_cap)
+    rule "Contract §4" else:
+        return €0
+
+
+def deposit_due(l: Lease) -> Money:
+    rule "Contract §5":
+        "Alla firma il conduttore versa al locatore un deposito cauzionale dell'importo indicato."
+        return l.deposit
+
+
+def deposit_return(l: Lease) -> Norm:
+    rule "Contract §6":
+        "Il locatore restituisce il deposito con gli interessi legali entro trenta giorni dalla scadenza della locazione."
+        return must(l.landlord, "return the deposit with legal interest", by=lease_end(l) + DEPOSIT_RETURN_DAYS)
 
 
 @expect("unknown", "The checker cannot prove that k in the range stays within 0..term_months for due_date: a witness may need lists longer than 3 items (ISSUES.md issue 1).")
 def installments_due(l: Lease, on: Date) -> Int:
-    assume realistic(l)
+    """How many installments of §3 have fallen due by `on`."""
     return count(k for k in range(0, l.term_months) if due_date(l, k) <= on)
 
 
-def paid_by(l: Lease, k: Int, on: Date) -> Bool:
-    return any(p.installment == k and p.paid_on <= on for p in l.payments)
+def paid_by(payments: list[Payment], k: Int, on: Date) -> Bool:
+    return any(p.installment == k and p.paid_on <= on for p in payments)
 
 
 @expect("unknown", "The checker cannot prove that the min over the payments of one installment is never empty: a witness may need lists longer than 3 items.")
-def days_late(l: Lease, k: Int, on: Date) -> Int:
-    """Days from the due date to the payment, or to `on` while unpaid. Never negative."""
-    assume realistic(l)
+def days_late(l: Lease, payments: list[Payment], k: Int, on: Date) -> Int:
+    """Days from the due date of installment `k` to its first payment, or to `on` while unpaid.
+    Never negative."""
     assume 0 <= k <= l.term_months
-    if paid_by(l, k, on):
-        first_payment = min(p.paid_on - due_date(l, k) for p in l.payments if p.installment == k and p.paid_on <= on)
+    if paid_by(payments, k, on):
+        first_payment = min(p.paid_on - due_date(l, k) for p in payments if p.installment == k and p.paid_on <= on)
         return max(first_payment, 0)
     else:
         return max(on - due_date(l, k), 0)
 
 
-def fee_for(l: Lease, late: Int) -> Money:
-    rule "Contract §4" if late > l.grace_days:
-        "Per ogni giorno di ritardo oltre il periodo di tolleranza è dovuta una penale giornaliera, entro il massimo indicato per ciascuna rata."
-        return min(l.late_fee_per_day * (late - l.grace_days), l.late_fee_cap)
-    rule "Contract §4" else:
-        return €0
-
-
-def late_fee(l: Lease, k: Int, on: Date) -> Money:
-    assume realistic(l)
-    assume 0 <= k <= l.term_months
-    return fee_for(l, days_late(l, k, on))
-
-
-@expect("unknown", "The range over installments can be 360 items long, and the checker cannot prove its bounds and the late_fee precondition: lists longer than 3 items (issue 1).")
-def amount_owed(l: Lease, on: Date) -> Money:
-    """Unpaid rent plus late fees on a date. Late fees are owed until paid; this contract
-    version records only rent payments, so all fees count."""
-    assume realistic(l)
+@expect("unknown", "The range over installments can be 360 items long, and the checker cannot prove its bounds and the days_late precondition: lists longer than 3 items (issue 1).")
+def amount_owed(l: Lease, payments: list[Payment], on: Date) -> Money:
+    """Unpaid rent (§3) plus late charges (§4) on `on`. Late charges are owed until paid; the
+    payments record only rent, so every charge counts."""
     n = installments_due(l, on)
-    unpaid_rent = sum(l.monthly_rent for k in range(0, n) if not paid_by(l, k, on))
-    fees = sum(late_fee(l, k, on) for k in range(0, n))
+    unpaid_rent = sum(l.monthly_rent for k in range(0, n) if not paid_by(payments, k, on))
+    fees = sum(late_fee(l, days_late(l, payments, k, on)) for k in range(0, n))
     return unpaid_rent + fees
 
 
-@expect("unknown", "The range over installments can be 360 items long, and the checker cannot prove its bounds and the due_date precondition: lists longer than 3 items (issue 1).")
-def in_default(l: Lease, on: Date) -> Bool:
-    """Art. 5 L. 392/1978: an installment still unpaid twenty days after it fell due."""
-    assume realistic(l)
-    return any(not paid_by(l, k, on) and on - due_date(l, k) > 20 for k in range(0, installments_due(l, on)))
-
-
-def deposit_lawful(l: Lease) -> Bool:
-    rule "art. 11 L. 392/1978":
-        "Il deposito cauzionale non può essere superiore a tre mensilità del canone."
-        return l.deposit <= 3 * l.monthly_rent
-
-
-def landlord_position(l: Lease, on: Date) -> Norm:
-    assume realistic(l)
-    rule "art. 5 L. 392/1978" if in_default(l, on):
-        "il mancato pagamento del canone decorsi venti giorni dalla scadenza prevista [...] costituisce motivo di risoluzione, ai sensi dell'articolo 1455 del codice civile"
-        return may(l.landlord, "ask the court to terminate the lease for non-payment")
-    rule "Contract §2" else:
-        return must_not(l.landlord, "end the lease before the end of the term", else_="damages to the tenant (art. 1218 c.c.)")
-
-
-def withdrawal_date(l: Lease, notice_sent: Date) -> Date:
-    rule "art. 3 c. 6 L. 431/1998":
-        "Il conduttore può recedere in qualsiasi momento dal contratto qualora ricorrano gravi motivi, previo avviso da recapitarsi tramite lettera raccomandata almeno sei mesi prima."
-        return add_months(notice_sent, 6)
-
-
-@expect("unknown", "The checker cannot prove that the next installment index stays within the term for due_date: a witness may need lists longer than 3 items (issue 1).")
-def duties(l: Lease, on: Date) -> list[Norm]:
-    """What each party must, may or must not do on a date."""
-    assume realistic(l)
-    return [
-        must(l.tenant, "pay the next monthly rent", by=due_date(l, installments_due(l, on)), else_=l.late_fee_cap),
-        must(l.tenant, "pay the arrears and late fees", by=on, else_=amount_owed(l, on)),
-        must_not(l.tenant, "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)", else_="termination for breach (art. 1453 c.c.)"),
-        may(l.tenant, "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)"),
-        landlord_position(l, on),
-        must(l.landlord, "return the deposit with legal interest (Contract §6)", by=lease_end(l) + 30),
-    ]
-
-
-test late_fee_within_cap(l: Lease, late: Int):
-    """The late fee of one installment never exceeds the cap of Contract §4."""
-    assume l.late_fee_cap >= €0
-    assert fee_for(l, late) <= l.late_fee_cap
-
-
-test on_time_costs_nothing(l: Lease):
-    """Paying on the due date never costs a late fee."""
-    assume l.grace_days >= 0
-    assert fee_for(l, 0) == €0
+@expect("unknown", "The checker cannot prove the precondition of rent_duty, which counts the installments due: a witness may need lists longer than 3 items (issue 1).")
+def duties(l: Lease, payments: list[Payment], on: Date) -> list[Norm]:
+    """The norms of §2, §3 and §6 on `on`, each with the statutes that amend it."""
+    assume installments_due(l, on) < l.term_months, "an installment of the term is still to fall due"
+    return [rent_duty(l, on), early_termination(l, payments, on), deposit_return(l)]

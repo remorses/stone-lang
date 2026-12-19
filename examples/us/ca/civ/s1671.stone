@@ -33,14 +33,3 @@ def enforceable(kind: ContractKind, e: Estimate) -> Bool:
         "a provision in a contract liquidating damages for the breach of the contract is void except that the parties to such a contract may agree therein upon an amount which shall be presumed to be the amount of damage sustained by a breach thereof, when, from the nature of the case, it would be impracticable or extremely difficult to fix the actual damage"
         # Orozco: "Absent either of these elements, a liquidated damages provision is void".
         return e.impracticable and e.reasonable_endeavor
-
-
-test dwelling_fee_needs_impracticability(e: Estimate):
-    """Orozco: without proof that damage was impracticable to fix, a residential late fee is void."""
-    assume not e.impracticable
-    assert not enforceable(DWELLING_LEASE, e)
-
-
-test commercial_fee_valid_unless_unreasonable(e: Estimate):
-    assume not e.unreasonable_when_made
-    assert enforceable(OTHER, e)

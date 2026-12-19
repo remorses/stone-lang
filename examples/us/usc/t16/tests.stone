@@ -1,23 +1,23 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of 16 U.S.C. 5502(6), run with `stone test`."""
 
 from us.usc.t16.s5502 import Vessel, length
 
-
-test "s5502.modern length":
-    v = Vessel(
-        built=date(1990, 5, 1),
-        waterline_length=30,
-        stem_to_rudder=28.5,
-        registered_length=31,
-    )
-    assert length(v) == 28.8
+MODERN = Vessel(
+    built=date(1990, 5, 1),
+    waterline_length=30,
+    stem_to_rudder=28.5,
+    registered_length=31,
+)
 
 
-test "s5502.gap-day length":
-    v = Vessel(
-        built=date(1982, 7, 18),
-        waterline_length=30,
-        stem_to_rudder=28.5,
-        registered_length=31,
-    )
-    assert fails(length(v), "gap")
+test "(6)(A): a vessel built in 1990 measures 96% of its waterline length":
+    assert length(MODERN) == 28.8
+    assert "(6)(A)" in cites(length(MODERN))
+
+
+test "(6)(B): a vessel built in 1970 measures its registered length":
+    assert length(replace(MODERN, built=date(1970, 5, 1))) == 31
+
+
+test "(6)(A) and (B): a vessel built on July 18, 1982 has no length":
+    assert fails(length(replace(MODERN, built=date(1982, 7, 18))), "gap")

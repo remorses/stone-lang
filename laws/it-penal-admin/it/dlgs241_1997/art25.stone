@@ -3,12 +3,13 @@
 Text read on 2026-12-13 from Normattiva: the version "in vigore dal 24-12-1998 al
 31-12-2026". From 1-1-2027 Normattiva shows "ARTICOLO ABROGATO DAL D.LGS. 24 MARZO 2025,
 N. 33, COME MODIFICATO DAL D.L. 31 DICEMBRE 2025, N. 200" (a repeal whose date a later
-decree moved).
+decree moved). The earlier versions (from 1998) were not read; this text stands for every
+day before the repeal.
 
-The limit holds "fino all'anno 2000": the text itself ends in 2000. Stone has no in-force
-dates, so both ends are preconditions: the year the limit is for (the text) and the day it
-is applied on (the repeal). A law that calls `compensation_limit` outside them is reported
-by `stone check` as a broken precondition at the call (see it/l449_1997/art24.stone).
+The limit holds "fino all'anno 2000": the text itself ends in 2000, so the year is a
+precondition, separate from the repeal (`@in_force`). A law that calls
+`compensation_limit` for a later year, or on a day from 2027, is reported by `stone check`
+at the call (see it/l449_1997/art24.stone).
 
 Euro: the lire amount is converted at 1936,27 and rounded to the cent (Reg. (CE) 1103/97,
 art. 5; from memory, not re-read for this pack).
@@ -17,10 +18,10 @@ art. 5; from memory, not re-read for this pack).
 REPEALED_FROM = date(2027, 1, 1)
 
 
-def compensation_limit(year: Int, on: Date) -> Money:
+@in_force(until=REPEALED_FROM)
+def compensation_limit(year: Int) -> Money:
     """Maximum tax credits and contributions compensated in one tax period."""
-    assume 1998 <= year <= 2000
-    assume on < REPEALED_FROM
+    assume 1998 <= year <= 2000, "art. 25 c. 2: \"fino all'anno 2000\""
     rule "25 c. 2":
         "Il limite massimo dei crediti d'imposta e dei contributi che possono essere compensati, è, fino all'anno 2000, fissato in lire 500 milioni per ciascun periodo d'imposta."
         return round(€500_000_000 / 1936.27, 2)

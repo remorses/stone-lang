@@ -1,39 +1,28 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of art. 24 and 51 L. 449/1997 (`stone test`). The limit of a year is checked after it ends."""
 
-from it.l449_1997.art24 import Refund, refund_allowed, refund_allowed_today
+from it.l449_1997.art24 import Refund, refund_allowed
 from it.l449_1997.art51 import University, within_limit
 
 
-test "art24.year-2000 refund_allowed":
-    r = Refund(year=2000, on=date(2001, 3, 1), amount=$200_000)
-    assert refund_allowed(r)
+test "Art. 24 c. 24: EUR 200.000 of 2000 credits is within lire 500 milioni" at date(2001, 3, 1):
+    assert refund_allowed(Refund(year=2000, amount=€200_000))
 
 
-test "art24.year-2000-over refund_allowed":
-    r = Refund(year=2000, on=date(2001, 3, 1), amount=$300_000)
-    assert not refund_allowed(r)
+test "Art. 24 c. 24: EUR 300.000 of 2000 credits is over the limit" at date(2001, 3, 1):
+    assert not refund_allowed(Refund(year=2000, amount=€300_000))
 
 
-test "art24.year-2015 refund_allowed":
-    r = Refund(year=2015, on=date(2016, 5, 10), amount=$600_000)
-    assert fails(refund_allowed(r), "assume")
+test "Art. 25 c. 2 D.Lgs. 241/1997 gives no limit for the credits of 2015" at date(2016, 5, 10):
+    assert fails(refund_allowed(Refund(year=2015, amount=€600_000)), "assume")
 
 
-test "art24.year-2015 refund_allowed_today":
-    r = Refund(year=2015, on=date(2016, 5, 10), amount=$600_000)
-    assert refund_allowed_today(r)
+test "From 1-1-2027 art. 24 c. 24 cites a repealed limit" at date(2027, 2, 1):
+    assert fails(refund_allowed(Refund(year=2000, amount=€200_000)), "repealed")
 
 
-test "art24.year-2026 refund_allowed_today":
-    r = Refund(year=2026, on=date(2027, 2, 1), amount=$600_000)
-    assert fails(refund_allowed_today(r), "assume")
+test "Art. 51 c. 4: 89% of the FFO in 2011 is within the limit" at date(2011, 12, 31):
+    assert within_limit(University(year=2011, staff_costs=€89_000_000, ffo=€100_000_000))
 
 
-test "art51.year-2011 within_limit":
-    u = University(year=2011, staff_costs=$89_000_000, ffo=$100_000_000)
-    assert within_limit(u)
-
-
-test "art51.year-2012 within_limit":
-    u = University(year=2012, staff_costs=$89_000_000, ffo=$100_000_000)
-    assert fails(within_limit(u), "assume")
+test "Art. 51 c. 4 is repealed from 18-5-2012" at date(2012, 12, 31):
+    assert fails(within_limit(University(year=2012, staff_costs=€89_000_000, ffo=€100_000_000)), "repealed")

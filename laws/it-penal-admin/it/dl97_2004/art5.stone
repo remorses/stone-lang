@@ -7,9 +7,11 @@ cites art. 51 c. 4 L. 449/1997, repealed in 2012. Text read on 2026-12-13 (in fo
 effects to 31-12-2005 (D.L. 266/2004), 2006 (D.L. 273/2005), 2007 (D.L. 300/2006) and
 2008 (D.L. 248/2007).
 
-With its time limit written as a precondition, `stone check` proves every call to the
-repealed limit happens before the repeal (2008 < 2012): the reference is dead letter, not
-a live broken reference. A temporal model separates the two; a text-only scan cannot.
+The article is not repealed, but its effects end with 2008: `@in_force(until=...)` encodes
+that end. `stone check` analyzes it only on days before 2009, so every call to the repealed
+limit happens before the repeal (2008 < 2012) and there is no `repealed-reference`: the
+reference is dead letter, not a live broken reference. A temporal model separates the two;
+a text-only scan cannot.
 Not encoded: the exception for art. 3 c. 53 L. 350/2003 in c. 1.
 """
 from it.l449_1997.art51 import University, within_limit
@@ -21,20 +23,19 @@ class Accounts:
     increments: Money               # c. 1: art. 24 c. 1 L. 448/1998 increments and CCNL from 2002
     ssn_staff_costs: Money          # c. 2: staff working under agreement with the SSN (part of staff_costs)
     ffo: Money
+    assume 2004 <= year <= 2008, "c. 1-2 apply \"per l'anno 2004\", extended up to 2008 (notes 3, 5, 8, 9)"
 
 
-def last_extension(a: Accounts) -> Bool:
-    """C. 1-2 apply "per l'anno 2004", extended up to 2008 (notes 3, 5, 8, 9)."""
-    return 2004 <= a.year <= 2008
+EFFECTS_END = date(2009, 1, 1)
 
 
+@in_force(until=EFFECTS_END)
 def counted_costs(a: Accounts) -> Money:
-    assume last_extension(a)
     rule "97/2004, 5 c. 1-2":
         "non si tiene conto [...] dei costi derivanti dagli incrementi [...] le spese per il personale universitario [...] in regime convenzionale con il Servizio sanitario nazionale sono ricomprese per due terzi"
         return a.staff_costs - a.increments - a.ssn_staff_costs + a.ssn_staff_costs * 2 / 3
 
 
+@in_force(until=EFFECTS_END)
 def within_limit_2004(a: Accounts) -> Bool:
-    assume last_extension(a)
     return within_limit(University(year=a.year, staff_costs=counted_costs(a), ffo=a.ffo))

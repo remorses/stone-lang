@@ -9,7 +9,7 @@ Found on 2026-12-13 with `stone` built from this repo. Ranked by pain. Each issu
 | 3 | One module that does not compile stops the whole root | forced a hidden folder |
 | 4 | References name functions, not provisions | renumbering (649-bis), missing commi, relative amendments |
 | 5 | Recursion unrolled 8 deep, no `pow` | art. 63 c. 2 cascade |
-| 6 | `Optional[Record] != None` is a type error | contradicts spec section 3 |
+| 6 | ~~`Optional[Record] != None` is a type error~~ (resolved: `is not None`) | contradicts spec section 3 |
 | 7 | Rules only at the top level of a function | extra helper functions |
 | 8 | No `Duration`, no time of day, no legal period computation | suspensions, "dopo le ore 22", "entro tre anni" |
 | 9 | Preconditions from `all(...)` not used inside aggregates | 4 unknowns |
@@ -17,10 +17,12 @@ Found on 2026-12-13 with `stone` built from this repo. Ranked by pain. Each issu
 | 11 | `stone check <file>` analyses the whole root | 8.7 s for a 3-query file |
 | 12 | Error kinds and messages: `assume` vs `precondition`, no "did you mean" | runs.json, debugging |
 | 13 | Witnesses: odd values, `$` in euro modules | reading reports |
-| 14 | `else` and "no violation" rules need an invented cite | `"no recidiva"`, `"142 c. 1"` |
+| 14 | `else` and "no violation" rules need a cite | `"99" else`, `"142 c. 1"` |
 | 15 | `stone check` does not print the names of proved checks | writing checks.json |
 
 ## 1. No in-force dates, repeals or versions
+
+**Resolved (2026-12-19):** `@in_force`, `@repeals`, `today()` and `--at` exist. The DVNS modules now use `@in_force(until=...)` for repeals and suppressions, and the checker reports E00908 as `repealed-reference` and E00038 as `spent-amendment`; E00026 gives no finding. The `on: Date` facts are gone. Still open: `at(d, expr)` (art. 2 c. 4 c.p.), versions of art. 640 and 142 (their older texts were not read), and decree-updated amounts. `Speeding.on` stays a fact: the text applied is the one in force on the day of the violation, a class invariant.
 
 Italian law is read "vigente al" a date. Normattiva shows every article in versions with a start and an end ("in vigore dal 24-12-1998 al 31-12-2026"), and a repeal is just the next version ("ARTICOLO ABROGATO DAL ..."). Stone has one timeless text per function. Workaround used everywhere in this pack: the window as a precondition.
 
@@ -189,6 +191,8 @@ Expected: proved; the precondition bounds the depth to 10. Proposal: unroll up t
 
 ## 6. `Optional[Record] != None` is a type error
 
+**Resolved:** `accessory(s) is not None` works; `has_accessory` is gone.
+
 ```python
 class A:
     x: Int
@@ -277,6 +281,8 @@ The trace shows `"firstsecond"`. Python semantics, but a rule that cites three l
 
 ## 14. `else` and "no violation" rules need an invented cite
 
+**Status (2026-12-19):** `"no recidiva"` became `rule "99" else` (art. 99 adds nothing without recidiva). `"142 c. 1"` stays: speed within the c. 1 limit is no violation.
+
 A rule for "no recidiva" or "the limit is respected" has no article; `rule "..." else:` still needs a cite. Proposal: allow `otherwise:` without a cite, shown in the trace as "no provision applies".
 
 ## 15. `stone check` does not print the names of proved checks
@@ -287,12 +293,9 @@ Only counts (`55 queries: 55 proved`). To write `checks.json` I had to assume th
 
 | Workaround | Where | For issue |
 | --- | --- | --- |
-| windows and sunsets as `assume` preconditions, an `on: Date` fact | DVNS modules, `art142.plausible` | 1 |
 | fractions left in runs.json | `art640`, `art142`, `art202` | 2 |
 | `.compile-errors/` hidden folder | E00564, D004 | 3 |
-| repeated value instead of "previous value" | `dlgs99_2004/art6.stone` | 4 |
-| `plausible`: at most 6 circumstances per kind | `art640.stone` | 5 |
-| `match` helper instead of `!= None` | `art126bis.has_accessory` | 6 |
+| `Fraud` invariant: at most 6 circumstances per kind | `art640.stone` | 5 |
 | helper function per branch | `art142.heavy` | 7 |
 | `Duration` record, minutes after midnight | `art142.stone` | 8 |
 | one quote with `[...]` | `pene.lire_code_fine` | 10 |

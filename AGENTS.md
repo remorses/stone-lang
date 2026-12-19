@@ -109,7 +109,7 @@ with `pnpm run deploy:preview`, check the preview, then `pnpm run deploy`. Verif
 - **Docs.** When the language changes, update `docs/spec.md`, the plan, the README and the `website/` guides and reference in the same change. Deploy the site only when asked.
 - **Leftover AI allowance.** Kimaki routine 61 runs `routines/law-allowance.md` about a day before each weekly subscription reset (Claude, OpenAI, Antigravity). It starts `Law:` and `Review:` threads for the TODO boxes, sized by the allowance left, and records the cost per task in the file's ledger.
 - **Commits.** End the message with `Discord: https://discord.com/channels/1422625037164351591/1579971185213444170`. Push only when asked.
-- **Tommy's preferences:** short replies in lists, not tables. Use the `astra` agent, not `gpt`, for complex code tasks.
+- **Tommy's preferences:** short replies in lists, not tables. Use the `opus` agent for worker threads (code, law and docs) unless Tommy names another.
 
 ### Standard library (`std/law`)
 

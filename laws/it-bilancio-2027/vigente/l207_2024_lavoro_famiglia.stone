@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.l207_2024.lavoro_famiglia` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Local copy of `std.law.it.l207_2024.lavoro_famiglia` as in force on 2026-12-16: the functions that
+A.C. 3174-bis amends. The bill's `@amends(...)` rules change these copies, so `std/` keeps the
+enacted law. Types, constants and the other functions come from `std.law.it.*`.
 """
 
 from std.law.it.l207_2024.lavoro_famiglia import (
@@ -25,19 +24,21 @@ def bonus_donne_monthly_cap(
     disadvantaged_cat_b_to_g: Bool,
     domestic_or_apprentice: Bool,
 ) -> Money:
-    """Monthly employer INPS exemption cap for Bonus donne (€650 standard, €800 ZES unica)."""
+    """D.L. 62/2026 art. 1: monthly cap of the employer INPS exemption for hiring women (€650,
+    €800 for ZES unica residents). A hire outside the window, or of a woman with no relief
+    duration, gets €0.
+    """
     assume unemployed_months >= 0
-    in_window = date(2026, 1, 1) <= hiring_date <= bonus_donne_expiry()
-    dur = bonus_donne_max_months(unemployed_months, disadvantaged_cat_a_to_g, disadvantaged_cat_b_to_g)
-    eligible = in_window and dur > 0 and not domestic_or_apprentice
-    rule "dl62_2026.1.2.zes" if eligible and zes_unica_resident:
-        "Il beneficio di cui al comma 1 e' riconosciuto nel limite massimo di importo pari a 800 euro su base mensile se la lavoratrice di cui al medesimo comma 1 e' residente nelle regioni della ZES unica per il Mezzogiorno"
-        return €800
-    rule "dl62_2026.1.1.standard" if eligible and not zes_unica_resident:
+    rule "dl62_2026.1.1.standard" if date(2026, 1, 1) <= hiring_date <= bonus_donne_expiry() and bonus_donne_max_months(unemployed_months, disadvantaged_cat_a_to_g, disadvantaged_cat_b_to_g) > 0:
         "nel limite massimo di importo pari a 650 euro su base mensile per ciascuna lavoratrice"
         return €650
+    rule "dl62_2026.1.2.zes" if date(2026, 1, 1) <= hiring_date <= bonus_donne_expiry() and bonus_donne_max_months(unemployed_months, disadvantaged_cat_a_to_g, disadvantaged_cat_b_to_g) > 0 and zes_unica_resident, beats "dl62_2026.1.1.standard":
+        "Il beneficio di cui al comma 1 e' riconosciuto nel limite massimo di importo pari a 800 euro su base mensile se la lavoratrice di cui al medesimo comma 1 e' residente nelle regioni della ZES unica per il Mezzogiorno"
+        return €800
+    rule "dl62_2026.1.5.domestic_apprentice" if domestic_or_apprentice, beats "dl62_2026.1.1.standard", "dl62_2026.1.2.zes":
+        "L'esonero di cui al presente articolo non si applica ai rapporti di lavoro domestico e ai rapporti di apprendistato."
+        return €0
     rule "dl62_2026.1.none" else:
-        "L'esonero di cui al presente articolo non si applica ai rapporti di lavoro domestico e ai rapporti di apprendistato"
         return €0
 
 
@@ -57,20 +58,22 @@ def bonus_giovani_monthly_cap(
     zes_or_marche_umbria: Bool,
     excluded_contract: Bool,
 ) -> Money:
-    """Monthly employer INPS exemption cap for Bonus giovani (€500 standard, €650 ZES/Marche/Umbria, 24m)."""
+    """D.L. 62/2026 art. 2: monthly cap of the employer INPS exemption for hiring young workers
+    (€500, €650 in the ZES unica regions, Marche and Umbria). A hire outside the window, or of a
+    worker who fails the c. 2 conditions, gets €0.
+    """
     assume age >= 0
     assume unemployed_months >= 0
-    in_window = date(2026, 1, 1) <= hiring_date <= bonus_giovani_expiry()
-    qualifies_worker = age < 35 and (unemployed_months >= 24 or (unemployed_months >= 12 and disadvantaged_cefg))
-    eligible = in_window and qualifies_worker and not excluded_contract
-    rule "dl62_2026.2.3.zes" if eligible and zes_or_marche_umbria:
+    rule "dl62_2026.2.1.standard" if date(2026, 1, 1) <= hiring_date <= bonus_giovani_expiry() and age < 35 and (unemployed_months >= 24 or (unemployed_months >= 12 and disadvantaged_cefg)):
+        "nel limite massimo di importo pari a 500 euro su base mensile per ciascun lavoratore [...] l'esonero spetta con riferimento ai soggetti che, alla data dell'assunzione incentivata, non hanno compiuto il trentacinquesimo anno di eta' e sono privi da almeno 24 mesi di impiego regolarmente retribuito ovvero sono privi da almeno 12 mesi di impiego regolarmente retribuito e appartengono ad una delle categorie di lavoratori svantaggiati di cui alle lettere c), e), f) e g)"
+        return €500
+    rule "dl62_2026.2.3.zes" if date(2026, 1, 1) <= hiring_date <= bonus_giovani_expiry() and age < 35 and (unemployed_months >= 24 or (unemployed_months >= 12 and disadvantaged_cefg)) and zes_or_marche_umbria, beats "dl62_2026.2.1.standard":
         "ai datori di lavoro privati che assumono lavoratori in una sede o unita' produttiva ubicata nelle regioni Abruzzo, Molise, Campania, Basilicata, Sicilia, Puglia, Calabria, Sardegna, Marche e Umbria, nel limite massimo di importo pari a 650 euro su base mensile"
         return €650
-    rule "dl62_2026.2.1.standard" if eligible and not zes_or_marche_umbria:
-        "nel limite massimo di importo pari a 500 euro su base mensile per ciascun lavoratore"
-        return €500
+    rule "dl62_2026.2.2.domestic_apprentice" if excluded_contract, beats "dl62_2026.2.1.standard", "dl62_2026.2.3.zes":
+        "L'esonero di cui al presente articolo non si applica ai rapporti di lavoro domestico e ai rapporti di apprendistato."
+        return €0
     rule "dl62_2026.2.none" else:
-        "non hanno compiuto il trentacinquesimo anno di eta' [...] non si applica ai rapporti di lavoro domestico e ai rapporti di apprendistato"
         return €0
 
 
@@ -90,23 +93,19 @@ def bonus_zes_over35_monthly_cap(
     in_zes_unica: Bool,
     excluded_contract: Bool,
 ) -> Money:
-    """Monthly cap for ZES unica small-employer (<= 10 staff) over-35 hiring relief (€650/m, 24m)."""
+    """D.L. 62/2026 art. 3: monthly cap (€650) of the exemption for small ZES unica employers
+    (<= 10 staff) hiring workers aged 35+. Any other hire gets €0.
+    """
     assume employer_headcount >= 0
     assume age >= 0
     assume unemployed_months >= 0
-    eligible = (
-        date(2026, 1, 1) <= hiring_date <= bonus_zes_over35_expiry()
-        and employer_headcount <= 10
-        and in_zes_unica
-        and age >= 35
-        and unemployed_months >= 24
-        and not excluded_contract
-    )
-    rule "dl62_2026.3.1.eligible" if eligible:
+    rule "dl62_2026.3.1-3.cap" if date(2026, 1, 1) <= hiring_date <= bonus_zes_over35_expiry() and employer_headcount <= 10 and in_zes_unica and age >= 35 and unemployed_months >= 24:
         "ai datori di lavoro privati che occupano fino a 10 dipendenti nel mese di assunzione e che assumono lavoratori presso una sede o unita' produttiva ubicata in una delle regioni della ZES unica [...] hanno compiuto trentacinque anni di eta' e sono disoccupati da almeno ventiquattro mesi [...] 650 euro su base mensile"
         return €650
+    rule "dl62_2026.3.3.domestic_apprentice" if excluded_contract, beats "dl62_2026.3.1-3.cap":
+        "L'esonero di cui al presente articolo non si applica ai rapporti di lavoro domestico e ai rapporti di apprendistato."
+        return €0
     rule "dl62_2026.3.none" else:
-        "L'esonero di cui al presente articolo non si applica ai rapporti di lavoro domestico e ai rapporti di apprendistato"
         return €0
 
 
@@ -119,65 +118,62 @@ def bonus_trasformazione_monthly_cap(
     continuous: Bool,
     excluded_contract: Bool,
 ) -> Money:
-    """Monthly cap (€500/m, 24m) for fixed-term -> permanent conversion (D.L. 62/2026 art. 4 cc. 1-2)."""
+    """D.L. 62/2026 art. 4 cc. 1-3: monthly cap (€500, 24 months) for converting a fixed-term
+    contract into a permanent one. Any other conversion gets €0.
+    """
     assume prior_duration_months >= 0
     assume age >= 0
-    common_reqs = (
-        prior_duration_months <= 12
-        and age < 35
-        and not ever_permanent
-        and continuous
-        and not excluded_contract
-    )
-    in_2026_window = (
-        date(2026, 8, 1) <= transformation_date <= date(2026, 12, 31)
-        and fixed_term_start_date <= date(2026, 4, 30)
-    )
-    rule "dl62_2026.4.2.window_2026" if common_reqs and in_2026_window:
-        "Il beneficio di cui al comma 1 si applica alle trasformazioni effettuate dal 1° agosto 2026 al 31 dicembre 2026, senza soluzione di continuita' con i rapporti di lavoro a tempo determinato instaurati entro il 30 aprile 2026"
+    rule "dl62_2026.4.2.window_2026" if prior_duration_months <= 12 and age < 35 and not ever_permanent and continuous and date(2026, 8, 1) <= transformation_date <= date(2026, 12, 31) and fixed_term_start_date <= date(2026, 4, 30):
+        "Il beneficio di cui al comma 1 e' riconosciuto esclusivamente alle trasformazioni di rapporti di lavoro a tempo determinato, di durata complessiva, alla data di trasformazione, non superiore a dodici mesi, di personale non dirigenziale che alla medesima data non ha compiuto il trentacinquesimo anno di eta' e non e' mai stato occupato a tempo indeterminato. Il beneficio di cui al comma 1 si applica alle trasformazioni effettuate dal 1° agosto 2026 al 31 dicembre 2026, senza soluzione di continuita' con i rapporti di lavoro a tempo determinato instaurati entro il 30 aprile 2026."
         return €500
+    rule "dl62_2026.4.3.domestic_apprentice" if excluded_contract, beats "dl62_2026.4.2.window_2026":
+        "L'esonero di cui al presente articolo non si applica ai rapporti di lavoro domestico e ai rapporti di apprendistato."
+        return €0
     rule "dl62_2026.4.none" else:
-        "di durata complessiva, alla data di trasformazione, non superiore a dodici mesi, di personale non dirigenziale che alla medesima data non ha compiuto il trentacinquesimo anno di eta' e non e' mai stato occupato a tempo indeterminato"
         return €0
 
 
 def bonus_madri_monthly_amount(m: MotherWorker) -> Money:
-    """Enacted INPS monthly cash bonus for working mothers (D.L. 95/2025 art. 6 c. 2 -> €40 in 2025;
-    L. 199/2025 art. 1 c. 207 -> €60 in 2026; €0 cash bonus from 2027 under enacted L. 207/2024 c. 219)."""
-    qualifies_2_kids = m.children_count == 2 and m.youngest_child_age_years <= 10
-    qualifies_3plus_kids = m.children_count >= 3 and m.youngest_child_age_years <= 18 and not m.is_permanent_employee
-    base_eligible = not m.is_domestic_worker and m.annual_work_income <= €40_000 and (qualifies_2_kids or qualifies_3plus_kids)
-    rule "dl95_2025.6.2.y2025" if m.year == 2025 and base_eligible:
+    """INPS monthly cash bonus for working mothers: €40 in 2025 (D.L. 95/2025 art. 6 c. 2) and
+    €60 in 2026 (L. 199/2025 art. 1 c. 207). Mothers who fail the conditions get €0, and no law
+    in force pays a cash bonus from 2027 (L. 207/2024 c. 219 grants a contribution exemption).
+    """
+    rule "dl95_2025.6.2.y2025" if m.year == 2025 and not m.is_domestic_worker and m.annual_work_income <= €40_000 and ((m.children_count == 2 and m.youngest_child_age_years <= 10) or (m.children_count >= 3 and m.youngest_child_age_years <= 18 and not m.is_permanent_employee)):
         "per l'anno 2025 [...] una somma, non imponibile ai fini fiscali e contributivi, pari a 40 euro mensili [...] titolare di reddito da lavoro non superiore a 40.000 euro su base annua"
         return €40
-    rule "l199_2025.1.207.y2026" if m.year == 2026 and base_eligible:
+    rule "l199_2025.1.207.y2026" if m.year == 2026 and not m.is_domestic_worker and m.annual_work_income <= €40_000 and ((m.children_count == 2 and m.youngest_child_age_years <= 10) or (m.children_count >= 3 and m.youngest_child_age_years <= 18 and not m.is_permanent_employee)):
         "per l'anno 2026 [...] una somma, non imponibile ai fini fiscali e contributivi, pari a 60 euro mensili [...] titolari di reddito da lavoro non superiore a 40.000 euro su base annua"
         return €60
-    rule "l207_2024.1.219.no_cash_bonus" else:
-        "a decorrere dall'anno 2027, nel limite di spesa di 300 milioni di euro annui, un parziale esonero contributivo della quota dei contributi previdenziali"
+    rule "l199_2025.1.207.none" else:
         return €0
 
 
-def l207_2024_c219_exemption_eligible(m: MotherWorker) -> Bool:
-    """Enacted L. 207/2024 art. 1 c. 219 partial IVS exemption from 2027 (repealed by A.C. 3174-bis Art. 57 c. 3)."""
-    qualifies_kids = (m.children_count == 2 and m.youngest_child_age_years <= 10) or (m.children_count >= 3 and m.youngest_child_age_years <= 18)
+def l207_2024_c219_partial_exemption(m: MotherWorker) -> Bool:
+    """L. 207/2024 art. 1 c. 219: from 2027, partial exemption of the worker's IVS contributions
+    for mothers of two children (until the youngest is 10) or of three or more (until 18), if not
+    domestic workers, not forfettari and earning <= €40,000. Nobody else gets it.
+    """
     @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
-    rule "l207_2024.1.219.eligible" if m.year >= 2027 and qualifies_kids and not m.is_domestic_worker and not m.is_forfettario and m.annual_work_income <= €40_000:
-        "e' riconosciuto, a decorrere dall'anno 2027, nel limite di spesa di 300 milioni di euro annui, un parziale esonero contributivo della quota dei contributi previdenziali [...] che non hanno optato per il regime forfetario [...] non sia superiore all'importo di 40.000 euro su base annua"
+    rule "l207_2024.1.219.two_children" if m.year >= 2027 and m.children_count == 2 and m.youngest_child_age_years <= 10 and not m.is_domestic_worker and not m.is_forfettario and m.annual_work_income <= €40_000:
+        "e' riconosciuto, a decorrere dall'anno 2027, nel limite di spesa di 300 milioni di euro annui, un parziale esonero contributivo della quota dei contributi previdenziali [...] Le lavoratrici di cui al primo periodo devono essere madri di due o piu' figli e l'esonero contributivo spetta fino al mese del compimento del decimo anno di eta' del figlio piu' piccolo [...] non sia superiore all'importo di 40.000 euro su base annua"
         return True
-    rule "l207_2024.1.219.ineligible" else:
-        "a esclusione dei rapporti di lavoro domestico [...] che non hanno optato per il regime forfetario"
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "l207_2024.1.219.three_children" if m.year >= 2027 and m.children_count >= 3 and m.youngest_child_age_years <= 18 and not m.is_domestic_worker and not m.is_forfettario and m.annual_work_income <= €40_000:
+        "per le madri di tre o piu' figli, l'esonero contributivo spetta fino al mese del compimento del diciottesimo anno di eta' del figlio piu' piccolo"
+        return True
+    rule "l207_2024.1.219.none" else:
         return False
 
 
 def violence_survivor_hiring_exemption_cap(year: Int, reddito_liberta_beneficiary: Bool) -> Money:
-    """Employer 100% INPS exemption cap (€8,000/yr) for hiring women victims of violence (L. 213/2023 art. 1 c. 191)."""
+    """Employer 100% INPS exemption cap (€8,000/yr) for hiring women victims of violence
+    (L. 213/2023 art. 1 c. 191). C. 191 covers hires in 2024-2026 only; other cases get €0.
+    """
     assume year >= 2023
     rule "l213_2023.1.191.active" if 2024 <= year <= 2026 and reddito_liberta_beneficiary:
         "Ai datori di lavoro privati che, nel triennio 2024-2026, assumono donne disoccupate vittime di violenza, beneficiarie della misura di cui all'articolo 105-bis del decreto-legge 19 maggio 2020, n. 34 [...] nel limite massimo di importo di 8.000 euro annui"
         return €8_000
     rule "l213_2023.1.191.inactive" else:
-        "nel triennio 2024-2026"
         return €0
 
 
@@ -198,16 +194,18 @@ def third_sector_fund_sec2_increment(year: Int) -> Money:
         return €20_000_000
 
 
-def art76_vehicle_grant_eligible(
+def art76_vehicle_purchase_contribution(
     is_odv: Bool,
     is_ets_runts: Bool,
     is_ambulance_or_health_vehicle: Bool,
     is_disability_adapted_vehicle: Bool,
 ) -> Bool:
-    """Vehicle purchase grant eligibility under enacted D.Lgs. 117/2017 art. 76 c. 1 (before Art. 63 c. 3-bis)."""
+    """D.Lgs. 117/2017 art. 76 c. 1: contributions to volunteer organizations (ODV) for buying
+    ambulances and health vehicles. Art. 76 gives no vehicle contribution to anyone else.
+    `is_ets_runts` and `is_disability_adapted_vehicle` are read only by A.C. 3174-bis art. 63, c. 1, lett. a).
+    """
     rule "dlgs117_2017.76.1.odv_health" if is_odv and is_ambulance_or_health_vehicle:
-        "erogazione di contributi per l'acquisto, da parte delle medesime [organizzazioni di volontariato], di autoambulanze, autoveicoli per attivita' sanitarie e di beni strumentali"
+        "sono destinate a sostenere l'attivita' di interesse generale delle organizzazioni di volontariato attraverso l'erogazione di contributi per l'acquisto, da parte delle medesime, di autoambulanze, autoveicoli per attivita' sanitarie e di beni strumentali"
         return True
-    rule "dlgs117_2017.76.no_disability_grant" else:
-        "autoambulanze, autoveicoli per attivita' sanitarie e di beni strumentali"
+    rule "dlgs117_2017.76.none" else:
         return False

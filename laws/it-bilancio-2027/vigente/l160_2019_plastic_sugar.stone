@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.l160_2019.plastic_sugar` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Local copy of `std.law.it.l160_2019.plastic_sugar` as in force on 2026-12-16: the functions that
+A.C. 3174-bis amends. The bill's `@amends(...)` rules change these copies, so `std/` keeps the
+enacted law. Types, constants and the other functions come from `std.law.it.*`.
 """
 
 from std.law.it.l160_2019.plastic_sugar import (
@@ -15,7 +14,7 @@ from std.law.it.l160_2019.plastic_sugar import (
 
 def plastic_tax_effective_date() -> Date:
     """L. 160/2019, art. 1, c. 652 (as amended by L. 199/2025 art. 1 c. 125 lett. a)):
-    enacted effective date of the MACSI plastic tax (deferred to 1 Jul 2027 by A.C. 3174-bis Art. 40).
+    effective date of the MACSI plastic tax.
     """
     @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 160/2019, art. 1, c. 652":
@@ -48,7 +47,7 @@ def plastic_tax_due(
 
 def sugar_tax_effective_date() -> Date:
     """L. 160/2019, art. 1, c. 676 (as amended by L. 199/2025 art. 1 c. 125 lett. b)):
-    enacted effective date of the sugar tax (deferred to 1 Jul 2027 by A.C. 3174-bis Art. 40).
+    effective date of the sugar tax.
     """
     @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 160/2019, art. 1, c. 676":

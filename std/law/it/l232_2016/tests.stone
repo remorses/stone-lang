@@ -1,0 +1,110 @@
+from std.law.it.l232_2016.ape_sociale import (
+    ApeApplicant,
+    ApeCategory,
+    ape_annual_amount,
+    ape_application_considered,
+    ape_monthly_amount,
+    ape_mother_contribution_reduction,
+    ape_required_contribution_years,
+)
+
+
+test ape_monthly_capped_at_1500(a: ApeApplicant):
+    m = ape_monthly_amount(a)
+    assert €0 <= m <= €1_500
+
+
+test ape_annual_is_twelve_months(a: ApeApplicant):
+    assert ape_annual_amount(a) == 12 * ape_monthly_amount(a)
+
+
+test ape_mother_reduction_never_exceeds_two_years(is_woman: Bool, kids: Int):
+    assume kids >= 0
+    r = ape_mother_contribution_reduction(is_woman, kids)
+    assert 0 <= r <= 2
+
+
+test ape_2027_claim_gets_nothing(a: ApeApplicant):
+    assume a.claim_date >= date(2027, 1, 1)
+    assert ape_monthly_amount(a) == €0
+
+
+test "ape 2026 eligible caregiver at 63y 5m capped at 1500":
+    a = ApeApplicant(
+        claim_date=date(2026, 6, 15),
+        age_years=63,
+        age_months=5,
+        contribution_years=30,
+        category=ApeCategory.CAREGIVER,
+        is_woman=False,
+        children_count=0,
+        is_construction_or_ceramist=False,
+        ceased_work=True,
+        has_direct_pension=False,
+        receives_unemployment_benefit=False,
+        employment_income=€0,
+        regular_self_employment_income=€0,
+        occasional_self_employment_income=€5_000,
+        accrued_monthly_pension=€1_850,
+    )
+    assert ape_monthly_amount(a) == €1_500
+    assert ape_annual_amount(a) == €18_000
+
+
+test "ape 2026 fails at 63y 4m and fails above 5000 occasional income":
+    too_young = ApeApplicant(
+        claim_date=date(2026, 6, 15),
+        age_years=63,
+        age_months=4,
+        contribution_years=35,
+        category=ApeCategory.DISOCCUPATO,
+        is_woman=False,
+        children_count=0,
+        is_construction_or_ceramist=False,
+        ceased_work=True,
+        has_direct_pension=False,
+        receives_unemployment_benefit=False,
+        employment_income=€0,
+        regular_self_employment_income=€0,
+        occasional_self_employment_income=€0,
+        accrued_monthly_pension=€1_200,
+    )
+    assert ape_monthly_amount(too_young) == €0
+
+    over_income = replace(too_young, age_months=5, occasional_self_employment_income=€5_001)
+    assert ape_monthly_amount(over_income) == €0
+    assert "l199_2025.1.163.strict" in cites(ape_monthly_amount(over_income))
+
+
+test "ape mother contribution discount and gravoso thresholds":
+    mother_3kids = ApeApplicant(
+        claim_date=date(2026, 3, 1),
+        age_years=63,
+        age_months=5,
+        contribution_years=28,
+        category=ApeCategory.INVALIDO_74,
+        is_woman=True,
+        children_count=3,
+        is_construction_or_ceramist=False,
+        ceased_work=True,
+        has_direct_pension=False,
+        receives_unemployment_benefit=False,
+        employment_income=€0,
+        regular_self_employment_income=€0,
+        occasional_self_employment_income=€0,
+        accrued_monthly_pension=€1_100,
+    )
+    assert ape_required_contribution_years(mother_3kids) == 28
+    assert ape_monthly_amount(mother_3kids) == €1_100
+
+    gravoso_builder = replace(mother_3kids, category=ApeCategory.GRAVOSO, is_woman=False, children_count=0, is_construction_or_ceramist=True, contribution_years=32)
+    assert ape_required_contribution_years(gravoso_builder) == 32
+    assert ape_monthly_amount(gravoso_builder) == €1_100
+
+
+test "ape application windows under L. 205/2017 c. 165":
+    assert ape_application_considered(3, 31, False)
+    assert ape_application_considered(7, 15, False)
+    assert not ape_application_considered(7, 16, False)
+    assert ape_application_considered(11, 30, True)
+    assert not ape_application_considered(12, 1, True)

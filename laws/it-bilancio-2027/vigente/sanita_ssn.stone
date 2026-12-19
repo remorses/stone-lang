@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.sanita.ssn` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Local copy of `std.law.it.sanita.ssn` as in force on 2026-12-16: the functions that
+A.C. 3174-bis amends. The bill's `@amends(...)` rules change these copies, so `std/` keeps the
+enacted law. Types, constants and the other functions come from `std.law.it.*`.
 """
 
 from std.law.it.sanita.ssn import (
@@ -21,14 +20,15 @@ def residential_addiction_quota(year: Int) -> Money:
 
 
 def anti_drug_fund_l213_2023(year: Int) -> Money:
-    """L. 213/2023 art. 1 c. 186: Fondo nazionale di intervento per la lotta alla droga."""
+    """L. 213/2023 art. 1 c. 186: Fondo nazionale di intervento per la lotta alla droga.
+    C. 186 endows the fund for 2024-2026 only, so later years return €0.
+    """
     assume year >= 2024
     rule "L. 213/2023, art. 1, c. 186 (2024-2026)" if year <= 2026:
         "e' istituito [...] il Fondo nazionale di intervento per la lotta alla droga con una dotazione di 5 milioni di euro per ciascuno degli anni 2024, 2025 e 2026"
         return €5_000_000
     @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 213/2023, art. 1, c. 186 (post-2026)" else:
-        "dotazione esaurita oltre il triennio 2024-2026 in assenza di rifinanziamento"
         return €0
 
 

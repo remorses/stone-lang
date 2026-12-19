@@ -1,0 +1,86 @@
+from std.law.it.l207_2024.lavoro_famiglia import (
+    MotherWorker,
+    art76_vehicle_purchase_contribution,
+    bonus_donne_max_months,
+    bonus_donne_monthly_cap,
+    bonus_giovani_monthly_cap,
+    bonus_madri_monthly_amount,
+    bonus_trasformazione_monthly_cap,
+    bonus_zes_over35_monthly_cap,
+    l207_2024_c219_partial_exemption,
+    third_sector_fund_sec2_increment,
+    violence_survivor_hiring_exemption_cap,
+)
+
+
+test bonus_donne_zes_always_ge_standard(
+    d: Date,
+    unemp: Int,
+    cat_ag: Bool,
+    cat_bg: Bool,
+    excl: Bool,
+):
+    assume unemp >= 0
+    assert bonus_donne_monthly_cap(d, True, unemp, cat_ag, cat_bg, excl) >= bonus_donne_monthly_cap(d, False, unemp, cat_ag, cat_bg, excl)
+
+
+test bonus_giovani_and_zes_over35_age_partition(
+    d: Date,
+    age: Int,
+    unemp: Int,
+):
+    assume age >= 0 and unemp >= 24
+    # A worker cannot simultaneously satisfy age < 35 (art. 2) and age >= 35 (art. 3)
+    g = bonus_giovani_monthly_cap(d, age, unemp, False, True, False)
+    z = bonus_zes_over35_monthly_cap(d, 5, age, unemp, True, False)
+    assert g == €0 or z == €0
+
+
+test "D.L. 62/2026 permanent hiring caps and 2026 expiry":
+    assert bonus_donne_monthly_cap(date(2026, 6, 1), False, 24, False, False, False) == €650
+    assert bonus_donne_monthly_cap(date(2026, 6, 1), True, 12, True, True, False) == €800
+    assert bonus_donne_monthly_cap(date(2027, 1, 1), True, 24, True, True, False) == €0
+    assert bonus_donne_max_months(24, False, False) == 24
+    assert bonus_donne_max_months(6, True, False) == 12
+    assert bonus_donne_max_months(12, True, True) == 24
+    assert bonus_donne_monthly_cap(date(2026, 6, 1), False, 24, False, False, True) == €0
+    assert "dl62_2026.1.5.domestic_apprentice" in cites(bonus_donne_monthly_cap(date(2026, 6, 1), False, 24, False, False, True))
+
+    assert bonus_giovani_monthly_cap(date(2026, 5, 1), 34, 24, False, False, False) == €500
+    assert bonus_giovani_monthly_cap(date(2026, 5, 1), 34, 24, False, True, False) == €650
+    assert bonus_giovani_monthly_cap(date(2026, 5, 1), 35, 24, False, True, False) == €0
+
+    assert bonus_zes_over35_monthly_cap(date(2026, 5, 1), 10, 35, 24, True, False) == €650
+    assert bonus_zes_over35_monthly_cap(date(2026, 5, 1), 11, 35, 24, True, False) == €0
+
+    assert bonus_trasformazione_monthly_cap(date(2026, 9, 1), date(2026, 3, 1), 6, 30, False, True, False) == €500
+    assert bonus_trasformazione_monthly_cap(date(2027, 2, 1), date(2026, 6, 1), 8, 30, False, True, False) == €0
+
+
+test "bonus lavoratrici madri 2025, 2026 and 2027":
+    m25 = MotherWorker(
+        year=2025,
+        children_count=2,
+        youngest_child_age_years=8,
+        annual_work_income=€35_000,
+        is_domestic_worker=False,
+        is_permanent_employee=True,
+        is_forfettario=False,
+    )
+    assert bonus_madri_monthly_amount(m25) == €40
+    assert bonus_madri_monthly_amount(replace(m25, year=2026)) == €60
+    assert bonus_madri_monthly_amount(replace(m25, year=2026, annual_work_income=€40_001)) == €0
+    assert bonus_madri_monthly_amount(replace(m25, year=2026, children_count=3, is_permanent_employee=True)) == €0
+    assert bonus_madri_monthly_amount(replace(m25, year=2026, children_count=3, is_permanent_employee=False)) == €60
+    assert bonus_madri_monthly_amount(replace(m25, year=2027)) == €0
+    assert l207_2024_c219_partial_exemption(replace(m25, year=2027))
+    assert not l207_2024_c219_partial_exemption(replace(m25, year=2027, is_forfettario=True))
+
+
+test "violence survivors relief and Third Sector":
+    assert violence_survivor_hiring_exemption_cap(2026, True) == €8_000
+    assert violence_survivor_hiring_exemption_cap(2027, True) == €0
+    assert third_sector_fund_sec2_increment(2025) == €30_000_000
+    assert third_sector_fund_sec2_increment(2026) == €20_000_000
+    assert art76_vehicle_purchase_contribution(True, True)
+    assert not art76_vehicle_purchase_contribution(False, False)

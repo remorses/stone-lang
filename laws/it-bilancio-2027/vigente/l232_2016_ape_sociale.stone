@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.l232_2016.ape_sociale` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Local copy of `std.law.it.l232_2016.ape_sociale` as in force on 2026-12-16: the functions that
+A.C. 3174-bis amends. The bill's `@amends(...)` rules change these copies, so `std/` keeps the
+enacted law. Types, constants and the other functions come from `std.law.it.*`.
 """
 
 from std.law.it.l232_2016.ape_sociale import (
@@ -27,43 +26,27 @@ def ape_min_age_months(claim_date: Date) -> Int:
         return 761
 
 
-def ape_income_compatible(a: ApeApplicant) -> Bool:
-    """Work-income compatibility under L. 232/2016 c. 183 (pre-2024) and L. 199/2025 c. 163 (2024-2026)."""
-    rule "l232_2016.1.183.pre2024" if a.claim_date <= date(2023, 12, 31):
-        "L'indennita' e' compatibile con la percezione dei redditi da lavoro dipendente o parasubordinato nel limite di 8.000 euro annui e dei redditi derivanti da attivita' di lavoro autonomo nel limite di 4.800 euro annui"
-        return a.employment_income <= €8_000 and (a.regular_self_employment_income + a.occasional_self_employment_income) <= €4_800
-    rule "l199_2025.1.163.strict" if a.claim_date > date(2023, 12, 31):
-        "Il beneficio di cui al comma 162 non e' cumulabile con i redditi di lavoro dipendente o autonomo, a eccezione di quelli derivanti da lavoro autonomo occasionale nel limite di 5.000 euro lordi annui"
-        return a.employment_income == €0 and a.regular_self_employment_income == €0 and a.occasional_self_employment_income <= €5_000
-
-
-def ape_eligible(a: ApeApplicant) -> Bool:
-    """Full eligibility for APE sociale under L. 232/2016 art. 1 cc. 179-183 and L. 199/2025 cc. 162-163."""
-    total_age_months = a.age_years * 12 + a.age_months
-    meets_reqs = (
-        date(2017, 5, 1) <= a.claim_date <= ape_expiry_date()
-        and total_age_months >= ape_min_age_months(a.claim_date)
-        and a.contribution_years >= ape_required_contribution_years(a)
-        and a.ceased_work
-        and not a.has_direct_pension
-        and not a.receives_unemployment_benefit
-        and ape_income_compatible(a)
-    )
-    rule "l232_2016.1.179_182.eligible" if meets_reqs:
-        "e' riconosciuta, alle condizioni di cui ai commi 185 e 186 del presente articolo, un'indennita' [...] La concessione dell'indennita' di cui al comma 179 e' subordinata alla cessazione dell'attivita' lavorativa e non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto"
-        return True
-    rule "l232_2016.1.179_182.ineligible" else:
-        "non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto [...] non e' compatibile con i trattamenti di sostegno al reddito connessi allo stato di disoccupazione involontaria"
-        return False
-
-
 def ape_monthly_amount(a: ApeApplicant) -> Money:
-    """Monthly APE sociale allowance (gross, 12 installments/year, capped at €1,500, non-revalued)."""
-    rule "l232_2016.1.181.payable" if ape_eligible(a):
-        "L'indennita' di cui al comma 179 e' erogata mensilmente su dodici mensilita' nell'anno ed e' pari all'importo della rata mensile della pensione calcolata al momento dell'accesso alla prestazione. L'importo dell'indennita' non puo' in ogni caso superare l'importo massimo mensile di 1.500 euro e non e' soggetto a rivalutazione"
+    """L. 232/2016 art. 1 cc. 179-183 and L. 199/2025 cc. 162-163: monthly APE sociale, paid 12
+    times a year, equal to the accrued pension and capped at €1,500. Each rule that returns €0 is
+    one condition the applicant fails; a claim outside the period of application also gets €0.
+    """
+    rule "l232_2016.1.179-181" if date(2017, 5, 1) <= a.claim_date <= ape_expiry_date() and a.age_years * 12 + a.age_months >= ape_min_age_months(a.claim_date) and a.contribution_years >= ape_required_contribution_years(a):
+        "e' riconosciuta, alle condizioni di cui ai commi 185 e 186 del presente articolo, un'indennita' [...] L'indennita' di cui al comma 179 e' erogata mensilmente su dodici mensilita' nell'anno ed e' pari all'importo della rata mensile della pensione calcolata al momento dell'accesso alla prestazione. L'importo dell'indennita' non puo' in ogni caso superare l'importo massimo mensile di 1.500 euro e non e' soggetto a rivalutazione."
         return min(a.accrued_monthly_pension, €1_500)
-    rule "l232_2016.1.181.zero" else:
-        "non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto"
+    rule "l232_2016.1.180" if not a.ceased_work or a.has_direct_pension, beats "l232_2016.1.179-181":
+        "La concessione dell'indennita' di cui al comma 179 e' subordinata alla cessazione dell'attivita' lavorativa e non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto."
+        return €0
+    rule "l232_2016.1.182" if a.receives_unemployment_benefit, beats "l232_2016.1.179-181":
+        "L'indennita' di cui al comma 179 del presente articolo non e' compatibile con i trattamenti di sostegno al reddito connessi allo stato di disoccupazione involontaria"
+        return €0
+    rule "l232_2016.1.183.pre2024" if a.claim_date <= date(2023, 12, 31) and (a.employment_income > €8_000 or a.regular_self_employment_income + a.occasional_self_employment_income > €4_800), beats "l232_2016.1.179-181":
+        "L'indennita' e' compatibile con la percezione dei redditi da lavoro dipendente o parasubordinato nel limite di 8.000 euro annui e dei redditi derivanti da attivita' di lavoro autonomo nel limite di 4.800 euro annui."
+        return €0
+    rule "l199_2025.1.163.strict" if a.claim_date > date(2023, 12, 31) and (a.employment_income > €0 or a.regular_self_employment_income > €0 or a.occasional_self_employment_income > €5_000), beats "l232_2016.1.179-181":
+        "Il beneficio di cui al comma 162 non e' cumulabile con i redditi di lavoro dipendente o autonomo, a eccezione di quelli derivanti da lavoro autonomo occasionale nel limite di 5.000 euro lordi annui"
+        return €0
+    rule "l232_2016.1.179.none" else:
         return €0
 
 

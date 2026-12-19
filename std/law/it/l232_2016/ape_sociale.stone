@@ -1,5 +1,5 @@
 """L. 11 dicembre 2016, n. 232, art. 1, commi 179-186 (APE sociale), as in force on 2026-12-16
-after L. 30 dicembre 2025, n. 199, art. 1, commi 162-163 (before A.C. 3174-bis Art. 51).
+after L. 30 dicembre 2025, n. 199, art. 1, commi 162-163.
 
 Official Normattiva sources (vigente al 2026-12-16):
 - L. 11 dicembre 2016, n. 232, art. 1, cc. 179-186:
@@ -14,9 +14,7 @@ Official Normattiva sources (vigente al 2026-12-16):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199!vig=2026-12-16~art1
 
 Legal reading notes:
-- Enacted expiry is 31 December 2026 (L. 199/2025 c. 162). Functions accept any date/year without
-  restricting `assume year <= 2026` so downstream amendments (e.g., 2027 extensions) can override
-  `ape_expiry_date`, `ape_min_age_months`, and `ape_income_compatible`.
+- APE sociale expires on 31 December 2026 (L. 199/2025 c. 162); later claims get nothing.
 - Since 2024 (L. 213/2023 c. 137, L. 207/2024 c. 176, L. 199/2025 c. 163), new APE sociale recipients
   cannot cumulate the benefit with dependent or regular self-employment income, only with occasional
   self-employment income up to €5,000 gross/year — creating an all-or-nothing cliff above €5,000.
@@ -93,13 +91,14 @@ def ape_min_age_months(claim_date: Date) -> Int:
 
 
 def ape_mother_contribution_reduction(is_woman: Bool, children_count: Int) -> Int:
-    """Contribution reduction for mothers under L. 232/2016 art. 1 c. 179-bis (1 year per child, max 2)."""
+    """Contribution reduction for mothers under L. 232/2016 art. 1 c. 179-bis (1 year per child,
+    max 2). C. 179-bis reduces nothing for men.
+    """
     assume children_count >= 0
     rule "l232_2016.1.179bis.woman" if is_woman:
         "i requisiti contributivi richiesti alle lettere da a) a d) del medesimo comma sono ridotti, per le donne, di dodici mesi per ogni figlio, nel limite massimo di due anni"
         return min(children_count, 2)
-    rule "l232_2016.1.179bis.none" if not is_woman:
-        "i requisiti contributivi richiesti alle lettere da a) a d) del medesimo comma sono ridotti, per le donne, di dodici mesi per ogni figlio"
+    rule "l232_2016.1.179bis.none" else:
         return 0
 
 
@@ -117,43 +116,27 @@ def ape_required_contribution_years(a: ApeApplicant) -> Int:
         return 32 - reduction
 
 
-def ape_income_compatible(a: ApeApplicant) -> Bool:
-    """Work-income compatibility under L. 232/2016 c. 183 (pre-2024) and L. 199/2025 c. 163 (2024-2026)."""
-    rule "l232_2016.1.183.pre2024" if a.claim_date <= date(2023, 12, 31):
-        "L'indennita' e' compatibile con la percezione dei redditi da lavoro dipendente o parasubordinato nel limite di 8.000 euro annui e dei redditi derivanti da attivita' di lavoro autonomo nel limite di 4.800 euro annui"
-        return a.employment_income <= €8_000 and (a.regular_self_employment_income + a.occasional_self_employment_income) <= €4_800
-    rule "l199_2025.1.163.strict" if a.claim_date > date(2023, 12, 31):
-        "Il beneficio di cui al comma 162 non e' cumulabile con i redditi di lavoro dipendente o autonomo, a eccezione di quelli derivanti da lavoro autonomo occasionale nel limite di 5.000 euro lordi annui"
-        return a.employment_income == €0 and a.regular_self_employment_income == €0 and a.occasional_self_employment_income <= €5_000
-
-
-def ape_eligible(a: ApeApplicant) -> Bool:
-    """Full eligibility for APE sociale under L. 232/2016 art. 1 cc. 179-183 and L. 199/2025 cc. 162-163."""
-    total_age_months = a.age_years * 12 + a.age_months
-    meets_reqs = (
-        date(2017, 5, 1) <= a.claim_date <= ape_expiry_date()
-        and total_age_months >= ape_min_age_months(a.claim_date)
-        and a.contribution_years >= ape_required_contribution_years(a)
-        and a.ceased_work
-        and not a.has_direct_pension
-        and not a.receives_unemployment_benefit
-        and ape_income_compatible(a)
-    )
-    rule "l232_2016.1.179_182.eligible" if meets_reqs:
-        "e' riconosciuta, alle condizioni di cui ai commi 185 e 186 del presente articolo, un'indennita' [...] La concessione dell'indennita' di cui al comma 179 e' subordinata alla cessazione dell'attivita' lavorativa e non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto"
-        return True
-    rule "l232_2016.1.179_182.ineligible" else:
-        "non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto [...] non e' compatibile con i trattamenti di sostegno al reddito connessi allo stato di disoccupazione involontaria"
-        return False
-
-
 def ape_monthly_amount(a: ApeApplicant) -> Money:
-    """Monthly APE sociale allowance (gross, 12 installments/year, capped at €1,500, non-revalued)."""
-    rule "l232_2016.1.181.payable" if ape_eligible(a):
-        "L'indennita' di cui al comma 179 e' erogata mensilmente su dodici mensilita' nell'anno ed e' pari all'importo della rata mensile della pensione calcolata al momento dell'accesso alla prestazione. L'importo dell'indennita' non puo' in ogni caso superare l'importo massimo mensile di 1.500 euro e non e' soggetto a rivalutazione"
+    """L. 232/2016 art. 1 cc. 179-183 and L. 199/2025 cc. 162-163: monthly APE sociale, paid 12
+    times a year, equal to the accrued pension and capped at €1,500. Each rule that returns €0 is
+    one condition the applicant fails; a claim outside the period of application also gets €0.
+    """
+    rule "l232_2016.1.179-181" if date(2017, 5, 1) <= a.claim_date <= ape_expiry_date() and a.age_years * 12 + a.age_months >= ape_min_age_months(a.claim_date) and a.contribution_years >= ape_required_contribution_years(a):
+        "e' riconosciuta, alle condizioni di cui ai commi 185 e 186 del presente articolo, un'indennita' [...] L'indennita' di cui al comma 179 e' erogata mensilmente su dodici mensilita' nell'anno ed e' pari all'importo della rata mensile della pensione calcolata al momento dell'accesso alla prestazione. L'importo dell'indennita' non puo' in ogni caso superare l'importo massimo mensile di 1.500 euro e non e' soggetto a rivalutazione."
         return min(a.accrued_monthly_pension, €1_500)
-    rule "l232_2016.1.181.zero" else:
-        "non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto"
+    rule "l232_2016.1.180" if not a.ceased_work or a.has_direct_pension, beats "l232_2016.1.179-181":
+        "La concessione dell'indennita' di cui al comma 179 e' subordinata alla cessazione dell'attivita' lavorativa e non spetta a coloro che sono gia' titolari di un trattamento pensionistico diretto."
+        return €0
+    rule "l232_2016.1.182" if a.receives_unemployment_benefit, beats "l232_2016.1.179-181":
+        "L'indennita' di cui al comma 179 del presente articolo non e' compatibile con i trattamenti di sostegno al reddito connessi allo stato di disoccupazione involontaria"
+        return €0
+    rule "l232_2016.1.183.pre2024" if a.claim_date <= date(2023, 12, 31) and (a.employment_income > €8_000 or a.regular_self_employment_income + a.occasional_self_employment_income > €4_800), beats "l232_2016.1.179-181":
+        "L'indennita' e' compatibile con la percezione dei redditi da lavoro dipendente o parasubordinato nel limite di 8.000 euro annui e dei redditi derivanti da attivita' di lavoro autonomo nel limite di 4.800 euro annui."
+        return €0
+    rule "l199_2025.1.163.strict" if a.claim_date > date(2023, 12, 31) and (a.employment_income > €0 or a.regular_self_employment_income > €0 or a.occasional_self_employment_income > €5_000), beats "l232_2016.1.179-181":
+        "Il beneficio di cui al comma 162 non e' cumulabile con i redditi di lavoro dipendente o autonomo, a eccezione di quelli derivanti da lavoro autonomo occasionale nel limite di 5.000 euro lordi annui"
+        return €0
+    rule "l232_2016.1.179.none" else:
         return €0
 
 
@@ -162,141 +145,22 @@ def ape_annual_amount(a: ApeApplicant) -> Money:
     return 12 * ape_monthly_amount(a)
 
 
-def ape_application_window_accepted(
+def ape_application_considered(
     application_month: Int,
     application_day: Int,
     residual_funds_available: Bool,
 ) -> Bool:
-    """Annual recognition-application windows under L. 205/2017 art. 1 c. 165 (31 Mar, 15 Jul, 30 Nov)."""
+    """Whether INPS considers a recognition application filed on this day of the year
+    (L. 205/2017 art. 1 c. 165: 31 March or 15 July; up to 30 November only if funds remain).
+    An application after 30 November is not considered for that year.
+    """
     assume 1 <= application_month <= 12
     assume 1 <= application_day <= 31
-    in_first_or_second_window = application_month < 7 or (application_month == 7 and application_day <= 15)
-    in_late_window = not in_first_or_second_window and (application_month < 11 or (application_month == 11 and application_day <= 30))
-    rule "l205_2017.1.165.ordinary" if in_first_or_second_window:
+    rule "l205_2017.1.165.ordinary" if application_month < 7 or (application_month == 7 and application_day <= 15):
         "presentano domanda per il loro riconoscimento entro il 31 marzo [...] ovvero, in deroga a quanto previsto dal citato regolamento di cui al decreto del Presidente del Consiglio dei ministri n. 88 del 2017, entro il 15 luglio"
         return True
-    rule "l205_2017.1.165.late" if in_late_window:
+    rule "l205_2017.1.165.late" if (application_month == 7 and application_day > 15) or 8 <= application_month <= 10 or (application_month == 11 and application_day <= 30):
         "Resta fermo che le domande presentate oltre il 15 luglio [...] e, comunque, non oltre il 30 novembre [...] sono prese in considerazione esclusivamente se all'esito del monitoraggio [...] residuano le necessarie risorse finanziarie"
         return residual_funds_available
     rule "l205_2017.1.165.closed" else:
-        "non oltre il 30 novembre"
         return False
-
-
-test ape_monthly_capped_at_1500(a: ApeApplicant):
-    m = ape_monthly_amount(a)
-    assert €0 <= m <= €1_500
-
-
-test ape_annual_is_twelve_months(a: ApeApplicant):
-    assert ape_annual_amount(a) == 12 * ape_monthly_amount(a)
-
-
-test ape_mother_reduction_never_exceeds_two_years(is_woman: Bool, kids: Int):
-    assume kids >= 0
-    r = ape_mother_contribution_reduction(is_woman, kids)
-    assert 0 <= r <= 2
-
-
-test ape_2027_claim_is_ineligible_before_extension(a: ApeApplicant):
-    assume a.claim_date >= date(2027, 1, 1)
-    assert not ape_eligible(a)
-    assert ape_monthly_amount(a) == €0
-
-
-@expect("check-failed", "Under L. 199/2025 art. 1 c. 163, occasional self-employment income above €5,000 gross/year causes complete incompatibility with APE sociale, creating an all-or-nothing cliff of up to €18,000/year for a €1 income increase.")
-test occasional_income_cliff_check(a: ApeApplicant, b: ApeApplicant):
-    assume a.claim_date == date(2026, 6, 1) and b.claim_date == a.claim_date
-    assume a.age_years == b.age_years and a.age_months == b.age_months
-    assume a.contribution_years == b.contribution_years and a.category == b.category
-    assume a.is_woman == b.is_woman and a.children_count == b.children_count
-    assume a.is_construction_or_ceramist == b.is_construction_or_ceramist
-    assume a.ceased_work == b.ceased_work and a.has_direct_pension == b.has_direct_pension
-    assume a.receives_unemployment_benefit == b.receives_unemployment_benefit
-    assume a.employment_income == €0 and b.employment_income == €0
-    assume a.regular_self_employment_income == €0 and b.regular_self_employment_income == €0
-    assume a.accrued_monthly_pension == b.accrued_monthly_pension
-    assume a.occasional_self_employment_income <= b.occasional_self_employment_income <= a.occasional_self_employment_income + €1
-    assert ape_annual_amount(a) - ape_annual_amount(b) <= €1
-
-
-test "ape 2026 eligible caregiver at 63y 5m capped at 1500":
-    a = ApeApplicant(
-        claim_date=date(2026, 6, 15),
-        age_years=63,
-        age_months=5,
-        contribution_years=30,
-        category=ApeCategory.CAREGIVER,
-        is_woman=False,
-        children_count=0,
-        is_construction_or_ceramist=False,
-        ceased_work=True,
-        has_direct_pension=False,
-        receives_unemployment_benefit=False,
-        employment_income=€0,
-        regular_self_employment_income=€0,
-        occasional_self_employment_income=€5_000,
-        accrued_monthly_pension=€1_850,
-    )
-    assert ape_eligible(a)
-    assert ape_monthly_amount(a) == €1_500
-    assert ape_annual_amount(a) == €18_000
-
-
-test "ape 2026 fails at 63y 4m and fails above 5000 occasional income":
-    too_young = ApeApplicant(
-        claim_date=date(2026, 6, 15),
-        age_years=63,
-        age_months=4,
-        contribution_years=35,
-        category=ApeCategory.DISOCCUPATO,
-        is_woman=False,
-        children_count=0,
-        is_construction_or_ceramist=False,
-        ceased_work=True,
-        has_direct_pension=False,
-        receives_unemployment_benefit=False,
-        employment_income=€0,
-        regular_self_employment_income=€0,
-        occasional_self_employment_income=€0,
-        accrued_monthly_pension=€1_200,
-    )
-    assert not ape_eligible(too_young)
-    assert ape_monthly_amount(too_young) == €0
-
-    over_income = replace(too_young, age_months=5, occasional_self_employment_income=€5_001)
-    assert not ape_eligible(over_income)
-
-
-test "ape mother contribution discount and gravoso thresholds":
-    mother_3kids = ApeApplicant(
-        claim_date=date(2026, 3, 1),
-        age_years=63,
-        age_months=5,
-        contribution_years=28,
-        category=ApeCategory.INVALIDO_74,
-        is_woman=True,
-        children_count=3,
-        is_construction_or_ceramist=False,
-        ceased_work=True,
-        has_direct_pension=False,
-        receives_unemployment_benefit=False,
-        employment_income=€0,
-        regular_self_employment_income=€0,
-        occasional_self_employment_income=€0,
-        accrued_monthly_pension=€1_100,
-    )
-    assert ape_required_contribution_years(mother_3kids) == 28
-    assert ape_monthly_amount(mother_3kids) == €1_100
-
-    gravoso_builder = replace(mother_3kids, category=ApeCategory.GRAVOSO, is_woman=False, children_count=0, is_construction_or_ceramist=True, contribution_years=32)
-    assert ape_required_contribution_years(gravoso_builder) == 32
-    assert ape_eligible(gravoso_builder)
-
-
-test "ape application windows under L. 205/2017 c. 165":
-    assert ape_application_window_accepted(3, 31, False)
-    assert ape_application_window_accepted(7, 15, False)
-    assert not ape_application_window_accepted(7, 16, False)
-    assert ape_application_window_accepted(11, 30, True)
-    assert not ape_application_window_accepted(12, 1, True)

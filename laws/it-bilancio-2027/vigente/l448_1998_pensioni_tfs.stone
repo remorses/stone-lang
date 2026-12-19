@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.l448_1998.pensioni_tfs` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Local copy of `std.law.it.l448_1998.pensioni_tfs` as in force on 2026-12-16: the functions that
+A.C. 3174-bis amends. The bill's `@amends(...)` rules change these copies, so `std/` keeps the
+enacted law. Types, constants and the other functions come from `std.law.it.*`.
 """
 
 from std.law.it.l448_1998.pensioni_tfs import (
@@ -83,31 +82,37 @@ def tfs_first_tranche_amount(
     return min(gross_tfs, t1)
 
 
-def bonus_maroni_eligible(
+def bonus_maroni_option(
     is_employee: Bool,
     contribution_months: Int,
     is_woman: Bool,
     requirement_met_date: Date,
-) -> Bool:
-    """Eligibility for employee IVS opt-out (Bonus Maroni, L. 197/2022 art. 1 c. 286 as in force through 2026)."""
+) -> Optional[Norm]:
+    """Bonus Maroni: an employee who matured the early-retirement contribution requirement in
+    2023-2025 (L. 197/2022 art. 1 c. 286) or in 2026 (L. 199/2025 art. 1 c. 194) may give up the
+    IVS contributions on his own share and receive that share in pay. Nobody else has the option.
+    Only the D.L. 201/2011 art. 24 c. 10 requirement is modeled, not D.L. 4/2019 art. 14.1.
+    """
     assume contribution_months >= 0
-    meets_contrib = contribution_months >= early_retirement_months_required(is_woman)
-    rule "l197_2022.1.286.eligible" if is_employee and meets_contrib and date(2023, 1, 1) <= requirement_met_date <= date(2026, 12, 31):
-        "I lavoratori dipendenti che abbiano maturato i requisiti minimi previsti [...] possono rinunciare all'accredito contributivo della quota dei contributi a proprio carico"
-        return True
-    rule "l197_2022.1.286.ineligible" else:
-        "entro il 31 dicembre 2026"
-        return False
+    rule "l197_2022.1.286" if is_employee and contribution_months >= early_retirement_months_required(is_woman) and date(2023, 1, 1) <= requirement_met_date <= date(2025, 12, 31):
+        "I lavoratori dipendenti che abbiano maturato, entro il 31 dicembre 2025, i requisiti minimi previsti [...] possono rinunciare all'accredito contributivo della quota dei contributi a proprio carico relativi all'assicurazione generale obbligatoria per l'invalidita', la vecchiaia e i superstiti"
+        return may("lavoratore dipendente", "rinunciare all'accredito contributivo della quota IVS a proprio carico e riceverla in retribuzione")
+    rule "l199_2025.1.194" if is_employee and contribution_months >= early_retirement_months_required(is_woman) and date(2026, 1, 1) <= requirement_met_date <= date(2026, 12, 31):
+        "La disposizione di cui all'articolo 1, comma 286, della legge 29 dicembre 2022, n. 197, si applica anche con riferimento ai lavoratori dipendenti che abbiano maturato, entro il 31 dicembre 2026, i requisiti minimi previsti dall'articolo 24, comma 10, del decreto-legge 6 dicembre 2011, n. 201"
+        return may("lavoratore dipendente", "rinunciare all'accredito contributivo della quota IVS a proprio carico e riceverla in retribuzione")
+    rule "l197_2022.1.286.none" else:
+        return None
 
 
 def prestazione_universale_isee_cap(year: Int) -> Money:
-    """ISEE sociosanitario ceiling for Prestazione Universale (D.Lgs. 29/2024 art. 34 c. 1 & art. 35 c. 1 lett. c)."""
+    """ISEE sociosanitario ceiling for Prestazione Universale (D.Lgs. 29/2024 art. 34 c. 1 & art. 35
+    c. 1 lett. c). The measure runs only in 2025-2026, so other years return €0.
+    """
     assume year >= 2024
     rule "dlgs29_2024.35.1.c" if 2025 <= year <= 2026:
         "E' istituita, in via sperimentale, dal 1° gennaio 2025 al 31 dicembre 2026 [...] un valore dell'Indicatore della situazione economica equivalente (ISEE) per le prestazioni agevolate di natura sociosanitaria [...] non superiore a euro 6.000"
         return €6_000
     rule "dlgs29_2024.34.1.inactive" else:
-        "E' istituita, in via sperimentale, dal 1° gennaio 2025 al 31 dicembre 2026"
         return €0
 
 
@@ -118,14 +123,15 @@ def prestazione_universale_assegno_mensile(
     isee_sociosanitario: Money,
     has_accompagnamento: Bool,
 ) -> Money:
-    """Monthly 'assegno di assistenza' under D.Lgs. 29/2024 arts. 34-36 (€850/month for 2025-2026)."""
+    """Monthly 'assegno di assistenza' under D.Lgs. 29/2024 arts. 34-36 (€850/month for 2025-2026)
+    for a person meeting all four art. 35 c. 1 requirements; anyone else gets €0.
+    """
     assume year >= 2024
     assume age >= 0
     assume isee_sociosanitario >= €0
     cap = prestazione_universale_isee_cap(year)
     rule "dlgs29_2024.36.2.b" if cap > €0 and age >= 80 and gravissimo_need and isee_sociosanitario <= cap and has_accompagnamento:
-        "una quota integrativa definita «assegno di assistenza», pari ad euro 850 mensili"
+        "alla persona anziana non autosufficiente, in possesso dei seguenti requisiti: a) un'eta' anagrafica di almeno 80 anni; b) un livello di bisogno assistenziale gravissimo; c) un valore dell'ISEE [...] non superiore a euro 6.000; d) titolarita' dell'indennita' di accompagnamento [...] una quota integrativa definita «assegno di assistenza», pari ad euro 850 mensili"
         return €850
     rule "dlgs29_2024.35.1.ineligible" else:
-        "alla persona anziana non autosufficiente, in possesso dei seguenti requisiti: a) un'eta' anagrafica di almeno 80 anni; b) un livello di bisogno assistenziale gravissimo; c) un valore dell'ISEE [...] non superiore a euro 6.000; d) titolarita' dell'indennita' di accompagnamento"
         return €0

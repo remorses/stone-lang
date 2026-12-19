@@ -1,0 +1,58 @@
+from std.law.it.l160_2019.plastic_sugar import (
+    SweetenedBeverageKind,
+    plastic_tax_amount_to_collect,
+    plastic_tax_due,
+    plastic_tax_effective_date,
+    sugar_tax_amount_to_collect,
+    sugar_tax_due,
+    sugar_tax_effective_date,
+)
+
+
+test both_taxes_zero_before_effective_date(
+    d: Date,
+    kg: Number,
+    qty: Number,
+    sweetener: Number,
+    kind: SweetenedBeverageKind,
+):
+    """Both plastic tax and sugar tax are strictly €0 before their effective date (1 Jan 2027)."""
+    assume d < date(2027, 1, 1)
+    assume kg >= 0
+    assume qty >= 0
+    assume sweetener >= 0
+    assert plastic_tax_due(d, kg, False, False) == €0
+    assert sugar_tax_due(d, kind, qty, sweetener, False) == €0
+
+
+test sugar_tax_on_whole_volume_above_sweetener_threshold(d: Date, qty: Number):
+    """Above the sweetener threshold (25 g/l), the full €10/hl applies to the entire volume (not just excess sweetener)."""
+    assume d >= date(2027, 1, 1)
+    assume qty > 0
+    below = sugar_tax_due(d, SweetenedBeverageKind.FinishedProduct, qty, 25, False)
+    above = sugar_tax_due(d, SweetenedBeverageKind.FinishedProduct, qty, 26, False)
+    assert below == €0
+    assert above == qty * €10.00
+
+
+test "plastic tax (MACSI)":
+    assert plastic_tax_effective_date() == date(2027, 1, 1)
+    assert plastic_tax_due(date(2026, 12, 31), 1000, False, False) == €0
+    assert plastic_tax_due(date(2027, 1, 1), 1000, False, False) == €450
+    assert plastic_tax_due(date(2027, 3, 1), 1000, True, False) == €0
+    assert plastic_tax_due(date(2027, 3, 1), 1000, False, True) == €0
+    assert plastic_tax_amount_to_collect(€10) == €0
+    assert plastic_tax_amount_to_collect(€10.01) == €10.01
+
+
+test "sugar tax (bevande edulcorate)":
+    assert sugar_tax_effective_date() == date(2027, 1, 1)
+    assert sugar_tax_due(date(2026, 12, 31), SweetenedBeverageKind.FinishedProduct, 50, 100, False) == €0
+    # 50 hl * €10/hl = €500
+    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.FinishedProduct, 50, 26, False) == €500
+    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.FinishedProduct, 50, 25, False) == €0
+    # 200 kg concentrate * €0.25/kg = €50
+    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.DilutionConcentrate, 200, 126, False) == €50
+    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.DilutionConcentrate, 200, 125, False) == €0
+    assert sugar_tax_amount_to_collect(€30) == €0
+    assert sugar_tax_amount_to_collect(€30.01) == €30.01

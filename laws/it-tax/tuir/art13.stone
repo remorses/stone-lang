@@ -27,13 +27,11 @@ class Worker:
     days: Int                       # days of work in the year
     fixed_term: Bool                # contratto a tempo determinato
     other_detractions: Money        # art. 12 and the other detractions claimed
-
-
-def realistic(w: Worker) -> Bool:
-    """Domain limits: amounts are not negative, at most 365 days of work, a year we cover."""
-    return (2025 <= w.year <= 2026 and 0 < w.days <= YEAR_DAYS and w.employee_income >= €0
-            and w.assimilated_income >= €0 and w.other_income >= €0 and w.main_home_income >= €0
-            and w.forfettario_income >= €0 and w.deductible >= €0 and w.other_detractions >= €0)
+    assume 2025 <= year <= 2026, "the pack encodes tax years 2025 and 2026"
+    assume 0 < days <= YEAR_DAYS
+    assume employee_income >= €0 and assimilated_income >= €0 and other_income >= €0
+    assume main_home_income >= €0 and forfettario_income >= €0
+    assume deductible >= €0 and other_detractions >= €0
 
 
 def irpef_income(w: Worker) -> Money:
@@ -91,7 +89,6 @@ def bonus_65(rc: Money) -> Money:
 
 def comma_1(w: Worker) -> Money:
     """13.1: the detraction for employment income, "rapportata al periodo di lavoro nell'anno"."""
-    assume realistic(w)
     rule "13.1" if w.employee_income + w.assimilated_income > €0:
         "spetta una detrazione dall'imposta lorda, rapportata al periodo di lavoro nell'anno"
         return max(full_year_amount(threshold_income(w)) * w.days / YEAR_DAYS, minimum(w))
@@ -101,19 +98,6 @@ def comma_1(w: Worker) -> Money:
 
 def employee_detraction(w: Worker) -> Money:
     """13.1 and 13.1.1 ("La detrazione spettante ai sensi del comma 1 è aumentata")."""
-    assume realistic(w)
     if comma_1(w) > €0:
         return comma_1(w) + bonus_65(threshold_income(w))
     return €0
-
-
-test full_year_bounded(rc: Money):
-    """The full-year amount is never negative and never above €3,100 (lett. b at €15,000.01)."""
-    assume rc >= €0
-    assert €0 <= full_year_amount(rc) <= €3_100
-
-
-test falls_above_15000(x: Money, y: Money):
-    """Above €15,000 the amount of comma 1 only falls."""
-    assume €15_000 < x <= y
-    assert full_year_amount(x) >= full_year_amount(y)

@@ -1,10 +1,10 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the trattamento integrativo (`stone test`, `stone check`)."""
 
 from dl3_2020.art1 import integrative
 from tuir.art13 import Worker
 
 
-test "art1.capiente integrative":
+test "D.L. 3/2020, c. 1: €12,000 of wages gets the full €1,200":
     w = Worker(
         year=2025,
         employee_income=€12_000,
@@ -20,7 +20,7 @@ test "art1.capiente integrative":
     assert integrative(w) == €1_200
 
 
-test "art1.incapiente integrative":
+test "D.L. 3/2020, c. 1: €8,000 of wages owes no tax above the detraction, so nothing":
     w = Worker(
         year=2025,
         employee_income=€8_000,
@@ -36,7 +36,7 @@ test "art1.incapiente integrative":
     assert integrative(w) == €0
 
 
-test "art1.second-period integrative":
+test "D.L. 3/2020, c. 1, second period: €20,000 with €2,500 of other detractions":
     w = Worker(
         year=2025,
         employee_income=€20_000,
@@ -50,3 +50,7 @@ test "art1.second-period integrative":
         other_detractions=€2_500,
     )
     assert integrative(w) == €542.207
+
+
+test at_most_1200(w: Worker):
+    assert €0 <= integrative(w) <= €1_200

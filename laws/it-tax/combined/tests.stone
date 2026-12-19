@@ -1,11 +1,14 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the measures together (`stone test`, `stone check`)."""
 
-from combined.employee import outcome
+from combined.employee import detractions, irpef, take_home
 from combined.exit100k import Professional, tax
-from tuir.art13 import Worker
+from dl3_2020.art1 import integrative
+from l207_2024.art1 import exempt_sum
+from tuir.art11 import gross_tax
+from tuir.art13 import Worker, irpef_income
 
 
-test "employee.at-8500 outcome":
+test "€8,500 of wages: no IRPEF, €1,200 integrative and 7.1% exempt sum":
     w = Worker(
         year=2025,
         employee_income=€8_500,
@@ -18,16 +21,15 @@ test "employee.at-8500 outcome":
         fixed_term=False,
         other_detractions=€0,
     )
-    result = outcome(w)
-    assert result.gross_tax == €1_955
-    assert result.detractions == €1_955
-    assert result.irpef == €0
-    assert result.integrative == €1_200
-    assert result.exempt_sum == €603.5
-    assert result.take_home == €10_303.5
+    assert gross_tax(w.year, irpef_income(w)) == €1_955
+    assert detractions(w) == €1_955
+    assert irpef(w) == €0
+    assert integrative(w) == €1_200
+    assert exempt_sum(w) == €603.5
+    assert take_home(w) == €10_303.5
 
 
-test "employee.over-8500 outcome":
+test "One cent above €8,500 the exempt sum falls to 5.3%":
     w = Worker(
         year=2025,
         employee_income=€8_500.01,
@@ -40,16 +42,15 @@ test "employee.over-8500 outcome":
         fixed_term=False,
         other_detractions=€0,
     )
-    result = outcome(w)
-    assert result.gross_tax == €1_955.0023
-    assert result.detractions == €1_955
-    assert result.irpef == €0.0023
-    assert result.integrative == €1_200
-    assert result.exempt_sum == €450.50053
-    assert result.take_home == €10_150.50823
+    assert gross_tax(w.year, irpef_income(w)) == €1_955.0023
+    assert detractions(w) == €1_955
+    assert irpef(w) == €0.0023
+    assert integrative(w) == €1_200
+    assert exempt_sum(w) == €450.50053
+    assert take_home(w) == €10_150.50823
 
 
-test "employee.at-15000 outcome":
+test "€15,000 of wages keeps the trattamento integrativo":
     w = Worker(
         year=2025,
         employee_income=€15_000,
@@ -62,16 +63,15 @@ test "employee.at-15000 outcome":
         fixed_term=False,
         other_detractions=€0,
     )
-    result = outcome(w)
-    assert result.gross_tax == €3_450
-    assert result.detractions == €1_955
-    assert result.irpef == €1_495
-    assert result.integrative == €1_200
-    assert result.exempt_sum == €795
-    assert result.take_home == €15_500
+    assert gross_tax(w.year, irpef_income(w)) == €3_450
+    assert detractions(w) == €1_955
+    assert irpef(w) == €1_495
+    assert integrative(w) == €1_200
+    assert exempt_sum(w) == €795
+    assert take_home(w) == €15_500
 
 
-test "employee.over-15000 outcome":
+test "One cent above €15,000 the trattamento integrativo is lost":
     w = Worker(
         year=2025,
         employee_income=€15_000.01,
@@ -84,16 +84,15 @@ test "employee.over-15000 outcome":
         fixed_term=False,
         other_detractions=€0,
     )
-    result = outcome(w)
-    assert result.gross_tax == €3_450.0023
-    assert result.detractions == €3_099.881
-    assert result.irpef == €350.1213
-    assert result.integrative == €0
-    assert result.exempt_sum == €720.00048
-    assert result.take_home == €15_369.88918
+    assert gross_tax(w.year, irpef_income(w)) == €3_450.0023
+    assert detractions(w) == €3_099.881
+    assert irpef(w) == €350.1213
+    assert integrative(w) == €0
+    assert exempt_sum(w) == €720.00048
+    assert take_home(w) == €15_369.88918
 
 
-test "employee.at-35000 outcome":
+test "€35,000 in 2026: the €65 of art. 13 c. 1.1 still applies":
     w = Worker(
         year=2026,
         employee_income=€35_000,
@@ -106,16 +105,15 @@ test "employee.at-35000 outcome":
         fixed_term=False,
         other_detractions=€0,
     )
-    result = outcome(w)
-    assert result.gross_tax == €8_750
-    assert result.detractions == €1_992.238
-    assert result.irpef == €6_757.762
-    assert result.integrative == €0
-    assert result.exempt_sum == €0
-    assert result.take_home == €28_242.238
+    assert gross_tax(w.year, irpef_income(w)) == €8_750
+    assert detractions(w) == €1_992.238
+    assert irpef(w) == €6_757.762
+    assert integrative(w) == €0
+    assert exempt_sum(w) == €0
+    assert take_home(w) == €28_242.238
 
 
-test "employee.over-35000 outcome":
+test "One cent above €35,000 in 2026 the €65 is lost":
     w = Worker(
         year=2026,
         employee_income=€35_000.01,
@@ -128,16 +126,15 @@ test "employee.over-35000 outcome":
         fixed_term=False,
         other_detractions=€0,
     )
-    result = outcome(w)
-    assert result.gross_tax == €8_750.0033
-    assert result.detractions == €1_927.23675
-    assert result.irpef == €6_822.76655
-    assert result.integrative == €0
-    assert result.exempt_sum == €0
-    assert result.take_home == €28_177.24345
+    assert gross_tax(w.year, irpef_income(w)) == €8_750.0033
+    assert detractions(w) == €1_927.23675
+    assert irpef(w) == €6_822.76655
+    assert integrative(w) == €0
+    assert exempt_sum(w) == €0
+    assert take_home(w) == €28_177.24345
 
 
-test "exit100k.at-100k tax":
+test "C. 71: €100,000 of compensi stays in the regime":
     p = Professional(
         year=2026,
         started=2015,
@@ -151,7 +148,7 @@ test "exit100k.at-100k tax":
     assert tax(p) == €9_900
 
 
-test "exit100k.over-100k tax":
+test "C. 71: €100,001 is taxed under the ordinary rules for the whole year":
     p = Professional(
         year=2026,
         started=2015,
@@ -165,7 +162,7 @@ test "exit100k.over-100k tax":
     assert tax(p) == €23_590.43
 
 
-test "exit100k.startup tax":
+test "C. 65: a start-up at €90,000 pays 5%":
     p = Professional(
         year=2026,
         started=2023,
@@ -177,3 +174,14 @@ test "exit100k.startup tax":
         startup_conditions=True,
     )
     assert tax(p) == €2_910
+
+
+test irpef_below_income(w: Worker):
+    assert €0 <= irpef(w) <= 43% * irpef_income(w)
+
+
+test no_jump_below_100k(a: Professional, extra: Money):
+    """While the regime applies, €1 more revenue costs at most 15% of 86 cents."""
+    assume €0 < extra <= €1 and a.revenue + extra <= €100_000 and a.prior_revenue <= €85_000
+    b = replace(a, revenue=a.revenue + extra)
+    assert tax(b) - tax(a) <= 15% * 86% * extra

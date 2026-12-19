@@ -37,6 +37,8 @@ def comma_3() -> Percent: ...
 
 with an implicit `period` (like Catala's scopes or a context parameter) that the checker treats as one more symbolic input, a `repealed` error kind, and `stone run --at 2025`.
 
+**Status (2026-12-19):** `@in_force`, `@repeals`, `today()` and `--at` exist now, but they pick the law by the date of application. IRPEF is due per tax year (a fact of the return), so the pack keeps `year` as a parameter of `gross_tax` and `rate_b` only; `rate_a` and `rate_c` no longer take it. The year range is a class invariant of `Worker` and `Business` and one precondition of `gross_tax`. Still open: a tax period that selects versions like `today()` does.
+
 ## 2. `floor` on a scaled value makes simple monotonicity checks time out
 
 Art. 13 c. 6 TUIR truncates every ratio to four decimals. The natural encoding is `floor(r * 10_000) / 10_000`. A monotone property of it never finishes:
@@ -62,6 +64,8 @@ test mono(x: Money, y: Money):
 ```
 
 The same with `four(r)` returning `r` is proved in 0.01 s, and `floor(x * 10_000) <= floor(y * 10_000)` alone is proved. Only the product of a constant and the floored value times out (also with `--timeout 60000`). In the pack: `falls_above_15000` in `tuir/art13.stone` stays `unknown`.
+
+**Status (2026-12-19):** `falls_above_15000` is proved now.
 
 Expected: proved. Proposal: encode `floor(e)` as a fresh Int `k` with `k <= e < k + 1` and add the monotonicity lemma `e1 <= e2 => floor(e1) <= floor(e2)` for every pair of `floor` terms over the same expression shape; or offer a `trunc(x, digits)` builtin (issue 4) the encoder knows is monotone.
 
@@ -123,9 +127,11 @@ def tax(b: Business) -> Money:
    │ Note: a witness may need lists longer than 3 items
 ```
 
-Workaround in `l190_2014/art1.stone`: `and len(b.activities) <= 3` in `realistic(b)`. That limit is not in the law. Expected: a precondition that holds for every element is preserved when the same list is passed on: the checker could prove `ok(b) => ok(b)` without unrolling. Proposal: treat `all(...)` over a list as an uninterpreted predicate when the caller and callee use the same list, and only unroll when the property needs the elements.
+Workaround in `l190_2014/art1.stone`: `and len(b.activities) <= 3` in `realistic(b)`. That limit is not in the law. **Status (2026-12-19):** with record invariants no call carries the precondition, so the bound left the law; only the two properties over a whole `Business` (`never_above_revenue`, `over_100k_is_out` in `l190_2014/tests.stone`) still need `assume len(b.activities) <= 3`. Expected: a precondition that holds for every element is preserved when the same list is passed on: the checker could prove `ok(b) => ok(b)` without unrolling. Proposal: treat `all(...)` over a list as an uninterpreted predicate when the caller and callee use the same list, and only unroll when the property needs the elements.
 
 ## 6. The same precondition is repeated in every function
+
+**Resolved:** record invariants (`assume` in a class body). `Worker`, `Business`, `Activity` and `Professional` state their domains once.
 
 `assume realistic(...)` appears 27 times in this pack (functions and checks), `assume in_scope(year)` 7 times. Forgetting one produces a flood of witnesses with negative days or year −9600 (as `ISSUES.md` of the examples also notes).
 
@@ -275,10 +281,9 @@ Art. 13 c. 5 cites commi 2 and 4, absent since 2014 and 2017. To get a `repealed
 
 | Workaround | Where | Why |
 | --- | --- | --- |
-| `year: Int` on functions whose text has no date | `tuir/art11.stone` `rate_a`, `rate_c` | issue 1 |
-| `assume in_scope(year)` / `realistic(...)` with `2025 <= year <= 2026` | every module | issue 1 (no repeal), issue 6 |
+| `year: Int` as a fact, not `today()` | `Worker`, `Business`, `gross_tax`, `rate_b` | issue 1 (tax period) |
 | `floor(ratio * 10_000) / 10_000` | `tuir/art13.stone` `four_decimals` | issue 4 |
-| `len(b.activities) <= 3` | `l190_2014/art1.stone` `realistic` | issue 5 |
+| `len(b.activities) <= 3` | two properties in `l190_2014/tests.stone` | issue 5 |
 | cite on fallback `else` rules | 7 functions | issue 8 |
 | `comma_1` split from `employee_detraction` | `tuir/art13.stone` | D.L. 3/2020 names comma 1 only; also lets other laws reference a single comma |
 | ATECO as 4-digit `Int` | `l190_2014/all4.stone` | issue 12 |

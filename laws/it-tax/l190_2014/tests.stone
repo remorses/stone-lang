@@ -1,22 +1,22 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the regime forfetario (`stone test`, `stone check`)."""
 
-from l190_2014.all4 import coefficient
-from l190_2014.art1 import Activity, Business, substitute_tax
+from l190_2014.all4 import coefficient, is_ateco_2007
+from l190_2014.art1 import Activity, Business, revenue, substitute_tax, taxable
 
 
-test "all4.software coefficient":
+test "All. 4, n. 9: software (62.01) has 67%":
     assert coefficient(6201) == 67%
 
 
-test "all4.agent coefficient":
+test "All. 4, n. 6: a trade agent (46.18) has 62%":
     assert coefficient(4618) == 62%
 
 
-test "all4.no-such-class coefficient":
+test "All. 4: 47.80 is no ATECO 2007 class":
     assert fails(coefficient(4780), "assume")
 
 
-test "art1.lawyer substitute_tax":
+test "C. 64: a lawyer pays 15% of 78% of compensi less contributions":
     b = Business(
         year=2026,
         started=2015,
@@ -34,7 +34,7 @@ test "art1.lawyer substitute_tax":
     assert substitute_tax(b) == €5_820
 
 
-test "art1.startup substitute_tax":
+test "C. 65: 5% in the third year of a new activity":
     b = Business(
         year=2026,
         started=2024,
@@ -52,7 +52,7 @@ test "art1.startup substitute_tax":
     assert substitute_tax(b) == €450
 
 
-test "art1.startup-expired substitute_tax":
+test "C. 65: back to 15% after the fifth year":
     b = Business(
         year=2025,
         started=2020,
@@ -70,7 +70,7 @@ test "art1.startup-expired substitute_tax":
     assert substitute_tax(b) == €3_930
 
 
-test "art1.two-activities substitute_tax":
+test "C. 64: each activity takes its own coefficient":
     b = Business(
         year=2025,
         started=2020,
@@ -88,7 +88,7 @@ test "art1.two-activities substitute_tax":
     assert substitute_tax(b) == €2_220
 
 
-test "art1.over-100k substitute_tax":
+test "C. 71: one cent above €100,000 ends the regime the same year":
     b = Business(
         year=2026,
         started=2015,
@@ -106,7 +106,7 @@ test "art1.over-100k substitute_tax":
     assert substitute_tax(b) is None
 
 
-test "art1.employee-32k substitute_tax":
+test "L. 207/2024 c. 12: €32,000 of wages is under the €35,000 limit of d-ter":
     b = Business(
         year=2025,
         started=2015,
@@ -124,7 +124,7 @@ test "art1.employee-32k substitute_tax":
     assert substitute_tax(b) == €2_010
 
 
-test "art1.employee-36k substitute_tax":
+test "C. 57 lett. d-ter): €36,000 of wages excludes the regime":
     b = Business(
         year=2025,
         started=2015,
@@ -142,7 +142,7 @@ test "art1.employee-36k substitute_tax":
     assert substitute_tax(b) is None
 
 
-test "art1.annualized substitute_tax":
+test "C. 54 lett. a): €50,000 in 200 days annualizes above €85,000":
     b = Business(
         year=2026,
         started=2025,
@@ -158,3 +158,18 @@ test "art1.annualized substitute_tax":
         contributions=€0,
     )
     assert substitute_tax(b) is None
+
+
+test coefficient_range(code: Int):
+    assume is_ateco_2007(code)
+    assert 40% <= coefficient(code) <= 86%
+
+
+test never_above_revenue(b: Business):
+    assume len(b.activities) <= 3
+    assert taxable(b) <= 86% * revenue(b)
+
+
+test over_100k_is_out(b: Business):
+    assume len(b.activities) <= 3 and revenue(b) > €100_000
+    assert substitute_tax(b) == None

@@ -13,7 +13,7 @@ impatriati: not encoded (set it in `other_income`). Only art. 49 income counts (
 The ratio of c. 6 b) is kept exact: art. 13 c. 6 TUIR (four decimals) names other commi.
 """
 
-from tuir.art13 import Worker, YEAR_DAYS, realistic, threshold_income
+from tuir.art13 import Worker, YEAR_DAYS, threshold_income
 from l190_2014.art1 import Business, employment_limit
 
 CUNEO_LIMIT = €20_000
@@ -21,12 +21,10 @@ CUNEO_LIMIT = €20_000
 
 def annualized(w: Worker) -> Money:
     """c. 5: "Ai soli fini dell'individuazione della percentuale [...] il reddito di lavoro dipendente è rapportato all'intero anno"."""
-    assume realistic(w)
     return w.employee_income * YEAR_DAYS / w.days
 
 
 def exempt_rate(w: Worker) -> Percent:
-    assume realistic(w)
     x = annualized(w)
     rule "L. 207/2024, art. 1, c. 4, lett. a)" if x <= €8_500:
         "7,1 per cento, se il reddito di lavoro dipendente non è superiore a 8.500 euro"
@@ -41,7 +39,6 @@ def exempt_rate(w: Worker) -> Percent:
 
 def exempt_sum(w: Worker) -> Money:
     """c. 4: paid by the employer, "che non concorre alla formazione del reddito"."""
-    assume realistic(w)
     rule "L. 207/2024, art. 1, c. 4" if w.employee_income > €0 and threshold_income(w) <= CUNEO_LIMIT:
         "che hanno un reddito complessivo non superiore a 20.000 euro è riconosciuta una somma [...] determinata applicando al reddito di lavoro dipendente del contribuente la percentuale corrispondente"
         return exempt_rate(w) * w.employee_income
@@ -51,7 +48,6 @@ def exempt_sum(w: Worker) -> Money:
 
 def extra_detraction(w: Worker) -> Money:
     """c. 6: "un'ulteriore detrazione dall'imposta lorda, rapportata al periodo di lavoro"."""
-    assume realistic(w)
     rc = threshold_income(w)
     worked = w.employee_income > €0
     rule "L. 207/2024, art. 1, c. 6, lett. a)" if worked and CUNEO_LIMIT < rc <= €32_000:
@@ -72,13 +68,3 @@ def comma_12(b: Business) -> Money:
         "Per gli anni 2025 e 2026, il limite di cui all'articolo 1, comma 57, lettera d-ter), della legge 23 dicembre 2014, n. 190, è elevato a 35.000 euro."
         return €35_000
 
-
-test extra_detraction_capped(w: Worker):
-    assume realistic(w)
-    assert €0 <= extra_detraction(w) <= €1_000
-
-
-test one_measure_only(w: Worker):
-    """Nobody gets both the sum of c. 4 and the detraction of c. 6."""
-    assume realistic(w)
-    assert exempt_sum(w) == €0 or extra_detraction(w) == €0

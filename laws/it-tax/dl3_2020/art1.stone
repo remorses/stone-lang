@@ -14,16 +14,14 @@ Readings, not verified on the circolari of the Agenzia delle Entrate:
 """
 
 from tuir.art11 import gross_tax
-from tuir.art13 import Worker, YEAR_DAYS, realistic, threshold_income, irpef_income, comma_1
+from tuir.art13 import Worker, YEAR_DAYS, threshold_income, irpef_income, comma_1
 
 
 def employment_gross_tax(w: Worker) -> Money:
-    assume realistic(w)
     return gross_tax(w.year, w.employee_income + w.assimilated_income)
 
 
 def integrative(w: Worker) -> Money:
-    assume realistic(w)
     rc = threshold_income(w)
     full = €1_200 * w.days / YEAR_DAYS
     listed = comma_1(w) + w.other_detractions
@@ -37,8 +35,3 @@ def integrative(w: Worker) -> Money:
         return min(full, listed - total_gross)
     rule "D.L. 3/2020, art. 1, c. 1" else:
         return €0
-
-
-test at_most_1200(w: Worker):
-    assume realistic(w)
-    assert €0 <= integrative(w) <= €1_200

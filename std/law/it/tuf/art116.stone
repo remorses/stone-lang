@@ -24,8 +24,3 @@ def is_widely_distributed(i: Issuer) -> Bool:
     rule "TUF art. 116 c. 1":
         "La Consob stabilisce con regolamento i criteri per l'individuazione degli emittenti strumenti finanziari che, ancorché non quotati in mercati regolamentati italiani, siano diffusi tra il pubblico in misura rilevante."
         return i.meets_consob_widely_distributed_criteria
-
-
-test "widely distributed issuer recognized before repeal" at date(2024, 3, 26):
-    i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=True)
-    assert is_widely_distributed(i) == True

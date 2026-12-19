@@ -54,8 +54,3 @@ def employee_net_irpef(year: Int, wage: Money) -> Money:
     """IRPEF of a full-year employee with no other income: art. 11 less art. 13 c. 1 and 1.1."""
     assume 2025 <= year <= 2026 and wage >= €0
     return max(round(gross_tax(year, wage), 0) - round(employee(wage), 0), €0)
-
-
-test no_surcharge_without_irpef(m: Municipality, taxable: Money):
-    assume taxable >= €0
-    assert surcharge(m, taxable, €0) == €0

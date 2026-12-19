@@ -32,9 +32,9 @@ For medical expenses under c. 1(c), the [Agenzia's 730/2026 instructions, E1](ht
 **Broken cross-references (`repealed-reference`).** `std/law/it/tuir/art13.stone`, `comma_5_references` and `comma_5_bis_references`:
 
 ```text
-expected repealed-reference in `comma_5_references` (std/law/it/tuir/art13.stone:163): C. 5 still names cc. 2 and 4, absent since 2014 and 2017. New art. 13 c. 5 lists only 1 and 3.
+expected repealed-reference in `comma_5_references` (std/law/it/tuir/art13.stone:174): C. 5 still names cc. 2 and 4, absent since 2014 and 2017. New art. 13 c. 5 lists only 1 and 3.
   witness: today() = 2026-01-01
-expected repealed-reference in `comma_5_bis_references` (std/law/it/tuir/art13.stone:170): C. 5-bis still names cc. 2 and 4. New art. 13 c. 6 lists only 1, 3 and 5.
+expected repealed-reference in `comma_5_bis_references` (std/law/it/tuir/art13.stone:183): C. 5-bis still names cc. 2 and 4. New art. 13 c. 6 lists only 1, 3 and 5.
   witness: today() = 2026-01-01
 ```
 

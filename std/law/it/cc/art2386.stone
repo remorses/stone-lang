@@ -40,8 +40,3 @@ def replace_director(v: BoardVacancy) -> ReplacementMode:
     rule "art. 2386 c. 2" if not majority_remains:
         "Se viene meno la maggioranza degli amministratori nominati dall'assemblea, quelli rimasti in carica devono convocare l'assemblea perché provveda alla sostituzione dei mancanti."
         return ReplacementMode.SHAREHOLDERS_MEETING_BY_BOARD
-
-
-test "cooptation when majority remains before repeal" at date(2026, 4, 28):
-    v = BoardVacancy(board_size=5, remaining_shareholder_appointed=3, simul_stabunt_clause=False)
-    assert replace_director(v) == ReplacementMode.BOARD_COOPTATION

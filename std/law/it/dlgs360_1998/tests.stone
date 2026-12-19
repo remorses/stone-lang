@@ -1,0 +1,7 @@
+"""Tests of std.law.it.dlgs360_1998.art1. Worked cases are in examples/it/dlgs360_1998/tests.stone."""
+from std.law.it.dlgs360_1998.art1 import Municipality, surcharge
+
+
+test no_surcharge_without_irpef(m: Municipality, taxable: Money):
+    assume taxable >= €0
+    assert surcharge(m, taxable, €0) == €0

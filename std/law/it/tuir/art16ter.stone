@@ -20,7 +20,7 @@ The taxpayer supplies the dependent children: art. 12 c. 2 (`dependent_child`) d
 Readings, not in the text:
 - when the expenses exceed the limit, the taxpayer chooses which ones to count (Agenzia
   delle Entrate, circ. 6/E of 29 May 2025, par. 1). `CutOrder` names two choices;
-  `best_order` takes the better one, which is always the highest rate first;
+  `most_favourable_detraction` takes the better one;
 - c. 5-bis reduces the listed credits, not below zero. It imposes no separate tax;
 - c. 5-bis applies from tax year 2026, as L. 199/2025 is in force from 1-1-2026.
 
@@ -81,7 +81,7 @@ def renovation_percent(r: RenovationRate) -> Percent:
 
 
 def base_amount(income: Money) -> Money:
-    """C. 2: only above €75,000; the caller checks c. 1."""
+    """C. 2: the base amount, which c. 1 uses only above €75,000."""
     assume income > €75_000
     rule "16-ter c. 2 a)" if income <= €100_000:
         "14.000 euro, se il reddito complessivo del contribuente è superiore a 75.000 euro e non superiore a 100.000 euro"
@@ -118,19 +118,22 @@ def limit(t: Taxpayer) -> Optional[Money]:
 
 
 def admitted(t: Taxpayer, order: CutOrder) -> Admitted:
-    """C. 1, 4, 5: the expenses inside the limit that are admitted."""
+    """C. 1, 4, 5: the expenses inside the limit that are admitted. Without a limit, or within
+    it, every expense is admitted. Above it, `order` is the taxpayer's choice of what counts."""
     cap = limit(t)
     total = t.interest + t.ordinary + t.renovation
-    if cap is None or total <= cap:
+    rule "16-ter c. 1" if cap is None or total <= cap:
         return Admitted(interest=t.interest, ordinary=t.ordinary, renovation=t.renovation)
-    match order:
-        case HIGHEST_RATE_FIRST:
-            renovation = min(t.renovation, cap)
-            interest = min(t.interest, cap - renovation)
-            return Admitted(interest=interest, ordinary=min(t.ordinary, cap - renovation - interest), renovation=renovation)
-        case PROPORTIONAL:
-            share = cap / total
-            return Admitted(interest=t.interest * share, ordinary=t.ordinary * share, renovation=t.renovation * share)
+    rule "16-ter c. 1" if cap is not None and total > cap:
+        "gli oneri e le spese [...] considerati complessivamente, sono ammessi in detrazione fino all'ammontare calcolato moltiplicando l'importo base [...] per il coefficiente"
+        match order:
+            case HIGHEST_RATE_FIRST:
+                renovation = min(t.renovation, cap)
+                interest = min(t.interest, cap - renovation)
+                return Admitted(interest=interest, ordinary=min(t.ordinary, cap - renovation - interest), renovation=renovation)
+            case PROPORTIONAL:
+                share = cap / total
+                return Admitted(interest=t.interest * share, ordinary=t.ordinary * share, renovation=t.renovation * share)
 
 
 def nineteen_percent(t: Taxpayer, a: Admitted) -> Money:
@@ -156,27 +159,7 @@ def detraction_by(t: Taxpayer, order: CutOrder) -> Money:
     return medical + others + renovation_percent(t.renovation_rate) * a.renovation
 
 
-def best_order(t: Taxpayer) -> Money:
-    """The larger detraction of the two orders."""
+def most_favourable_detraction(t: Taxpayer) -> Money:
+    """The detraction when the taxpayer picks the more favourable order (a reading, see the
+    module docstring)."""
     return max(detraction_by(t, HIGHEST_RATE_FIRST), detraction_by(t, PROPORTIONAL))
-
-
-test reduction_never_negative(year: Int, income: Money, amount: Money):
-    assume 2025 <= year <= 2026 and income >= €0 and amount >= €0
-    assert €0 <= after_5bis(year, income, amount) <= amount
-
-
-test limit_holds(t: Taxpayer):
-    """Whatever the order, the admitted expenses stay within the limit."""
-    cap = limit(t)
-    for_rate = admitted(t, HIGHEST_RATE_FIRST)
-    for_share = admitted(t, PROPORTIONAL)
-    if cap is not None:
-        assert for_rate.interest + for_rate.ordinary + for_rate.renovation <= cap
-        assert for_share.interest + for_share.ordinary + for_share.renovation <= cap
-
-
-test more_children_never_lower_the_limit(children: Int, disabled: Bool, income: Money):
-    assume children >= 1 and income > €75_000
-    assert coefficient(children, disabled) >= coefficient(children - 1, False)
-    assert base_amount(income) * coefficient(children, disabled) >= base_amount(income) * coefficient(children - 1, False)

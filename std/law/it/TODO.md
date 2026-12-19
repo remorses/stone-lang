@@ -8,7 +8,7 @@ Keep reusable rules in `std/law/it/` and fact patterns in the packs or examples.
 Each open box is one assignment: **S** is one formula or deadline, **M** is a rule group with exceptions, **L** joins several rules for one scenario.
 Before checking a box, add the path, cite the dated text, run boundary cases and check a property. Use the named judgments as test leads.
 
-## Find the law and audit coverage
+## Find the law and the gaps in coverage
 
 1. Pick an **act and date**. Compare its article and comma index with the checked slices below. Add a box for each missing decision, including transitional rules and exceptions.
 2. Read the version in force on that date and the amending act. Record both sources in the Stone module. A missing article in a mirror does not establish repeal.
@@ -34,7 +34,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 - [x] Employee supplement and tax wedge, D.L. 3/2020 art. 1 and L. 207/2024 art. 1 cc. 4-6, 9, 12. Combined 2025-26 pay after IRPEF. `laws/it-tax/dl3_2020/art1.stone`, `laws/it-tax/l207_2024/art1.stone`, `laws/it-tax/combined/employee.stone`
 - [x] 2026 rate amendment, L. 199/2025 art. 1 c. 3. `laws/it-tax/l199_2025/art1.stone`
 - [x] L. 199/2025 arts. 1, 18-19, selected funding checks, annex totals and budget balances. `laws/it-tax/l199_2025/coverage.stone`, `laws/it-tax/l199_2025/annexes.stone`, `laws/it-tax/l199_2025/quadro.stone`
-- [x] Draft 2027 budget bill (A.C. 3174-bis, 4 Nov 2026 stralcio + Errata Corrige `19PDL0223480`), all 157 articles, Allegati 1-7, Tabelle A & B, Quadri A & B, plus 22 enacted prior-law baseline modules in `std/law/it/` (D.Lgs. 117/2026 TUIR 2027, D.Lgs. 33/2025, D.Lgs. 174/2024, D.Lgs. 446/1997 art. 16, D.Lgs. 504/1995, TULPS/giochi, L. 160/2019, D.P.R. 131/1986, D.Lgs. 148/2015, L. 232/2016 APE sociale, L. 448/1998/TFS, D.Lgs. 151/2001, L. 207/2024/D.L. 62/2026, D.Lgs. 165/2001, SSN/sanita, energia/ZES/Art Bonus, D.Lgs. 66/2010 COM, enti/finanza pubblica). `laws/it-bilancio-2027/`
+- [x] Draft 2027 budget bill (A.C. 3174-bis, 4 Nov 2026 stralcio + Errata Corrige `19PDL0223480`), all 157 articles, Allegati 1-7, Tabelle A & B, Quadri A & B, plus 22 modules in `std/law/it/` for the enacted law it amends (D.Lgs. 117/2026 TUIR 2027, D.Lgs. 33/2025, D.Lgs. 174/2024, D.Lgs. 446/1997 art. 16, D.Lgs. 504/1995, TULPS/giochi, L. 160/2019, D.P.R. 131/1986, D.Lgs. 148/2015, L. 232/2016 APE sociale, L. 448/1998/TFS, D.Lgs. 151/2001, L. 207/2024/D.L. 62/2026, D.Lgs. 165/2001, SSN/sanita, energia/ZES/Art Bonus, D.Lgs. 66/2010 COM, enti/finanza pubblica). `laws/it-bilancio-2027/`
 - [x] IRES rate, bank surcharge and loss carryforward, arts. 77, 84 and L. 208/2015 art. 1 c. 65. `examples/it/tuir/art77.stone`, `examples/it/tuir/art84.stone`, `examples/it/l208_2015/art1.stone`
 - [x] L. 199/2025 art. 1 cc. 3-4 and TUIR art. 16-ter c. 5-bis. The €440 reduction above €200,000 and the credits it covers. No party donations or catastrophe premiums. `std/law/it/tuir/art16ter.stone`, `std/law/it/l199_2025/art1.stone`, `std/law/it/tuir/art11.stone`
 - [x] TUIR art. 16-ter cc. 1-5, 6. Ceiling from income and children, thresholds at €75,000 and €100,000, pre-2025 loans outside the ceiling, the order of the cut. `std/law/it/tuir/art16ter.stone`
@@ -112,7 +112,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 - [x] M Arts. 646, 649, 649-bis. Extend prosecution rules to misappropriation. Test family exceptions and compare the cross-reference with the existing fraud case. `std/law/it/cp/art646.stone`, `std/law/it/cp/art649.stone`
 - [ ] S Arts. 56, 63, 640. Calculate attempted fraud ranges before and after aggravation. Check rounding at the statutory minimum.
 - [x] M Arts. 81, 78, 99 c. 4. Combine two offenses under continuazione. Compare the recidivist floor with the cumulative ceiling. `std/law/it/cp/art81.stone`
-- [x] M Arts. 131-bis, 640. Test eligibility for particular tenuity before and after D.Lgs. 150/2022 art. 1. Keep the merits as facts and compare the minimum and maximum penalty tests. `std/law/it/cp/art131bis.stone`
+- [x] M Arts. 131-bis, 640. Test the exclusion of punishment for particular tenuity before and after D.Lgs. 150/2022 art. 1. Keep the court's findings as separate fields and compare the minimum and maximum penalty tests. `std/law/it/cp/art131bis.stone`
 - [x] Broken cross-references in the Civil and Penal Codes: artt. 2625, 2629-bis, 2635, 2638 c.c. -> TUF art. 116; art. 2409-octiesdecies c.c. -> art. 2386 c.c.; artt. 573-574 c.p. -> artt. 525, 544 c.p.; art. 517-ter c.p. -> art. 517-bis c.p. `std/law/it/cc/art2625.stone`, `std/law/it/cc/art2409_octiesdecies.stone`, `std/law/it/cp/art573.stone`, `std/law/it/cp/art517ter.stone`
 - [ ] M Arts. 157-161-bis and art. 344-bis c.p.p. For one dated fraud case, distinguish prescription from the appeal deadline. Test a first-instance judgment near expiry.
 - [ ] S Arts. 120, 124 c.p. and art. 85 D.Lgs. 150/2022. Compute the complaint deadline when prosecution rules change. Contrast prior knowledge with later discovery.

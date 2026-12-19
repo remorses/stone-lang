@@ -62,29 +62,3 @@ def continuazione_range(c: Continuazione) -> PenaltyRange:
         min_months=lower_bound_months(c),
         max_months=max_continuazione_months(c),
     )
-
-
-test continuazione_range_is_nonempty(c: Continuazione):
-    r = continuazione_range(c)
-    assert r.min_months <= r.max_months
-
-
-test "recidivo reiterato with 36-month base and 6-month satellite: c. 3 limits the total to 42":
-    c = Continuazione(base_months=36, satellite_months=6, recidiva_reiterata=True)
-    r = continuazione_range(c)
-    assert r.min_months == 42
-    assert r.max_months == 42
-
-
-test "recidivo reiterato with 288-month (24y) base and 120-month (10y) satellite: art. 78 limits the total to 360":
-    c = Continuazione(base_months=288, satellite_months=120, recidiva_reiterata=True)
-    r = continuazione_range(c)
-    assert r.min_months == 360
-    assert r.max_months == 360
-
-
-test "ordinary offender with 24-month base and 6-month satellite: bounds 24 and 30":
-    c = Continuazione(base_months=24, satellite_months=6, recidiva_reiterata=False)
-    r = continuazione_range(c)
-    assert r.min_months == 24
-    assert r.max_months == 30

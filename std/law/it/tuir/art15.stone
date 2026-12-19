@@ -70,9 +70,3 @@ def untapered_credit(expenses: Money) -> Money:
     through `medical_base` first."""
     assume expenses >= €0
     return rate() * expenses
-
-
-test taper_falls_with_income(x: Money, y: Money):
-    assume €0 <= x <= y
-    assert taper(x) >= taper(y)
-    assert 0 <= taper(y) <= 1

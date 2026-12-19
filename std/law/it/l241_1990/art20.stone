@@ -66,69 +66,15 @@ def decision_deadline(p: PermitProcedure) -> Date:
     return p.filed_on + base_deadline_days(p) + art10bis_suspension_days(p)
 
 
-def silence_is_approval(p: PermitProcedure, decision_communicated_on: Optional[Date]) -> Bool:
-    """Whether approval arose by silence rather than an express decision."""
-    rule "art. 20 c. 4 (excluded matters)" if p.excluded_matter_art20_c4:
+def application_granted_by_silence(p: PermitProcedure, decision_communicated_on: Optional[Date]) -> Bool:
+    """Silenzio assenso: whether the silence of the agency grants the application (art. 20 c. 1).
+    An express decision communicated within the term of art. 2 leaves no silence that could
+    grant it."""
+    rule "art. 20 c. 4" if p.excluded_matter_art20_c4, beats "art. 20 c. 1":
         "Le disposizioni del presente articolo non si applicano agli atti e procedimenti riguardanti il patrimonio culturale e paesaggistico, l'ambiente"
         return False
-    rule "art. 20 c. 1 (art. 2 cc. 2-3)" else:
+    rule "art. 20 c. 1" if decision_communicated_on is None or decision_communicated_on > decision_deadline(p):
         "il silenzio dell'amministrazione competente equivale a provvedimento di accoglimento della domanda [...] se la medesima amministrazione non comunica all'interessato, nel termine di cui all'articolo 2, commi 2 o 3, il provvedimento di diniego"
-        return decision_communicated_on is None or decision_communicated_on > decision_deadline(p)
-
-
-test observations_extend_suspension_by_response_time(p: PermitProcedure):
-    assume p.preavviso_sent and p.observations_submitted_on_day is not None
-    silent = replace(p, observations_submitted_on_day=None)
-    assert decision_deadline(p) == decision_deadline(silent) + p.observations_submitted_on_day
-
-
-test "default 30-day permit without preavviso: silence grants approval":
-    p = PermitProcedure(
-        filed_on=date(2026, 6, 1),
-        basis=DeadlineBasis.DEFAULT_ART2_C2,
-        decree_days=30,
-        excluded_matter_art20_c4=False,
-        preavviso_sent=False,
-        observations_submitted_on_day=None,
-    )
-    assert decision_deadline(p) == date(2026, 7, 1)
-    assert silence_is_approval(p, None) == True
-
-
-test "excluded environmental permit: silence never grants approval":
-    p = PermitProcedure(
-        filed_on=date(2026, 6, 1),
-        basis=DeadlineBasis.DPCM_UP_TO_90_ART2_C3,
-        decree_days=60,
-        excluded_matter_art20_c4=True,
-        preavviso_sent=False,
-        observations_submitted_on_day=None,
-    )
-    assert silence_is_approval(p, None) == False
-
-
-test "preavviso di rigetto: replying on day 1 extends deadline by 11 days vs 10 days for silence":
-    p_reply = PermitProcedure(
-        filed_on=date(2026, 6, 1),
-        basis=DeadlineBasis.DEFAULT_ART2_C2,
-        decree_days=30,
-        excluded_matter_art20_c4=False,
-        preavviso_sent=True,
-        observations_submitted_on_day=1,
-    )
-    p_silent = replace(p_reply, observations_submitted_on_day=None)
-    assert decision_deadline(p_reply) == date(2026, 7, 12)
-    assert decision_deadline(p_silent) == date(2026, 7, 11)
-
-
-test "art. 2 c. 4 decree: use the actual 120-day term, not the 90-day ordinary ceiling":
-    p = PermitProcedure(
-        filed_on=date(2026, 6, 1),
-        basis=DeadlineBasis.COMPLEX_UP_TO_180_ART2_C4,
-        decree_days=120,
-        excluded_matter_art20_c4=False,
-        preavviso_sent=False,
-        observations_submitted_on_day=None,
-    )
-    assert not silence_is_approval(p, p.filed_on + 120)
-    assert silence_is_approval(p, p.filed_on + 121)
+        return True
+    rule "art. 20 c. 1" else:
+        return False

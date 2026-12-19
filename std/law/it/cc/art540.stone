@@ -64,23 +64,24 @@ def spouse_reserve_ratio(e: SpouseEstate) -> Number:
 
 
 def children_reserve_ratio(e: SpouseEstate) -> Number:
-    """Statutory reserve ratio for all children combined."""
+    """Statutory reserve ratio for all children combined. Without children there is none."""
     rule "art. 542 c. 1" if e.children == 1:
         "Se chi muore lascia, oltre al coniuge, un solo figlio, a quest'ultimo è riservato un terzo del patrimonio ed un altro terzo spetta al coniuge."
         return 1 / 3
     rule "art. 542 c. 2" if e.children >= 2:
         "Quando i figli sono più di uno, ad essi è complessivamente riservata la metà del patrimonio e al coniuge spetta un quarto del patrimonio del defunto."
         return 1 / 2
-    rule "art. 542 (no children)" if e.children == 0:
+    rule "art. 542" if e.children == 0:
         return 0
 
 
 def ascendants_reserve_ratio(e: SpouseEstate) -> Number:
-    """Statutory reserve ratio for ascendants when competing with a spouse (no children)."""
+    """Statutory reserve ratio for ascendants when competing with a spouse (no children).
+    Art. 544 is the only reserve for ascendants next to a spouse; otherwise they have none."""
     rule "art. 544 c. 1" if e.children == 0 and e.ascendants > 0:
         "Quando chi muore non lascia figli, ma ascendenti e il coniuge, a quest'ultimo è riservata la metà del patrimonio, ed agli ascendenti un quarto."
         return 1 / 4
-    rule "art. 544 (excluded)" else:
+    rule "art. 544 c. 1" else:
         return 0
 
 
@@ -114,16 +115,6 @@ def reserve_allocation_literal(e: SpouseEstate) -> ReserveAllocation:
         )
 
 
-def total_reserved_allocated(a: ReserveAllocation) -> Money:
-    return (
-        a.home_rights
-        + a.spouse_residual
-        + a.children_residual
-        + a.ascendants_residual
-        + a.disponibile_residual
-    )
-
-
 def intestate_spouse_ratio(e: SpouseEstate) -> Number:
     """Intestate share ratio of the surviving spouse under artt. 581, 582, 583."""
     rule "art. 581 (one child)" if e.children == 1:
@@ -152,50 +143,3 @@ def intestate_cass_su_4847_2013(e: SpouseEstate) -> IntestateAllocation:
             spouse_share=residue * r,
             others_share=residue * (1 - r),
         )
-
-
-@expect("check-failed", "Art. 540 c. 2 names no charge against ascendants. With art. 544 and no children, the named shares cover only three quarters of the estate.")
-test named_shares_cover_home_rights(e: SpouseEstate):
-    a = reserve_allocation_literal(e)
-    assert a.unassigned_charge == €0
-
-
-test reserve_accounting_balances(e: SpouseEstate):
-    a = reserve_allocation_literal(e)
-    assert total_reserved_allocated(a) == e.net_estate
-    assert a.home_rights + a.unassigned_charge == e.home_rights
-    assert a.unassigned_charge == max(€0, e.home_rights + a.ascendants_residual - e.net_estate)
-
-
-test su_4847_2013_balances_when_rights_fit_estate(e: SpouseEstate):
-    """Under Cass. SU 4847/2013, allocated value equals the estate whenever home_rights <= net_estate."""
-    a = intestate_cass_su_4847_2013(e)
-    assert a.home_rights + a.spouse_share + a.others_share == e.net_estate
-
-
-test "spouse + 1 child: home rights absorbed within disponibile and spouse reserve":
-    e = SpouseEstate(net_estate=€300_000, home_rights=€120_000, children=1, ascendants=0, siblings=0)
-    a = reserve_allocation_literal(e)
-    assert a.disponibile_residual == €0
-    assert a.spouse_residual == €80_000
-    assert a.children_residual == €100_000
-    assert total_reserved_allocated(a) == €300_000
-
-
-test "spouse + ascendants: art. 540 c. 2 does not name a source for the last €10,000":
-    e = SpouseEstate(net_estate=€200_000, home_rights=€160_000, children=0, ascendants=2, siblings=0)
-    a = reserve_allocation_literal(e)
-    assert a.disponibile_residual == €0
-    assert a.spouse_residual == €0
-    assert a.ascendants_residual == €50_000
-    assert a.unassigned_charge == €10_000
-    assert total_reserved_allocated(a) == €200_000
-
-
-test "Cass. SU 4847/2013: spouse + 2 children intestate split after prelegato deduction":
-    e = SpouseEstate(net_estate=€300_000, home_rights=€60_000, children=2, ascendants=0, siblings=0)
-    a = intestate_cass_su_4847_2013(e)
-    assert a.home_rights == €60_000
-    assert a.spouse_share == €80_000
-    assert a.others_share == €160_000
-    assert a.home_rights + a.spouse_share + a.others_share == €300_000

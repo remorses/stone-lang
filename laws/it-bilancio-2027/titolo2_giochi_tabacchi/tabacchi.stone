@@ -50,8 +50,8 @@ Legal drafting & analytical notes surfaced by formalization:
 1. Art. 33 c. 1 lett. a) n. 1 + lett. f) n. 2 (cigarette excise crossover): advancing the
    2028 structure to 1 July 2027 raises the fixed specific component (+€3.00/1000, from
    €35.50 to €38.50) while *lowering* the ad valorem rate (-0.50 pp, from 48.50% to 48%).
-   Z3 proves that for premium cigarettes priced above €600/1,000 (> €12.00 per 20-pack),
-   total excise actually *decreases* on 1 July 2027 (e.g., at €700/1000: €375.00 -> €374.50).
+   For cigarettes priced above €600/1,000 (> €12.00 per 20-pack), total excise
+   *decreases* on 1 July 2027 (e.g., at €700/1000: €375.00 -> €374.50).
 2. Art. 33 c. 1 lett. e) vs Art. 34 c. 1 lett. b)–c) policy asymmetry: Art. 34 abolishes
    the EU fiscal representative for nicotine pouches and solid heated products (mandating a
    domestic deposit), while Art. 33 simultaneously codifies a new ADM-authorized EU fiscal
@@ -244,13 +244,13 @@ def distance_sale_admin_fine(
 
 def solid_heated_website_blocking_triggered(unlawful_online_offer_detected: Bool) -> Bool:
     """Art. 33, c. 1, lett. d), n. 1 (TUA art. 62-quater.2 c. 16): triggers ADM website
-    blocking under D.L. 104/2020 art. 102 on detected unlawful online offers.
+    blocking under D.L. 104/2020 art. 102 on detected unlawful online offers. Without such
+    an offer c. 16 gives no blocking.
     """
     rule "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 1 (inibizione siti)" if unlawful_online_offer_detected:
         "Qualora sia rilevata un'offerta di prodotti di cui al comma 1 effettuata in violazione del primo periodo, si applica [...] quanto previsto dall'articolo 102 del decreto-legge 14 agosto 2020, n. 104"
         return True
-    rule "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 1 (nessuna violazione)" else:
-        "Qualora sia rilevata un'offerta di prodotti di cui al comma 1 effettuata in violazione del primo periodo"
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. d), n. 1" else:
         return False
 
 
@@ -292,6 +292,7 @@ def rolling_paper_authorization_action(
     """Art. 33, c. 1, lett. e), n. 1 (new TUA art. 62-quinquies c. 4-quinquies):
     - Loss of subjective requirements or security deposit -> decadenza.
     - Consumption tax / VAT assessment or payment violation -> revoca (stronger sanction).
+    - Otherwise c. 4-quinquies takes no action, so the authorization stays valid.
     """
     rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (revoca)" if tax_or_vat_payment_breach, beats "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (decadenza)":
         "In caso di violazione delle disposizioni in materia di liquidazione e di versamento dell'imposta di consumo e dell'imposta sul valore aggiunto è disposta la revoca dell'autorizzazione."
@@ -299,8 +300,7 @@ def rolling_paper_authorization_action(
     rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (decadenza)" if lost_subjective_requirements or security_deposit_lapsed:
         "la decadenza dell'autorizzazione prevista dal comma 4-bis o dal comma 4-ter è dichiarata dall'Agenzia delle dogane e dei monopoli qualora il soggetto autorizzato perda il possesso dei requisiti soggettivi [...] o venga meno la cauzione"
         return RollingPaperAuthAction.DecadenzaForfeiture
-    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1 (valida)" else:
-        "il possesso dei requisiti per la gestione dei depositi fiscali di tabacchi lavorati"
+    rule "A.C. 3174-bis, art. 33, c. 1, lett. e), n. 1" else:
         return RollingPaperAuthAction.RemainsValid
 
 
@@ -370,19 +370,34 @@ def art34_retail_channel_allowed(
     - Solid heated non-tobacco products (62-quater.2) sold EXCLUSIVELY at L. 1293/1957 art. 16
       tobacconists (c. 3).
     - E-liquids (62-quater) and nicotine pouches (62-quater.1) sold at tobacconists or
-      authorized neighborhood shops/pharmacies/parapharmacies (c. 2), exclusively sourced
-      from ADM-authorized deposits, and NOT cumulative with a deposit authorization.
+      authorized neighborhood shops/pharmacies/parapharmacies (c. 2). The shops source
+      exclusively from ADM-authorized deposits (new cc. 5-novies and 13-ter), and no seller
+      may also hold a deposit authorization (new c. 2 last period and c. 13-quater).
     """
-    rule "A.C. 3174-bis, art. 34, c. 3 (prodotti solidi riscaldati solo rivendite art. 16)" if product == NicotineProductChannel.SolidHeatedNonTobacco62Quater2:
+    is_eliquid = product == NicotineProductChannel.Eliquid62Quater
+    is_pouch = product == NicotineProductChannel.NicotinePouch62Quater1
+    at_shop = channel == RetailChannel.NeighborhoodShopPharmacyParapharmacy
+    rule "A.C. 3174-bis, art. 34, c. 3" if product == NicotineProductChannel.SolidHeatedNonTobacco62Quater2 and channel != RetailChannel.TobacconistArt16:
         "la commercializzazione, in via esclusiva, presso le rivendite di cui all'articolo 16 della legge 22 dicembre 1957, n. 1293, dei prodotti di cui all'articolo 62-quater.2, comma 1"
-        return channel == RetailChannel.TobacconistArt16 and sources_from_adm_deposit
-    rule "A.C. 3174-bis, art. 34, cc. 1-2 (liquidi e sacchetti nicotina)" if product in [NicotineProductChannel.Eliquid62Quater, NicotineProductChannel.NicotinePouch62Quater1]:
-        "presso le rivendite di cui all'articolo 16 [...] e gli esercizi di vicinato, le farmacie e le parafarmacie [...] si approvvigionano [...] esclusivamente presso i depositi autorizzati [...] non è cumulabile"
-        return (
-            channel in [RetailChannel.TobacconistArt16, RetailChannel.NeighborhoodShopPharmacyParapharmacy]
-            and sources_from_adm_deposit
-            and not also_holds_deposit_auth
-        )
+        return False
+    rule "A.C. 3174-bis, art. 34, c. 2" if (is_eliquid or is_pouch) and channel == RetailChannel.OtherUnlicensedChannel:
+        "presso le rivendite di cui all'articolo 16 della legge 22 dicembre 1957, n. 1293, e gli esercizi di vicinato, le farmacie e le parafarmacie di cui agli articoli 62-quater, comma 5-bis, e 62-quater.1, comma 13"
+        return False
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 4 (D.Lgs. 504/1995, art. 62-quater, c. 5-novies)" if is_eliquid and at_shop and not sources_from_adm_deposit:
+        "I titolari dell'autorizzazione alla vendita di cui al comma 5-bis si approvvigionano dei prodotti di cui al comma 1-bis esclusivamente presso i depositi autorizzati dall'Agenzia delle dogane e dei monopoli"
+        return False
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. b), n. 9 (D.Lgs. 504/1995, art. 62-quater.1, c. 13-ter)" if is_pouch and at_shop and not sources_from_adm_deposit:
+        "I titolari dell'autorizzazione alla vendita di cui al comma 13 si approvvigionano dei prodotti di cui al comma 1 esclusivamente presso i depositi autorizzati indicati dall'Agenzia delle dogane e dei monopoli."
+        return False
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 1 (D.Lgs. 504/1995, art. 62-quater, c. 2)" if is_eliquid and also_holds_deposit_auth:
+        "L'autorizzazione di cui al presente comma non è cumulabile, nei riguardi del medesimo soggetto, con la titolarità delle rivendite di cui al comma 5 e con l'autorizzazione di cui al comma 5-bis"
+        return False
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. b), n. 9 (D.Lgs. 504/1995, art. 62-quater.1, c. 13-quater)" if is_pouch and also_holds_deposit_auth:
+        "L'autorizzazione alla vendita dei prodotti di cui al comma 1 non è cumulabile, in capo al medesimo soggetto, con le autorizzazioni di cui ai commi 3 e 4-bis."
+        return False
+    rule "A.C. 3174-bis, art. 34, cc. 2-3" else:
+        "le modalità di vendita dei prodotti di cui agli articoli 62-quater, comma 1-bis, e 62-quater.1, comma 1 [...] presso le rivendite di cui all'articolo 16 della legge 22 dicembre 1957, n. 1293, e gli esercizi di vicinato, le farmacie e le parafarmacie"
+        return True
 
 
 class VolumeExpanderOperation(Enum):
@@ -412,35 +427,48 @@ def art34_volume_expander_operation_allowed(
         return d <= ART34_VOLUME_EXPANDER_SELLOFF_DEADLINE
 
 
-class Art34RetailConduct:
-    adequate_assortment: Bool
-    neutral_display_no_brand_exclusivity: Bool
-    no_tying_or_free_bundling: Bool
-    adult_only_product_info: Bool
-    no_exclusivity_agreements: Bool
-    no_volume_or_share_incentives: Bool
-    minor_sale_ban_and_age_check: Bool
-    consistent_with_monopoly_rules: Bool
+class NicotineRetailer:
+    assortment_matches_local_demand: Bool
+    display_and_offer_neutral: Bool
+    ties_sale_to_other_products: Bool
+    informs_only_adults_on_product_features: Bool
+    has_exclusivity_agreement: Bool
+    accepts_share_or_volume_incentives: Bool
+    enforces_minor_sale_ban: Bool
+    display_and_sale_match_tobacco_monopoly_retailers: Bool
 
 
-def art34_retail_conduct_compliant(c: Art34RetailConduct) -> Bool:
-    """Art. 34, c. 2, lett. a)–h): the eight mandatory retail conduct standards to be
-    implemented by MEF decree within 180 days.
+def art34_sales_rules_breached(r: NicotineRetailer) -> Bool:
+    """Art. 34, cc. 2 and 5: a retailer breaches the MEF decree's sales rules ("inosservanza
+    delle disposizioni stabilite dal decreto di cui al comma 2") when its practice departs
+    from one of the criteria a)–h) the decree must follow. The decree is not adopted yet, so
+    the criteria stand in for its rules. A retailer that departs from none commits no breach.
     """
-    rule "A.C. 3174-bis, art. 34, c. 2 (condotta conforme)" if (
-        c.adequate_assortment
-        and c.neutral_display_no_brand_exclusivity
-        and c.no_tying_or_free_bundling
-        and c.adult_only_product_info
-        and c.no_exclusivity_agreements
-        and c.no_volume_or_share_incentives
-        and c.minor_sale_ban_and_age_check
-        and c.consistent_with_monopoly_rules
-    ):
-        "secondo i seguenti criteri: a) adeguatezza dell'assortimento [...] b) neutralità dell'esposizione [...] c) divieto di associare o di condizionare [...] d) consumatori adulti [...] e) divieto di accordi di esclusiva [...] f) divieto di accettare incentivi [...] g) divieto di vendita dei prodotti ai minori [...] h) coerenza [...] con quelle previste per i rivenditori di generi di monopolio"
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. a)" if not r.assortment_matches_local_demand:
+        "a) garantire l'adeguatezza dell'assortimento dei prodotti rispetto alla domanda riferibile alla propria rivendita"
         return True
-    rule "A.C. 3174-bis, art. 34, c. 2 (violazione criteri)" else:
-        "secondo i seguenti criteri"
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. b)" if not r.display_and_offer_neutral:
+        "b) garantire la neutralità dell'esposizione e dell'offerta dei prodotti verso il pubblico, tenuto conto delle caratteristiche oggettive degli stessi e del loro grado di diffusione nel mercato di riferimento. In ogni caso, prevedere il divieto di modalità di esposizione ovvero di offerta riconducibili in via esclusiva ovvero prevalente a un singolo marchio o produttore"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. c)" if r.ties_sale_to_other_products:
+        "c) prevedere il divieto di associare o di condizionare la vendita dei prodotti ai consumatori alla vendita o alla cessione gratuita di altri prodotti"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. d)" if not r.informs_only_adults_on_product_features:
+        "d) limitare le attività informative rivolte al pubblico alle informazioni sulle caratteristiche dei prodotti, unicamente dirette ai consumatori adulti"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. e)" if r.has_exclusivity_agreement:
+        "e) prevedere il divieto di accordi di esclusiva tra i rivenditori e i produttori ovvero tra i rivenditori e i distributori"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. f)" if r.accepts_share_or_volume_incentives:
+        "f) prevedere il divieto di accettare incentivi, premi, servizi supplementari, di qualunque natura e genere e da qualsivoglia soggetto, direttamente legati al raggiungimento di quote di mercato o di obiettivi di volume"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. g)" if not r.enforces_minor_sale_ban:
+        "g) assicurare l'attuazione del divieto di vendita dei prodotti ai minori, anche mediante l'individuazione e l'adozione di tecnologie elettroniche per l'accertamento della maggiore età"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 2, lett. h)" if not r.display_and_sale_match_tobacco_monopoly_retailers:
+        "h) assicurare la coerenza delle modalità di esposizione e di vendita presso tutti gli esercizi autorizzati con quelle previste per i rivenditori di generi di monopolio in materia di tabacchi lavorati"
+        return True
+    rule "A.C. 3174-bis, art. 34, c. 5" else:
         return False
 
 
@@ -465,6 +493,7 @@ class Art34DisciplinarySanction(Enum):
 def art34_is_habitual_violation(h: Art34DisciplinaryHistory) -> Bool:
     """Art. 34, c. 5, terzo periodo: abitualità = after 3 same-kind violations within a 2-year
     period, a further same-kind violation within 6 months of the last prior violation.
+    Any other history is not abitualità.
     """
     rule "A.C. 3174-bis, art. 34, c. 5 (abitualita')" if (
         h.breach_committed
@@ -473,26 +502,26 @@ def art34_is_habitual_violation(h: Art34DisciplinaryHistory) -> Bool:
     ):
         "L'abitualità si realizza quando, dopo tre trasgressioni della stessa indole commesse entro un biennio, il titolare ne commetta un'altra, pure della stessa indole, nei sei mesi successivi all'ultima delle violazioni precedenti."
         return True
-    rule "A.C. 3174-bis, art. 34, c. 5 (non abituale)" else:
-        "dopo tre trasgressioni della stessa indole commesse entro un biennio"
+    rule "A.C. 3174-bis, art. 34, c. 5" else:
         return False
 
 
 def art34_is_persistent_violation(h: Art34DisciplinaryHistory) -> Bool:
     """Art. 34, c. 5, quarto periodo: persistenza = 4 violations (even of different kinds)
     committed within a 2-year period, each having received a pecuniary disciplinary fine.
+    Fewer fined violations are not persistenza.
     """
     rule "A.C. 3174-bis, art. 34, c. 5 (persistenza)" if h.fined_breaches_in_two_years_total >= ART34_PERSISTENT_FINED_COUNT:
         "La persistenza si verifica allorquando, entro un biennio, il titolare abbia commesso quattro trasgressioni, anche di indole diversa, per ciascuna delle quali sia stata irrogata una pena pecuniaria disciplinare."
         return True
-    rule "A.C. 3174-bis, art. 34, c. 5 (non persistente)" else:
-        "entro un biennio, il titolare abbia commesso quattro trasgressioni, anche di indole diversa"
+    rule "A.C. 3174-bis, art. 34, c. 5" else:
         return False
 
 
 def art34_disciplinary_sanction(h: Art34DisciplinaryHistory) -> Art34DisciplinarySanction:
     """Art. 34, c. 5: disciplinary sanction classification (€5–€258 fine for minor breaches;
-    suspension or revocation for habitual and/or persistent breaches).
+    suspension or revocation for habitual and/or persistent breaches). Without a breach
+    c. 5 gives no sanction.
     """
     hab = art34_is_habitual_violation(h)
     pers = art34_is_persistent_violation(h)
@@ -508,8 +537,7 @@ def art34_disciplinary_sanction(h: Art34DisciplinaryHistory) -> Art34Disciplinar
     rule "A.C. 3174-bis, art. 34, c. 5 (pena pecuniaria 5-258 euro)" if h.breach_committed:
         "l'Agenzia delle dogane e dei monopoli può infliggere una pena pecuniaria disciplinare da euro 5 a euro 258."
         return Art34DisciplinarySanction.PecuniaryFine5To258
-    rule "A.C. 3174-bis, art. 34, c. 5 (nessuna violazione)" else:
-        "In caso di inosservanza delle disposizioni stabilite dal decreto di cui al comma 2"
+    rule "A.C. 3174-bis, art. 34, c. 5" else:
         return Art34DisciplinarySanction.NoSanction
 
 
@@ -524,131 +552,9 @@ def art34_dual_eliquid_holder_suspended(
     """
     assume d >= ENTRY_INTO_FORCE_2027
     deadline = add_months(ENTRY_INTO_FORCE_2027, ART34_TRANSITIONAL_ADAPTATION_MONTHS)
-    rule "A.C. 3174-bis, art. 34, c. 7 (sospensione dopo un anno)" if held_c2_and_c5bis_on_entry and not adapted_organization and d > deadline:
+    rule "A.C. 3174-bis, art. 34, c. 7, quarto periodo" if held_c2_and_c5bis_on_entry and not adapted_organization and d > deadline:
         "Decorso il termine di cui al terzo periodo, con provvedimento dell'Agenzia delle dogane e dei monopoli è disposta la sospensione delle autorizzazioni non conformi alle disposizioni di cui ai commi 1, 2 e 3 fino all'avvenuto adeguamento."
         return True
-    rule "A.C. 3174-bis, art. 34, c. 7 (nessuna sospensione transitoria)" else:
+    rule "A.C. 3174-bis, art. 34, c. 7, terzo periodo" else:
         "adeguano la propria organizzazione alle disposizioni introdotte dai commi 1, 2 e 3 del presente articolo entro un anno dalla data di entrata in vigore della presente legge."
         return False
-
-
-# =============================================================================
-# Z3 VERIFICATION PROPERTIES
-# =============================================================================
-
-test art33_excise_component_schedules_monotone_and_step_up_on_2027_07_01(
-    d1: Date,
-    d2: Date,
-    nic: Bool,
-):
-    """All specific, minimum-burden, minimum-excise, heated-tobacco, e-liquid, cigarillo,
-    and fine-cut base rates remain weakly monotone in time after Art. 33 advances the 2028
-    step-up to 1 July 2027, and 2027 H2 equals 2028.
-    """
-    assume date(2026, 1, 1) <= d1 <= d2
-    assert cigarette_specific_fixed_per_1000(d1) <= cigarette_specific_fixed_per_1000(d2)
-    assert cigarette_min_fiscal_burden_per_1000(d1) <= cigarette_min_fiscal_burden_per_1000(d2)
-    assert cigarillo_min_excise_per_kg(d1) <= cigarillo_min_excise_per_kg(d2)
-    assert fine_cut_min_excise_per_kg(d1) <= fine_cut_min_excise_per_kg(d2)
-    assert heated_tobacco_equivalence_rate(d1) <= heated_tobacco_equivalence_rate(d2)
-    assert eliquid_equivalence_rate(d1, nic) <= eliquid_equivalence_rate(d2, nic)
-    assert tobacco_base_rate(TobaccoProduct.Cigarillos, d1) <= tobacco_base_rate(TobaccoProduct.Cigarillos, d2)
-    assert tobacco_base_rate(TobaccoProduct.FineCut, d1) <= tobacco_base_rate(TobaccoProduct.FineCut, d2)
-    assert eliquid_equivalence_rate(d1, True) - eliquid_equivalence_rate(d1, False) == 5%
-
-
-test art33_2027_h2_matches_2028_across_all_amended_rates(d_h2: Date, d_28: Date, nic: Bool, prod: TobaccoProduct):
-    """From 1 July 2027 onward, every amended tobacco and e-liquid rate already equals its
-    2028 level (6-month acceleration with no further jump on 1 Jan 2028).
-    """
-    assume date(2027, 7, 1) <= d_h2 < date(2028, 1, 1)
-    assume d_28 >= date(2028, 1, 1)
-    assert cigarette_specific_fixed_per_1000(d_h2) == cigarette_specific_fixed_per_1000(d_28)
-    assert cigarette_min_fiscal_burden_per_1000(d_h2) == cigarette_min_fiscal_burden_per_1000(d_28)
-    assert cigarillo_min_excise_per_kg(d_h2) == cigarillo_min_excise_per_kg(d_28)
-    assert fine_cut_min_excise_per_kg(d_h2) == fine_cut_min_excise_per_kg(d_28)
-    assert heated_tobacco_equivalence_rate(d_h2) == heated_tobacco_equivalence_rate(d_28)
-    assert eliquid_equivalence_rate(d_h2, nic) == eliquid_equivalence_rate(d_28, nic)
-    assert tobacco_base_rate(prod, d_h2) == tobacco_base_rate(prod, d_28)
-
-
-test art33_cigarette_excise_monotone_on_2027_step_up_up_to_600_per_1000(price: Money):
-    """For retail prices <= €600 per 1,000 cigarettes (<= €12.00 per pack of 20), the
-    1 July 2027 step-up never reduces total cigarette excise (and meets all statutory floors).
-    """
-    assume €0 <= price <= €600
-    h1 = cigarette_excise_per_1000(date(2027, 6, 30), price)
-    h2 = cigarette_excise_per_1000(date(2027, 7, 1), price)
-    assert h1 <= h2
-    assert h2 >= CIGARETTE_ABSOLUTE_MIN_EXCISE
-
-
-@expect(
-    "check-failed",
-    "Art. 33 c. 1 lett. a) n. 1 (+€3.00 fixed specific) and lett. f) n. 2 (-0.50 pp ad valorem, "
-    "48.50% -> 48%) cross over at €600/1,000 cigarettes (€12.00/pack of 20): for premium packs "
-    "priced strictly above €600/1,000, the 1 July 2027 step-up actually reduces total excise.",
-)
-test art33_cigarette_excise_monotone_for_all_prices(price: Money):
-    """Fails as expected above €600/1,000 cigarettes: Z3 finds a premium-pack witness."""
-    assume price >= €0
-    assert cigarette_excise_per_1000(date(2027, 6, 30), price) <= cigarette_excise_per_1000(date(2027, 7, 1), price)
-
-
-test art33_rolling_paper_domestic_cauzione_always_at_least_eu_rep(stock_tax: Money, avg_mo: Money):
-    """Under new art. 62-quinquies c. 4-quater, a domestic producer/supplier's required
-    security deposit is always >= an EU fiscal representative's security deposit for equal
-    monthly tax.
-    """
-    assume stock_tax >= €0
-    assume avg_mo >= €0
-    dom = rolling_paper_minimum_security_deposit(
-        RollingPaperOperatorKind.DomesticProducerOrSupplier, stock_tax, avg_mo
-    )
-    rep = rolling_paper_minimum_security_deposit(
-        RollingPaperOperatorKind.EuFiscalRepresentative, stock_tax, avg_mo
-    )
-    assert dom >= rep
-
-
-test art34_bans_cumulative_deposit_retail_and_eu_fiscal_rep_from_2027(d: Date):
-    """From 1 Jan 2027, Art. 34 prohibits cumulative e-liquid deposit+retail authorizations
-    and abolishes EU fiscal representatives for nicotine pouches and solid heated products.
-    """
-    assume d >= date(2027, 1, 1)
-    assert not eliquid_deposit_cumulable_with_retail(d)
-    assert not eu_fiscal_representative_permitted(d)
-
-
-@expect("check-failed", "Art. 34 c. 1 lett. b) n. 9 requires even a third-country supplier to use a c. 4-bis operator. Under art. 62-quater.1 c. 9-bis that operator can receive only EU dispatches. This rules out direct receipt under that authorization, not the separate importer route in cc. 2(b) and 8.")
-test art34_direct_delivery_available(dispatch: PouchDispatch):
-    """Can either type of recipient take direct delivery from each foreign supplier?"""
-    assert art34_pouch_direct_receipt(dispatch, True) or art34_pouch_direct_receipt(dispatch, False)
-
-
-test art34_solid_heated_restricted_strictly_to_tobacconists(
-    channel: RetailChannel,
-    from_deposit: Bool,
-    holds_deposit: Bool,
-):
-    """Art. 34 c. 3 restricts solid heated non-tobacco products exclusively to art. 16 tobacconists."""
-    if channel != RetailChannel.TobacconistArt16:
-        assert not art34_retail_channel_allowed(
-            NicotineProductChannel.SolidHeatedNonTobacco62Quater2,
-            channel,
-            from_deposit,
-            holds_deposit,
-        )
-
-
-test art34_habitual_or_persistent_always_triggers_suspension_or_revocation(h: Art34DisciplinaryHistory):
-    """Art. 34 c. 5: whenever either abitualità or persistenza holds, the sanction escalates
-    beyond the €5–€258 pecuniary fine to suspension/revocation.
-    """
-    s = art34_disciplinary_sanction(h)
-    if art34_is_habitual_violation(h) or art34_is_persistent_violation(h):
-        assert s in [
-            Art34DisciplinarySanction.SuspensionOrRevocationHabitual,
-            Art34DisciplinarySanction.SuspensionOrRevocationPersistent,
-            Art34DisciplinarySanction.SuspensionOrRevocationHabitualAndPersistent,
-        ]

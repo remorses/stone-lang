@@ -32,7 +32,10 @@ from vigente.l232_2016_ape_sociale import (
     ape_min_age_months,
     ape_monthly_amount,
 )
-from std.law.it.l448_1998.pensioni_tfs import TfsCessationReason
+from std.law.it.l448_1998.pensioni_tfs import (
+    TfsCessationReason,
+    early_retirement_months_required,
+)
 from vigente.l448_1998_pensioni_tfs import (
     bonus_maroni_option,
     perequazione_increase,
@@ -74,27 +77,30 @@ from titolo3_lavoro.assunzioni_giovani import (
     art43_c14bis_literal_coeff,
     art43_c2_acconto_2027_deductible_cost,
     art44_c10_income_for_other_thresholds,
+    ART44_SUBSTITUTE_RATE,
     art44_c7_recovery_installments,
     art44_combined_gross_tax_2027,
-    art44_eligible,
+    art44_substitute_tax_applies,
     art44_normalized_prior_income,
     art44_normalized_prior_income_literal,
-    art44_other_benefit_allowed,
+    art44_other_benefit_due,
+    art44_taxable_increment_from_normalized,
     art44_substitute_tax_base,
     art44_substitute_tax_due,
     art46_ai_observatory_funding,
     art46_measure_within_mandate,
 )
 from titolo3_lavoro.ammortizzatori_lavoro import (
+    ART49_MAX_ANNUAL_DAYS,
     Art47Measure,
     FishingClaim,
     FishingSuspensionCause,
     FishingWorkerKind,
-    art47_c11_l145_c251_eligible,
+    art47_c11_income_support_due,
     art47_c4_ilva_forfeited,
     art47_fsof_funding,
-    art48_meets_c3_standalone_limits,
     art48_retains_artisan_status,
+    art48_within_first_comma_limits,
     art49_additional_contribution_rate,
     art49_daily_benefit_gross,
     art49_daily_benefit_net_l41,
@@ -103,17 +109,18 @@ from titolo3_lavoro.ammortizzatori_lavoro import (
     art49_old_cisoa_fishing_repealed,
 )
 from titolo3_lavoro.pensioni_tfs import (
+    ART56_CF_MAX_ANNUAL_YIELD_PER_YEAR,
     ExactTfsReason,
     SeniorHealthCardApplicant,
     art50_tfs_delay_exact_reason,
     art50_tfs_first_tranche_literal,
     art51_ape_2027_authorization,
-    art52_allocation_eligible,
+    art52_fund_may_finance,
     art52_exit_support_fund,
     art53_c1_card_taxable_or_isee_relevant,
     art53_c1_health_card_value,
     art53_c3_pu_spending_cap,
-    art56_c1_c4_recalculation_eligible,
+    art56_c4_pension_recalculated,
     art56_c2_cassa_forense_annual_yield_2027,
 )
 from titolo3_lavoro.famiglia_sociale import (
@@ -122,9 +129,9 @@ from titolo3_lavoro.famiglia_sociale import (
     DisabilityVehicleGrantClaim,
     SelfEmployedScheme,
     art57_c2_quarterly_payout,
-    art58_c5_transfer_allowed,
+    art58_c5_transfer_due,
     art58_c5_transferred_sum_deductible_art8_dlgs252,
-    art58_minor_eligible,
+    art58_fund_covers_birth,
     art58_state_annual_deposit,
     art58_voluntary_irpef_detraction,
     art60_childcare_voucher_funding,
@@ -180,7 +187,7 @@ test "Art. 43 super-deduction 200% mothers / 160% youth <36, overlap conflict, a
     assert fails(art43_c14bis_literal_coeff(True, 30), "conflict")
 
 
-test "Art. 44 1% youth substitute tax, division-by-zero lacuna, €28k cliff, and Errata Corrige c. 18":
+test "Art. 44 1% youth substitute tax, division-by-zero lacuna, €28k limit, and Errata Corrige c. 18":
     w = Art44YouthWorker(
         year=2027,
         income_kind=EmploymentIncomeKind.SubordinateWork,
@@ -193,15 +200,16 @@ test "Art. 44 1% youth substitute tax, division-by-zero lacuna, €28k cliff, an
         opted_out_to_irpef=False,
         uses_incompatible_c9_regime=False,
     )
-    assert art44_eligible(w)
+    assert art44_substitute_tax_applies(w)
     assert art44_normalized_prior_income(€24_000, 365, 365) == €24_000
     # €4,000 raise capped at €2,500 -> 1% tax = €25
     assert art44_substitute_tax_base(w) == €2_500
     assert art44_substitute_tax_due(w) == €25
 
-    # Born 31 Dec 1997 -> ineligible
-    assert not art44_eligible(replace(w, birth_date=date(1997, 12, 31)))
-    # €28,001 -> €550.33 IRPEF jump vs €28,000!
+    # Born 31 Dec 1997 -> outside c. 1 lett. a)
+    assert not art44_substitute_tax_applies(replace(w, birth_date=date(1997, 12, 31)))
+    assert "ac3174bis.44.1.360octies.1.a" in cites(art44_substitute_tax_applies(replace(w, birth_date=date(1997, 12, 31))))
+    # €28,001 -> €550.33 more gross tax than €28,000
     t_28k = art44_combined_gross_tax_2027(True, €28_000, €24_000)
     t_28k01 = art44_combined_gross_tax_2027(True, €28_001, €24_000)
     # €28,000: 23% * €25,500 (€5,865) + 1% * €2,500 (€25) = €5,890
@@ -216,17 +224,17 @@ test "Art. 44 1% youth substitute tax, division-by-zero lacuna, €28k cliff, an
 
     # First job meets c. 1. Only the c. 2 calculation is undefined.
     first_job = replace(w, prior_income=€0, prior_days=0)
-    assert art44_eligible(first_job)
+    assert art44_substitute_tax_applies(first_job)
     assert art44_substitute_tax_base(first_job) is None
     assert art44_substitute_tax_due(first_job) is None
     assert art44_substitute_tax_due(replace(first_job, opted_out_to_irpef=True)) == €0
     assert art44_substitute_tax_due(replace(w, prior_income=€28_000)) == €0
 
     # Errata Corrige 19PDL0223480 (L. 199/2025 art. 1 c. 18 excluded) & cc. 5–7, 10
-    assert not art44_other_benefit_allowed(True, Art44OtherTaxBenefit.L199_2025_ART1_C18_TOURISM, True)
-    assert not art44_other_benefit_allowed(True, Art44OtherTaxBenefit.TUIR_ART227_TIPS, True)
-    assert art44_other_benefit_allowed(True, Art44OtherTaxBenefit.DL3_2020_TRATTAMENTO_INTEGRATIVO, True)
-    assert art44_other_benefit_allowed(True, Art44OtherTaxBenefit.L207_2024_C4_CUNEO_SOMMA, True)
+    assert not art44_other_benefit_due(True, Art44OtherTaxBenefit.L199_2025_ART1_C18_TOURISM, True)
+    assert not art44_other_benefit_due(True, Art44OtherTaxBenefit.TUIR_ART227_TIPS, True)
+    assert art44_other_benefit_due(True, Art44OtherTaxBenefit.DL3_2020_TRATTAMENTO_INTEGRATIVO, True)
+    assert art44_other_benefit_due(True, Art44OtherTaxBenefit.L207_2024_C4_CUNEO_SOMMA, True)
     assert art44_c7_recovery_installments(€60) == 1
     assert art44_c7_recovery_installments(€60.01) == 10
     assert art44_c10_income_for_other_thresholds(€25_500, €2_500) == €28_000
@@ -237,7 +245,7 @@ test "Art. 45 <31 fringe benefit €2,000 limit and Art. 46 AI Labor Observatory
     assert fringe_limit(f30) == €2_000
     assert fringe_taxable(f30) == €0
     assert fringe_taxable(replace(f30, goods=€1_201)) == €2_001
-    # Age 31 cliff: childless worker loses €2,000 limit -> €1,000 limit -> full €2,000 taxable
+    # From age 31 a childless worker has the €1,000 limit -> full €2,000 taxable
     f31 = replace(f30, employee_age=31)
     assert fringe_limit(f31) == €1_000
     assert fringe_taxable(f31) == €2_000
@@ -272,11 +280,11 @@ test "Art. 47 social safety net 2027 extensions, FSOF funding, SIISL forfeiture,
     assert art47_c4_ilva_forfeited(False, False, False, 100%, 10, 20)
     assert not art47_c4_ilva_forfeited(True, False, True, 75%, 30, 40)
     assert art47_c4_ilva_forfeited(True, False, True, 80%, 30, 90)
-    assert art47_c11_l145_c251_eligible(2027, True, True)
-    assert not art47_c11_l145_c251_eligible(2027, False, True)
+    assert art47_c11_income_support_due(2027, True, True)
+    assert not art47_c11_income_support_due(2027, False, True)
 
 
-test "Art. 48 artisan expanded caps, apprentice paradox, and c. 4 headcount ratchet":
+test "Art. 48 artisan expanded caps, first-comma apprentices, and c. 4 headcount duty":
     f_non_serie = ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=22, apprentices=11, years_enrolled_albo=7, year=2027)
     assert artisan_headcount_permitted(f_non_serie)
     assert artisan_headcount_permitted(replace(f_non_serie, total_employees=27, apprentices=16))
@@ -285,17 +293,20 @@ test "Art. 48 artisan expanded caps, apprentice paradox, and c. 4 headcount ratc
     assert not artisan_headcount_permitted(replace(f_non_serie, years_enrolled_albo=6, total_employees=20, apprentices=0))
     # Transporte: 10 from 2027 (>= 7 yrs) vs 8 before
     assert artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.TRASPORTO, total_employees=10, apprentices=0, years_enrolled_albo=7, year=2027))
-    # Apprentice paradox: IN_SERIE (11 total, 7 apprentices) passes c. 1 (preserved via `prior`) even though standalone c. 3 fails
-    f_paradox = ArtisanFirm(category=ArtisanCategory.IN_SERIE, total_employees=11, apprentices=7, years_enrolled_albo=7, year=2027)
-    assert artisan_headcount_permitted(f_paradox)
-    assert not art48_meets_c3_standalone_limits(f_paradox)
-    # C. 4 maintenance ratchet: unexcused drop 21 -> 20 loses status; excused drop (retirement) keeps status
+    # IN_SERIE with 11 employees and 7 apprentices is within the first comma (9 + 2 extra
+    # apprentices), so it stays artisan though the third-comma table allows 6 apprentices at 11
+    f_in_serie = ArtisanFirm(category=ArtisanCategory.IN_SERIE, total_employees=11, apprentices=7, years_enrolled_albo=7, year=2027)
+    assert artisan_headcount_permitted(f_in_serie)
+    assert art48_retains_artisan_status(f_in_serie, False, 0, 0)
+    # C. 4: unexcused drop 21 -> 20 loses status; excused drop (retirement) keeps status
     f_drop = ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=20, apprentices=0, years_enrolled_albo=10, year=2027)
     assert not art48_retains_artisan_status(f_drop, True, 21, 0)
+    assert "ac3174bis.48.1 (quarto comma)" in cites(art48_retains_artisan_status(f_drop, True, 21, 0))
     assert art48_retains_artisan_status(f_drop, True, 21, 1)
+    assert not art48_retains_artisan_status(f_drop, False, 20, 0)
 
 
-test "Art. 49 fishing wage supplement: uncapped weather, capped other causes, late-filing cliff, and repeal":
+test "Art. 49 fishing wage supplement: uncapped weather, capped other causes, late filing, and repeal":
     assert art49_old_cisoa_fishing_repealed(date(2027, 1, 1))
     assert not art49_old_cisoa_fishing_repealed(date(2026, 12, 31))
 
@@ -325,7 +336,7 @@ test "Art. 49 fishing wage supplement: uncapped weather, capped other causes, la
     assert art49_additional_contribution_rate(FishingSuspensionCause.NATIONAL_OR_EU_AUTHORITY_ORDER) == 4%
     assert art49_inps_payable_days(replace(c_order, days_from_start_to_filing=30)) == 30
     assert art49_employer_late_liability_days(replace(c_order, days_from_start_to_filing=30)) == 0
-    # Filed on day 31: loses 24 days to INPS (31 - 7 = 24), shifted to employer!
+    # Filed on day 31: INPS pays only from 7 days before filing (31 - 7 = 24 days lost), the employer pays them
     c_late = replace(c_order, days_from_start_to_filing=31)
     assert art49_inps_payable_days(c_late) == 6
     assert art49_employer_late_liability_days(c_late) == 24
@@ -334,13 +345,13 @@ test "Art. 49 fishing wage supplement: uncapped weather, capped other causes, la
 # --- Arts. 50–56 tests ---
 
 
-test "Art. 50 TFS delay reduction, 2030 service-limit snap-back, and 2034 lettera c) €40k cliff":
+test "Art. 50 TFS delay reduction, 2030 service-limit omission, and 2034 lettera c) omission":
     assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2027, 6, 1)) == 9
     assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2028, 6, 1)) == 6
     assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2029, 6, 1)) == 3
     assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2030, 1, 1)) == 0
 
-    # Literal snap-back for SERVICE_LIMIT on 1 Jan 2030
+    # Read literally, SERVICE_LIMIT goes back to 9 months on 1 Jan 2030
     assert art50_tfs_delay_exact_reason(ExactTfsReason.SERVICE_LIMIT, date(2029, 12, 31)) == 3
     assert art50_tfs_delay_exact_reason(ExactTfsReason.SERVICE_LIMIT, date(2030, 1, 1)) == 9
     assert art50_tfs_delay_exact_reason(ExactTfsReason.AGE_LIMIT, date(2030, 1, 1)) == 0
@@ -349,7 +360,7 @@ test "Art. 50 TFS delay reduction, 2030 service-limit snap-back, and 2034 letter
     assert tfs_first_tranche_threshold(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2031, 6, 1)) == €60_000
     assert tfs_first_tranche_threshold(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2034, 6, 1)) == €90_000
     assert tfs_installment_count(€150_000, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2035, 1, 1)) == 1
-    # Literal lettera c) €40,000 liquidity cliff in 2034
+    # Lettera c) keeps a €50,000 first tranche in 2034
     assert art50_tfs_first_tranche_literal(€99_999, True, date(2034, 6, 1)) == €90_000
     assert art50_tfs_first_tranche_literal(€100_000, True, date(2034, 6, 1)) == €50_000
     assert art50_tfs_first_tranche_literal(€150_000, True, date(2035, 1, 1)) == €150_000
@@ -384,8 +395,9 @@ test "Arts. 51–54 APE sociale 2027, Exit Fund, Senior €300 card, Prestazione
     # Art. 52 Exit Support Fund
     assert art52_exit_support_fund(2027) == €850_000_000
     assert art52_exit_support_fund(2030) == €0
-    assert art52_allocation_eligible(2027, True, True)
-    assert not art52_allocation_eligible(2027, False, True)
+    assert art52_fund_may_finance(2027, True, True)
+    assert not art52_fund_may_finance(2027, False, True)
+    assert not art52_fund_may_finance(2030, True, True)
 
     # Art. 53 Senior €300 health card & Prestazione Universale 2027
     s = SeniorHealthCardApplicant(
@@ -434,9 +446,10 @@ test "Art. 55 2027 pension revaluation 6 bands + safeguard clauses, and Art. 56 
     assert art56_c2_cassa_forense_annual_yield_2027(€104_400) == €1_686.05
     assert art56_c2_cassa_forense_annual_yield_2027(€131_800) == €2_001.15
     assert art56_c2_cassa_forense_annual_yield_2027(€200_000) == €2_001.15
-    assert art56_c1_c4_recalculation_eligible(date(2027, 5, 31), 6, True, 10)
-    assert not art56_c1_c4_recalculation_eligible(date(2027, 5, 31), 7, True, 10)
-    assert not art56_c1_c4_recalculation_eligible(date(2027, 5, 31), 3, True, 11)
+    assert art56_c4_pension_recalculated(6, True, 10)
+    assert not art56_c4_pension_recalculated(7, True, 10)
+    assert not art56_c4_pension_recalculated(3, True, 11)
+    assert not art56_c4_pension_recalculated(3, False, 10)
 
 
 # --- Arts. 57–64 tests ---
@@ -459,15 +472,15 @@ test "Art. 57 Bonus lavoratrici madri €100/m from 2027 & repeal of L. 207/2024
 
 
 test "Art. 58 Fondo Valore nuovi nati and Art. 59 Congedo parentale 80%":
-    assert not art58_minor_eligible(date(2026, 12, 31))
-    assert art58_minor_eligible(date(2027, 1, 1))
+    assert not art58_fund_covers_birth(date(2026, 12, 31))
+    assert art58_fund_covers_birth(date(2027, 1, 1))
     assert art58_state_annual_deposit(date(2027, 1, 1), 0) == €100
     assert art58_state_annual_deposit(date(2027, 1, 1), 17) == €100
     assert art58_state_annual_deposit(date(2027, 1, 1), 18) == €0
     assert art58_voluntary_irpef_detraction(date(2027, 3, 1), 5, Art58ContributorRelation.RELATIVE_WITHIN_3RD_DEGREE, €1_500) == €190
     assert art58_voluntary_irpef_detraction(date(2027, 3, 1), 5, Art58ContributorRelation.OTHER_THIRD_PARTY, €1_000) == €0
-    assert art58_c5_transfer_allowed(date(2027, 1, 1), 18, True)
-    assert not art58_c5_transfer_allowed(date(2027, 1, 1), 17, True)
+    assert art58_c5_transfer_due(date(2027, 1, 1), 18, True)
+    assert not art58_c5_transfer_due(date(2027, 1, 1), 17, True)
     assert not art58_c5_transferred_sum_deductible_art8_dlgs252()
 
     # Art. 59 parental leave 80% months: 4 (1st), 5 (2nd), 6 (3rd+) after 31 Dec 2026
@@ -547,3 +560,193 @@ test "Arts. 60–64 childcare vouchers, violence survivors, Third Sector, disabi
     assert art64_cip_sport_funding(2030) == €0
     assert art64_cip_project_authorized(True, True, True, True)
     assert not art64_cip_project_authorized(True, True, False, True)
+
+
+# --- Properties over all inputs ---
+
+
+test art43_super_deduction_2027_exceeds_baseline_and_acconto(cost: Money, payroll_inc: Money):
+    assume cost > €0 and payroll_inc > €0
+    m_ded = hiring_total_deductible_cost(2027, HireCategory.WorkingMother, cost, payroll_inc, True)
+    y_ded = hiring_total_deductible_cost(2027, HireCategory.YouthUnder36, cost, payroll_inc, True)
+    s_ded = hiring_total_deductible_cost(2027, HireCategory.Standard, cost, payroll_inc, True)
+    acc_m = art43_c2_acconto_2027_deductible_cost(HireCategory.WorkingMother, cost, payroll_inc, True)
+    assert m_ded > y_ded > s_ded
+    assert m_ded > acc_m
+    assert acc_m == s_ded
+
+
+test art44_first_job_tax_is_undefined(w: Art44YouthWorker):
+    assume w.prior_days == 0 and w.prior_income == €0
+    assume w.current_days > 0 and w.current_income > €0
+    assume art44_substitute_tax_applies(w)
+    assert art44_substitute_tax_due(w) is None
+
+
+test art44_substitute_tax_bounded_at_25_euro(inc: Money, norm: Money, elig: Bool):
+    """Art. 360-octies cc. 1–2: 1% substitute tax never exceeds €25 (1% of €2,500 cap)."""
+    assume inc >= €0 and norm >= €0
+    sub_base = art44_taxable_increment_from_normalized(elig, inc, norm)
+    assert €0 <= sub_base <= €2_500
+    assert €0 <= ART44_SUBSTITUTE_RATE * sub_base <= €25
+
+
+test art45_under31_always_ge_1000_in_2027(f: FringeBenefits):
+    assume f.year == 2027
+    if f.employee_age < 31:
+        assert fringe_limit(f) == €2_000
+    assert fringe_limit(f) >= €1_000
+
+
+test art46_funding_is_5m_only_in_2027(year: Int):
+    assume year >= 2025
+    if year == 2027:
+        assert art46_ai_observatory_funding(year) == €5_000_000
+    else:
+        assert art46_ai_observatory_funding(year) == €0
+
+
+test art47_extensions_hold_for_any_weeks_and_staff(weeks: Int, staff: Int):
+    assume weeks >= 0 and staff >= 1000
+    assert additional_contribution_rate(weeks, True, False, 2027) == 0%
+    assert strategic_enterprise_cigs_extension_granted(2027, staff, True)
+
+
+test art48_expanded_limits_always_subsume_old_limits(f: ArtisanFirm):
+    """Any firm qualifying under the enacted L. 443/1985 c. 1 limits still qualifies under Art. 48 c. 1."""
+    assume f.year >= 2027 and f.years_enrolled_albo >= 7
+    if art48_within_first_comma_limits(f):
+        assert artisan_headcount_permitted(f)
+
+
+test art49_inps_plus_employer_days_never_exceed_90(c: FishingClaim):
+    """Art. 49 cc. 4 & 6: combined INPS-paid and employer-compensated days never exceed 90 - prior_days_used."""
+    inps_d = art49_inps_payable_days(c)
+    emp_d = art49_employer_late_liability_days(c)
+    assert inps_d >= 0 and emp_d >= 0
+    assert inps_d + emp_d <= max(0, ART49_MAX_ANNUAL_DAYS - c.prior_days_used_in_year)
+
+
+test art49_weather_always_ge_non_weather_benefit(wage: Money, cap: Money):
+    """Art. 49 c. 5: seasonal bad weather benefit is uncapped and always >= non-weather capped benefit."""
+    assume wage >= €0 and cap >= €0
+    c_weather = FishingClaim(
+        claim_date=date(2027, 3, 1),
+        worker_kind=FishingWorkerKind.EMBARKED_EMPLOYEE,
+        cause=FishingSuspensionCause.SEASONAL_BAD_WEATHER,
+        seniority_days=0,
+        is_non_attributable=True,
+        resumption_foreseeable=True,
+        daily_wage=wage,
+        suspended_days=10,
+        prior_days_used_in_year=0,
+        unpaid_holiday_or_other_work_days=0,
+        days_from_start_to_filing=5,
+        monthly_cap_dlgs148_3_5bis=cap,
+    )
+    c_other = replace(c_weather, cause=FishingSuspensionCause.LACK_OF_WORK_OR_PRODUCT_LOSS, seniority_days=30)
+    assert art49_daily_benefit_gross(c_weather) >= art49_daily_benefit_gross(c_other)
+    assert art49_additional_contribution_rate(FishingSuspensionCause.SEASONAL_BAD_WEATHER) == 0%
+
+
+test art50_age_limit_delay_monotonically_decreases(d1: Date, d2: Date):
+    """For age-limit retirement, TFS waiting months decrease monotonically: 12 -> 9 -> 6 -> 3 -> 0."""
+    assume d1 <= d2
+    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d2) <= tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d1)
+
+
+@expect("check-failed", "Art. 50 c. 1 gives the same terms to `limiti di età o di servizio` in 2027–2029 (9, 6, 3 months), but its 2030 sentence names only `limiti di età`. Read literally, a service-limit retiree from 2030 falls back to the 9-month term of the first sentence while an age-limit retiree waits 0 months.")
+test art50_c1_2030_sentence_omits_limiti_di_servizio(d: Date):
+    assert art50_tfs_delay_exact_reason(ExactTfsReason.SERVICE_LIMIT, d) == art50_tfs_delay_exact_reason(ExactTfsReason.AGE_LIMIT, d)
+
+
+@expect("check-failed", "Art. 50 c. 2 (D.L. 78/2010 art. 12 c. 7-bis) raises the €50,000 first-tranche limit to €60k/€70k/€80k/€90k in 2031–2034 only for `lettere a) e b)` of c. 7. Lettera c) (TFS >= €100,000) keeps a first tranche of €50,000, so in 2034 €99,999 of TFS gets €90,000 in year 1 and €100,000 gets €50,000.")
+test art50_c2_omits_lettera_c_first_tranche(g1: Money, g2: Money):
+    assume €0 <= g1 <= g2
+    t1 = art50_tfs_first_tranche_literal(g1, True, date(2034, 6, 1))
+    t2 = art50_tfs_first_tranche_literal(g2, True, date(2034, 6, 1))
+    assert t1 <= t2
+
+
+test art51_ape_2027_raises_min_age_to_63y6m():
+    assert ape_expiry_date() == date(2027, 12, 31)
+    assert ape_min_age_months(date(2026, 12, 31)) == 761
+    assert ape_min_age_months(date(2027, 1, 1)) == 762
+
+
+test art54_bonus_maroni_extended_through_2027(is_woman: Bool, d: Date):
+    assume date(2027, 1, 1) <= d <= date(2027, 12, 31)
+    req = early_retirement_months_required(is_woman)
+    assert bonus_maroni_option(True, req, is_woman, d) is not None
+    assert bonus_maroni_option(True, req, is_woman, date(2028, 1, 1)) is None
+
+
+test art55_2027_total_pension_monotone_and_le_l160(p1: Money, p2: Money):
+    """Art. 55 c. 1 safeguard clauses preserve weak monotonicity of total post-revaluation pension,
+    and 2027 revaluation never exceeds the structural L. 160/2019 marginal revaluation.
+    """
+    assume €0 <= p1 <= p2
+    tm = €600
+    r = 2%
+    inc1 = perequazione_increase(2027, p1, tm, r)
+    inc2 = perequazione_increase(2027, p2, tm, r)
+    assert p1 + inc1 <= p2 + inc2
+    assert inc1 <= perequazione_increase(2026, p1, tm, r)
+
+
+test art56_cassa_forense_2027_yield_monotone_and_capped(x: Money, y: Money):
+    assume €0 <= x <= y
+    q1 = art56_c2_cassa_forense_annual_yield_2027(x)
+    q2 = art56_c2_cassa_forense_annual_yield_2027(y)
+    assert €0 <= q1 <= q2 <= ART56_CF_MAX_ANNUAL_YIELD_PER_YEAR
+
+
+test art57_repeals_l207_c219_for_all_2027_plus(m: MotherWorker):
+    assume m.year >= 2027
+    assert not l207_2024_c219_partial_exemption(m)
+
+
+test art58_voluntary_detraction_bounded_at_190(
+    bdate: Date,
+    age: Int,
+    rel: Art58ContributorRelation,
+    contrib: Money,
+):
+    assume age >= 0 and contrib >= €0
+    d = art58_voluntary_irpef_detraction(bdate, age, rel, contrib)
+    assert €0 <= d <= €190
+
+
+test art59_parental_leave_80pct_monotone_in_child_order(o1: Int, o2: Int, d: Date):
+    assume 1 <= o1 <= o2
+    assume d > date(2026, 12, 31)
+    m1 = max_months_at_80pct(o1, d)
+    m2 = max_months_at_80pct(o2, d)
+    assert 4 <= m1 <= m2 <= 6
+
+
+test art60_childcare_voucher_bounded_at_1500(c: ChildcareVoucherClaim):
+    v = art60_childcare_voucher_total(c)
+    assert €0 <= v <= €1_500
+
+
+test art61_and_art62_structural_extensions(year: Int):
+    assume year >= 2027
+    assert third_sector_fund_sec2_increment(year) == €35_000_000
+    if year <= 2029:
+        assert violence_survivor_hiring_exemption_cap(year, True) == €8_000
+    else:
+        assert violence_survivor_hiring_exemption_cap(year, True) == €0
+
+
+test art63_vehicle_grant_bounded_at_18pct(c: DisabilityVehicleGrantClaim):
+    g = art63_max_vehicle_grant(c)
+    assert €0 <= g <= 18% * (c.vehicle_cost_net_vat + c.adaptation_cost_net_vat)
+
+
+test art64_cip_funding_active_2027_to_2029(year: Int):
+    assume year >= 2026
+    if 2027 <= year <= 2029:
+        assert art64_cip_sport_funding(year) == €700_000
+    else:
+        assert art64_cip_sport_funding(year) == €0

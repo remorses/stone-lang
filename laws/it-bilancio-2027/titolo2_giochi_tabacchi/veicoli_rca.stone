@@ -34,13 +34,11 @@ Legal drafting & analytical notes surfaced by formalization:
    and 2027 is a non-leap year, so "entro sessanta giorni dalla data di entrata in vigore"
    expires on **2 March 2027** — one day *after* personalized plate applications open on
    **1 March 2027**!
-2. 50% early-adopter cliff (Art. 38 c. 5): filing on 31 May 2027 costs double filing one day
-   later on 1 June 2027 (€10,000 -> €5,000 for entities; €1,000 -> €500 for natural persons).
-3. Sole-proprietor ("impresa individuale") classification conflict (Art. 38 c. 5): the statute
+2. Sole-proprietor ("impresa individuale") classification conflict (Art. 38 c. 5): the statute
    assigns €10,000/€5,000 to "le persone giuridiche, le società e le imprese" and €1,000/€500
    to "le persone fisiche". An individual sole proprietor (impresa individuale) is both a
    natural person and an enterprise; without explicit statutory priority, both tiers match.
-4. Non-formalizable sub-delegations: MIT-MEF-Interior-MIMIT data-flow decree (c. 3), MIT
+3. Non-formalizable sub-delegations: MIT-MEF-Interior-MIMIT data-flow decree (c. 3), MIT
    surcharge and IPZS cost schedule (cc. 5, 7), and MIT-MEF road-fund grant decree (c. 9)
    are modeled via their statutory deadlines, eligibility thresholds, and earmarking rules.
 """
@@ -67,21 +65,11 @@ PLATE_IPZS_DELIVERY_DAYS = 30
 PLATE_REGULATION_DEADLINE_DAYS = 60
 ROAD_FUND_MAX_MUNICIPALITY_POPULATION = 50_000
 
-# Structural assertions on calendar and fee ratios
-assert ENTRY_INTO_FORCE_2027 + PLATE_REGULATION_DEADLINE_DAYS == date(2027, 3, 2)
-assert ENTRY_INTO_FORCE_2027 + PLATE_REGULATION_DEADLINE_DAYS > PERSONALIZED_PLATE_LAUNCH_DATE, "60-day decree deadline (2 Mar 2027) falls 1 day after the 1 Mar 2027 plate launch!"
-assert ENTRY_INTO_FORCE_2027 + RCA_DECREE_DEADLINE_DAYS == date(2027, 4, 1)
-assert PLATE_FEE_ENTITY_LAUNCH == 10 * PLATE_FEE_PERSON_LAUNCH
-assert PLATE_FEE_ENTITY_STANDARD == 10 * PLATE_FEE_PERSON_STANDARD
-assert PLATE_FEE_ENTITY_LAUNCH == 2 * PLATE_FEE_ENTITY_STANDARD
-assert PLATE_FEE_PERSON_LAUNCH == 2 * PLATE_FEE_PERSON_STANDARD
-
-
 # =============================================================================
 # ART. 38, cc. 1–4 — Uninsured vehicle detection via 5-database cross-check
 # =============================================================================
 
-class VehicleRcaAuditRecord:
+class VehicleRegisterData:
     has_active_registered_rca: Bool
     in_national_vehicle_archive: Bool
     in_pra_or_reve_foreign_list: Bool
@@ -94,16 +82,17 @@ class VehicleRcaAuditRecord:
 
 
 class RcaEnforcementStatus(Enum):
-    CompliantInsured
+    Insured
     ExemptEndOfLifeOrNotInScope
     ExemptUnderArt122BisDerogation
     FlaggedUninsuredForEnforcement
 
 
-def rca_crosscheck_enforcement_status(v: VehicleRcaAuditRecord) -> RcaEnforcementStatus:
+def rca_crosscheck_enforcement_status(v: VehicleRegisterData) -> RcaEnforcementStatus:
     """Art. 38, cc. 1–2: cross-checks insurance DB, National Vehicle Archive, inspections,
     PRA/REVE, and end-of-life vehicle register against D.Lgs. 209/2005 arts. 122 & 122-bis
-    (reusing std.law.it.dpr131_1986.registro_auto.rca_insurance_duty).
+    (reusing std.law.it.dpr131_1986.registro_auto.rca_insurance_duty). A vehicle with no
+    art. 122 insurance duty is outside the cross-check's purpose.
     """
     in_public_registry = v.in_national_vehicle_archive or v.in_pra_or_reve_foreign_list
     must_insure = rca_insurance_duty(
@@ -121,27 +110,29 @@ def rca_crosscheck_enforcement_status(v: VehicleRcaAuditRecord) -> RcaEnforcemen
         return RcaEnforcementStatus.ExemptEndOfLifeOrNotInScope
     rule "A.C. 3174-bis, art. 38, c. 2 (assicurazione attiva)" if v.has_active_registered_rca, beats "A.C. 3174-bis, art. 38, c. 2 (deroga art. 122-bis)", "A.C. 3174-bis, art. 38, c. 2 (segnalato privo di RCA)":
         "individuazione dei veicoli per i quali non risulta registrata un'assicurazione in corso di validità"
-        return RcaEnforcementStatus.CompliantInsured
+        return RcaEnforcementStatus.Insured
     rule "A.C. 3174-bis, art. 38, c. 2 (deroga art. 122-bis)" if has_122bis_derogation, beats "A.C. 3174-bis, art. 38, c. 2 (segnalato privo di RCA)":
         "e cui non si applica una delle deroghe di cui all'articolo 122-bis del codice delle assicurazioni private"
         return RcaEnforcementStatus.ExemptUnderArt122BisDerogation
     rule "A.C. 3174-bis, art. 38, c. 2 (segnalato privo di RCA)" if must_insure:
         "l'individuazione dei veicoli per i quali non risulta registrata un'assicurazione in corso di validità e cui non si applica una delle deroghe di cui all'articolo 122-bis [...] messa a disposizione delle posizioni agli organi competenti per i controlli e per l'accertamento delle violazioni"
         return RcaEnforcementStatus.FlaggedUninsuredForEnforcement
-    rule "A.C. 3174-bis, art. 38, c. 2 (fuori obbligo art. 122)" else:
-        "assicurazione obbligatoria prevista dall'articolo 122 del codice delle assicurazioni private"
+    rule "A.C. 3174-bis, art. 38, c. 2" else:
         return RcaEnforcementStatus.ExemptEndOfLifeOrNotInScope
 
 
-def rca_crosscheck_frequency_compliant(months_between_runs: Int) -> Bool:
-    """Art. 38, c. 1: cross-checks must be conducted at least quarterly (every <= 3 months)."""
-    assume months_between_runs >= 1
-    rule "A.C. 3174-bis, art. 38, c. 1 (periodicita' trimestrale)" if months_between_runs <= RCA_CROSSCHECK_MAX_INTERVAL_MONTHS:
+def rca_crosscheck_max_interval_months() -> Int:
+    """Art. 38, c. 1: MIT runs the cross-check at least quarterly, so at most 3 months apart."""
+    rule "A.C. 3174-bis, art. 38, c. 1":
         "procede, con periodicità almeno trimestrale, al raffronto dei dati contenuti"
-        return True
-    rule "A.C. 3174-bis, art. 38, c. 1 (periodicita' insufficiente)" else:
-        "procede, con periodicità almeno trimestrale"
-        return False
+        return RCA_CROSSCHECK_MAX_INTERVAL_MONTHS
+
+
+def rca_decree_deadline() -> Date:
+    """Art. 38, c. 3: the implementing decree is due within 90 days of entry into force (1 Apr 2027)."""
+    rule "A.C. 3174-bis, art. 38, c. 3":
+        "entro novanta giorni dalla data di entrata in vigore della presente legge, sono adottate le disposizioni attuative e operative relative ai commi 1 e 2"
+        return ENTRY_INTO_FORCE_2027 + RCA_DECREE_DEADLINE_DAYS
 
 
 def rca_implementation_budget_neutral(new_or_greater_public_burden: Money) -> Bool:
@@ -176,7 +167,7 @@ def art38_c5_personalized_plate_fee(d: Date, is_legal_entity: Bool) -> Money:
         return PLATE_FEE_PERSON_STANDARD
 
 
-class PlateApplicantProfile:
+class PlateApplicant:
     is_natural_person: Bool
     is_enterprise_or_company_or_legal_entity: Bool
     assume is_natural_person or is_enterprise_or_company_or_legal_entity
@@ -188,7 +179,7 @@ class PlateApplicantProfile:
     "and €1,000/€500 to 'le persone fisiche' without a tie-break rule for an individual sole "
     "proprietor (impresa individuale), who is simultaneously a natural person and an enterprise.",
 )
-def art38_c5_literal_applicant_fee(d: Date, p: PlateApplicantProfile) -> Money:
+def art38_c5_literal_applicant_fee(d: Date, p: PlateApplicant) -> Money:
     """Literal reading of Art. 38 c. 5 applicant categories, surfacing the statutory overlap
     for sole proprietors (imprese individuali) who satisfy both 'persona fisica' and 'impresa'.
     """
@@ -245,99 +236,52 @@ def personalized_plate_reassignment_allowed(r: PlateReassignmentRequest) -> Bool
     paired to a single vehicle (by VIN/chassis), with re-pairing by the SAME holder allowed
     only after sale (alienazione) or deregistration (radiazione) of the previously paired vehicle.
     """
-    rule "A.C. 3174-bis, art. 38, c. 6 (divieto di alienazione)" if r.transfer_to_another_person or not r.same_holder, beats "A.C. 3174-bis, art. 38, c. 6 (nuovo abbinamento ammesso)":
+    rule "A.C. 3174-bis, art. 38, c. 6, ultimo periodo" if r.transfer_to_another_person or not r.same_holder:
         "La targa rilasciata non è alienabile."
         return False
-    rule "A.C. 3174-bis, art. 38, c. 6 (nuovo abbinamento ammesso)" if r.same_holder and r.prior_vehicle_sold_or_deregistered and r.combination_unused_in_ced:
+    rule "A.C. 3174-bis, art. 38, c. 6, primo periodo" if not r.prior_vehicle_sold_or_deregistered:
+        "La specifica combinazione di cui al comma 5 è utilizzabile per un solo veicolo, individuato con il numero di telaio, al quale è abbinata"
+        return False
+    rule "A.C. 3174-bis, art. 38, c. 6, secondo periodo" if not r.combination_unused_in_ced:
+        "previa verifica tramite il centro di elaborazione dati del Ministero delle infrastrutture e dei trasporti – Direzione generale della motorizzazione civile che la combinazione richiesta non sia già stata utilizzata"
+        return False
+    rule "A.C. 3174-bis, art. 38, c. 6, primo periodo" else:
         "con possibilità, da parte dello stesso titolare, di nuovo abbinamento, in tutti i casi di alienazione o radiazione del veicolo precedentemente abbinato."
         return True
-    rule "A.C. 3174-bis, art. 38, c. 6 (nuovo abbinamento negato)" else:
-        "La specifica combinazione di cui al comma 5 è utilizzabile per un solo veicolo, individuato con il numero di telaio"
-        return False
 
 
 def provisional_plate_circulation_allowed(duc_issue_date: Date, check_date: Date, provisional_plate_affixed: Bool) -> Bool:
     """Art. 38, c. 6, terzo periodo: circulation with provisional plate is permitted during
-    the 30-day IPZS delivery window following DUC issuance.
+    the 30-day IPZS delivery window following DUC issuance. C. 6 permits nothing else.
     """
     assume check_date >= duc_issue_date
-    rule "A.C. 3174-bis, art. 38, c. 6 (circolazione con targa provvisoria)" if provisional_plate_affixed and check_date <= duc_issue_date + PLATE_IPZS_DELIVERY_DAYS:
+    rule "A.C. 3174-bis, art. 38, c. 6, terzo periodo" if provisional_plate_affixed and check_date <= duc_issue_date + PLATE_IPZS_DELIVERY_DAYS:
         "Alla consegna delle targhe di cui al comma 5 del presente articolo provvede direttamente l'Istituto poligrafico e Zecca dello Stato nel termine di trenta giorni dal rilascio del documento unico di circolazione, nelle more del quale è consentita la circolazione previa apposizione al veicolo della targa provvisoria"
         return True
-    rule "A.C. 3174-bis, art. 38, c. 6 (circolazione non consentita)" else:
-        "nel termine di trenta giorni dal rilascio del documento unico di circolazione, nelle more del quale è consentita la circolazione previa apposizione al veicolo della targa provvisoria"
+    rule "A.C. 3174-bis, art. 38, c. 6, terzo periodo" else:
         return False
 
 
-def road_maintenance_fund_municipality_eligible(
+def road_maintenance_fund_available(
     population: Int,
     for_municipal_road_maintenance: Bool,
 ) -> Bool:
-    """Art. 38, c. 8: MIT road-maintenance fund is open to municipalities with population
+    """Art. 38, c. 8: MIT road-maintenance fund is destined to municipalities with population
     up to 50,000 inhabitants for ordinary and extraordinary municipal road maintenance.
+    C. 8 destines it to nothing else.
     """
     assume population >= 1
-    rule "A.C. 3174-bis, art. 38, c. 8 (comune fino a 50.000 abitanti)" if population <= ROAD_FUND_MAX_MUNICIPALITY_POPULATION and for_municipal_road_maintenance:
+    rule "A.C. 3174-bis, art. 38, c. 8" if population <= ROAD_FUND_MAX_MUNICIPALITY_POPULATION and for_municipal_road_maintenance:
         "destinato ai comuni con popolazione fino a 50.000 abitanti per la realizzazione di interventi di manutenzione ordinaria e straordinaria delle strade comunali."
         return True
-    rule "A.C. 3174-bis, art. 38, c. 8 (comune escluso)" else:
-        "destinato ai comuni con popolazione fino a 50.000 abitanti"
+    rule "A.C. 3174-bis, art. 38, c. 8" else:
         return False
 
 
-# =============================================================================
-# Z3 VERIFICATION PROPERTIES
-# =============================================================================
-
-test art38_plate_entity_always_10x_person_and_halves_on_june_1(d_launch: Date, d_std: Date, ent: Bool):
-    """From 1 March 2027, legal entities always pay 10x natural persons, and applications from
-    1 June 2027 pay exactly half of applications during the 1 March–31 May 2027 launch window.
+def plate_regulation_deadline() -> Date:
+    """Art. 38, c. 7: the D.P.R. 495/1992 amendments and the MIT plate rules are due within
+    60 days of entry into force (2 Mar 2027).
     """
-    assume PERSONALIZED_PLATE_LAUNCH_DATE <= d_launch <= PERSONALIZED_PLATE_PREMIUM_WINDOW_END
-    assume d_std >= PERSONALIZED_PLATE_STANDARD_START
-    assert personalized_plate_statutory_fee(d_launch, True) == 10 * personalized_plate_statutory_fee(d_launch, False)
-    assert personalized_plate_statutory_fee(d_std, True) == 10 * personalized_plate_statutory_fee(d_std, False)
-    assert personalized_plate_statutory_fee(d_launch, ent) == 2 * personalized_plate_statutory_fee(d_std, ent)
-
-
-test art38_road_fund_earmark_equals_statutory_fee_net_of_ipzs_and_mit(
-    d: Date,
-    ent: Bool,
-    ipzs: Money,
-    mit: Money,
-):
-    """Art. 38 c. 8 earmarked road-fund revenue equals the statutory fee exactly, independent
-    of IPZS production cost and MIT surcharge.
-    """
-    assume d >= PERSONALIZED_PLATE_LAUNCH_DATE
-    assume ipzs >= €0
-    assume mit >= €0
-    assert personalized_plate_road_fund_earmarked_revenue(d, ent, ipzs, mit) == personalized_plate_statutory_fee(d, ent)
-
-
-test art38_rca_never_flags_insured_end_of_life_or_122bis_exempt(v: VehicleRcaAuditRecord):
-    """Art. 38 cc. 1–2 enforcement cross-check never flags a vehicle that has active RCA,
-    is registered as end-of-life, or qualifies for a D.Lgs. 209/2005 art. 122-bis derogation.
-    """
-    status = rca_crosscheck_enforcement_status(v)
-    if v.has_active_registered_rca or v.in_end_of_life_register or v.unfit_or_missing_essential_parts:
-        assert status != RcaEnforcementStatus.FlaggedUninsuredForEnforcement
-    if 1 <= v.voluntarily_suspended_months <= 10:
-        assert status != RcaEnforcementStatus.FlaggedUninsuredForEnforcement
-
-
-test art38_personalized_plate_never_transferable_to_third_party(r: PlateReassignmentRequest):
-    """Art. 38 c. 6 strictly forbids alienation/transfer of a personalized plate to another person."""
-    if r.transfer_to_another_person or not r.same_holder:
-        assert not personalized_plate_reassignment_allowed(r)
-
-
-@expect(
-    "check-failed",
-    "Art. 38 c. 5 sets a 50% early-adopter premium cliff between 31 May 2027 and 1 June 2027: "
-    "filing one day later cuts the fee from €10,000 to €5,000 (entities) and €1,000 to €500 (individuals).",
-)
-test art38_plate_fee_non_decreasing_from_launch(d1: Date, d2: Date, ent: Bool):
-    """Fails as expected: fee drops 50% on 1 June 2027."""
-    assume PERSONALIZED_PLATE_LAUNCH_DATE <= d1 <= d2
-    assert personalized_plate_statutory_fee(d1, ent) <= personalized_plate_statutory_fee(d2, ent)
+    rule "A.C. 3174-bis, art. 38, c. 7":
+        "Entro sessanta giorni dalla data di entrata in vigore della presente legge, con regolamento adottato ai sensi dell'articolo 17, comma 1, della legge 23 agosto 1988, n. 400 [...] sono adottate le modifiche al regolamento di esecuzione e di attuazione del codice della strada"
+        return ENTRY_INTO_FORCE_2027 + PLATE_REGULATION_DEADLINE_DAYS

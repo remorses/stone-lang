@@ -5,7 +5,7 @@ Text read on 2026-12-13 from Cornell LII. Counting the 12 months follows 29 CFR 
 employees outside the U.S. (825.105(b)), joint employers (825.106).
 """
 
-from std.law.us.cfr.t29.p825 import Service, employed_12_months, realistic_service
+from std.law.us.cfr.t29.p825 import Service, employed_12_months
 
 
 class Employer:
@@ -39,7 +39,6 @@ def small_worksite(w: Worker) -> Bool:
 def eligible(r: Employer, w: Worker) -> Bool:
     """Is `w` an eligible employee of `r`? Written without `else`, so `stone check` proves the
     rules decide every case."""
-    assume realistic_service(w.service)
     rule "(2)(A)" if employed_12_months(w.service) and w.hours_last_12_months >= 1250:
         "an employee who has been employed (i) for at least 12 months by the employer [...]; and (ii) for at least 1,250 hours of service with such employer during the previous 12-month period"
         return True

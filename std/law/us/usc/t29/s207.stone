@@ -9,7 +9,7 @@ exemption of 213(a)(1), from `std.law.us.cfr.t29.p541`.
 """
 
 from std.law.us.cfr.t29.p541 import WhiteCollar, exempt
-from std.law.us.usc.t29.s206 import Employee, in_scope, minimum_wage
+from std.law.us.usc.t29.s206 import RATES_FROM, Employee, minimum_wage
 
 MAX_HOURS = 40                      # "a workweek longer than forty hours"
 
@@ -21,6 +21,8 @@ class Workweek:
     bonus: Money                    # nondiscretionary bonus earned in the week: part of the regular rate
                                     # (pay excluded by 207(e)(1)-(8), such as gifts, is left out: 207(h)(1)
                                     # says it does not count toward 206 or 207 either)
+    assume starts >= RATES_FROM, "minimum wage rates before 1 September 1997 are not encoded (s206)"
+    assume hours >= 0 and hourly_rate >= $0 and bonus >= $0
 
 
 def straight_time_pay(w: Workweek) -> Money:
@@ -42,7 +44,6 @@ def regular_rate_with_floor(w: Workweek, min_wage: Money) -> Money:
 def regular_rate(e: Employee, w: Workweek) -> Money:
     """207(e) and 778.109 against the federal §206 minimum wage. Every rule of 778.109 divides
     by the hours worked, so a week with no hours has no regular rate."""
-    assume in_scope(w.starts)
     assume w.hours > 0
     return regular_rate_with_floor(w, minimum_wage(e, w.starts))
 
@@ -61,14 +62,13 @@ def nonexempt_overtime_premium(w: Workweek, min_wage: Money) -> Money:
 
 def nonexempt_wages_due(w: Workweek, min_wage: Money) -> Money:
     """Total due for one nonexempt workweek: straight time (floored at `min_wage`) plus overtime."""
-    assume w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0 and min_wage >= $0
+    assume w.hours > 0 and min_wage >= $0
     return max(straight_time_pay(w), min_wage * w.hours) + nonexempt_overtime_premium(w, min_wage)
 
 
 def overtime_premium(e: Employee, job: WhiteCollar, w: Workweek) -> Money:
     """The extra half rate for each hour over 40 (778.110(b): straight time is already in the
     pay, so only one-half the regular rate is added)."""
-    assume in_scope(w.starts)
     assume w.hours > 0
     rule "207(a)(1)":
         "for a workweek longer than forty hours unless such employee receives compensation for his employment in excess of the hours above specified at a rate not less than one and one-half times the regular rate at which he is employed"
@@ -81,43 +81,35 @@ def overtime_premium(e: Employee, job: WhiteCollar, w: Workweek) -> Money:
 def wages_due(e: Employee, job: WhiteCollar, w: Workweek) -> Money:
     """Total the employer owes for the week: straight time, overtime premium, and any minimum
     wage shortfall of 206 (an exempt employee is owed neither)."""
-    assume in_scope(w.starts)
     assume w.hours > 0
-    assume w.hourly_rate >= $0 and w.bonus >= $0
     floor_pay = $0 if exempt(job) else minimum_wage(e, w.starts) * w.hours
     return max(straight_time_pay(w), floor_pay) + overtime_premium(e, job, w)
 
 
 test nonexempt_helper_matches_federal_wages_due(e: Employee, job: WhiteCollar, w: Workweek):
-    assume in_scope(w.starts) and w.hours > 0 and w.hourly_rate >= $0 and w.bonus >= $0
+    assume w.hours > 0
     assume not exempt(job)
     assert nonexempt_wages_due(w, minimum_wage(e, w.starts)) == wages_due(e, job, w)
 
 
 test overtime_never_below_regular_pay(e: Employee, job: WhiteCollar, w: Workweek):
     """The task check: the pay for a week is never less than straight time."""
-    assume in_scope(w.starts)
     assume w.hours > 0
-    assume w.hourly_rate >= $0 and w.bonus >= $0
     assert wages_due(e, job, w) >= straight_time_pay(w)
 
 
 test overtime_rate_at_least_time_and_a_half(e: Employee, job: WhiteCollar, w: Workweek):
     """For a non-exempt employee every hour over 40 is paid at 1.5 times the hourly rate or
     more (the bonus only raises the regular rate)."""
-    assume in_scope(w.starts)
     assume w.hours > MAX_HOURS
-    assume w.hourly_rate >= $0 and w.bonus >= $0
     assume not exempt(job)
     assert straight_time_pay(w) + overtime_premium(e, job, w) >= w.hourly_rate * MAX_HOURS + 150% * w.hourly_rate * (w.hours - MAX_HOURS)
 
 
 test one_more_hour_never_pays_less(e: Employee, job: WhiteCollar, a: Workweek, b: Workweek):
     """Same rate and bonus, more hours: never less pay."""
-    assume in_scope(a.starts)
     assume b.starts == a.starts and b.hourly_rate == a.hourly_rate and b.bonus == a.bonus
     assume 0 < a.hours <= b.hours
-    assume a.hourly_rate >= $0 and a.bonus >= $0
     assert wages_due(e, job, a) <= wages_due(e, job, b)
 
 
@@ -125,9 +117,7 @@ test overtime_at_least_one_and_a_half_minimum_wage(e: Employee, job: WhiteCollar
     """778.107: "The regular rate of pay at which the employee is employed may in no event be
     less than the statutory minimum", so 40 hours plus the overtime hours at 1.5 times the
     minimum wage is the least a non-exempt employee can be owed."""
-    assume in_scope(w.starts)
     assume w.hours > MAX_HOURS
-    assume w.hourly_rate >= $0 and w.bonus >= $0
     assume not exempt(job)
     m = minimum_wage(e, w.starts)
     assert wages_due(e, job, w) >= m * MAX_HOURS + 150% * m * (w.hours - MAX_HOURS)

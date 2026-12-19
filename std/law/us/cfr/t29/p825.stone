@@ -25,6 +25,7 @@ class EarlierService:
     left: Date
     returned: Date
     cause: BreakCause
+    assume left <= returned, "the employee returns after leaving"
 
 
 class Service:
@@ -33,13 +34,7 @@ class Service:
     employer_counts_old_service: Bool   # (b)(4): the employer's uniform policy
 
 
-def realistic(e: EarlierService) -> Bool:
-    """Real breaks: the return after leaving."""
-    return e.left <= e.returned
-
-
 def earlier_counts(s: Service, e: EarlierService) -> Bool:
-    assume realistic(e)
     rule "825.110(b)":
         "The 12 months an employee must have been employed by the employer need not be consecutive months"
         return True
@@ -54,16 +49,7 @@ def earlier_counts(s: Service, e: EarlierService) -> Bool:
         return True
 
 
-def realistic_service(s: Service) -> Bool:
-    match s.earlier:
-        case None:
-            return True
-        case e:
-            return realistic(e)
-
-
 def counted_weeks(s: Service) -> Int:
-    assume realistic_service(s)
     match s.earlier:
         case None:
             return s.current_weeks
@@ -72,13 +58,11 @@ def counted_weeks(s: Service) -> Int:
 
 
 def employed_12_months(s: Service) -> Bool:
-    assume realistic_service(s)
     rule "825.110(b)(3)":
         "For purposes of determining whether intermittent/occasional/casual employment qualifies as at least 12 months, 52 weeks is deemed to be equal to 12 months."
         return counted_weeks(s) >= WEEKS_IN_12_MONTHS
 
 
 test short_break_always_counts(s: Service, e: EarlierService):
-    assume realistic(e)
     assume e.returned < add_months(e.left, SEVEN_YEARS)
     assert earlier_counts(s, e)

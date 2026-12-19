@@ -117,10 +117,10 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 | File | Precondition | Why |
 | --- | --- | --- |
-| `s206`, `s207` | `in_scope(on)`: 1997-09-01 or later | oldest rate encoded |
-| `s207` | `w.hours > 0`, rates and bonus ≥ 0 | 778.109 divides by hours worked |
-| `p825` | `realistic(e)`: left ≤ returned | a return before leaving is not a break |
-| `s2612` | `plausible(r)`: weeks used ≥ 0, request from 1993 | the Act is from 5 February 1993 |
+| `s206`, `s207` | `on >= RATES_FROM` (1997-09-01); `Workweek` invariant on `starts` | oldest rate encoded |
+| `s207` | `w.hours > 0`; `Workweek` invariant: hours, rate and bonus ≥ 0 | 778.109 divides by hours worked |
+| `p825` | `EarlierService` invariant: left ≤ returned | a return before leaving is not a break |
+| `s2612` | `Request` invariants: weeks used ≥ 0, request from 1993 | the Act is from 5 February 1993 |
 | `s415` | `2023 ≤ year ≤ 2026`, `aime ≥ 0` | wage index encoded for 2021-2024 only |
 | `s416`, `s402` | birth up to 2100; `y ≥ 2005` or `y ≥ 2022` in some checks | recursion bound and solver time, see `ISSUES.md` |
 

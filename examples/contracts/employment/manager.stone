@@ -19,7 +19,7 @@ in std.law.us.ca.cases.armendariz and std.law.us.usc.t29.s626. The release is of
 """
 
 from std.law.us.ca.bpc.s16600 import Restraint, void
-from std.law.us.ca.lab.s515 import ca_wage_year_in_scope, exempt_salary_floor
+from std.law.us.ca.lab.s515 import CA_WAGE_YEARS, exempt_salary_floor
 from std.law.us.ca.lab.s227_3 import forfeits_vacation
 from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects, arbitration_meets_minimums
 from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, release_meets_minimums
@@ -70,7 +70,7 @@ def federal_job(a: Agreement) -> WhiteCollar:
 
 
 def review(a: Agreement, group: Bool, served: Number) -> Review:
-    assume ca_wage_year_in_scope(year(today())) and 0 <= served <= 1
+    assume year(today()) in CA_WAGE_YEARS and 0 <= served <= 1
     salary = a.annual_compensation if a.daily_rate is None else $0
     restriction = Restraint(restrains_trade=a.former_client_ban_months > 0 or a.office_solicitation_ban_months > 0,
                             sale_of_business=False, within_area_of_business=False, buyer_carries_on=False)
@@ -81,7 +81,7 @@ def review(a: Agreement, group: Bool, served: Number) -> Review:
 
 
 test manager_terms_pass(group: Bool, served: Number):
-    assume ca_wage_year_in_scope(year(today())) and 0 <= served <= 1
+    assume year(today()) in CA_WAGE_YEARS and 0 <= served <= 1
     offer = agreement(group)
     d = review(offer, group, served)
     assert not d.federal_overtime_exclusion_invalid and not d.california_salary_floor_failed
@@ -96,6 +96,6 @@ test reuse_individual_form(group: Bool):
 
 
 test narrow_bans_are_still_void(months: Int):
-    assume months > 0 and ca_wage_year_in_scope(year(today()))
+    assume months > 0 and year(today()) in CA_WAGE_YEARS
     offer = replace(agreement(False), former_client_ban_months=months)
     assert review(offer, False, 1).void_restraint

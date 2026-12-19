@@ -19,7 +19,7 @@ Found on 2026-12-13 while writing the CCNL Terziario employment contract and the
 
 ## 1. A law cannot override clauses once for every contract
 
-Art. 2077 c.c. replaces *every* clause of *every* individual contract that is worse than the CCNL. In Stone, `beats` only names rules of the same rule group, so the law's rule must be copied into each contract function (`retribuzione`, `prova` in `it/contratti/assunzione.stone`; `pto_payout`, `exempt`, `noncompete_enforceable` in `us/contracts/offer_letter.stone`). Writing it in the law module fails:
+Art. 2077 c.c. replaces *every* clause of *every* individual contract that is worse than the CCNL. In Stone, `beats` only names rules of the same rule group. Writing the law's rule in its own function fails:
 
 ```python
 def pay(p: Money, minimum: Money) -> Money:
@@ -35,7 +35,16 @@ def floor_2077(p: Money, minimum: Money) -> Money:
 [rule] Error: no rule "Contract §3" in this rule group
 ```
 
-`@amends(monthly_pay)` works (tested), but the general law must then import one specific contract and repeat the amendment for each clause of each contract: the dependency points the wrong way.
+**What the pack does now (2026-12-19):** one governing-law file per jurisdiction next to the contract, as in `examples/contracts/ca_lease/california.stone`. `it/contratti/italia.stone` amends `retribuzione` and `prova` with art. 2077 c.c.; `us/contracts/california.stone` amends `exempt`, `pto_payout`, `noncompete_enforceable` and `noncompete_duties`. The contract modules hold only clauses and never mention the statutes, and a clause the law beats in every case is the finding `void` (Offer §4(c)). The trace and `cites()` name the statute that decided.
+
+```python
+@amends(retribuzione)
+def minimi_ccnl(c: Contratto, d: Date) -> Money:
+    rule "art. 2077 c. 2 c.c." if c.retribuzione_pattuita < minimo(c.livello, d), beats "Contratto §3":
+        return normale_retribuzione(c.livello, c.assunzione, d)
+```
+
+**Still open:** the statute is written once per clause of each contract. `@amends(f, g)` shares one amendment only between clauses with the same signature, so `retribuzione` (`Money`) and `prova` (`Durata`) need two copies of art. 2077, and the next contract under the CCNL needs its own.
 
 **Expected**: write the hierarchy of sources once. **Proposal**: a rank per module or per cite prefix, used only to break conflicts:
 
@@ -46,7 +55,7 @@ rank = ["it.cc", "it.ccnl_terziario", "it.contratti"]     # statute > CCNL > ind
 
 A conflict between rules of different rank is decided for the higher rank, and the trace says so (`by "art. 2077 c.c." (statute over contract)`). Art. 2077 also has a *direction* (the contract survives when more favorable), so a rank alone is not enough for it: allow `beats` to name a cite pattern in another module (`beats "Contratto §*" in it.contratti.*`).
 
-**Workaround** used: one rule per clause in the contract module, citing and quoting the statute.
+**Workaround** used: one `@amends` per clause in the governing-law file, citing and quoting the statute.
 
 ## 2. No primitive for state over time
 
@@ -70,6 +79,8 @@ balance = fold(pto_step(o, acc, e) for e in events, start=0)
 ```
 
 **Workaround**: recursion on a month index, plus a separate `test` on the step (`pto_never_above_cap`, proved).
+
+**Resolved for the PTO balance (2026-12-19):** `reduce(lambda acc, x: e, xs, initial)` folds the months: `pto_balance` is `reduce(lambda before, m: pto_step(...), range(1, n + 1), 0)`, and `pto_balance_within_cap` still proves the step. The TFR fund still recurses on the year, and a fold over dated events (not month numbers) is still open.
 
 ## 3. Obligations have no lifecycle
 
@@ -115,6 +126,8 @@ def months_elapsed(start: Date, on: Date) -> Int:
 
 **Proposal**: `Duration` literals (`6 months`, `60 workdays`), `months_between`, `end_of_month`, and a `Calendar` fact type for work days and holidays.
 
+**Resolved in part (2026-12-19):** `months_between` and `end_of_month` exist; `months_elapsed` is now `max(months_between(start, on), 0)`. Durations with units and work-day calendars are still open.
+
 ## 5. The checker times out on dates and needs date-range boilerplate
 
 Decoding a day number into year, month and day is hard for the solver. This one-liner is `unknown` at the default timeout:
@@ -139,6 +152,8 @@ Without a bound on `d` the solver also looks at years near ±9999 (the result ma
 
 So the property the task asked for, "vested shares monotone in time", is proved in months (`monotone_in_months`) but not end to end in dates.
 
+**Resolved for the grant (2026-12-19):** `months_elapsed` is now `max(months_between(start, on), 0)`; `months_grow_with_time`, `vesting_grows_with_time` and `every_share_vested_after_four_years` are proved.
+
 The timeout is wall-clock, so results depend on load: with the 9 modules checked in parallel, `pay_never_below_ccnl_minimum` in `assunzione.stone` came out `unknown`; alone it is proved. A `checks.json` built on one machine can fail on a slower one. A resource limit (z3 `rlimit`) instead of a time limit would make results reproducible.
 
 **Proposal**: a project-wide date domain (`--dates 1900..2200`) instead of per-function `assume`; encode a `Date` as a `(year, month, day)` triple with validity constraints next to the day number, so `year`, `month`, `day` and `add_months` are linear.
@@ -161,7 +176,7 @@ Spec section 8 says outputs are exact decimal strings; a third of a euro has non
 
 **Expected**: amounts a person reads in cents. **Proposal**: money carries its minor unit (cents for € and $); output and traces print exact decimals when they terminate and `100/3 (≈ 33.33)` otherwise; a `Money` literal or function result can declare `-> Money[cents]` to round half-up at the boundary.
 
-**Workaround**: `round(x, 2)` wherever a payslip would show an amount (`centesimi` in the Italian contract), which mixes payroll practice into the contract text.
+**Workaround**: `round(x, 2)` wherever a payslip would show an amount, which mixes payroll practice into the contract text.
 
 ## 7. Lists cannot be concatenated, filtered or hold optional items
 
@@ -178,6 +193,8 @@ def duties(late: Bool) -> list[Norm]:
 
 **Proposal**: list `+`, list comprehensions with a filter, typed empty lists (`list[Norm]()` or inference from the return type), and dropping `None` in a literal (`[a, *opt]`).
 
+**Resolved (2026-12-19):** list `+`, `[e for x in xs if c]` and `return []` with a declared `list[...]` type work. `duties_on_separation` is gone: each duty comes from its clause or statute, and `free_to_compete` in `california.stone` keeps one `match` on the `Optional[Norm]` of `employer_duty`. Dropping `None` in a literal is still open.
+
 ## 8. No dict construction, no function arguments
 
 Art. 2120 c.c. folds a yearly quota over the years of service. The law module cannot receive "the pay of year y" from the contract: there are no function parameters and no way to build a `dict` from computed values. So the recursion lives in the contract (`tfr` in `assunzione.stone`) and the law module offers only the one-year step.
@@ -192,6 +209,8 @@ def table() -> dict[Int, Money]:
 ```
 
 **Proposal**: dict literals and comprehensions (`{y: annual_pay(c, y) for y in range(a, b)}`); later, pure function parameters.
+
+**Status (2026-12-19):** dict literals exist (the TFR test passes `{2026: 2%, 2027: 1.5%}`); dict comprehensions and function parameters do not, so the TFR recursion lives in `it/contratti/italia.stone`.
 
 ## 9. Lists longer than 3 items: `unknown`
 
@@ -234,7 +253,9 @@ def g(xs: list[Int]) -> Int:
    │ Note: a witness may need lists longer than 3 items
 ```
 
-This gives 10 of the unknowns of `it/ccnl_terziario/malattia.stone`. **Proposal**: prove a precondition first without unfolding when the caller assumes the same predicate on the same arguments; take the list bound from constants in conditions (`n >= 5` needs 5 items).
+This gave 10 of the unknowns of `it/ccnl_terziario/malattia.stone`. **Proposal**: prove a precondition first without unfolding when the caller assumes the same predicate on the same arguments; take the list bound from constants in conditions (`n >= 5` needs 5 items).
+
+**Workaround (2026-12-19):** the list predicate is now an invariant on `Malattia` (`assume 1 <= giorni <= 366`), so no function repeats it and its preconditions are proved. 4 unknowns remain: the 4th and 5th event rules and the sums of `indennita`.
 
 ## 10. Tables: grouped levels and literal patterns
 
@@ -247,11 +268,11 @@ This gives 10 of the unknowns of `it/ccnl_terziario/malattia.stone`. **Proposal*
 | Gap | Repro | Workaround |
 | --- | --- | --- |
 | A quote must be a string literal; the same statute quoted in 2 rules is copied | `rule "a":` then `ART_2077` on the next line: "an expression is not a statement" | copy the text |
-| No `import ... as`; an imported name clashes with a local one | `from a import realistic` plus a local `def realistic`: "`realistic` is already defined in this module" | renamed `realistic` to `certificati_validi` in `malattia.stone` |
-| `min`/`max` reject dates | `max(a, b)` with dates: "`max` needs values of one numeric type, found `Date`, `Date`" | `a if a > b else b` |
+| No `import ... as`; an imported name clashes with a local one | `from a import realistic` plus a local `def realistic`: "`realistic` is already defined in this module" | domain names per module (`tredicesima_mensilita` in the CCNL, `tredicesima` in the contract) |
+| ~~`min`/`max` reject dates~~ **Resolved:** `max(a, b)` with dates type checks (2026-12-19) | | |
 | A rule that beats every other rule lists each cite | art. 186 (comporto) beats the 3 pay rules of art. 187 | `beats "art. 187 b) 1)", "art. 187 a), b) 2)", "art. 187 a), b) 3)"` |
 | `range` has an undocumented limit of 1,000,000 items; the checker reports it as "a value can be out of range" | `range(1, e.giorni + 1)` with unbounded `giorni` | `assume 1 <= giorni <= 366` |
-| A void clause shows as `dead-rule` | `Offer §4(c)` (PTO forfeiture) is always beaten by §227.3 | correct, but a contract reader wants "void by Lab. Code §227.3", a finding of its own |
+| ~~A void clause shows as `dead-rule`~~ **Resolved:** a clause that `@amends` rules beat in every case is the finding `void` | `Offer §4(c)` (PTO forfeiture) is always beaten by §227.3 in `california.stone` | `@expect("void", reason)` on the clause |
 | `Norm` dead-rule checks are `unknown` (known, examples/ISSUES.md #2) | `at_will`, `employer_duty`, `duties_while_employed` | none |
 | `stone check <file>` pays for the whole root: every module of this pack takes about 270 s, even the 33-line `it/cc/art2120.stone` (7 queries), which takes 0.02 s alone in an empty folder | `time stone check it/cc/art2120.stone` here vs. alone | copy the module to a scratch root; proposal: analyze only the named files and their imports |
 

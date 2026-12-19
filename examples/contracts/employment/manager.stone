@@ -1,101 +1,140 @@
-"""Example Labs, California operations manager, 2025-2027. A separate at-will offer and
-separation form, not the equity offer in offer_letter.stone. Review the draft BEFORE
-statutory overrides. Each True in Review is a problem, not an opinion on other terms.
+"""Employment agreement between Example Labs, Inc. and its California operations manager,
+2025-2027, as Example Labs drafted it.
 
-Private employer, full-time executive on both state and federal duties tests (facts,
-not inferred from title), no bonus, deductions or other exemption. Pay is either a
-fixed annual salary paid semi-monthly or strictly per day with no weekly guarantee.
-Helix v. Hewitt, 598 US 39 (2023): the latter fails 29 CFR 541.602(a) and cannot
-use 541.604(b). For the federal amount test, one day is the minimum pay in a working
-week, not a salary guarantee (Helix, majority opinion discussing the salary level).
-Guaranteed day rates with a reasonable relationship to usual earnings
-are outside this two-form model. Apply current thresholds, not historical damages.
-California §515(a) salary is a separate necessary condition, not a full duties test.
+Written for this example; its clauses are cited "Manager §N". The text of each clause is the
+quote of its rule. The offer (`Terms`) states the amounts and periods the clauses refer to;
+`OFFER` is the signed offer. §1 (at-will employment, as Lab. Code §2922 provides) needs no
+function. The governing law adds its rules to the clauses with `@amends`:
 
-Edwards v. Arthur Andersen, 44 Cal.4th 937 (2008): same services for former clients
-or soliciting office clients to provide those services restricts practice. No sale,
-partnership, LLC dissolution, trade secrets or employee recruiting. Other assumptions
-in std.law.us.ca.cases.armendariz and std.law.us.usc.t29.s626. The release is offered at separation, not hire.
+| Clause                               | Law that overrides it                                    |
+| ------------------------------------ | -------------------------------------------------------- |
+| §2 exempt from overtime              | 29 USC §§207(a)(1), 213(a)(1); Lab. Code §515(a)          |
+| §3(b) vacation earned on anniversary | Lab. Code §227.3, Suastez (void)                         |
+| §4 no work for clients after leaving | Bus. & Prof. Code §16600(a), Edwards (void)              |
+| §5 separation release                | 29 USC §626(f)(1), for ADEA claims                       |
+| §6 arbitration                       | Armendariz                                               |
+
+`federal.stone` and `california.stone` hold these rules. The signed offer pays a fixed salary
+and has no restricted period, no anniversary condition, and arbitration for both parties with
+every remedy. Its release is the individual form: 21 days to consider, 7 days to revoke and no
+group information. Whether the release is written to be understood and the waiver is knowing
+and voluntary are findings (`Request`), not terms.
+
+Facts, not inferred from the title: a private employer, full-time executive duties under the
+state and federal tests, no bonus, deductions or other exemption.
 """
 
-from std.law.us.ca.bpc.s16600 import Restraint, void
-from std.law.us.ca.lab.s515 import ca_wage_year_in_scope, exempt_salary_floor
-from std.law.us.ca.lab.s227_3 import forfeits_vacation
-from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects, arbitration_meets_minimums
-from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, release_meets_minimums
-from std.law.us.cfr.t29.p541 import WhiteCollar, exempt
+from std.law.us.ca.cases.armendariz import Arbitration
+from std.law.us.usc.t29.s626 import Release, Request
 
 
-class Agreement:
-    annual_compensation: Money
-    daily_rate: Optional[Money]    # None means fixed annual salary
-    anniversary_required: Bool
-    former_client_ban_months: Int
-    office_solicitation_ban_months: Int
-    arbitration: Arbitration
-    release: Release
+class Party(Enum):
+    EXAMPLE_LABS
+    MANAGER
 
 
-class Review:
-    federal_overtime_exclusion_invalid: Bool
-    california_salary_floor_failed: Bool
-    void_restraint: Bool
-    vacation_forfeiture: Bool
-    arbitration: ArbitrationDefects
-    release: ReleaseDefects
+class Terms:
+    annual_salary: Money                # §2
+    daily_rate: Optional[Money]         # §2: a rate for each day worked, in place of the salary
+    vacation_hours: Number              # §3(a): hours earned in a full year of work
+    vacation_on_anniversary: Bool       # §3(b)
+    client_service_months: Int          # §4(a)
+    client_solicitation_months: Int     # §4(b)
+    release: Release                    # §5
+    arbitration: Arbitration            # §6
+    assume annual_salary >= $0 and vacation_hours >= 0
+    assume client_service_months >= 0 and client_solicitation_months >= 0
+    assume release.consideration_days <= 365 and release.revocation_days <= 365   # form periods, not a statutory limit
 
 
-def separation_form(group: Bool) -> Release:
-    rule "Manager §5, separation addendum":
-        "For eight extra weeks of pay you release existing claims, including ADEA claims. Consult an attorney before signing. You have 21 days to consider (45 in a group program, with the attached eligibility and age schedule) and seven days after signing to revoke. Only then does this take effect. EEOC filing and participation rights remain intact."
-        return Release(understandable_writing=True, names_adea=True, covers_future_claims=False, additional_value=True,
-                       written_advice_to_consult_counsel=True, consideration_days=45 if group else 21,
-                       revocation_days=7, effective_after_revocation_period=True, disclosures=group, restricts_eeoc=False)
+OFFER = Terms(
+    annual_salary=$104_000,
+    daily_rate=None,
+    vacation_hours=120,
+    vacation_on_anniversary=False,
+    client_service_months=0,
+    client_solicitation_months=0,
+    release=Release(
+        names_adea=True,
+        covers_future_claims=False,
+        additional_value=True,
+        written_advice_to_consult_counsel=True,
+        consideration_days=21,
+        revocation_days=7,
+        effective_after_revocation_period=True,
+        disclosures=False,
+    ),
+    arbitration=Arbitration(binds_employer=True, limits_remedies=False),
+)
 
 
-def agreement(group: Bool) -> Agreement:
-    rule "Manager §§1-4":
-        "Employment is at will. We pay $104,000 a year, semi-monthly, exempt from overtime. You earn 120 vacation hours a year pro rata, payable if unused at exit. You may serve and solicit clients after leaving. Both parties must arbitrate employment disputes before a neutral with adequate discovery, a written reasoned decision and all court remedies. We pay all arbitration-specific costs."
-        return Agreement(annual_compensation=$104_000, daily_rate=None, anniversary_required=False,
-                         former_client_ban_months=0, office_solicitation_ban_months=0,
-                         arbitration=Arbitration(neutral=True, adequate_discovery=True, written_decision=True,
-                                                 full_remedies=True, employer_pays_forum_costs=True, binds_employer=True),
-                         release=separation_form(group))
+@expect("precondition", "Lab. Code §515(a) sets the floor at twice the state minimum wage, which std encodes for 2025-2027 only, so the California rule cannot decide other years.")
+def overtime_exempt(t: Terms) -> Bool:
+    rule "Manager §2":
+        "Example Labs pays the Manager the annual salary stated in the offer in equal semi-monthly installments or, if the offer states a day rate, that rate for each day worked. The position is exempt from overtime."
+        return True
 
 
-def federal_job(a: Agreement) -> WhiteCollar:
-    weekly = a.annual_compensation / 52 if a.daily_rate is None else a.daily_rate
-    return WhiteCollar(location=STATES, federal_employer=False, duties=EXEMPT, salary_basis=a.daily_rate is None,
-                       weekly_salary=weekly, weekly_bonus=$0, hourly_rate=$0, annual_compensation=a.annual_compensation)
+def vacation_pay_at_exit(t: Terms, year_served: Number, final_rate: Money) -> Money:
+    """Pay for the current year's vacation at separation. No vacation taken, no earlier balance."""
+    assume 0 <= year_served <= 1 and final_rate >= $0
+    rule "Manager §3(a)":
+        "The Manager earns the vacation hours stated in the offer for each year of work, pro rata as the Manager works. At separation, Example Labs pays unused vacation at the Manager's final rate of pay."
+        return final_rate * t.vacation_hours * year_served
+    @expect("void", "Lab. Code §227.3 bars forfeiting vested vacation, and vacation vests as the work is done (Suastez), so the law beats this clause whenever it applies.")
+    rule "Manager §3(b)" if t.vacation_on_anniversary and 0 < year_served < 1, beats "Manager §3(a)":
+        "If the offer so states, vacation for a year of work is earned only if the Manager is employed on the anniversary of the hire date."
+        return $0
 
 
-def review(a: Agreement, group: Bool, served: Number) -> Review:
-    assume ca_wage_year_in_scope(year(today())) and 0 <= served <= 1
-    salary = a.annual_compensation if a.daily_rate is None else $0
-    restriction = Restraint(restrains_trade=a.former_client_ban_months > 0 or a.office_solicitation_ban_months > 0,
-                            sale_of_business=False, within_area_of_business=False, buyer_carries_on=False)
-    return Review(federal_overtime_exclusion_invalid=not exempt(federal_job(a)),
-                  california_salary_floor_failed=salary < exempt_salary_floor(year(today())),
-                  void_restraint=void(restriction), vacation_forfeiture=forfeits_vacation(a.anniversary_required, served),
-                  arbitration=arbitration_defects(a.arbitration), release=release_defects(a.release, group))
+def client_service_ban(t: Terms) -> Int:
+    """Months after leaving in which the Manager may not serve the clients of the last year."""
+    @expect("void", "Bus. & Prof. Code §16600(a) voids every restraint on an employee's lawful profession, however narrow (Edwards), and no sale of a business is involved, so the law beats this clause whenever it applies.")
+    rule "Manager §4" if t.client_service_months > 0:
+        "For the period stated in the offer after the Manager leaves, the Manager shall not (a) provide services to any client the Manager served in the last year of employment, or (b) solicit any client of the Manager's office."
+        return t.client_service_months
+    rule "Manager §4" else:
+        return 0
 
 
-test manager_terms_pass(group: Bool, served: Number):
-    assume ca_wage_year_in_scope(year(today())) and 0 <= served <= 1
-    offer = agreement(group)
-    d = review(offer, group, served)
-    assert not d.federal_overtime_exclusion_invalid and not d.california_salary_floor_failed
-    assert not d.void_restraint and not d.vacation_forfeiture
-    assert arbitration_meets_minimums(offer.arbitration)
-    assert release_meets_minimums(offer.release, group)
+def client_solicitation_ban(t: Terms) -> Int:
+    """Months after leaving in which the Manager may not solicit the clients of the office."""
+    @expect("void", "Bus. & Prof. Code §16600(a) voids every restraint on an employee's lawful profession, however narrow (Edwards), and no sale of a business is involved, so the law beats this clause whenever it applies.")
+    rule "Manager §4" if t.client_solicitation_months > 0:
+        "For the period stated in the offer after the Manager leaves, the Manager shall not (a) provide services to any client the Manager served in the last year of employment, or (b) solicit any client of the Manager's office."
+        return t.client_solicitation_months
+    rule "Manager §4" else:
+        return 0
 
 
-@expect("check-failed", "An individual form gives only 21 days. A group termination program requires 45 under §626(f)(1)(F)(ii).")
-test reuse_individual_form(group: Bool):
-    assert not release_defects(separation_form(False), group).too_little_time
+def adea_claim_released(t: Terms, req: Request) -> Bool:
+    """Does the signed release give up the Manager's claims under the ADEA?"""
+    rule "Manager §5":
+        "In exchange for eight weeks of pay beyond anything already owed, the Manager releases every claim the Manager has against Example Labs on the day of signing, including claims under the Age Discrimination in Employment Act. The release does not cover claims that arise after signing. Example Labs advises the Manager in writing to consult an attorney before signing."
+        return True
 
 
-test narrow_bans_are_still_void(months: Int):
-    assume months > 0 and ca_wage_year_in_scope(year(today()))
-    offer = replace(agreement(False), former_client_ban_months=months)
-    assert review(offer, False, 1).void_restraint
+def release_signing(t: Terms, offered: Date) -> Norm:
+    rule "Manager §5":
+        "The Manager has the period stated in the offer, from the day the release is offered, to consider and sign it."
+        return may("Manager", "sign the release", by=offered + t.release.consideration_days)
+
+
+def release_revocation(t: Terms, signed: Date) -> Norm:
+    rule "Manager §5":
+        "The Manager may revoke the release within the period stated in the offer after signing it. The release takes effect only after the revocation period ends."
+        return may("Manager", "revoke the release", by=signed + t.release.revocation_days)
+
+
+def must_arbitrate(t: Terms, claimant: Party) -> Bool:
+    """Must a claim of `claimant` against the other party go to arbitration?"""
+    rule "Manager §6":
+        "The Manager, and Example Labs if the offer so states, shall submit to final and binding arbitration every claim against the other that arises from the employment or its end."
+        return claimant == MANAGER or t.arbitration.binds_employer
+
+
+def remedies_limited(t: Terms) -> Bool:
+    """Is the arbitrator limited to fewer remedies than a court could award?"""
+    rule "Manager §6":
+        "The arbitrator is neutral, allows adequate discovery, may award the remedies stated in the offer, and issues a written, reasoned decision. Example Labs pays all costs unique to arbitration."
+        return t.arbitration.limits_remedies

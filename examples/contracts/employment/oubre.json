@@ -1,15 +1,22 @@
 {
-  "group": false,
-  "r": {
-    "understandable_writing": true,
-    "names_adea": false,
-    "covers_future_claims": false,
-    "additional_value": true,
-    "written_advice_to_consult_counsel": true,
-    "consideration_days": 14,
-    "revocation_days": 0,
-    "effective_after_revocation_period": false,
-    "disclosures": false,
-    "restricts_eeoc": false
-  }
+  "t": {
+    "annual_salary": 104000,
+    "daily_rate": null,
+    "vacation_hours": 120,
+    "vacation_on_anniversary": false,
+    "client_service_months": 0,
+    "client_solicitation_months": 0,
+    "release": {
+      "names_adea": false,
+      "covers_future_claims": false,
+      "additional_value": true,
+      "written_advice_to_consult_counsel": true,
+      "consideration_days": 14,
+      "revocation_days": 0,
+      "effective_after_revocation_period": false,
+      "disclosures": false
+    },
+    "arbitration": { "binds_employer": true, "limits_remedies": false }
+  },
+  "req": { "group_program": false, "understandable": true, "knowing_and_voluntary": true }
 }

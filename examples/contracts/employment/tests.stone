@@ -1,69 +1,104 @@
-from contracts.employment.manager import agreement, federal_job, review, separation_form
-from contracts.employment.separation import schedule
-from std.law.us.ca.cases.armendariz import arbitration_meets_minimums
+"""Court decisions and scenarios for the manager agreement (`manager.stone` with `federal.stone`
+and `california.stone`). Each decision changes the disputed terms of the signed offer and checks
+the effect on the clause, not the lawsuit or its damages."""
+
+from contracts.employment.manager import OFFER, Party, overtime_exempt, vacation_pay_at_exit, client_service_ban, client_solicitation_ban, adea_claim_released, must_arbitrate, remedies_limited
+from contracts.employment.federal import white_collar
+from contracts.employment.separation import Separation, duties
+from std.law.us.ca.cases.armendariz import Arbitration
+from std.law.us.ca.lab.s515 import ca_wage_year_in_scope
 from std.law.us.cfr.t29.p541 import HCE_ANNUAL_THRESHOLD, STANDARD_WEEKLY_SALARY
-from std.law.us.usc.t29.s626 import earliest_effective_date, release_defects, release_meets_minimums
-from std.law.us.ca.lab.s227_3 import vacation_shortfall
+from std.law.us.usc.t29.s626 import Release, Request, earliest_effective_date, waiver_barred
 
-test "Edwards v Arthur Andersen (2008): even former clients only" at date(2026, 1, 1):
-    offer = agreement(False)
-    edwards = replace(offer, former_client_ban_months=18, office_solicitation_ban_months=12)
-    assert review(edwards, False, 0.5).void_restraint
-    assert review(replace(edwards, office_solicitation_ban_months=0), False, 0.5).void_restraint
+# The release form a group layoff needs: 45 days and the written information of §626(f)(1)(H).
+GROUP_OFFER = replace(OFFER, release=replace(OFFER.release, consideration_days=45, disclosures=True))
+INDIVIDUAL = Request(group_program=False, understandable=True, knowing_and_voluntary=True)
+LAYOFF = replace(INDIVIDUAL, group_program=True)
 
 
-test "Armendariz (2000): backpay only and employee-only arbitration" at date(2026, 1, 1):
-    offer = agreement(False)
-    terms = replace(offer.arbitration, full_remedies=False, binds_employer=False)
-    defects = review(replace(offer, arbitration=terms), False, 0.5).arbitration
-    assert defects.remedies_limited and defects.one_sided
-    assert not defects.procedure_defective
-    assert not arbitration_meets_minimums(terms)
-    assert arbitration_meets_minimums(offer.arbitration)
-
-
-test "Suastez (1982): discharge before anniversary does not erase earned vacation" at date(2026, 1, 1):
-    offer = agreement(False)
-    policy = replace(offer, anniversary_required=True)
-    assert review(policy, False, 0.5).vacation_forfeiture
-    # Illustrative half year on the manager's terms: 120 h x 1/2 x $50.
-    assert vacation_shortfall(policy.anniversary_required, 120, 0.5, $50) == $3000
-    assert vacation_shortfall(offer.anniversary_required, 120, 0.5, $50) == $0
-
-
-test "Helix v Hewitt (2023): $963 per day, no weekly guarantee" at date(2026, 1, 1):
-    offer = agreement(False)
-    # Lower bounds from the opinion, not an estimate of days worked.
-    helix = replace(offer, daily_rate=$963, annual_compensation=$200_000)
-    job = federal_job(helix)
+test "Helix v. Hewitt (2023): $963 a day with no weekly guarantee is not a salary" at date(2026, 1, 1):
+    # Lower bounds from the opinion, not an estimate of the days worked.
+    helix = replace(OFFER, daily_rate=$963, annual_salary=$200_000)
+    job = white_collar(helix)
     assert job.weekly_salary >= STANDARD_WEEKLY_SALARY and job.annual_compensation >= HCE_ANNUAL_THRESHOLD
-    assert review(helix, False, 0.5).federal_overtime_exclusion_invalid
-    assert not review(replace(helix, daily_rate=None), False, 0.5).federal_overtime_exclusion_invalid
+    assert not overtime_exempt(helix)
+    assert "29 USC §§207(a)(1), 213(a)(1)" in cites(overtime_exempt(helix))
+    assert overtime_exempt(OFFER)
 
 
-test "Oubre v Entergy (1998): three defects survive payment of severance" at date(2026, 1, 1):
-    offer = agreement(False)
-    oubre = replace(offer.release, names_adea=False, consideration_days=14, revocation_days=0)
-    defects = review(replace(offer, release=oubre), False, 0.5).release
-    assert defects.no_adea_reference and defects.too_little_time and defects.invalid_revocation
-    assert not defects.no_counsel_advice and not defects.no_extra_value
-    assert not release_meets_minimums(oubre, False)
-    assert release_meets_minimums(offer.release, False)
+test "Suastez v. Plastic Dress-Up (1982): leaving before the anniversary keeps the vacation earned":
+    anniversary = replace(OFFER, vacation_on_anniversary=True)
+    # Half a year on the offer's 120 hours at an illustrative $50 an hour.
+    assert vacation_pay_at_exit(anniversary, 0.5, $50) == $3_000
+    assert "Lab. Code §227.3" in cites(vacation_pay_at_exit(anniversary, 0.5, $50))
+    assert vacation_pay_at_exit(OFFER, 0.5, $50) == $3_000
 
 
-test "Layoff: individual form fails twice, then only missing disclosures remain" at date(2026, 1, 1):
-    individual = separation_form(False)
-    group = release_defects(individual, True)
-    assert group.too_little_time and group.missing_disclosures
-    longer = replace(individual, consideration_days=45)
-    assert release_defects(longer, True).missing_disclosures
-    assert not release_defects(longer, True).too_little_time
-    assert release_defects(replace(longer, revocation_days=6), True).invalid_revocation
+test "Edwards v. Arthur Andersen (2008): a ban on serving former clients is void on its own":
+    edwards = replace(OFFER, client_service_months=18, client_solicitation_months=12)
+    assert client_service_ban(edwards) == 0 and client_solicitation_ban(edwards) == 0
+    assert "Bus. & Prof. Code §16600(a)" in cites(client_service_ban(edwards))
+    assert client_service_ban(replace(edwards, client_solicitation_months=0)) == 0
 
 
-test "Early signature starts the revocation clock, not the wage deadline":
-    plan = schedule(date(2026, 12, 21), date(2026, 12, 24), True)
-    assert plan.duties_and_options[1].by == date(2027, 2, 4)
-    assert plan.duties_and_options[2].by == date(2026, 12, 31)
-    assert plan.effective_on == earliest_effective_date(date(2026, 12, 24))
-    assert plan.effective_on == date(2027, 1, 1)
+test "Oubre v. Entergy (1998): no ADEA reference, 14 days and no revocation":
+    oubre = replace(OFFER, release=replace(OFFER.release, names_adea=False, consideration_days=14, revocation_days=0,
+                                           effective_after_revocation_period=False))
+    assert not adea_claim_released(oubre, INDIVIDUAL)
+    decided = cites(adea_claim_released(oubre, INDIVIDUAL))
+    assert "29 USC §626(f)(1)(B)" in decided and "29 USC §626(f)(1)(F)(i)" in decided and "29 USC §626(f)(1)(G)" in decided
+    assert "29 USC §626(f)(1)(E)" not in decided
+    assert adea_claim_released(OFFER, INDIVIDUAL)
+
+
+test "Armendariz v. Foundation Health (2000): only the employee arbitrates, for back pay only":
+    armendariz = replace(OFFER, arbitration=Arbitration(binds_employer=False, limits_remedies=True))
+    assert not must_arbitrate(armendariz, MANAGER)
+    assert "Armendariz, 24 Cal.4th at 124-125" in cites(must_arbitrate(armendariz, MANAGER))
+    assert not remedies_limited(armendariz)
+    assert "Armendariz, 24 Cal.4th at 104" in cites(remedies_limited(armendariz))
+    # Both parties bound: the remedy limit is struck and arbitration goes on (a reading, at 124).
+    both = replace(OFFER, arbitration=Arbitration(binds_employer=True, limits_remedies=True))
+    assert must_arbitrate(both, MANAGER) and not remedies_limited(both)
+    assert must_arbitrate(OFFER, MANAGER) and must_arbitrate(OFFER, EXAMPLE_LABS)
+
+
+test "Group layoff: the individual form needs 45 days and the group information":
+    assert not adea_claim_released(OFFER, LAYOFF)
+    both = cites(adea_claim_released(OFFER, LAYOFF))
+    assert "29 USC §626(f)(1)(F)(ii)" in both and "29 USC §626(f)(1)(H)" in both
+    longer = replace(OFFER, release=replace(OFFER.release, consideration_days=45))
+    assert not adea_claim_released(longer, LAYOFF)
+    assert "29 USC §626(f)(1)(F)(ii)" not in cites(adea_claim_released(longer, LAYOFF))
+    assert adea_claim_released(GROUP_OFFER, LAYOFF)
+
+
+test "Early signature starts the revocation period, not the wage deadline":
+    s = Separation(discharged=date(2026, 12, 21), signed=date(2026, 12, 24))
+    d = duties(OFFER, s)
+    assert d[0] == must("Example Labs", "pay all wages earned and unpaid", by=date(2026, 12, 21))
+    assert d[1] == may("Manager", "sign the release", by=date(2027, 1, 11))
+    assert d[2] == may("Manager", "revoke the release", by=date(2026, 12, 31))
+    assert earliest_effective_date(s.signed) == date(2027, 1, 1)
+
+
+test manager_is_exempt():
+    assume ca_wage_year_in_scope(year(today()))
+    assert overtime_exempt(OFFER)
+
+
+@expect("check-failed", "The signed form gives 21 days and no written group information. In a group termination program §626(f)(1)(F)(ii) asks for 45 days and (H) for that information, so the release cannot waive ADEA claims.")
+test offer_releases_adea_claims(req: Request):
+    assume req.understandable and req.knowing_and_voluntary
+    assert adea_claim_released(OFFER, req)
+
+
+test group_offer_releases_adea_claims(req: Request):
+    assume req.understandable and req.knowing_and_voluntary
+    assert adea_claim_released(GROUP_OFFER, req)
+
+
+test group_minimums_cover_individual(r: Release, req: Request):
+    """A release that meets the group minimums of §626(f)(1) meets the individual ones."""
+    assume not waiver_barred(r, replace(req, group_program=True))
+    assert not waiver_barred(r, replace(req, group_program=False))

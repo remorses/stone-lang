@@ -1,40 +1,46 @@
-"""Armendariz v. Foundation Health, 24 Cal.4th 83 (2000): mandatory arbitration of FEHA claims.
-Parts II-IV: adhesive contract, no business justification for asymmetry. Compare claims
-arising from the same events. Adequacy, neutrality and cost allocation include implied
-terms. A defect calls for review, not automatic nonseverability (Civ. Code §1670.5(a)).
+"""Armendariz v. Foundation Health Psychcare Services, Inc., 24 Cal.4th 83 (2000): arbitration of
+FEHA claims imposed as a condition of employment. Opinion read 2026-12-19 on scocal.stanford.edu.
+
+- A limit on the remedies of the statutory claim is "contrary to public policy and unlawful"
+  (at 104).
+- Silence is no defect: the agreement is read to give adequate discovery (at 106), a written
+  decision (at 107) and the employer's payment of all costs unique to arbitration (at 113).
+- Making the employee, but not the employer, arbitrate claims from the same events is
+  unconscionable without "business realities" that justify it (at 117-121). No single term can
+  be struck to cure it, so the court must void the whole agreement (at 124-125).
+
+Scope: an adhesive agreement (imposed as a condition of employment, no chance to negotiate, at
+114-115) and no business justification shown for one-sidedness. Reading: a remedy limit in an
+agreement that binds both parties is severed and arbitration goes on without it (at 124). The
+opinion leaves open whether that limit alone voids the agreement (fn. 13), and a trial court
+may refuse an agreement with several unlawful terms (at 124); the model does not decide that
+discretion. Not modeled: express limits on discovery, the written decision or forum costs, and
+a biased arbitrator (severable, at 125-126).
 """
 
 
 class Arbitration:
-    neutral: Bool
-    adequate_discovery: Bool
-    written_decision: Bool
-    full_remedies: Bool
-    employer_pays_forum_costs: Bool
-    binds_employer: Bool
+    binds_employer: Bool    # the employer must also arbitrate its claims from the same events (at 120)
+    limits_remedies: Bool   # the award cannot include every remedy a court could grant on the claim
 
 
-class ArbitrationDefects:
-    remedies_limited: Bool
-    one_sided: Bool
-    procedure_defective: Bool
+def arbitration_compelled(a: Arbitration) -> Bool:
+    """May the employer compel the employee to arbitrate a FEHA claim under the agreement?"""
+    rule "Code Civ. Proc. §1281":
+        "valid, enforceable and irrevocable, save upon such grounds as exist for the revocation of any contract"
+        return True
+    rule "Armendariz, 24 Cal.4th at 124" if a.binds_employer and a.limits_remedies:
+        "If the illegality is collateral to the main purpose of the contract, and the illegal provision can be extirpated from the contract by means of severance or restriction, then such severance and restriction are appropriate."
+        return True
+    rule "Armendariz, 24 Cal.4th at 124-125" if not a.binds_employer, beats "Code Civ. Proc. §1281":
+        "Because a court is unable to cure this unconscionability through severance or restriction and is not permitted to cure it through reformation and augmentation, it must void the entire agreement."
+        return False
 
 
-def arbitration_defects(a: Arbitration) -> ArbitrationDefects:
-    rule "Armendariz, 24 Cal.4th at 91, 102-113, 117-121":
-        "We conclude that the agreement possesses a damages limitation that is contrary to public policy, and that it is unconscionably unilateral."
-        return ArbitrationDefects(remedies_limited=not a.full_remedies, one_sided=not a.binds_employer,
-                                  procedure_defective=not a.neutral or not a.adequate_discovery or not a.written_decision or not a.employer_pays_forum_costs)
-
-
-def arbitration_meets_minimums(a: Arbitration) -> Bool:
-    """True when none of the modeled Armendariz defects is present."""
-    d = arbitration_defects(a)
-    return not (d.remedies_limited or d.one_sided or d.procedure_defective)
-
-
-test all_armendariz_minimums_required(a: Arbitration):
-    assert arbitration_meets_minimums(a) == (
-        a.neutral and a.adequate_discovery and a.written_decision
-        and a.full_remedies and a.employer_pays_forum_costs and a.binds_employer
-    )
+def remedy_limit_void(a: Arbitration) -> Bool:
+    """Is the agreed limit on remedies void, so the arbitrator may award every remedy of the statute?"""
+    rule "Armendariz, 24 Cal.4th at 104" if a.limits_remedies:
+        "We conclude this damages limitation is contrary to public policy and unlawful."
+        return True
+    rule "Armendariz, 24 Cal.4th at 104" else:
+        return False

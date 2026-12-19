@@ -1,0 +1,64 @@
+"""California law applied to the manager agreement: each rule that overrides a clause.
+
+`manager.stone` never mentions these rules. Each `@amends` below adds one rule to the rule
+group of a clause and `beats` it, the way a court reads a void clause out of a contract.
+
+Salary floor: Lab. Code §515(a) asks for a monthly salary; a day rate is not one. The state
+minimum wage behind the floor is encoded for 2025-2027 only (`std.law.us.ca.lab.s515`).
+Restraints: Edwards v. Arthur Andersen, 44 Cal.4th 937 (2008): a ban on serving former clients
+or on soliciting the office's clients restrains a lawful profession, however narrow. No sale
+of a business, partnership or LLC interest; trade secrets and staff recruiting are not modeled.
+"""
+
+from contracts.employment.manager import Terms, Party, overtime_exempt, vacation_pay_at_exit, client_service_ban, client_solicitation_ban, must_arbitrate, remedies_limited
+from std.law.us.ca.bpc.s16600 import Restraint, void
+from std.law.us.ca.lab.s515 import exempt_salary_floor
+from std.law.us.ca.lab.s227_3 import forfeits_vacation, vacation_payout
+from std.law.us.ca.cases.armendariz import arbitration_compelled, remedy_limit_void
+
+
+def restraint(months: Int) -> Restraint:
+    """A §4 ban under Bus. & Prof. Code §16600: on an employee, not the seller of a business."""
+    return Restraint(restrains_trade=months > 0, sale_of_business=False, within_area_of_business=False, buyer_carries_on=False)
+
+
+@amends(overtime_exempt)
+def salary_floor(t: Terms) -> Bool:
+    rule "Lab. Code §515(a)" if t.daily_rate is not None or t.annual_salary < exempt_salary_floor(year(today())), beats "Manager §2":
+        "earns a monthly salary equivalent to no less than two times the state minimum wage for full-time employment"
+        return False
+
+
+@amends(vacation_pay_at_exit)
+def vested_vacation(t: Terms, year_served: Number, final_rate: Money) -> Money:
+    rule "Lab. Code §227.3" if forfeits_vacation(t.vacation_on_anniversary, year_served), beats "Manager §3(b)":
+        "an employment contract or employer policy shall not provide for forfeiture of vested vacation time upon termination"
+        return vacation_payout(t.vacation_hours * year_served, final_rate)
+
+
+@amends(client_service_ban)
+def service_ban_void(t: Terms) -> Int:
+    rule "Bus. & Prof. Code §16600(a)" if void(restraint(t.client_service_months)), beats "Manager §4":
+        "every contract by which anyone is restrained from engaging in a lawful profession, trade, or business of any kind is to that extent void"
+        return 0
+
+
+@amends(client_solicitation_ban)
+def solicitation_ban_void(t: Terms) -> Int:
+    rule "Bus. & Prof. Code §16600(a)" if void(restraint(t.client_solicitation_months)), beats "Manager §4":
+        "every contract by which anyone is restrained from engaging in a lawful profession, trade, or business of any kind is to that extent void"
+        return 0
+
+
+@amends(must_arbitrate)
+def one_sided_arbitration(t: Terms, claimant: Party) -> Bool:
+    rule "Armendariz, 24 Cal.4th at 124-125" if not arbitration_compelled(t.arbitration), beats "Manager §6":
+        "it must void the entire agreement"
+        return False
+
+
+@amends(remedies_limited)
+def all_remedies(t: Terms) -> Bool:
+    rule "Armendariz, 24 Cal.4th at 104" if remedy_limit_void(t.arbitration), beats "Manager §6":
+        "We conclude this damages limitation is contrary to public policy and unlawful."
+        return False

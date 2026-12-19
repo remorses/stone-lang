@@ -1,1086 +1,138 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""The hiring letter, run on facts (`stone test`) and checked (`stone check`).
 
-from it.ccnl_terziario.malattia import Malattia
-from it.ccnl_terziario.rapporto import Durata
-from it.ccnl_terziario.retribuzione import Straordinario
-from it.contratti.assunzione import Contratto, doveri, ferie, malattia, permessi, preavviso, prova, quattordicesima, retribuzione, retribuzione_annua, straordinario, tfr, tredicesima
+Giulia Verdi, hired on 1 September 2025 at the IV level for € 1,850 a month (`CONTRATTO`),
+still employed. `ASSUNTA_A_MARZO` is the same letter signed on 1 March 2025.
+"""
 
+from it.ccnl_terziario.rapporto import Durata, ferie_anno, permessi_anno, prova_massima
+from it.ccnl_terziario.retribuzione import Straordinario, importo_scatto, minimo, quota_oraria, scatti
+from it.contratti.assunzione import CONTRATTO, Contratto, doveri_dimissioni, doveri_retribuzione, preavviso, prova, quattordicesima, retribuzione, straordinario, tredicesima
+from it.contratti.italia import doveri_ferie, retribuzione_annua, tfr
 
-test "assunzione.nov2025 retribuzione":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert retribuzione(c, date(2025, 11, 15)) == €1_850
+ASSUNTA_A_MARZO = replace(CONTRATTO, assunzione=date(2025, 3, 1))
+DIPENDENTI = 25
 
 
-test "assunzione.feb2027 retribuzione":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert retribuzione(c, date(2027, 2, 15)) == €1_858.75
+test "Contratto §3 applies in November 2025: € 1,850 is above the IV level minimum of € 1,783.75":
+    assert retribuzione(CONTRATTO, date(2025, 11, 15)) == €1_850
+    assert cites(retribuzione(CONTRATTO, date(2025, 11, 15)))[0] == "Contratto §3"
 
 
-test "assunzione.scatto-before retribuzione":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 3, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert retribuzione(c, date(2028, 3, 31)) == €1_858.75
+test "art. 2077 c.c. beats Contratto §3 from February 2027: the IV level minimum is € 1,858.75":
+    assert retribuzione(CONTRATTO, date(2027, 2, 15)) == €1_858.75
+    assert "art. 2077 c. 2 c.c." in cites(retribuzione(CONTRATTO, date(2027, 2, 15)))
 
 
-test "assunzione.scatto-first retribuzione":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 3, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert retribuzione(c, date(2028, 4, 1)) == €1_879.41
+test "art. 205 CCNL: hired on 1/3/2025, the first seniority step is not yet paid in March 2028":
+    assert retribuzione(ASSUNTA_A_MARZO, date(2028, 3, 31)) == €1_858.75
 
 
-test "assunzione.year2026 tredicesima":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert tredicesima(c, 2026) == €1_850
+test "art. 205 CCNL: the first seniority step is paid from 1/4/2028":
+    assert retribuzione(ASSUNTA_A_MARZO, date(2028, 4, 1)) == €1_879.41
 
 
-test "assunzione.year2026 quattordicesima":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert quattordicesima(c, 2026) == €1_541.67
+test "art. 220 CCNL: the 13ª of 2026 after 12 whole months":
+    assert tredicesima(CONTRATTO, None, 2026) == €1_850
 
 
-test "assunzione.year2026 retribuzione_annua":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert retribuzione_annua(c, 2026) == €25_591.67
+test "art. 221 CCNL: the 14ª of 2026 after 10 whole months":
+    assert quattordicesima(CONTRATTO, None, 2026) == €1_541.67
 
 
-test "assunzione.year2026 ferie":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert ferie(c, 2026) == 26
+test "art. 220 CCNL: hired after Christmas Eve, no 13ª that year":
+    assert tredicesima(replace(CONTRATTO, assunzione=date(2025, 12, 27)), None, 2025) == €0
 
 
-test "assunzione.year2026 permessi":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert permessi(c, 2026) == 32
+test "art. 2120 c. 2 c.c.: the pay of 2026 for the TFR, without overtime":
+    assert retribuzione_annua(CONTRATTO, None, 2026) == €25_591.67
 
 
-test "assunzione.tfr2027 tfr":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert tfr(c, {2026: 2%, 2027: 1.5%}, 2027) == €4_500.08
+test "art. 2120 c.c.: the TFR fund at 31/12/2027":
+    assert tfr(CONTRATTO, None, {2026: 2%, 2027: 1.5%}, 2027) == €4_500.08
 
 
-test "assunzione.tfr2027-no-istat tfr":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    assert fails(tfr(c, {2027: 1.5%}, 2027), "missing-key")
+test "art. 2120 c. 4 c.c.: no revaluation without the ISTAT rise of 2026":
+    assert fails(tfr(CONTRATTO, None, {2027: 1.5%}, 2027), "missing-key")
 
 
-test "assunzione.sick-third malattia":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = malattia(c, 3)
-    assert result.inps == €828.33
-    assert result.datore == €552.77
+test "artt. 159, 162 CCNL: 26 days of holiday in 2026":
+    assert ferie_anno(CONTRATTO.assunzione, None, 2026) == 26
 
 
-test "assunzione.sick-excluded malattia":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = malattia(c, 2)
-    assert result.inps == €420
-    assert result.datore == €420
+test "art. 158 c. 7 CCNL: hired after 1/3/2011, no ROL hours in the first two years":
+    assert permessi_anno(CONTRATTO.assunzione, None, DIPENDENTI, 2026) == 32
 
 
-test "assunzione.sick-comporto malattia":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 1, 5),
-                giorni=200,
-                prognosi_iniziale=30,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = malattia(c, 0)
-    assert result.inps == €8_061.67
-    assert result.datore == €4_240.83
+test "art. 149 c. 1 CCNL: the 49th hour pays 20% of the normale retribuzione on top":
+    assert straordinario(CONTRATTO, date(2026, 12, 13), Straordinario(ora_settimanale=49, festivo=False, notturno=False)) == €13.18
 
 
-test "assunzione.overtime-49th straordinario":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    s = Straordinario(ora_settimanale=49, festivo=False, notturno=False)
-    assert straordinario(c, date(2026, 12, 13), s) == €13.18
+test "art. 149 CCNL: a Sunday night overtime hour gets both 30% and 50%":
+    assert fails(straordinario(CONTRATTO, date(2026, 12, 13), Straordinario(ora_settimanale=44, festivo=True, notturno=True)), "conflict")
 
 
-test "assunzione.overtime-sunday-night straordinario":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    s = Straordinario(ora_settimanale=44, festivo=True, notturno=True)
-    assert fails(straordinario(c, date(2026, 12, 13), s), "conflict")
+test "art. 2077 c.c. beats Contratto §5: the trial is cut to 60 working days":
+    assert prova(CONTRATTO).amount == 60
+    assert prova(CONTRATTO).unit == WORK_DAYS
+    assert "art. 2077 c. 2 c.c." in cites(prova(CONTRATTO))
 
 
-test "assunzione.prova prova":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = prova(c)
-    assert result.amount == 60
-    assert result.unit == WORK_DAYS
+test "Contratto §5 within art. 121 CCNL: a Quadro trial of 6 months":
+    quadro = replace(CONTRATTO, livello=QUADRO, prova=Durata(amount=6, unit=CALENDAR_MONTHS))
+    assert prova(quadro).amount == 6
+    assert prova(quadro).unit == CALENDAR_MONTHS
 
 
-test "assunzione.prova-quadro prova":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=QUADRO,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=6, unit=CALENDAR_MONTHS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = prova(c)
-    assert result.amount == 6
-    assert result.unit == CALENDAR_MONTHS
+test "art. 254 CCNL: resigning on 13/12/2026, 15 days of notice from 16/12/2026":
+    p = preavviso(CONTRATTO, DIMISSIONI, date(2026, 12, 13))
+    assert p.giorni == 15
+    assert p.decorrenza == date(2026, 12, 16)
+    assert p.ultimo_giorno == date(2026, 12, 30)
 
 
-test "assunzione.dimissioni-dec2026 preavviso":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = preavviso(c, DIMISSIONI, date(2026, 12, 13))
-    assert result.giorni == 15
-    assert result.decorrenza == date(2026, 12, 16)
-    assert result.ultimo_giorno == date(2026, 12, 30)
+test "art. 247 b) CCNL: dismissed after 6 years, 30 days of notice from 1/4/2031":
+    p = preavviso(ASSUNTA_A_MARZO, LICENZIAMENTO, date(2031, 3, 20))
+    assert p.giorni == 30
+    assert p.decorrenza == date(2031, 4, 1)
+    assert p.ultimo_giorno == date(2031, 4, 30)
 
 
-test "assunzione.licenziamento-2031 preavviso":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 3, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = preavviso(c, LICENZIAMENTO, date(2031, 3, 20))
-    assert result.giorni == 30
-    assert result.decorrenza == date(2031, 4, 1)
-    assert result.ultimo_giorno == date(2031, 4, 30)
+test "Contratto §3: on 13/12/2026 the employer owes the December pay, the 13ª and the 14ª":
+    d = doveri_retribuzione(CONTRATTO, date(2026, 12, 13))
+    assert len(d) == 3
+    assert d[0] == must("Esempio Commercio S.r.l.", "pay the salary of this month (Contratto §3)", by=date(2027, 1, 10), else_=€1_850)
+    assert d[1] == must("Esempio Commercio S.r.l.", "pay the 13a mensilita (art. 220 CCNL)", by=date(2026, 12, 24), else_=€1_850)
+    assert d[2] == must("Esempio Commercio S.r.l.", "pay the 14a mensilita (art. 221 CCNL)", by=date(2027, 7, 1))
 
 
-test "assunzione.doveri-dec2026 doveri":
-    c = Contratto(
-        datore="Esempio Commercio S.r.l.",
-        lavoratrice="Giulia Verdi",
-        livello=IV,
-        assunzione=date(2025, 9, 1),
-        cessazione=None,
-        retribuzione_pattuita=€1_850,
-        ore_settimanali=40,
-        prova=Durata(amount=90, unit=WORK_DAYS),
-        dipendenti=25,
-        base_malattia=€70,
-        malattie=[
-            Malattia(
-                inizio=date(2026, 2, 2),
-                giorni=2,
-                prognosi_iniziale=2,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 3, 9),
-                giorni=4,
-                prognosi_iniziale=4,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 5, 4),
-                giorni=15,
-                prognosi_iniziale=15,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-            Malattia(
-                inizio=date(2026, 10, 5),
-                giorni=25,
-                prognosi_iniziale=5,
-                ricovero=False,
-                gravidanza=False,
-                patologia_grave=False,
-            ),
-        ],
-    )
-    result = doveri(c, date(2026, 12, 13))
-    assert len(result) == 7
-    assert result[0] == must(
-        "Esempio Commercio S.r.l.",
-        "pay the salary of this month (Contratto §3)",
-        by=date(2027, 1, 10),
-        else_=€1_850,
-    )
-    assert result[1] == must(
-        "Esempio Commercio S.r.l.",
-        "pay the 13a mensilita (art. 220 CCNL)",
-        by=date(2026, 12, 24),
-        else_=€1_850,
-    )
-    assert result[2] == must(
-        "Esempio Commercio S.r.l.",
-        "pay the 14a mensilita (art. 221 CCNL)",
-        by=date(2027, 7, 1),
-    )
-    assert result[3] == must(
-        "Esempio Commercio S.r.l.",
-        "let the worker take at least two weeks of this year's holidays (art. 10 c. 1 D.Lgs. 66/2003)",
-        by=date(2026, 12, 31),
-    )
-    assert result[4] == must_not(
-        "Esempio Commercio S.r.l.",
-        "pay out the 4 minimum weeks of holiday instead of granting them (art. 10 c. 2 D.Lgs. 66/2003)",
-    )
-    assert result[5] == may(
-        "Giulia Verdi",
-        "resign with notice running from the next 1st or 16th (art. 254 CCNL)",
-    )
-    assert result[6] == must(
-        "Giulia Verdi",
-        "work the resignation notice, or the employer withholds its pay (art. 254 c. 3 CCNL)",
-        by=date(2026, 12, 30),
-    )
+test "Contratto §7: resigning on 13/12/2026, the notice is worked until 30/12/2026":
+    d = doveri_dimissioni(CONTRATTO, date(2026, 12, 13))
+    assert len(d) == 2
+    assert d[0] == may("Giulia Verdi", "resign with notice running from the next 1st or 16th (art. 254 CCNL)")
+    assert d[1] == must("Giulia Verdi", "work the resignation notice, or the employer withholds its pay (art. 254 c. 3 CCNL)", by=date(2026, 12, 30))
+
+
+test "art. 10 D.Lgs. 66/2003: two weeks of holiday in 2026, and no pay instead of the four weeks":
+    d = doveri_ferie(CONTRATTO, date(2026, 12, 13))
+    assert len(d) == 2
+    assert d[0] == must("Esempio Commercio S.r.l.", "let the worker take at least two weeks of this year's holidays (art. 10 c. 1 D.Lgs. 66/2003)", by=date(2026, 12, 31))
+    assert d[1] == must_not("Esempio Commercio S.r.l.", "pay out the 4 minimum weeks of holiday instead of granting them (art. 10 c. 2 D.Lgs. 66/2003)")
+
+
+test pay_never_below_ccnl_minimum(c: Contratto, d: Date):
+    """Contratto §3 with art. 2077 c.c.: pay is never below the CCNL minimum and seniority."""
+    assume c.assunzione <= d
+    assert retribuzione(c, d) >= minimo(c.livello, d) + importo_scatto(c.livello) * scatti(c.assunzione, d)
+
+
+test trial_never_longer_than_ccnl(c: Contratto):
+    """Contratto §5 with art. 2077 c.c.: the trial never exceeds art. 121 CCNL."""
+    assume c.prova.unit == prova_massima(c.livello).unit
+    assert prova(c).amount <= prova_massima(c.livello).amount
+
+
+test overtime_pays_more_than_an_hour(c: Contratto, d: Date, s: Straordinario):
+    """Art. 149 CCNL: an overtime hour pays at least the ordinary hour."""
+    assume c.assunzione <= d
+    assume s.ora_settimanale > 40 and not (s.festivo and s.notturno)
+    assert straordinario(c, d, s) >= round(quota_oraria(retribuzione(c, d), c.ore_settimanali), 2)

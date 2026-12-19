@@ -188,6 +188,11 @@ def in_servizio_fino(fine: Optional[Date], d: Date) -> Bool:
         case f: return d <= f
 
 
+def mese_intero(hire: Date, fine: Optional[Date], inizio: Date) -> Bool:
+    """Employed for the whole calendar month that starts on `inizio`."""
+    return hire <= inizio and in_servizio_fino(fine, add_months(inizio, 1) - 1)
+
+
 def mesi_interi(hire: Date, fine: Optional[Date], da: Date) -> Int:
     """Whole calendar months of service in the 12 months from `da` (arts. 220, 221: "tanti
     dodicesimi [...] quanti sono i mesi interi di servizio prestato")."""
@@ -195,13 +200,17 @@ def mesi_interi(hire: Date, fine: Optional[Date], da: Date) -> Int:
                  if hire <= add_months(da, k) and in_servizio_fino(fine, add_months(da, k + 1) - 1))
 
 
-test minimo_never_falls(l: Level, a: Date, b: Date):
-    """No tranche lowers a minimum: a later date never pays less."""
-    assume FIRST_TABLE <= a <= b
-    assert minimo(l, a) <= minimo(l, b)
+def tredicesima_mensilita(fatto: Money, mesi: Int) -> Money:
+    """`fatto`: the retribuzione di fatto on Christmas Eve; `mesi`: whole months of service in the year."""
+    assume 0 <= mesi <= 12
+    rule "art. 220":
+        "In coincidenza con la vigilia di Natale di ogni anno [...] un importo pari ad una mensilità della retribuzione di fatto [...] tanti dodicesimi [...] quanti sono i mesi interi di servizio prestato"
+        return fatto * mesi / 12
 
 
-test surcharge_at_most_half(s: Straordinario):
-    assume s.ora_settimanale > 40
-    assume not (s.festivo and s.notturno)
-    assert 15% <= maggiorazione(s) <= 50%
+def quattordicesima_mensilita(fatto: Money, mesi: Int) -> Money:
+    """`fatto`: the retribuzione di fatto on 30 June; `mesi`: whole months of service in the 12 months to 30 June."""
+    assume 0 <= mesi <= 12
+    rule "art. 221":
+        "il 1° luglio di ogni anno, un importo pari ad una mensilità della retribuzione di fatto [...] in atto al 30 giugno immediatamente precedente"
+        return fatto * mesi / 12

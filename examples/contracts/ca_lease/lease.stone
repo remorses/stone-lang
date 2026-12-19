@@ -134,7 +134,7 @@ def late_fee(l: Lease, p: LatePayment) -> Money:
 def max_new_rent(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
     """The highest rent the landlord may charge from the date of application. The clause does
     not read `cpi`; the rent cap of §1947.12 that amends it does."""
-    rule "Lease §6" if months_between(l.start, today()) >= 12:
+    rule "Lease §6" if months_between(l.start, today()) >= 12 and all(months_between(d, today()) >= 12 for d in inc.prior_increases):
         "After the first twelve months, Landlord may increase the rent once in any twelve months, by up to 10% of the rent then in effect, on written notice."
         return inc.current_rent + inc.current_rent * MAX_INCREASE
     rule "Lease §6" else:

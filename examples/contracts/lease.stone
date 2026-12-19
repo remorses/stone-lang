@@ -77,7 +77,9 @@ def due_date(l: Lease, k: Int) -> Date:
 
 @expect("unknown", "The checker cannot prove that the next installment index stays within the term for due_date: a witness may need lists longer than 3 items (issue 1).")
 def rent_duty(l: Lease, on: Date) -> Norm:
-    """The next installment that falls due after `on`."""
+    """The next installment that falls due after `on`. The renewal of §2 is not modeled, so
+    there is none after the last installment of the term."""
+    assume installments_due(l, on) < l.term_months, "an installment of the term is still to fall due"
     rule "Contract §3":
         "Il canone è pagato in rate mensili anticipate; ogni rata scade lo stesso giorno del mese della prima."
         return must(l.tenant, "pay the next monthly rent", by=due_date(l, installments_due(l, on)), else_=l.late_fee_cap)
@@ -136,6 +138,8 @@ def amount_owed(l: Lease, payments: list[Payment], on: Date) -> Money:
     return unpaid_rent + fees
 
 
+@expect("unknown", "The checker cannot prove the precondition of rent_duty, which counts the installments due: a witness may need lists longer than 3 items (issue 1).")
 def duties(l: Lease, payments: list[Payment], on: Date) -> list[Norm]:
     """The norms of §2, §3 and §6 on `on`, each with the statutes that amend it."""
+    assume installments_due(l, on) < l.term_months, "an installment of the term is still to fall due"
     return [rent_duty(l, on), early_termination(l, payments, on), deposit_return(l)]

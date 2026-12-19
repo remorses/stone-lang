@@ -6,7 +6,7 @@ duties and rights the statutes give with no clause of the lease behind them.
 
 Sources: L. 27 luglio 1978, n. 392 (equo canone), arts. 2, 5 and 11, which L. 431/1998 art. 14
 c. 4 left in force for residential leases; L. 9 dicembre 1998, n. 431, art. 3 c. 6; Codice
-civile art. 1453. Texts read on Normattiva and Brocardi on 2026-12-19.
+civile artt. 1334, 1335, 1453. Texts read on Normattiva and Brocardi on 2026-12-19.
 
 Readings:
 - art. 11: the deposit above three months' rent is read as void and replaced by the cap (art.
@@ -51,8 +51,9 @@ def sublet_ban(l: Lease) -> Norm:
         return must_not(l.tenant, "sublet the whole flat or assign the lease without the landlord's consent", else_="termination for breach")
 
 
-def withdrawal_date(notice_sent: Date) -> Date:
-    """The day the tenant's withdrawal for serious reasons takes effect."""
+def withdrawal_date(notice_received: Date) -> Date:
+    """The day the tenant's withdrawal for serious reasons takes effect. The notice counts from
+    the day it reaches the landlord (artt. 1334, 1335 c.c.)."""
     rule "art. 3 c. 6 L. 431/1998":
         "Il conduttore, qualora ricorrano gravi motivi, può recedere in qualsiasi momento dal contratto, dando comunicazione al locatore con preavviso di sei mesi."
-        return add_months(notice_sent, WITHDRAWAL_NOTICE_MONTHS)
+        return add_months(notice_received, WITHDRAWAL_NOTICE_MONTHS)

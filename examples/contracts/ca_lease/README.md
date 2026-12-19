@@ -1,6 +1,6 @@
 # A California lease, end to end
 
-One real residential lease and the real California statutes that govern it, written in Stone. `stone run --at <day>` decides each dispute of the tenancy like a judge, with the law as it stood that day. `stone check` reads the statutes and the lease like a careful drafter. It finds a **conflict** in the deposit statute, two **gaps** in the rent cap (one fixed by a 2020 amendment, one still open), three void clauses and three failed properties, each with a witness.
+An example residential lease and the real California statutes that govern it, written in Stone. `stone run --at <day>` decides each dispute of the tenancy like a judge, with the law as it stood that day. `stone check` reads the statutes and the lease like a careful drafter. It finds a **conflict** in the deposit statute, two **gaps** in the rent cap (one fixed by a 2020 amendment, one still open), three void clauses and three failed properties, each with a witness.
 
 ```bash
 cd examples
@@ -650,7 +650,7 @@ stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone us/ca/civ/s1946_2.s
 Without `--at`, every date of application from 1900 to 2199 is checked, and a witness shows the day it needs as `today() = ...`. Every finding below is a real problem of the text, so each has an `@expect(kind, reason)` in the code: `stone check` prints it as one `expected` line with its reason and witness, and exits with 0.
 
 ```
-244 queries: 227 proved, 16 failed, 1 unknown; 17 expected, 0 unexpected
+245 queries: 226 proved, 18 failed, 1 unknown; 19 expected, 0 unexpected
 ```
 
 ### Conflict: two exceptions of §1950.5(c) are not ranked
@@ -713,7 +713,7 @@ The non-refundable fees and the 30-day return are void for every possible tenanc
 | `s1671.stone` | `dwelling_fee_needs_impracticability`, `commercial_fee_valid_unless_unreasonable` |
 | `contracts/ca_lease/tests.stone` | `law_never_raises_security`, `nothing_kept_as_nonrefundable`, `late_fee_within_cap`, `late_fee_void_without_proof`, `deduction_never_above_claim` |
 
-`law_never_raises_security` needs `assume not advance_payment(security(l))`. Without it the check **fails**: v0.2 counts an error a callee can reach (here the conflict above) as a failure of the check. v0.1 reported the same check proved.
+`law_never_raises_security` holds for every lease, the advance payment conflict included: the conflict is an expected flaw of `deposit_cap` (its `@expect`), so the check prints it as `expected` instead of failing (docs/spec.md section 9).
 
 ### Unknown
 
@@ -727,7 +727,7 @@ One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether t
 | dead-rule questions of §1946.2, `relocation`, Lease §6 and §8 | unknown (date arithmetic, `Norm` values) | decided; only the rent cap rule of `max_new_rent` is still unknown |
 | precondition questions (`rent_known`, `realistic`) | unknown (lists longer than 3 items) | gone: invariants and today() replace them |
 | `division` in `cost_of_living_change` | false finding (a CPI of 0) | gone: invariant of `Published` |
-| `law_never_raises_security` | proved, unsoundly | fails unless the advance payment conflict is excluded |
+| `law_never_raises_security` | proved, unsoundly | proved; the advance payment conflict it reaches is an expected flaw of `deposit_cap` |
 | new findings | | the AB 1482 CPI gap (Riverside, 2020); `one_month_for_large_landlords` across AB 12 |
 
 ## Stone features used

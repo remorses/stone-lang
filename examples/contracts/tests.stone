@@ -51,7 +51,7 @@ test "art. 11 L. 392/1978: a deposit of three months' rent stands, four months a
     assert "art. 11 L. 392/1978" in cites(deposit_due(four_months))
 
 
-test "art. 3 c. 6 L. 431/1998: notice sent on 31 August takes effect on 28 February (art. 2963 c.c.)":
+test "art. 3 c. 6 L. 431/1998: notice received on 31 August takes effect on 28 February (art. 2963 c.c.)":
     assert withdrawal_date(date(2026, 8, 31)) == date(2027, 2, 28)
 
 

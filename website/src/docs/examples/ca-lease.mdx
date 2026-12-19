@@ -502,7 +502,7 @@ stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone \
 ```
 
 ```text
-244 queries: 227 proved, 16 failed, 1 unknown; 17 expected, 0 unexpected
+245 queries: 226 proved, 18 failed, 1 unknown; 19 expected, 0 unexpected
 ```
 
 The command prints one `expected` line per finding; the summary line is shown here. Every finding has an `@expect` with its reason in the file, so `0 unexpected` and the exit code is `0`.
@@ -520,7 +520,7 @@ The command prints one `expected` line per finding; the summary line is shown he
 
 <Aside>
 <Tip>
-Notice `law_never_raises_security` requires `assume not advance_payment(security(l))`. In Stone v0.2, a `test` fails if any callee can hit a conflict, gap, or precondition error — so excluding the unranked §1950.5(c)(2) conflict is required before Z3 will mark the property proved.
+`law_never_raises_security` reaches the unranked §1950.5(c)(2) conflict, but it is still proved: the conflict is an expected flaw of `deposit_cap` (its `@expect`), so `stone check` prints it as `expected` instead of failing the property.
 </Tip>
 </Aside>
 

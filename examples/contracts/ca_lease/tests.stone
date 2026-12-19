@@ -6,7 +6,7 @@ facts. The CPI-U values are those BLS published (api.bls.gov, read 2026-12-13).
 
 from contracts.ca_lease.lease import Lease, LatePayment, MoveOut, MAYA_LEASE, MAX_INCREASE, security_due, cleaning_fee_kept, pet_fee_kept, late_fee, max_new_rent, notice_valid, return_deadline, refund, deduction
 from contracts.ca_lease.california import security, rent_overcharge, security_return_duty, documents_duty, wear_and_tear_ban, small_claims_action
-from us.ca.civ.s1950_5 import Landlord, Deduction, advance_payment
+from us.ca.civ.s1950_5 import Landlord, Deduction
 from us.ca.civ.s1947_12 import Published, CpiTable, Increase, RentPeriod, increase_cap
 from us.ca.civ.s1946_2 import Termination
 from us.ca.civ.s1671 import Estimate
@@ -203,6 +203,17 @@ test "Civ. Code §1947.12(o): after the 2030 sunset Lease §6 applies as written
     assert fails(rent_overcharge(MAYA_LEASE, inc, CPI), "repealed")
 
 
+test "Lease §6: once in any twelve months, also after the 2030 sunset" at date(2030, 3, 1):
+    inc = Increase(
+        current_rent=$3_300,
+        new_rent=$3_630,
+        history=[RentPeriod(start=date(2029, 12, 1), end=date(2030, 3, 1), gross=$3_300, concession=$0)],
+        prior_increases=[date(2029, 12, 1)],
+        initial_rate=False,
+    )
+    assert max_new_rent(MAYA_LEASE, inc, CPI) == $3_300
+
+
 # Step 4: the notice of Lease §8.
 
 test "Civ. Code §1946.2(a), (g): after 12 months a notice without just cause is void" at date(2026, 1, 15):
@@ -295,9 +306,8 @@ test "MoveOut: no move-out is known before the tenant vacates" at date(2026, 3, 
 # Properties for `stone check`.
 
 test law_never_raises_security(l: Lease):
-    """Without the advance payment conflict of §1950.5(c), the law never asks for more than the
-    lease. With it, the check fails: the conflict is an error the law can reach."""
-    assume not advance_payment(security(l))
+    """The law never asks for more than the lease. The advance payment conflict of §1950.5(c)
+    does not fail it: the conflict is an expected flaw of `deposit_cap`."""
     assert security_due(l) <= security(l).total
 
 

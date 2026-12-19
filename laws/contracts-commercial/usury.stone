@@ -10,6 +10,9 @@ from the decree table as reproduced by credit-one.it on 2026-12-13: credito pers
 (threshold 19.1%), credito revolving 16.50% (threshold 24.5%, the 8-point cap applies). The
 average surcharge for default interest is 1.9 points in the decree note; another page of the
 same site says 2.1 (uncertain, so it is an input).
+
+Cass. SU 19597/2020: the principles of law as reproduced by canestrinilex.com, read on
+2026-12-19; the judgment itself was not read in full.
 """
 
 AMENDMENT = date(2011, 5, 14)
@@ -35,15 +38,6 @@ def default_threshold(tegm: Percent, surcharge: Percent, signed: Date) -> Percen
     average rate plus the average default surcharge of the same survey."""
     assume tegm >= 0% and surcharge >= 0%
     rule "Cass. SU 19597/2020":
+        "La mancata indicazione dell'interesse di mora nell'ambito del T.e.g.m. non preclude l'applicazione dei decreti ministeriali, i quali contengano comunque la rilevazione del tasso medio praticato dagli operatori professionali [...] Ove i decreti ministeriali non rechino neppure l'indicazione della maggiorazione media dei moratori, resta il termine di confronto del T.e.g.m. così come rilevato, con la maggiorazione ivi prevista."
         return threshold(tegm + surcharge, signed)
 
-
-test margin_at_most_eight_points(tegm: Percent, signed: Date):
-    assume tegm >= 0% and signed >= AMENDMENT
-    assert tegm <= threshold(tegm, signed) <= tegm + MAX_MARGIN
-
-
-test default_threshold_not_lower(tegm: Percent, surcharge: Percent, signed: Date):
-    """A default surcharge never lowers the threshold."""
-    assume tegm >= 0% and surcharge >= 0%
-    assert default_threshold(tegm, surcharge, signed) >= threshold(tegm, signed)

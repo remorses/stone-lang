@@ -1,0 +1,181 @@
+"""SaaS subscription: fees, automatic renewal, service credits, suspension and termination.
+
+After the Common Paper Cloud Service Agreement v2.0 (CC BY 4.0, commonpaper.com/standards/
+cloud-service-agreement/2.0, read on 2026-12-13 and 2026-12-19), cited "CSA, <heading>", with an
+Order Form under Italian law. Service levels are in `sla.stone`.
+
+This module holds the clauses only. `italy.stone` adds art. 1341 c. 2 c.c. to the renewal
+clause with `@amends`. What happened after signing (non-renewal notices, invoices and their
+payment, a suspension, uptime) are facts passed as parameters. An `else` rule with no quote is
+the clause read the other way: the CSA says when a right exists, not when it does not.
+"""
+
+from saas.sla import Month, month_credit, invoice_period_cap, may_terminate_for_sla
+
+MAX_PERIODS = 20                    # renewals looked at; a longer subscription is out of scope
+CURE_DAYS = 30                      # CSA, Termination
+SUSPENSION_DAYS = 30                # CSA, Suspension
+
+
+class Party(Enum):
+    CUSTOMER
+    PROVIDER
+
+
+class Subscription:
+    """The Order Form, signed on `order_date`."""
+    customer: Text
+    provider: Text
+    order_date: Date
+    period_months: Int              # Subscription Period
+    notice_days: Int                # Non-Renewal Notice Date: this many days before the period ends
+    renewal_approved: Bool          # the customer signed the renewal clause specifically (art. 1341 c. 2 c.c.)
+    monthly_fee: Money
+    credit_cap: Percent             # Order Form: most credit for one month
+    invoice_months: Int             # Payment Process: months billed per invoice
+    assume 1 <= period_months <= 60 and 0 <= notice_days <= 365 and 1 <= invoice_months <= 12
+    assume monthly_fee >= €0 and credit_cap >= 0%
+
+
+class Notice:
+    """A notice of non-renewal."""
+    by: Party
+    on: Date
+
+
+class Invoice:
+    due: Date
+    amount: Money
+    disputed: Bool                  # good-faith dispute notified before the due date (CSA, Payment Dispute)
+    paid_on: Optional[Date]
+
+
+class Account:
+    """The customer's account: the invoices sent and a suspension of access, if any."""
+    invoices: list[Invoice]
+    suspended_on: Optional[Date]
+
+
+def period_end(s: Subscription, k: Int) -> Date:
+    """First day after Subscription Period k (period -1 ends on the Order Date)."""
+    assume -1 <= k <= MAX_PERIODS
+    return add_months(s.order_date, (k + 1) * s.period_months)
+
+
+def renews(s: Subscription, notices: list[Notice], k: Int) -> Bool:
+    """Does period k roll into period k + 1? A notice counts for the first Non-Renewal Notice
+    Date on or after it: a late notice stops the next renewal."""
+    assume 0 <= k < MAX_PERIODS
+    deadline = period_end(s, k) - s.notice_days
+    previous = period_end(s, k - 1) - s.notice_days
+    stopped = any((k == 0 or previous < n.on) and n.on <= deadline for n in notices)
+    rule "CSA, Order Form and Agreement" if not stopped:
+        "For each Order Form, the Agreement will start on the Order Date, continue through the Subscription Period, and automatically renew for additional Subscription Periods unless one party gives notice of non-renewal to the other party before the Non-Renewal Notice Date."
+        return True
+    rule "CSA, Order Form and Agreement" else:
+        return False
+
+
+def alive(s: Subscription, notices: list[Notice], k: Int) -> Bool:
+    """Period k happens: every earlier period renewed."""
+    assume 0 <= k < MAX_PERIODS
+    if k == 0:
+        return True
+    return alive(s, notices, k - 1) and renews(s, notices, k - 1)
+
+
+def end_date(s: Subscription, notices: list[Notice]) -> Date:
+    """Last day of the subscription, without termination for breach."""
+    return max(period_end(s, k) - 1 for k in range(0, MAX_PERIODS) if alive(s, notices, k))
+
+
+def current_period(s: Subscription, notices: list[Notice], on: Date) -> Int:
+    return count(k for k in range(0, MAX_PERIODS) if alive(s, notices, k) and period_end(s, k) <= on)
+
+
+def non_renewal(s: Subscription, notices: list[Notice], on: Date) -> Norm:
+    """CSA, Order Form and Agreement: the right to stop the renewal of the period running on `on`,
+    "before the Non-Renewal Notice Date". No rule group: the checker cannot decide whether a rule
+    here applies to some subscription (the period count recurses over 20 periods)."""
+    assume current_period(s, notices, on) < MAX_PERIODS
+    return may(s.customer, "give notice of non-renewal", by=period_end(s, current_period(s, notices, on)) - s.notice_days)
+
+
+@expect("unknown", "credits sums over the months list and indexes it by invoice period; a witness may need lists longer than 3 items")
+def credits(s: Subscription, months: list[Month], j: Int) -> Money:
+    """Service credits earned in invoice period j (months j*n to j*n + n - 1 of the list)."""
+    assume 0 <= j
+    first = j * s.invoice_months
+    earned = sum(month_credit(months[i], s.monthly_fee, s.credit_cap)
+                 for i in range(first, first + s.invoice_months) if i < len(months))
+    return min(earned, invoice_period_cap(s.monthly_fee, s.invoice_months))
+
+
+def outstanding(i: Invoice, on: Date) -> Bool:
+    """Undisputed and not paid by `on` (CSA, Suspension: "outstanding, undisputed balance")."""
+    return not i.disputed and (i.paid_on is None or i.paid_on > on)
+
+
+def customer_in_breach(a: Account, on: Date) -> Bool:
+    """An undisputed invoice past its due date and unpaid on `on`."""
+    rule "CSA, Payment":
+        "Customer will pay Provider Fees and taxes in U.S. Dollars, unless the Order Form specifies a different currency, according to the Payment Process."
+        return any(outstanding(i, on) and i.due < on for i in a.invoices)
+
+
+@expect("unknown", "the 30-day test of CSA, Suspension adds days to each invoice due date in a list; a witness may need lists longer than 3 items (the invoices list)")
+def may_suspend(a: Account, on: Date) -> Bool:
+    rule "CSA, Suspension" if any(outstanding(i, on) and i.due + SUSPENSION_DAYS < on for i in a.invoices):
+        "If Customer (a) has an outstanding, undisputed balance on its account for more than 30 days [...] then Provider may temporarily suspend Customer's access to the Product with or without notice."
+        return True
+    rule "CSA, Suspension" else:
+        return False
+
+
+def provider_in_breach(a: Account, on: Date) -> Bool:
+    """The access is suspended on `on` and the provider has no right to suspend on that day."""
+    rule "CSA, Access and Use" if a.suspended_on is not None and a.suspended_on <= on and not may_suspend(a, on):
+        "During the Subscription Period and subject to the terms of this Agreement, Customer may (a) access and use the Cloud Service"
+        return True
+    rule "CSA, Access and Use" else:
+        return False
+
+
+def may_terminate_for_breach(notice_on: Date, cured_on: Optional[Date], on: Date) -> Bool:
+    """Has the party that gave notice of a material breach on `notice_on` the right to terminate on `on`?"""
+    deadline = notice_on + CURE_DAYS
+    rule "CSA, Termination" if deadline <= on and (cured_on is None or cured_on > deadline):
+        "Either party may terminate the Framework Terms or an Order Form immediately: if the other party fails to cure a material breach of the Framework Terms or an Order Form following 30 days notice"
+        return True
+    rule "CSA, Termination" else:
+        return False
+
+
+def payment(s: Subscription, a: Account, on: Date) -> Optional[Norm]:
+    """The duty to pay the oldest undisputed invoice still unpaid on `on`, if any."""
+    open = [i for i in a.invoices if outstanding(i, on)]
+    rule "CSA, Payment" if len(open) > 0:
+        "Customer will pay Provider Fees and taxes [...] according to the Payment Process."
+        return must(s.customer, "pay the oldest undisputed invoice", by=min(i.due for i in open), else_="suspension of access after 30 days (CSA, Suspension)")
+    rule "CSA, Payment" else:
+        return None
+
+
+def suspension(s: Subscription, a: Account, on: Date) -> Norm:
+    rule "CSA, Suspension" if may_suspend(a, on):
+        "then Provider may temporarily suspend Customer's access to the Product with or without notice"
+        return may(s.provider, "suspend the customer's access until the balance is paid")
+    rule "CSA, Suspension" else:
+        return must_not(s.provider, "suspend the customer's access", else_="material breach: termination after 30 days' notice to cure (CSA, Termination)")
+
+
+def sla_exit(s: Subscription) -> Norm:
+    rule "SLA §2.4":
+        "Customer may immediately terminate the affected Order Form by giving written notice to Provider. If Customer terminates an Order Form under this section, Provider will pay to Customer a prorated refund of prepaid fees for the remainder of the Subscription Period."
+        return may(s.customer, "terminate the Order Form at once for missed uptime, with a prorated refund")
+
+
+def duties(s: Subscription, a: Account, months: list[Month], on: Date) -> list[Norm]:
+    pay = payment(s, a, on)
+    return (([pay] if pay is not None else []) + [suspension(s, a, on)]
+            + ([sla_exit(s)] if may_terminate_for_sla(months) else []))

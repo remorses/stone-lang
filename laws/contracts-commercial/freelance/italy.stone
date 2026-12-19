@@ -1,0 +1,27 @@
+"""Italian law applied to the freelance agreement: the statute rules that override its clauses.
+
+D.Lgs. 231/2002 applies: the professional is an "imprenditore" (art. 2 c. 1 lett. c) and the
+client a business. A void payment term or acceptance period is replaced by the statutory one
+(art. 7 c. 1: "Si applicano gli articoli 1339 e 1419, secondo comma, del codice civile").
+Simplification: art. 7 c. 4-bis is a presumption ("si presume"), treated here as conclusive.
+"""
+
+from late_payments import STATUTORY_TERM_DAYS, EXPRESS_TERM_DAYS, MAX_ACCEPTANCE_DAYS
+from freelance.freelance import Agreement, acceptance_period, payment_term
+
+
+@amends(acceptance_period)
+def statutory_acceptance_period(a: Agreement) -> Int:
+    rule "D.Lgs. 231/2002 art. 4 c. 6" if a.acceptance_days > MAX_ACCEPTANCE_DAYS and not a.acceptance_days_express, beats "§4":
+        "Quando è prevista una procedura diretta ad accertare la conformità della merce o dei servizi al contratto essa non può avere una durata superiore a trenta giorni dalla data della consegna della merce o della prestazione del servizio, salvo che sia diversamente ed espressamente concordato dalle parti"
+        return MAX_ACCEPTANCE_DAYS
+
+
+@amends(payment_term)
+def statutory_payment_term(a: Agreement) -> Int:
+    rule "D.Lgs. 231/2002 art. 4 c. 3" if a.payment_days > EXPRESS_TERM_DAYS and not a.payment_days_express, beats "§5":
+        "Termini superiori a sessanta giorni, purché non siano gravemente iniqui per il creditore ai sensi dell'articolo 7, devono essere pattuiti espressamente. La clausola relativa al termine deve essere provata per iscritto."
+        return STATUTORY_TERM_DAYS
+    rule "D.Lgs. 231/2002 art. 7 c. 4-bis" if a.payment_days > EXPRESS_TERM_DAYS and a.professional.sme and not a.client.sme, beats "§5":
+        "Nelle transazioni commerciali in cui il creditore sia una PMI [...] si presume che sia gravemente iniqua la clausola che prevede termini di pagamento superiori a sessanta giorni. Il presente comma non si applica quando tutte le parti del contratto sono PMI"
+        return STATUTORY_TERM_DAYS

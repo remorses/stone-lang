@@ -1,68 +1,38 @@
 """D.Lgs. 9 ottobre 2002, n. 231: late payments in commercial transactions.
 
-Text in force since 1 January 2020, read on Normattiva on 2026-12-13 (art. 2, 4, 5, 6, 7).
-It applies to transactions concluded from 1 January 2013 (D.Lgs. 192/2012, art. 3 c. 1) and
-to professionals: "imprenditore: ogni soggetto esercente un'attività economica organizzata o
-una libera professione" (art. 2 c. 1 lett. c). Contracts import `Terms` and the functions below.
+Text in force, read on Normattiva on 2026-12-13 and 2026-12-19 (art. 2, 4, 5, 6, 7). It applies
+to transactions concluded from 1 January 2013 (D.Lgs. 192/2012, art. 3 c. 1) and to
+professionals: "imprenditore: ogni soggetto esercente un'attività economica organizzata o una
+libera professione" (art. 2 c. 1 lett. c).
+
+This module gives the statutory values: the terms and limits of art. 4, the rate and the
+amount of late interest (art. 2 c. 1 lett. e, art. 5, art. 7 c. 3) and the flat recovery cost
+(art. 6 c. 2). The rules that replace a contract's void payment term or acceptance period
+(art. 4 c. 3 and 6, art. 7) live in the governing-law file of each contract, with `@amends`
+on the clause (`freelance/italy.stone`).
 
 ECB main refinancing rate on the first day of each semester (MEF notices, art. 5 c. 3):
-1 Jan 2026 2.15%, 1 Jul 2026 2.40% (GU n. 163 of 16 Jul 2026). Inputs pass them as `ecb`.
-
-Simplification: art. 7 c. 4-bis is a presumption ("si presume"), treated here as conclusive.
+1 Jan 2026 2.15%, 1 Jul 2026 2.40% (GU n. 163 of 16 Jul 2026). Callers pass them as `ecb`.
 """
 
-LEGAL_MARKUP = 8%
-STATUTORY_TERM_DAYS = 30
-EXPRESS_TERM_DAYS = 60
-MAX_ACCEPTANCE_DAYS = 30
-FLAT_RECOVERY_COST = €40
+LEGAL_MARKUP = 8%                   # art. 2 c. 1 lett. e: reference rate plus eight points
+STATUTORY_TERM_DAYS = 30            # art. 4 c. 2
+EXPRESS_TERM_DAYS = 60              # art. 4 c. 3, art. 7 c. 4-bis
+MAX_ACCEPTANCE_DAYS = 30            # art. 4 c. 6
+FLAT_RECOVERY_COST = €40            # art. 6 c. 2
 DAYS_PER_YEAR = 365                 # "su base giornaliera": the decree gives no divisor; 365 is common practice (uncertain)
 
 
-class Terms:
-    """What a contract between two businesses says about payment."""
-    payment_days: Int               # days from acceptance or invoice receipt
-    payment_days_express: Bool      # expressly agreed and proved in writing (art. 4 c. 3)
-    creditor_sme: Bool              # art. 7 c. 4-bis
-    debtor_sme: Bool
-    acceptance_days: Int            # verification procedure (art. 4 c. 6)
-    acceptance_days_express: Bool
-    agreed_late_rate: Optional[Percent]   # None: the legal rate of art. 5
-
-
-def payment_term(t: Terms) -> Int:
-    """Days to pay. A void term is replaced by the statutory one (art. 7 c. 1, art. 1339 c.c.)."""
-    assume 0 <= t.payment_days <= 3650
-    rule "Contract":
-        return t.payment_days
-    rule "art. 4 c. 3" if t.payment_days > EXPRESS_TERM_DAYS and not t.payment_days_express, beats "Contract":
-        "Termini superiori a sessanta giorni, purché non siano gravemente iniqui per il creditore ai sensi dell'articolo 7, devono essere pattuiti espressamente."
-        return STATUTORY_TERM_DAYS
-    rule "art. 7 c. 4-bis" if t.payment_days > EXPRESS_TERM_DAYS and t.creditor_sme and not t.debtor_sme, beats "Contract":
-        "Nelle transazioni commerciali in cui il creditore sia una PMI [...] si presume che sia gravemente iniqua la clausola che prevede termini di pagamento superiori a sessanta giorni. Il presente comma non si applica quando tutte le parti del contratto sono PMI"
-        return STATUTORY_TERM_DAYS
-
-
-def acceptance_term(t: Terms) -> Int:
-    assume 0 <= t.acceptance_days <= 3650
-    rule "Contract":
-        return t.acceptance_days
-    rule "art. 4 c. 6" if t.acceptance_days > MAX_ACCEPTANCE_DAYS and not t.acceptance_days_express, beats "Contract":
-        "Quando è prevista una procedura diretta ad accertare la conformità della merce o dei servizi al contratto essa non può avere una durata superiore a trenta giorni dalla data della consegna della merce o della prestazione del servizio, salvo che sia diversamente ed espressamente concordato dalle parti"
-        return MAX_ACCEPTANCE_DAYS
-
-
-def late_rate(t: Terms, reference: Percent) -> Percent:
-    """Yearly rate of late interest for a semester whose ECB reference rate is `reference`."""
-    rule "art. 5 c. 1" if t.agreed_late_rate == None:
+def late_rate(agreed: Optional[Percent], reference: Percent) -> Percent:
+    """Yearly rate of late interest for a semester whose ECB reference rate is `reference`.
+    `agreed` is the rate two businesses agreed, if any."""
+    rule "art. 5 c. 1" if agreed is None:
         "Gli interessi moratori sono determinati nella misura degli interessi legali di mora."
         return reference + LEGAL_MARKUP
-    rule "art. 5 c. 1, agreed rate" if t.agreed_late_rate != None:
+    rule "art. 5 c. 1, agreed rate" if agreed is not None:
         "Nelle transazioni commerciali tra imprese è consentito alle parti di concordare un tasso di interesse diverso, nei limiti previsti dall'articolo 7."
-        match t.agreed_late_rate:
-            case None: return reference + LEGAL_MARKUP
-            case r: return r
-    rule "art. 7 c. 3" if t.agreed_late_rate == 0%, beats "art. 5 c. 1, agreed rate":
+        return agreed
+    rule "art. 7 c. 3" if agreed == 0%, beats "art. 5 c. 1, agreed rate":
         "Si considera gravemente iniqua la clausola che esclude l'applicazione di interessi di mora. Non è ammessa prova contraria."
         return reference + LEGAL_MARKUP
 
@@ -72,11 +42,12 @@ def semester_of(d: Date) -> Int:
     return year(d) * 2 + floor((month(d) - 1) / 6)
 
 
-FIRST_SEMESTER = 3800               # 1900 H1: the dates this module accepts run 1900-2200
-LAST_SEMESTER = 4401                # 2200 H2
+FIRST_SEMESTER = 3800               # 1900 H1: fact dates run from 1900
+LAST_SEMESTER = 4401                # 2200 H2: a day after a 2199 due date
 
 
 def semester_start(s: Int) -> Date:
+    """Art. 5 c. 2: the reference rate of a semester is the one in force on 1 January or 1 July."""
     assume FIRST_SEMESTER <= s <= LAST_SEMESTER + 1
     y = floor(s / 2)
     return date(y, 1 + 6 * (s - 2 * y), 1)
@@ -85,48 +56,26 @@ def semester_start(s: Int) -> Date:
 def days_in(s: Int, first: Date, last: Date) -> Int:
     """Days of semester `s` between `first` and `last`, both included."""
     assume FIRST_SEMESTER <= s <= LAST_SEMESTER
-    start = semester_start(s)
-    next_start = semester_start(s + 1)
-    # `min` and `max` do not take dates (ISSUES.md)
-    from_day = first if first > start else start
-    after_last = last + 1 if last + 1 < next_start else next_start
-    return max(after_last - from_day, 0)
+    return max(min(last + 1, semester_start(s + 1)) - max(first, semester_start(s)), 0)
 
 
 @expect("missing-key", "a semester with no ECB rate in the given dict is a real fact gap, kept (README)")
 @expect("unknown", "the sum over semesters calls days_in per semester; a witness may need lists longer than 3 items (the semester range)")
-def late_interest(t: Terms, amount: Money, due: Date, until: Date, ecb: dict[Date, Percent]) -> Money:
+def late_interest(agreed: Optional[Percent], amount: Money, due: Date, until: Date, ecb: dict[Date, Percent]) -> Money:
     """Simple daily interest from the day after `due` to `until`, at the rate of each semester."""
     first = due + 1
     rule "art. 4 c. 1" if until >= first:
         "Gli interessi moratori decorrono, senza che sia necessaria la costituzione in mora, dal giorno successivo alla scadenza del termine per il pagamento."
-        return round(sum(amount * late_rate(t, ecb[semester_start(s)]) * days_in(s, first, until) / DAYS_PER_YEAR
+        return round(sum(amount * late_rate(agreed, ecb[semester_start(s)]) * days_in(s, first, until) / DAYS_PER_YEAR
                          for s in range(semester_of(first), semester_of(until) + 1)), 2)
     rule "art. 4 c. 1" else:
         return €0
 
 
-def recovery_cost(late: Bool) -> Money:
-    rule "art. 6 c. 2" if late:
+def recovery_cost(due: Date, until: Date) -> Money:
+    """The flat sum for one payment made after `due`, or still unpaid on `until`."""
+    rule "art. 6 c. 2" if until > due:
         "Al creditore spetta, senza che sia necessaria la costituzione in mora, un importo forfettario di 40 euro a titolo di risarcimento del danno."
         return FLAT_RECOVERY_COST
     rule "art. 6 c. 2" else:
         return €0
-
-
-test term_never_above_sixty_without_writing(t: Terms):
-    """A term longer than 60 days binds only if expressly agreed."""
-    assume 0 <= t.payment_days <= 3650
-    assert payment_term(t) <= EXPRESS_TERM_DAYS or t.payment_days_express
-
-
-def not_negative(rate: Optional[Percent]) -> Bool:
-    match rate:
-        case None: return True
-        case r: return r >= 0%
-
-
-test no_clause_removes_late_interest(t: Terms, reference: Percent):
-    """Art. 7 c. 3: whatever the contract says, a late payer owes some interest."""
-    assume reference >= 0% and not_negative(t.agreed_late_rate)
-    assert late_rate(t, reference) > 0%

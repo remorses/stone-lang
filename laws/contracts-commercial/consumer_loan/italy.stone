@@ -1,0 +1,40 @@
+"""Italian law applied to the consumer loan: each statute rule that overrides a clause.
+
+`loan.stone` never mentions these rules. Art. 1815 c. 2 c.c. and art. 1224 c. 1 c.c. read on
+Brocardi on 2026-12-13; the usury thresholds are in `usury.stone`; Cass. SU 19597/2020 as
+there. A usurious TAN voids the interest clause (Contract §2); a usurious default rate voids
+only the default clause (Contract §6), and art. 1224 c. 1 sets the default rate instead.
+"""
+
+from usury import threshold, default_threshold
+from consumer_loan.loan import Loan, Rates, rate, default_rate
+
+
+def usurious(l: Loan, r: Rates) -> Bool:
+    """The TAEG the contract states is above the threshold of its signing date."""
+    return l.taeg > threshold(r.tegm, l.signed)
+
+
+@amends(rate)
+def no_usurious_interest(l: Loan, r: Rates) -> Percent:
+    rule "art. 1815 c. 2 c.c." if usurious(l, r), beats "Contract §2":
+        "Se sono convenuti interessi usurari la clausola è nulla e non sono dovuti interessi."
+        return 0%
+
+
+@amends(default_rate)
+def no_usurious_default(l: Loan, r: Rates) -> Percent:
+    rule "Cass. SU 19597/2020" if l.tan + l.default_spread > default_threshold(r.tegm, r.mora_surcharge, l.signed), beats "Contract §6":
+        "Si applica l'art. 1815 c.c., comma 2, onde non sono dovuti gli interessi moratori pattuiti, ma vige l'art. 1224 c.c., comma 1, con la conseguente debenza degli interessi nella misura dei corrispettivi lecitamente convenuti"
+        return legal_default_rate(l, r)
+
+
+def legal_default_rate(l: Loan, r: Rates) -> Percent:
+    """Art. 1224 c. 1 c.c.: the default rate when the default clause is void. The interest owed
+    before default is the rate the borrower owes, 0% when the TAN is usurious too."""
+    rule "art. 1224 c. 1 c.c.":
+        "Nelle obbligazioni che hanno per oggetto una somma di danaro, sono dovuti dal giorno della mora gli interessi legali"
+        return r.legal_rate
+    rule "art. 1224 c. 1 c.c., second sentence" if rate(l, r) > r.legal_rate, beats "art. 1224 c. 1 c.c.":
+        "Se prima della mora erano dovuti interessi in misura superiore a quella legale, gli interessi moratori sono dovuti nella stessa misura."
+        return rate(l, r)

@@ -1,0 +1,91 @@
+"""Cases and properties of the consumer loan (`loan.stone`, `italy.stone`).
+
+10,000 euro over 36 months, signed 2026-10-10. Q4 2026 MEF decree: credito personale TEGM
+12.08%, revolving 16.50%; default surcharge 1.9. Legal rate 1.6% (uncertain, see README).
+"""
+
+from usury import threshold, default_threshold
+from consumer_loan.loan import Loan, Rates, Payment, rate, installment, row, default_rate, amount_owed
+
+VERDI = Loan(
+    lender="Banca Esempio S.p.A.",
+    borrower="Marco Verdi",
+    signed=date(2026, 10, 10),
+    principal=€10_000,
+    tan=7.5%,
+    taeg=8.9%,
+    months=36,
+    first_due=date(2026, 11, 10),
+    default_spread=2%,
+)
+
+PERSONAL_Q4_2026 = Rates(tegm=12.08%, mora_surcharge=1.9%, legal_rate=1.6%)
+REVOLVING_Q4_2026 = Rates(tegm=16.5%, mora_surcharge=1.9%, legal_rate=1.6%)
+
+FIRST_TWO_PAID = [
+    Payment(installment=0, paid_on=date(2026, 11, 10)),
+    Payment(installment=1, paid_on=date(2026, 12, 9)),
+]
+
+
+test "Contract §2, §3: 10,000 euro at 7.5% over 36 months, 311.06 a month":
+    assert rate(VERDI, PERSONAL_Q4_2026) == 7.5%
+    assert installment(VERDI, PERSONAL_Q4_2026) == €311.06
+
+
+test "Contract §3: the last row of the schedule absorbs the rounding":
+    result = row(VERDI, PERSONAL_Q4_2026, 35)
+    assert result.due == date(2029, 10, 10)
+    assert result.amount == €311.11
+    assert result.interest == €1.93
+    assert result.principal == €309.18
+    assert result.balance == €0
+
+
+test "Contract §6: two late installments and their default interest on 2027-02-20":
+    """311.06 + 311.06, plus 3.32 (41 days) and 0.81 (10 days) at 9.5%."""
+    assert amount_owed(VERDI, PERSONAL_Q4_2026, FIRST_TWO_PAID, date(2027, 2, 20)) == €626.25
+
+
+test "art. 1815 c. 2 c.c.: a TAEG of 19.5% above 19.1% owes no interest":
+    l = replace(VERDI, taeg=19.5%)
+    assert rate(l, PERSONAL_Q4_2026) == 0%
+    assert "art. 1815 c. 2 c.c." in cites(rate(l, PERSONAL_Q4_2026))
+    assert installment(l, PERSONAL_Q4_2026) == €277.78
+
+
+test "Contract §6: the default rate of a usurious loan stands when it is below its own threshold":
+    """9.5% is below the default threshold of 21.475%."""
+    l = replace(VERDI, taeg=19.5%)
+    assert default_rate(l, PERSONAL_Q4_2026) == 9.5%
+
+
+test "L. 108/1996 art. 2 c. 4: a revolving TAEG of 24.6% is above the capped 24.5%":
+    l = replace(VERDI, tan=22%, taeg=24.6%)
+    assert rate(l, REVOLVING_Q4_2026) == 0%
+    assert default_rate(l, REVOLVING_Q4_2026) == 24%
+
+
+test "Cass. SU 19597/2020: a usurious default rate of 23% falls back to the TAN":
+    """9% + 14% is above 21.475%: the default clause is void and art. 1224 c. 1 gives the TAN."""
+    l = replace(VERDI, tan=9%, taeg=10.2%, default_spread=14%)
+    assert installment(l, PERSONAL_Q4_2026) == €318
+    assert default_rate(l, PERSONAL_Q4_2026) == 9%
+    assert "art. 1224 c. 1 c.c., second sentence" in cites(default_rate(l, PERSONAL_Q4_2026))
+
+
+test "a TAN of 9.5% above the stated TAEG of 8.9% is not a real contract":
+    assert fails(replace(VERDI, tan=9.5%), "invariant")
+
+
+test rate_never_above_threshold(l: Loan, r: Rates):
+    """The interest the borrower owes is never usurious."""
+    assert rate(l, r) <= threshold(r.tegm, l.signed)
+
+
+test default_rate_never_above_threshold(l: Loan, r: Rates):
+    """Needs the legal rate below the threshold. Without it, the witness is a usurious loan whose
+    fallback, the legal rate of art. 1224, is itself above the threshold (legal rate 100%)."""
+    assume r.legal_rate <= threshold(r.tegm, l.signed)
+    assert default_rate(l, r) <= default_threshold(r.tegm, r.mora_surcharge, l.signed)
+

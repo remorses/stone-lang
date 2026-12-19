@@ -1,0 +1,137 @@
+"""Consumer loan with a French amortization schedule, under Italian law.
+
+An example contract after the usual "prestito personale" of Italian banks (TUB art. 121-126,
+SECCI form): fixed nominal yearly rate (TAN), monthly installments, the TAEG stated in the
+contract (art. 125-bis TUB), and a default rate. Clauses are cited "Contract §N"; their text
+was written for this example.
+
+This module holds the clauses only. `italy.stone` adds the statute rules that override them
+with `@amends`: art. 1815 c. 2 c.c. on usurious interest and Cass. SU 19597/2020 with art. 1224
+c. 1 c.c. on usurious default interest. The published rates the law reads are a separate
+record, `Rates`; the payments made are a parameter, not part of the contract.
+
+Uncertain points: the usury test uses the TEG of the Bank of Italy instructions, close to but
+not always equal to the TAEG; here the stated TAEG stands for it. Default interest is charged
+on the whole late installment: art. 120 c. 2 lett. b TUB bars interest on interest "salvo
+quelli di mora", read here as allowing it. Contract §6 gives no day count; 365 is assumed.
+"""
+
+DAYS_PER_YEAR = 365
+
+
+class Loan:
+    lender: Text
+    borrower: Text
+    signed: Date
+    principal: Money
+    tan: Percent                    # Contract §2: yearly nominal rate
+    taeg: Percent                   # Contract §2: stated TAEG, all costs included
+    months: Int
+    first_due: Date
+    default_spread: Percent         # Contract §6: default rate = TAN + spread
+    assume 1 <= months <= 360 and principal > €0
+    assume 0% <= tan <= taeg, "the TAEG includes the TAN and every other cost of the credit"
+
+
+class Rates:
+    """Published rates the law reads; not terms of the contract."""
+    tegm: Percent                   # MEF decree of the quarter of signing, category of the loan
+    mora_surcharge: Percent         # same decree: average surcharge of default rates
+    legal_rate: Percent             # art. 1284 c.c., MEF decree of the year
+    assume tegm >= 0% and mora_surcharge >= 0% and legal_rate >= 0%
+
+
+class Payment:
+    installment: Int                # 0 = first installment
+    paid_on: Date
+
+
+def rate(l: Loan, r: Rates) -> Percent:
+    """Yearly rate the borrower owes."""
+    rule "Contract §2":
+        "Il finanziamento produce interessi al tasso annuo nominale (TAN) indicato nel frontespizio."
+        return l.tan
+
+
+def growth(l: Loan, r: Rates, n: Int) -> Number:
+    """(1 + monthly rate) to the power n; `**` takes only a constant exponent."""
+    assume 0 <= n <= l.months
+    if n == 0:
+        return 1
+    g = growth(l, r, n - 1)
+    return g + g * (rate(l, r) / 12)
+
+
+@expect("unknown", "installment divides by (1+i)^n - 1, built by recursion on n; the checker cannot prove it is not 0 within 8 calls (README, ISSUES.md)")
+def installment(l: Loan, r: Rates) -> Money:
+    """A rate of 0% (art. 1815 c. 2 c.c., or a 0% TAN) leaves only the principal: the clause has no
+    text for it, so that rule is its `else` with no quote."""
+    i = rate(l, r) / 12
+    f = growth(l, r, l.months)
+    rule "Contract §3" if i > 0%:
+        "Il rimborso avviene in rate mensili costanti posticipate, calcolate secondo il piano di ammortamento alla francese e arrotondate al centesimo."
+        return round(l.principal * i * f / (f - 1), 2)
+    rule "Contract §3" else:
+        return round(l.principal / l.months, 2)
+
+
+def balance(l: Loan, r: Rates, k: Int) -> Money:
+    """Principal still owed after the first k installments."""
+    assume 0 <= k <= l.months
+    if k == 0:
+        return l.principal
+    if k == l.months:
+        return €0
+    b = balance(l, r, k - 1)
+    return b - (installment(l, r) - round(b * rate(l, r) / 12, 2))
+
+
+class Row:
+    due: Date
+    amount: Money
+    interest: Money
+    principal: Money
+    balance: Money
+
+
+def row(l: Loan, r: Rates, k: Int) -> Row:
+    """Installment k of the schedule. The last one pays off the rounding remainder."""
+    assume 0 <= k < l.months
+    before = balance(l, r, k)
+    interest = round(before * rate(l, r) / 12, 2)
+    paid = installment(l, r) - interest if k < l.months - 1 else before
+    rule "Contract §3":
+        "piano di ammortamento alla francese"
+        return Row(due=add_months(l.first_due, k), amount=paid + interest, interest=interest,
+                   principal=paid, balance=before - paid)
+
+
+def default_rate(l: Loan, r: Rates) -> Percent:
+    rule "Contract §6":
+        "Sulle rate scadute e non pagate decorrono interessi di mora al TAN maggiorato dello spread indicato nel frontespizio."
+        return l.tan + l.default_spread
+
+
+@expect("unknown", "min over the payments of one installment; a witness may need lists longer than 3 items (the payments list)")
+def days_late(l: Loan, k: Int, payments: list[Payment], on: Date) -> Int:
+    """Days from the due date to the first payment, or to `on` while unpaid."""
+    assume 0 <= k < l.months
+    due = add_months(l.first_due, k)
+    if any(p.installment == k and p.paid_on <= on for p in payments):
+        return max(min(p.paid_on for p in payments if p.installment == k and p.paid_on <= on) - due, 0)
+    return max(on - due, 0)
+
+
+def default_interest(l: Loan, r: Rates, k: Int, payments: list[Payment], on: Date) -> Money:
+    assume 0 <= k < l.months
+    rule "Contract §6":
+        "Sulle rate scadute e non pagate decorrono interessi di mora"
+        return round(row(l, r, k).amount * default_rate(l, r) * days_late(l, k, payments, on) / DAYS_PER_YEAR, 2)
+
+
+@expect("unknown", "sums over payments and installments; a witness may need lists longer than 3 items, or recursion deeper than 8 calls in the schedule")
+def amount_owed(l: Loan, r: Rates, payments: list[Payment], on: Date) -> Money:
+    """Late installments plus default interest on every late installment, paid or not."""
+    n = count(k for k in range(0, l.months) if add_months(l.first_due, k) <= on)
+    unpaid = sum(row(l, r, k).amount for k in range(0, n) if not any(p.installment == k and p.paid_on <= on for p in payments))
+    return unpaid + sum(default_interest(l, r, k, payments, on) for k in range(0, n))

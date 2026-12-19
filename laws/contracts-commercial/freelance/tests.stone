@@ -1,0 +1,157 @@
+"""Cases and properties of the freelance agreement (`freelance.stone`, `italy.stone`).
+
+Officina Rossi S.r.l. (large client) and Giulia Neri (SME professional), 30-day payment term,
+10-day acceptance period. ECB rate on 1 Jan 2026 2.15%, on 1 Jul 2026 2.40%, so the legal late
+rate is 10.15% and 10.40%.
+
+Asked on 2026-09-30:
+
+design  4,000  accepted 05-20, invoice 05-21 -> due 06-20, paid 07-20   interest 33.92 (10 d at 10.15%, 20 d at 10.40%)
+build   6,000  delivered 07-10, silence -> accepted 07-20 -> due 08-19   unpaid: interest 71.80 (42 d at 10.40%)
+launch  2,000  due 09-15, not delivered: the professional may hold it (§7, build fee late since 08-19)
+"""
+
+from late_payments import EXPRESS_TERM_DAYS
+from freelance.freelance import Business, Verdict, Response, Milestone, Agreement, payment_term, client_late, professional_late, fee_due_by, due_date, client_in_breach, professional_in_breach, fees_overdue, interest_owed, recovery_costs_owed, duties
+
+ECB_2026 = {date(2026, 1, 1): 2.15%, date(2026, 7, 1): 2.40%}
+
+ROSSI = Business(name="Officina Rossi S.r.l.", sme=False)
+NERI = Business(name="Giulia Neri", sme=True)
+
+DESIGN = Milestone(
+    name="design",
+    fee=€4_000,
+    deliver_by=date(2026, 5, 15),
+    delivered_on=date(2026, 5, 14),
+    response=Response(verdict=ACCEPTED, on=date(2026, 5, 20)),
+    invoice_received=date(2026, 5, 21),
+    paid_on=date(2026, 7, 20),
+)
+
+SEPTEMBER = Agreement(
+    client=ROSSI,
+    professional=NERI,
+    payment_days=30,
+    payment_days_express=False,
+    acceptance_days=10,
+    acceptance_days_express=False,
+    late_rate=None,
+    milestones=[
+        DESIGN,
+        Milestone(
+            name="build",
+            fee=€6_000,
+            deliver_by=date(2026, 7, 15),
+            delivered_on=date(2026, 7, 10),
+            response=None,
+            invoice_received=date(2026, 7, 10),
+            paid_on=None,
+        ),
+        Milestone(
+            name="launch",
+            fee=€2_000,
+            deliver_by=date(2026, 9, 15),
+            delivered_on=None,
+            response=None,
+            invoice_received=None,
+            paid_on=None,
+        ),
+    ],
+)
+
+# The design fee is due 06-20, the build delivery too; neither is made by 06-25.
+TIE = replace(SEPTEMBER, milestones=[
+    replace(DESIGN, paid_on=None),
+    Milestone(
+        name="build",
+        fee=€6_000,
+        deliver_by=date(2026, 6, 20),
+        delivered_on=None,
+        response=None,
+        invoice_received=None,
+        paid_on=None,
+    ),
+])
+
+NINETY_DAYS = replace(SEPTEMBER, payment_days=90, payment_days_express=True, milestones=[replace(DESIGN, paid_on=None)])
+
+
+test "§6: on 2026-09-30 the build fee is overdue, with 105.72 of interest and 80 euro of costs":
+    assert fees_overdue(SEPTEMBER, date(2026, 9, 30)) == €6_000
+    assert interest_owed(SEPTEMBER, date(2026, 9, 30), ECB_2026) == €105.72
+    assert recovery_costs_owed(SEPTEMBER, date(2026, 9, 30)) == €80
+
+
+test "§5, §7: on 2026-09-30 only the client is in breach":
+    assert client_in_breach(SEPTEMBER, date(2026, 9, 30))
+    assert not professional_in_breach(SEPTEMBER, date(2026, 9, 30))
+    assert "§7" in cites(professional_in_breach(SEPTEMBER, date(2026, 9, 30)))
+
+
+test "§4.3, §7: the professional may hold the launch, the client must pay the build":
+    """The build delivery was accepted by silence on 07-20, so its fee was due on 08-19: 71.80 of
+    interest and 40 euro of costs if not paid."""
+    result = duties(SEPTEMBER, date(2026, 9, 30), ECB_2026)
+    assert len(result) == 2
+    assert result[0] == may("Giulia Neri", "hold the delivery of launch until the late fees are paid")
+    assert result[1] == must("Officina Rossi S.r.l.", "pay the fee of build", by=date(2026, 8, 19), else_=€111.8)
+    assert "§4.3" in cites(due_date(SEPTEMBER, SEPTEMBER.milestones[1], date(2026, 9, 30)))
+
+
+test "§6: an agreed rate of 12% replaces the legal rate":
+    """The design fee, due 06-20 and paid 07-20: 30 days at 12% of 4,000."""
+    a = replace(SEPTEMBER, late_rate=12%, milestones=[DESIGN])
+    assert interest_owed(a, date(2026, 9, 30), ECB_2026) == €39.45
+
+
+test "D.Lgs. 231/2002 art. 7 c. 3: an agreed rate of 0% gives the legal rate":
+    a = replace(SEPTEMBER, late_rate=0%, milestones=[DESIGN])
+    assert interest_owed(a, date(2026, 9, 30), ECB_2026) == €33.92
+
+
+test "§7: a fee due on the day of a delivery comes first":
+    assert fees_overdue(TIE, date(2026, 6, 25)) == €4_000
+    assert interest_owed(TIE, date(2026, 6, 25), ECB_2026) == €5.56
+    assert recovery_costs_owed(TIE, date(2026, 6, 25)) == €40
+    assert client_in_breach(TIE, date(2026, 6, 25))
+    assert not professional_in_breach(TIE, date(2026, 6, 25))
+
+
+test "D.Lgs. 231/2002 art. 7 c. 4-bis: 90 days against an SME creditor become 30":
+    assert payment_term(NINETY_DAYS) == 30
+    assert "D.Lgs. 231/2002 art. 7 c. 4-bis" in cites(payment_term(NINETY_DAYS))
+    assert fees_overdue(NINETY_DAYS, date(2026, 7, 1)) == €4_000
+    assert interest_owed(NINETY_DAYS, date(2026, 7, 1), ECB_2026) == €12.26
+    assert recovery_costs_owed(NINETY_DAYS, date(2026, 7, 1)) == €40
+
+
+test "D.Lgs. 231/2002 art. 7 c. 4-bis: between two SMEs the 90 days stand":
+    a = replace(NINETY_DAYS, client=replace(ROSSI, sme=True))
+    assert payment_term(a) == 90
+    assert fees_overdue(a, date(2026, 7, 1)) == €0
+    assert interest_owed(a, date(2026, 7, 1), ECB_2026) == €0
+    assert recovery_costs_owed(a, date(2026, 7, 1)) == €0
+
+
+test "D.Lgs. 231/2002 art. 4 c. 3: 90 days not agreed expressly become 30":
+    assert payment_term(replace(NINETY_DAYS, payment_days_express=False, client=replace(ROSSI, sme=True))) == 30
+
+
+test term_never_above_sixty_without_writing(a: Agreement):
+    """D.Lgs. 231/2002 art. 4 c. 3: a term longer than 60 days binds only if expressly agreed."""
+    assert payment_term(a) <= EXPRESS_TERM_DAYS or a.payment_days_express
+
+
+@expect("unknown", "the check quantifies over the milestones list in both breach tests; a witness may need lists longer than 3 items (the 3-milestone case is covered by every_pair_has_an_excuse)")
+test never_both_in_breach(a: Agreement, on: Date):
+    """With §7, at most one party is in breach on any day."""
+    assert not (client_in_breach(a, on) and professional_in_breach(a, on))
+
+
+test every_pair_has_an_excuse(a: Agreement, m: Milestone, x: Milestone, on: Date):
+    """The list-free core of `never_both_in_breach`: a late fee `m` and a late delivery `x`
+    always excuse one of the two (§7), whatever the dates."""
+    assume client_late(a, m, on) and professional_late(x, on)
+    due = due_date(a, m, on)
+    assert (due is not None and x.deliver_by < due) or fee_due_by(a, m, x.deliver_by, on)

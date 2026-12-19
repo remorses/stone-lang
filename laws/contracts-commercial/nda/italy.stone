@@ -1,0 +1,14 @@
+"""Italian law applied to the NDA: the statute rule that overrides the penalty clause.
+
+Codice civile art. 1384, read on Brocardi on 2026-12-13. `nda.stone` never mentions it; the
+amendment below joins the rule group of the penalty clause and beats it.
+"""
+
+from nda.nda import Nda, Disclosure, penalty, breach
+
+
+@amends(penalty)
+def reduced_penalty(n: Nda, d: Disclosure, reduced_to: Optional[Money]) -> Money:
+    rule "art. 1384 c.c." if breach(n, d) and reduced_to is not None and reduced_to < n.penalty, beats "Cover Page, penale":
+        "La penale può essere diminuita equamente dal giudice, se l'obbligazione principale è stata eseguita in parte ovvero se l'ammontare della penale è manifestamente eccessivo"
+        return reduced_to

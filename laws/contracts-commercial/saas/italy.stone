@@ -1,0 +1,15 @@
+"""Italian law applied to the SaaS subscription: the statute rule that overrides the renewal clause.
+
+Codice civile art. 1341 c. 2, read on Brocardi on 2026-12-13. The provider drafted the
+standard terms, so automatic renewal binds the customer only if the customer approved that
+clause specifically in writing.
+"""
+
+from saas.saas import Subscription, Notice, renews
+
+
+@amends(renews)
+def renewal_not_approved(s: Subscription, notices: list[Notice], k: Int) -> Bool:
+    rule "art. 1341 c. 2 c.c." if not s.renewal_approved, beats "CSA, Order Form and Agreement":
+        "In ogni caso non hanno effetto, se non sono specificamente approvate per iscritto, le condizioni che stabiliscono, a favore di colui che le ha predisposte, [...] tacita proroga o rinnovazione del contratto"
+        return False

@@ -1,0 +1,119 @@
+"""Cases and properties of the NDA (`nda.stone`, `italy.stone`).
+
+Effective 2026-01-15, MNDA Term 12 months, terminated 2026-06-30, Term of Confidentiality 36
+months, penalty 50,000 euro plus further damages.
+"""
+
+from nda.nda import Nda, Info, Disclosure, Route, confidential, bound, breach, penalty, further_damages, duties
+
+ALFA_BETA = Nda(
+    discloser="Alfa Robotics S.r.l.",
+    recipient="Beta Ventures S.p.A.",
+    effective=date(2026, 1, 15),
+    term_months=12,
+    secrecy_months=36,
+    terminated_on=date(2026, 6, 30),
+    penalty=€50_000,
+    further_damages=True,
+)
+
+ROADMAP = Info(
+    marked=True,
+    sensitive=False,
+    trade_secret=False,
+    public_on=None,
+    known_before=False,
+    from_third_party=False,
+    independent=False,
+)
+
+LEAK = Disclosure(
+    info=ROADMAP,
+    on=date(2027, 3, 1),
+    route=OTHER,
+    bound_representative=False,
+    approved=False,
+    notice_given=False,
+    notice_barred=False,
+)
+
+
+test "MNDA §5: a leak after termination owes the penalty and further damages":
+    assert penalty(ALFA_BETA, LEAK, None) == €50_000
+    assert further_damages(ALFA_BETA, LEAK)
+    assert "MNDA §5" in cites(breach(ALFA_BETA, LEAK))
+
+
+test "art. 1384 c.c.: the court lowers the penalty to 20,000 euro":
+    assert penalty(ALFA_BETA, LEAK, €20_000) == €20_000
+    assert further_damages(ALFA_BETA, LEAK)
+    assert "art. 1384 c.c." in cites(penalty(ALFA_BETA, LEAK, €20_000))
+
+
+test "MNDA §3 (a): information public since 2026-12-01 is free":
+    d = replace(LEAK, info=replace(ROADMAP, public_on=date(2026, 12, 1)))
+    assert penalty(ALFA_BETA, d, None) == €0
+    assert not further_damages(ALFA_BETA, d)
+    assert "MNDA §3 (a)" in cites(confidential(d.info, d.on))
+
+
+test "Cover Page: after 36 months of confidentiality nothing is owed":
+    d = replace(LEAK, on=date(2029, 2, 1))
+    assert penalty(ALFA_BETA, d, None) == €0
+    assert not further_damages(ALFA_BETA, d)
+
+
+test "Cover Page: a trade secret stays confidential after 36 months":
+    d = replace(LEAK, info=replace(ROADMAP, trade_secret=True), on=date(2029, 2, 1))
+    assert penalty(ALFA_BETA, d, None) == €50_000
+    assert further_damages(ALFA_BETA, d)
+    assert "Cover Page, trade secrets" in cites(bound(ALFA_BETA, d.info, d.on))
+
+
+test "MNDA §4: a court order without notice to the discloser is a breach":
+    d = replace(LEAK, route=LEGAL_ORDER)
+    assert penalty(ALFA_BETA, d, None) == €50_000
+    assert further_damages(ALFA_BETA, d)
+
+
+test "MNDA §4: a court order with notice to the discloser is permitted":
+    d = replace(LEAK, route=LEGAL_ORDER, notice_given=True)
+    assert penalty(ALFA_BETA, d, None) == €0
+    assert not further_damages(ALFA_BETA, d)
+    assert "MNDA §4" in cites(breach(ALFA_BETA, d))
+
+
+test "MNDA §5: after termination the recipient keeps secrecy and returns on request":
+    result = duties(ALFA_BETA, date(2026, 7, 1))
+    assert len(result) == 2
+    assert result[0] == must_not(
+        "Beta Ventures S.p.A.",
+        "disclose Confidential Information without written approval or use it outside the Purpose",
+        else_=€50_000,
+    )
+    assert result[1] == must(
+        "Beta Ventures S.p.A.",
+        "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing",
+    )
+
+
+test "MNDA §5: while in force the recipient may also terminate":
+    result = duties(ALFA_BETA, date(2026, 3, 1))
+    assert len(result) == 3
+    assert result[2] == may("Beta Ventures S.p.A.", "terminate the MNDA by written notice, for any or no reason")
+
+
+test public_information_is_free(n: Nda, d: Disclosure):
+    """Disclosing what was already public is never a breach (MNDA §3 (a))."""
+    assume d.info.public_on is not None and d.info.public_on <= d.on
+    assert not breach(n, d)
+
+
+test court_only_lowers_the_penalty(n: Nda, d: Disclosure, reduced_to: Optional[Money]):
+    """Art. 1384 c.c. lets the judge diminish the penalty, never raise it."""
+    assert penalty(n, d, reduced_to) <= n.penalty
+
+
+test termination_never_ends_secrecy(n: Nda, i: Info, on: Date, ended_on: Date):
+    """MNDA §5 survival: terminating the MNDA on any day changes no duty of confidence."""
+    assert bound(replace(n, terminated_on=ended_on), i, on) == bound(n, i, on)

@@ -1,0 +1,220 @@
+"""Freelance services agreement with milestones, between a professional and a business client.
+
+An example contract, governed by Italian law, after the usual "contratto di prestazione d'opera
+intellettuale" templates with a milestone schedule (art. 2222 and 2230 c.c.). Its clauses are
+cited "§N"; their text was written for this example. §7 is the exception of non-performance of
+art. 1460 c.c. (read on it.wikisource.org on 2026-12-13), with the order of a tie settled.
+
+This module holds the clauses only. `italy.stone` adds D.Lgs. 231/2002 (`late_payments.stone`)
+to the acceptance period and the payment term with `@amends`. ECB reference rates are public
+facts passed as `ecb`, not terms. Out of scope: re-delivery after a rejection, partial payments,
+termination. Interest runs for every day past the deadline, also while §7 lets the client hold
+a fee (see ISSUES.md).
+
+Every fact is an event with a date. A function asked about day `on` ignores events after `on`
+(`seen`): otherwise a payment made next week would cure a breach today (ISSUES.md #1). An
+`else` rule with no quote is the clause read the other way.
+"""
+
+from late_payments import late_interest, recovery_cost
+
+
+class Business:
+    name: Text
+    sme: Bool                       # a PMI under the D.M. 18 April 2005 (art. 7 c. 4-bis D.Lgs. 231/2002)
+
+
+class Verdict(Enum):
+    ACCEPTED
+    REJECTED
+
+
+class Response:
+    """The client's written answer to a delivery (§4)."""
+    verdict: Verdict
+    on: Date
+
+
+class Milestone:
+    """A milestone of the schedule (§3) and what happened to it."""
+    name: Text
+    fee: Money
+    deliver_by: Date
+    delivered_on: Optional[Date]
+    response: Optional[Response]
+    invoice_received: Optional[Date]
+    paid_on: Optional[Date]
+    assume fee > €0
+
+
+class Agreement:
+    client: Business
+    professional: Business
+    payment_days: Int               # §5
+    payment_days_express: Bool      # §5 is a specific, written clause (art. 4 c. 3 D.Lgs. 231/2002)
+    acceptance_days: Int            # §4
+    acceptance_days_express: Bool   # §4 is a specific, written clause (art. 4 c. 6 D.Lgs. 231/2002)
+    late_rate: Optional[Percent]    # §6: an agreed rate; None is the legal rate (art. 5 c. 1 D.Lgs. 231/2002)
+    milestones: list[Milestone]
+    assume 0 <= payment_days <= 3650 and 0 <= acceptance_days <= 3650, "terms under 10 years"
+
+
+def seen(d: Optional[Date], on: Date) -> Optional[Date]:
+    """The event date if it happened by `on`, else None."""
+    return d if d is not None and d <= on else None
+
+
+def acceptance_period(a: Agreement) -> Int:
+    rule "§4":
+        "The client accepts or rejects each delivery within the acceptance period stated in this agreement, counted from the delivery."
+        return a.acceptance_days
+
+
+def accepted_on(a: Agreement, m: Milestone, on: Date) -> Optional[Date]:
+    """Date the delivery counts as accepted, as known on `on`; None while pending or rejected."""
+    delivered = seen(m.delivered_on, on)
+    if delivered is None:
+        return None
+    return acceptance(m, delivered, delivered + acceptance_period(a), on)
+
+
+def acceptance(m: Milestone, delivered: Date, deadline: Date, on: Date) -> Optional[Date]:
+    last = min(deadline, on)
+    r = m.response
+    rule "§4.1" if r is not None and r.verdict == ACCEPTED and delivered <= r.on <= last, beats "§4.3":
+        "The client accepts a delivery in writing within the acceptance period."
+        return r.on
+    rule "§4.2" if r is not None and r.verdict == REJECTED and delivered <= r.on <= last, beats "§4.3":
+        "The client may reject a delivery that does not meet the specification, stating the defects, within the acceptance period."
+        return None
+    rule "§4.3" if deadline <= on:
+        "A delivery not rejected within the acceptance period is accepted on its last day."
+        return deadline
+    rule "§4" else:
+        return None
+
+
+def payment_term(a: Agreement) -> Int:
+    rule "§5":
+        "The client pays each accepted milestone within the payment term stated in this agreement, counted from the acceptance or from the receipt of the invoice, whichever is later."
+        return a.payment_days
+
+
+def due_date(a: Agreement, m: Milestone, on: Date) -> Optional[Date]:
+    """Payment deadline as known on `on`: the term runs from acceptance, or from the invoice when
+    it arrives later (art. 4 c. 2 lett. a and d D.Lgs. 231/2002)."""
+    accepted = accepted_on(a, m, on)
+    invoiced = seen(m.invoice_received, on)
+    if accepted is None or invoiced is None:
+        return None
+    return max(accepted, invoiced) + payment_term(a)
+
+
+def client_late(a: Agreement, m: Milestone, on: Date) -> Bool:
+    due = due_date(a, m, on)
+    return due is not None and due < on and seen(m.paid_on, on) is None
+
+
+def professional_late(m: Milestone, on: Date) -> Bool:
+    return m.deliver_by < on and seen(m.delivered_on, on) is None
+
+
+def fee_due_by(a: Agreement, m: Milestone, d: Date, on: Date) -> Bool:
+    due = due_date(a, m, on)
+    return due is not None and due <= d
+
+
+def client_excused(a: Agreement, m: Milestone, on: Date) -> Bool:
+    """May the client hold the fee of `m`?"""
+    due = due_date(a, m, on)
+    rule "§7" if due is not None and any(professional_late(x, on) and x.deliver_by < due for x in a.milestones):
+        "A party may hold its performance while a performance of the other party is late: the client a fee, while a delivery due before that fee is late; the professional a delivery, while a fee due on or before its delivery date is late."
+        return True
+    rule "§7" else:
+        return False
+
+
+def professional_excused(a: Agreement, m: Milestone, on: Date) -> Bool:
+    """May the professional hold the delivery of `m`? "On or before" settles a tie: with "before"
+    both parties could be in breach (README.md)."""
+    rule "§7" if any(client_late(a, x, on) and fee_due_by(a, x, m.deliver_by, on) for x in a.milestones):
+        "the professional a delivery, while a fee due on or before its delivery date is late."
+        return True
+    rule "§7" else:
+        return False
+
+
+def client_in_breach(a: Agreement, on: Date) -> Bool:
+    rule "§5":
+        "The client pays each accepted milestone within the payment term"
+        return any(client_late(a, m, on) and not client_excused(a, m, on) for m in a.milestones)
+
+
+def professional_in_breach(a: Agreement, on: Date) -> Bool:
+    rule "§3":
+        "The professional delivers each milestone by its delivery date."
+        return any(professional_late(m, on) and not professional_excused(a, m, on) for m in a.milestones)
+
+
+def interest(a: Agreement, m: Milestone, on: Date, ecb: dict[Date, Percent]) -> Money:
+    """Late interest of one fee up to its payment, or up to `on` while unpaid."""
+    due = due_date(a, m, on)
+    paid = seen(m.paid_on, on)
+    rule "§6" if due is not None:
+        "Late fees bear interest under D.Lgs. 231/2002, at the rate stated in this agreement or else at the legal rate, from the day after the deadline, plus the flat 40 euro of its art. 6."
+        return late_interest(a.late_rate, m.fee, due, paid if paid is not None else on, ecb)
+    rule "§6" else:
+        return €0
+
+
+def recovery_costs(a: Agreement, m: Milestone, on: Date) -> Money:
+    """The flat 40 euro of art. 6 c. 2 D.Lgs. 231/2002, for a fee paid late or still late on `on`."""
+    due = due_date(a, m, on)
+    paid = seen(m.paid_on, on)
+    rule "§6" if due is not None:
+        "plus the flat 40 euro of its art. 6."
+        return recovery_cost(due, paid if paid is not None else on)
+    rule "§6" else:
+        return €0
+
+
+def fees_overdue(a: Agreement, on: Date) -> Money:
+    return sum(m.fee for m in a.milestones if client_late(a, m, on))
+
+
+def interest_owed(a: Agreement, on: Date, ecb: dict[Date, Percent]) -> Money:
+    """Late interest accrued on every fee, paid or not."""
+    return sum(interest(a, m, on, ecb) for m in a.milestones)
+
+
+def recovery_costs_owed(a: Agreement, on: Date) -> Money:
+    return sum(recovery_costs(a, m, on) for m in a.milestones)
+
+
+def delivery(a: Agreement, m: Milestone, on: Date) -> Optional[Norm]:
+    rule "§3" if seen(m.delivered_on, on) is None:
+        "The professional delivers each milestone by its delivery date."
+        return must(a.professional.name, "deliver " + m.name, by=m.deliver_by, else_="the client may hold later fees (§7) and claim damages (art. 1218 c.c.)")
+    rule "§7" if seen(m.delivered_on, on) is None and professional_excused(a, m, on), beats "§3":
+        "the professional a delivery, while a fee due on or before its delivery date is late."
+        return may(a.professional.name, "hold the delivery of " + m.name + " until the late fees are paid")
+    rule "§3" else:
+        return None
+
+
+def payment(a: Agreement, m: Milestone, on: Date, ecb: dict[Date, Percent]) -> Optional[Norm]:
+    due = due_date(a, m, on)
+    rule "§5" if due is not None and seen(m.paid_on, on) is None:
+        "The client pays each accepted milestone within the payment term"
+        return must(a.client.name, "pay the fee of " + m.name, by=due, else_=interest(a, m, on, ecb) + recovery_costs(a, m, on))
+    rule "§7" if due is not None and seen(m.paid_on, on) is None and client_excused(a, m, on), beats "§5":
+        "the client a fee, while a delivery due before that fee is late"
+        return may(a.client.name, "hold the fee of " + m.name + " until the late deliveries arrive")
+    rule "§5" else:
+        return None
+
+
+def duties(a: Agreement, on: Date, ecb: dict[Date, Percent]) -> list[Norm]:
+    """Every open delivery and payment on `on`, deliveries first."""
+    norms = [delivery(a, m, on) for m in a.milestones] + [payment(a, m, on, ecb) for m in a.milestones]
+    return [n for n in norms if n is not None]

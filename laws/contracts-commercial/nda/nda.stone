@@ -1,0 +1,161 @@
+"""Mutual non-disclosure agreement with a penalty clause, under Italian law.
+
+After the Common Paper Mutual NDA v1.0 Standard Terms (CC BY 4.0, commonpaper.com/standards/
+mutual-nda/1.0, read on 2026-12-13 and 2026-12-19), cited "MNDA §N"; Cover Page values (MNDA
+Term, Term of Confidentiality, governing law Italy) cited "Cover Page". Common Paper has no
+penalty; the "Cover Page, penale" clause is the usual Italian addition, written for this example.
+
+This module holds the clauses only. `italy.stone` adds art. 1384 c.c. to the penalty clause with
+`@amends`. Each `Disclosure` is one act of the recipient; the questions are asked on its date.
+An `else` rule with no quote is the clause read the other way: the text says when a duty
+applies, not when it does not.
+"""
+
+class Info:
+    marked: Bool                    # §1 (1): identified as "confidential", "proprietary"
+    sensitive: Bool                 # §1 (2): reasonably understood as confidential
+    trade_secret: Bool              # the court finds it still a trade secret (art. 98 D.Lgs. 30/2005) on the date asked
+    public_on: Optional[Date]       # §3 (a): became public through no fault of the recipient
+    known_before: Bool              # §3 (b)
+    from_third_party: Bool          # §3 (c)
+    independent: Bool               # §3 (d)
+
+
+class Route(Enum):
+    REPRESENTATIVE                  # employee, advisor, contractor with a need to know
+    LEGAL_ORDER                     # law, regulator, subpoena, court order
+    OTHER
+
+
+class Disclosure:
+    info: Info
+    on: Date
+    route: Route
+    bound_representative: Bool      # §2 (b): the representative has a duty of confidence
+    approved: Bool                  # §2 (b): the discloser's prior written approval
+    notice_given: Bool              # §4: reasonable advance notice to the discloser
+    notice_barred: Bool             # §4: the law barred the notice ("to the extent legally permitted")
+
+
+class Nda:
+    discloser: Text
+    recipient: Text
+    effective: Date
+    term_months: Int                # Cover Page: MNDA Term
+    secrecy_months: Optional[Int]   # Cover Page: Term of Confidentiality; None is "in perpetuity"
+    terminated_on: Optional[Date]   # §5: either party, on written notice
+    penalty: Money                  # Cover Page, penale: per breach
+    further_damages: Bool           # Cover Page, penale: "salvo il maggior danno"
+    assume 0 <= term_months <= 1200, "an MNDA Term under 100 years"
+    assume secrecy_months is None or 0 <= secrecy_months <= 1200, "a Term of Confidentiality under 100 years"
+    assume penalty >= €0
+
+
+def confidential(i: Info, on: Date) -> Bool:
+    rule "MNDA §1" if i.marked or i.sensitive:
+        'information [...] which (1) the Disclosing Party identifies to the receiving party ("Receiving Party") as "confidential", "proprietary", or the like or (2) should be reasonably understood as confidential or proprietary due to its nature and the circumstances of its disclosure'
+        return True
+    rule "MNDA §1" else:
+        return False
+    rule "MNDA §3 (a)" if i.public_on is not None and i.public_on <= on, beats "MNDA §1":
+        "is or becomes publicly available through no fault of the Receiving Party"
+        return False
+    rule "MNDA §3 (b)" if i.known_before, beats "MNDA §1":
+        "it rightfully knew or possessed prior to receipt from the Disclosing Party without confidentiality restrictions"
+        return False
+    rule "MNDA §3 (c)" if i.from_third_party, beats "MNDA §1":
+        "it rightfully obtained from a third party without confidentiality restrictions"
+        return False
+    rule "MNDA §3 (d)" if i.independent, beats "MNDA §1":
+        "it independently developed without using or referencing the Confidential Information"
+        return False
+
+
+def secrecy_ends(n: Nda, i: Info) -> Optional[Date]:
+    """First day the duty of confidence no longer covers `i`; None if it never ends."""
+    rule "Cover Page, Term of Confidentiality" if n.secrecy_months is not None:
+        return add_months(n.effective, n.secrecy_months)
+    rule "Cover Page, Term of Confidentiality" else:
+        return None
+    rule "Cover Page, trade secrets" if i.trade_secret, beats "Cover Page, Term of Confidentiality":
+        "but in the case of trade secrets until Confidential Information is no longer considered a trade secret under applicable laws"
+        return None
+
+
+def bound(n: Nda, i: Info, on: Date) -> Bool:
+    """Does the duty of confidence cover `i` on `on`?"""
+    ends = secrecy_ends(n, i)
+    rule "MNDA §5" if n.effective <= on and confidential(i, on):
+        "The Receiving Party's obligations relating to Confidential Information will survive for the Term of Confidentiality, despite any expiration or termination of this MNDA."
+        return ends is None or on < ends
+    rule "MNDA §5" else:
+        return False
+
+
+def permitted(d: Disclosure) -> Bool:
+    rule "MNDA §2 (b)" if d.approved:
+        "not disclose Confidential Information to third parties without the Disclosing Party's prior written approval"
+        return True
+    rule "MNDA §2 (b), representatives" if d.route == REPRESENTATIVE and d.bound_representative:
+        "except that the Receiving Party may disclose Confidential Information to its employees, agents, advisors, contractors and other representatives having a reasonable need to know for the Purpose, provided these representatives are bound by confidentiality obligations no less protective than the applicable terms in this MNDA"
+        return True
+    rule "MNDA §4" if d.route == LEGAL_ORDER and (d.notice_given or d.notice_barred):
+        "The Receiving Party may disclose Confidential Information to the extent required by law, regulation or regulatory authority, subpoena or court order, provided (to the extent legally permitted) it provides the Disclosing Party reasonable advance notice of the required disclosure"
+        return True
+    rule "MNDA §2 (b)" else:
+        return False
+
+
+def breach(n: Nda, d: Disclosure) -> Bool:
+    rule "MNDA §2 (b)":
+        "The Receiving Party shall: [...] (b) not disclose Confidential Information to third parties without the Disclosing Party's prior written approval"
+        return bound(n, d.info, d.on) and not permitted(d)
+
+
+def penalty(n: Nda, d: Disclosure, reduced_to: Optional[Money]) -> Money:
+    """What the recipient owes for one disclosure. `reduced_to` is the court's reduction, if any
+    (art. 1384 c.c., `italy.stone`)."""
+    rule "Cover Page, penale" if breach(n, d):
+        "In caso di violazione, la parte ricevente corrisponde la penale indicata per ciascuna violazione."
+        return n.penalty
+    rule "Cover Page, penale" else:
+        return €0
+
+
+def further_damages(n: Nda, d: Disclosure) -> Bool:
+    """May the discloser also prove and claim a loss larger than the penalty?"""
+    rule "Cover Page, penale" if breach(n, d):
+        "salvo il maggior danno"
+        return n.further_damages
+    rule "Cover Page, penale" else:
+        return False
+
+
+def in_force(n: Nda, on: Date) -> Bool:
+    rule "MNDA §5":
+        "This MNDA commences on the Effective Date and expires at the end of the MNDA Term. Either party may terminate this MNDA for any or no reason upon written notice to the other party."
+        return (n.effective <= on < add_months(n.effective, n.term_months)
+                and (n.terminated_on is None or on < n.terminated_on))
+
+
+def secrecy(n: Nda) -> Norm:
+    rule "MNDA §2":
+        "The Receiving Party shall: (a) use Confidential Information solely for the Purpose; (b) not disclose Confidential Information to third parties without the Disclosing Party's prior written approval"
+        return must_not(n.recipient, "disclose Confidential Information without written approval or use it outside the Purpose", else_=n.penalty)
+
+
+def return_on_request(n: Nda) -> Norm:
+    rule "MNDA §6":
+        "Upon expiration or termination of this MNDA or upon the Disclosing Party's earlier request, the Receiving Party will: (a) cease using Confidential Information; (b) promptly after the Disclosing Party's written request, destroy all Confidential Information in the Receiving Party's possession or control or return it to the Disclosing Party; and (c) if requested by the Disclosing Party, confirm its compliance with these obligations in writing."
+        return must(n.recipient, "on the discloser's request, stop using and return or destroy Confidential Information, and confirm in writing")
+
+
+def termination(n: Nda) -> Norm:
+    rule "MNDA §5":
+        "Either party may terminate this MNDA for any or no reason upon written notice to the other party."
+        return may(n.recipient, "terminate the MNDA by written notice, for any or no reason")
+
+
+def duties(n: Nda, on: Date) -> list[Norm]:
+    """The recipient's position on a date, for information covered on that date."""
+    return [secrecy(n), return_on_request(n)] + ([termination(n)] if in_force(n, on) else [])

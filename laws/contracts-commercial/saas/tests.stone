@@ -1,0 +1,135 @@
+"""Cases and properties of the SaaS subscription (`saas.stone`, `sla.stone`, `italy.stone`).
+
+Yearly subscription from 2026-01-01, 30 days' notice, monthly fee 2,000, cap 30% a month.
+January 99.78% up (10%), February 92.56% (50%, capped to 600, but claimed on 03-10, after the
+7-day window), March 98.88% (25%).
+"""
+
+from saas.sla import Month, credit_rate, month_credit, invoice_period_cap, may_terminate_for_sla
+from saas.saas import Subscription, Party, Notice, Invoice, Account, credits, end_date, non_renewal, customer_in_breach, may_suspend, provider_in_breach, may_terminate_for_breach, duties
+
+BIANCHI = Subscription(
+    customer="Studio Bianchi S.r.l.",
+    provider="Nuvola SaaS S.p.A.",
+    order_date=date(2026, 1, 1),
+    period_months=12,
+    notice_days=30,
+    renewal_approved=True,
+    monthly_fee=€2_000,
+    credit_cap=30%,
+    invoice_months=12,
+)
+
+FIRST_QUARTER = [
+    Month(start=date(2026, 1, 1), available_minutes=44640, downtime_minutes=100, claimed_on=date(2026, 2, 5)),
+    Month(start=date(2026, 2, 1), available_minutes=40320, downtime_minutes=3000, claimed_on=date(2026, 3, 10)),
+    Month(start=date(2026, 3, 1), available_minutes=44640, downtime_minutes=500, claimed_on=date(2026, 4, 2)),
+]
+
+# Monthly invoices: April unpaid, May disputed; access suspended on 05-10.
+EARLY_SUSPENSION = Account(
+    invoices=[
+        Invoice(due=date(2026, 3, 31), amount=€2_000, disputed=False, paid_on=date(2026, 3, 30)),
+        Invoice(due=date(2026, 4, 30), amount=€2_000, disputed=False, paid_on=None),
+        Invoice(due=date(2026, 5, 31), amount=€2_000, disputed=True, paid_on=None),
+    ],
+    suspended_on=date(2026, 5, 10),
+)
+
+
+test "SLA §2.3: a yearly invoice collects 200 + 0 + 500, within one month of fees":
+    assert credits(BIANCHI, FIRST_QUARTER, 0) == €700
+
+
+test "SLA §2.2: a claim made on 03-10 for February is late":
+    assert month_credit(FIRST_QUARTER[1], €2_000, 30%) == €0
+    assert "SLA §2.2" in cites(month_credit(FIRST_QUARTER[1], €2_000, 30%))
+
+
+test "SLA §2.3: monthly invoices cap a period at 5% of its fees":
+    """The 10/25/50% tiers never matter with monthly invoices: a drafting conflict between
+    Common Paper's SLA and the usual tiers."""
+    assert credits(replace(BIANCHI, invoice_months=1), FIRST_QUARTER, 2) == €100
+
+
+test "SLA §2.4: January and March missed and claimed, 2 of 3 months":
+    assert may_terminate_for_sla(FIRST_QUARTER)
+
+
+test "CSA, Order Form and Agreement: a notice on 11-15 stops the renewal":
+    assert end_date(BIANCHI, [Notice(by=CUSTOMER, on=date(2026, 11, 15))]) == date(2026, 12, 31)
+
+
+test "CSA, Order Form and Agreement: a notice on 12-10 is late and stops the next renewal":
+    assert end_date(BIANCHI, [Notice(by=CUSTOMER, on=date(2026, 12, 10))]) == date(2027, 12, 31)
+
+
+test "art. 1341 c. 2 c.c.: a renewal clause not approved in writing does not renew":
+    assert end_date(replace(BIANCHI, renewal_approved=False), []) == date(2026, 12, 31)
+
+
+test "CSA, Order Form and Agreement: the customer may stop the second renewal until 2027-12-02":
+    n = non_renewal(BIANCHI, [Notice(by=CUSTOMER, on=date(2026, 12, 10))], date(2027, 3, 1))
+    assert n.by == date(2027, 12, 2)
+
+
+test "CSA, Suspension: a suspension on day 10 of a late invoice breaches the CSA":
+    assert customer_in_breach(EARLY_SUSPENSION, date(2026, 5, 15))
+    assert provider_in_breach(EARLY_SUSPENSION, date(2026, 5, 15))
+    assert "CSA, Access and Use" in cites(provider_in_breach(EARLY_SUSPENSION, date(2026, 5, 15)))
+
+
+test "CSA, Suspension: after 30 days the suspension is lawful":
+    assert not provider_in_breach(EARLY_SUSPENSION, date(2026, 6, 5))
+    assert "CSA, Suspension" in cites(may_suspend(EARLY_SUSPENSION, date(2026, 6, 5)))
+
+
+test "CSA, Termination: a breach not cured within 30 days of notice":
+    assert may_terminate_for_breach(date(2026, 5, 15), None, date(2026, 6, 14))
+    assert not may_terminate_for_breach(date(2026, 5, 15), None, date(2026, 6, 13))
+    assert not may_terminate_for_breach(date(2026, 5, 15), date(2026, 6, 10), date(2026, 6, 20))
+
+
+test "CSA: duties on the day of the early suspension":
+    result = duties(replace(BIANCHI, invoice_months=1), EARLY_SUSPENSION, [], date(2026, 5, 15))
+    assert len(result) == 2
+    assert result[0] == must(
+        "Studio Bianchi S.r.l.",
+        "pay the oldest undisputed invoice",
+        by=date(2026, 4, 30),
+        else_="suspension of access after 30 days (CSA, Suspension)",
+    )
+    assert result[1] == must_not(
+        "Nuvola SaaS S.p.A.",
+        "suspend the customer's access",
+        else_="material breach: termination after 30 days' notice to cure (CSA, Termination)",
+    )
+
+
+test suspension_only_against_a_breach(a: Account, on: Date):
+    """Whenever the provider may suspend, the customer is in breach."""
+    assume len(a.invoices) <= 3
+    assert not may_suspend(a, on) or customer_in_breach(a, on)
+
+
+@expect("check-failed", "A suspension before an invoice is 30 days past due is a provider breach while the unpaid invoice is a customer breach: both parties are in breach, and art. 1460 c.c. leaves the excuse to a court.")
+test never_both_in_breach(a: Account, on: Date):
+    assert not (customer_in_breach(a, on) and provider_in_breach(a, on))
+
+
+test month_credit_within_cap(m: Month, fee: Money, cap: Percent):
+    """A month's credit never exceeds the cap of the Order Form."""
+    assume fee >= €0 and 0% <= cap
+    assert €0 <= month_credit(m, fee, cap) <= cap * fee
+
+
+test worse_uptime_never_less_credit(a: Month, b: Month):
+    """Fewer minutes up (same month length) never earns a lower rate."""
+    assume a.available_minutes == b.available_minutes and a.downtime_minutes >= b.downtime_minutes
+    assert credit_rate(a) >= credit_rate(b)
+
+
+test invoice_period_within_one_month(fee: Money, invoice_months: Int):
+    """SLA §2.3: whatever the invoice period, credits never pass one month of fees."""
+    assume fee >= €0 and 1 <= invoice_months <= 12
+    assert invoice_period_cap(fee, invoice_months) <= fee

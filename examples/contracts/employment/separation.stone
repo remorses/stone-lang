@@ -1,35 +1,23 @@
-"""The manager receives the final offer on the day of discharge. Count calendar days
-starting the next day. Assume an unmodified offer, voluntary signature within the
-window and no revocation. The contract starts the release on day eight. No holiday
-adjustment. These are form terms, not a duty to sign or an adjudication of consent.
+"""The separation: Example Labs discharges the Manager and offers the release of Manager §5 the
+same day. Days count from the next day, with no holiday adjustment. The Manager signs within
+the period to consider the release and does not revoke it.
 """
 
-from contracts.employment.manager import separation_form
+from contracts.employment.manager import Terms, release_signing, release_revocation
 from std.law.us.ca.lab.s201 import final_wages_due
-from std.law.us.usc.t29.s626 import consideration_period, earliest_effective_date
 
 
-class Schedule:
-    duties_and_options: list[Norm]
-    effective_on: Date
+class Separation:
+    discharged: Date        # last day of work; the release is offered that day
+    signed: Date            # the Manager signs the release
+    assume discharged <= signed
 
 
-def schedule(discharged: Date, signed: Date, group: Bool) -> Schedule:
-    assume discharged <= signed <= discharged + separation_form(group).consideration_days
-    form = separation_form(group)
-    last_signature = discharged + form.consideration_days
-    last_revocation = signed + form.revocation_days
-    rule "Manager §5; 29 USC §626(f)(1)(F)-(G); Lab. Code §201(a)":
-        "You have 21 days to consider (45 in a group program, with the attached eligibility and age schedule) and seven days after signing to revoke. Only then does this take effect."
-        return Schedule(duties_and_options=[
-            must("Example Labs", "pay all earned wages", by=final_wages_due(DISCHARGE, discharged, 0)),
-            may("Manager", "accept the original offer", by=last_signature),
-            may("Manager", "revoke the release", by=last_revocation),
-        ], effective_on=last_revocation + 1)
-
-
-test final_pay_cannot_wait_for_release(discharged: Date, signed: Date, group: Bool):
-    assume discharged <= signed <= discharged + consideration_period(group)
-    plan = schedule(discharged, signed, group)
-    assert plan.duties_and_options[0].by == discharged
-    assert plan.effective_on >= earliest_effective_date(signed)
+def duties(t: Terms, s: Separation) -> list[Norm]:
+    """What each party must or may do after the discharge."""
+    assume s.signed <= s.discharged + t.release.consideration_days
+    return [
+        must("Example Labs", "pay all wages earned and unpaid", by=final_wages_due(DISCHARGE, s.discharged, 0)),
+        release_signing(t, s.discharged),
+        release_revocation(t, s.signed),
+    ]

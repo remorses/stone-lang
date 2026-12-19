@@ -3,9 +3,9 @@
 from usc.t42.s402 import Claimant, drc_rate, monthly_benefit
 from usc.t42.s415 import bend_points, pia
 from usc.t42.s416 import Person, retirement_age
-from std.law.us.usc.t42.s1981a import Claim, Workforce, Award, damages_allowed, punitive_allowed, cap, passes_screen
+from std.law.us.usc.t42.s1981a import Claim, Workforce, Award, damages_allowed, punitive_allowed, cap, damages
 from std.law.us.usc.t42.s2000e import Employer, covered
-from std.law.us.usc.t42.s2000e_2 import unlawful_refusal
+from std.law.us.usc.t42.s2000e_2 import Basis, unlawful_refusal
 
 
 test "Title VII counts 20 qualifying weeks in either year, not across years":
@@ -52,16 +52,36 @@ test "s1981a.b one cap per party, not per loss":
     c = Claim(practice=TITLE_VII_INTENTIONAL, can_recover_1981=False, good_faith_defense=False,
               government=False, malice=False, reckless_indifference=True)
     w = Workforce(employees=100, weeks_current=20, weeks_previous=0)
-    a = Award(past_pecuniary=$7_000, future_pecuniary=$20_000, nonpecuniary=$15_000,
-              punitive=$15_000, includes_706g_relief=False)
-    assert passes_screen(c, w, a) == True
-    assert passes_screen(c, w, replace(a, punitive=$15_000.01)) == False
-    assert passes_screen(c, w, replace(a, includes_706g_relief=True)) == False
-    assert passes_screen(replace(c, reckless_indifference=False), w, a) == False
+    a = Award(past_pecuniary=$7_000, future_pecuniary=$20_000, nonpecuniary=$15_000, punitive=$15_000)
+    assert damages(c, w, a) == $57_000
+    assert "42 USC §1981a(b)(3)(A)" in cites(damages(c, w, a))
+    assert damages(c, w, replace(a, punitive=$15_000.01)) == $57_000
+    assert damages(replace(c, reckless_indifference=False), w, a) == $42_000
     public = replace(c, government=True)
-    assert passes_screen(public, w, a) == False
-    assert passes_screen(public, w, replace(a, punitive=$0)) == True
-    assert passes_screen(c, replace(w, weeks_current=19), a) is None
+    assert damages(public, w, a) == $42_000
+    assert damages(public, w, replace(a, punitive=$0)) == $42_000
+    assert damages(replace(c, can_recover_1981=True), w, a) == $0
+    assert damages(c, replace(w, weeks_current=19), a) is None
+
+
+test no_punitive_damages_against_government(c: Claim, w: Workforce, a: Award):
+    assume c.government
+    assert damages(c, w, a) == damages(c, w, replace(a, punitive=$0))
+
+
+test capped_damages_never_above_300000(c: Claim, w: Workforce, a: Award):
+    total = damages(c, w, a)
+    assume total is not None
+    assert total <= a.past_pecuniary + $300_000
+
+
+test every_qualifying_band_has_a_cap(w: Workforce):
+    assert (cap(w) != None) == (w.employees >= 15 and (w.weeks_current >= 20 or w.weeks_previous >= 20))
+
+
+test race_and_color_have_no_exception(e: Employer, basis: Basis):
+    assume covered(e) and basis in [RACE, COLOR]
+    assert unlawful_refusal(e, basis, True, True)
 
 
 test "s415.first-bend-2025 pia":

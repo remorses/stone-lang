@@ -4,7 +4,7 @@ https://uscode.house.gov/us/usc/t42/s2000e-2/
 Domestic hiring only. Supply a proven motivating factor, even if other motives
 also existed. The caller assesses reasonable necessity for this business. Assume
 no other exceptions (including religious schools), no disparate impact claim.
-False means this screen does not establish a violation, not that hiring was lawful.
+False means these facts do not establish a violation, not that hiring was lawful.
 """
 
 from std.law.us.usc.t42.s2000e import Employer, covered
@@ -36,7 +36,3 @@ def unlawful_refusal(e: Employer, basis: Basis, motivating_factor: Bool, necessa
         "for an employer [...] to fail or refuse to hire [...] because of such individual's race, color, religion, sex, or national origin"
         return False
 
-
-test race_and_color_have_no_exception(e: Employer, basis: Basis):
-    assume covered(e) and basis in [RACE, COLOR]
-    assert unlawful_refusal(e, basis, True, True)

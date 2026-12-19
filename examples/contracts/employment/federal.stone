@@ -1,0 +1,37 @@
+"""Federal law applied to the manager agreement: each rule that overrides a clause.
+
+`manager.stone` never mentions these rules. Each `@amends` below adds one statute rule to the
+rule group of a clause and `beats` it.
+
+Overtime: the duties are executive (a fact of this position). Pay is a fixed salary or a day
+rate with no weekly guarantee. Helix Energy Solutions v. Hewitt, 598 US 39 (2023): a day rate
+is not a salary under 29 CFR 541.602(a), so it fails the salary test and the highly
+compensated test of 541.601. For the weekly amount, one day's pay is the minimum in a week
+(Helix, majority opinion on the salary level). Guaranteed day rates of 541.604(b) are not
+modeled.
+"""
+
+from contracts.employment.manager import Terms, overtime_exempt, adea_claim_released
+from std.law.us.cfr.t29.p541 import WhiteCollar, exempt
+from std.law.us.usc.t29.s626 import Request, waiver_barred
+
+
+def white_collar(t: Terms) -> WhiteCollar:
+    """The Manager under 29 CFR 541."""
+    weekly = t.annual_salary / 52 if t.daily_rate is None else t.daily_rate
+    return WhiteCollar(location=STATES, federal_employer=False, duties=EXEMPT, salary_basis=t.daily_rate is None,
+                       weekly_salary=weekly, weekly_bonus=$0, hourly_rate=$0, annual_compensation=t.annual_salary)
+
+
+@amends(overtime_exempt)
+def flsa_overtime(t: Terms) -> Bool:
+    rule "29 USC §§207(a)(1), 213(a)(1)" if not exempt(white_collar(t)), beats "Manager §2":
+        "The provisions of sections 206 [...] and 207 of this title shall not apply with respect to [...] any employee employed in a bona fide executive, administrative, or professional capacity [...] (as such terms are defined and delimited from time to time by regulations of the Secretary"
+        return False
+
+
+@amends(adea_claim_released)
+def adea_waiver(t: Terms, req: Request) -> Bool:
+    rule "29 USC §626(f)(1)" if waiver_barred(t.release, req), beats "Manager §5":
+        "An individual may not waive any right or claim under this chapter unless the waiver is knowing and voluntary."
+        return False

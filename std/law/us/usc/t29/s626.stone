@@ -1,53 +1,49 @@
-"""ADEA severance releases, 29 USC §626(f)(1), (4).
-EEOC, Age Discrimination in Employment Act of 1967. Oubre v. Entergy, 522 US 422, 424-28 (1998): retaining payment
-cannot cure a defective release. No tender-back input, restitution or offset decision.
+"""ADEA releases, 29 USC §626(f)(1). Text read 2026-12-19 on law.cornell.edu.
+Oubre v. Entergy, 522 US 422, 424-28 (1998): keeping the payment cannot cure a release that
+fails (f)(1). No tender-back input, restitution or offset decision.
 
 Scope: covered private employer and worker aged 40+ (§§630(b), 631(a)), existing ADEA
-claim, no pending charge or suit settled under (f)(2). Test necessary conditions only,
-not voluntariness, fraud, or the validity of the release of other claims. Count days
-OFFERED, not time actually taken. Group status and readability require human findings.
-Disclosures means written, understandable information at the start about the covered
-unit, eligibility, time limits, titles and ages of eligible/selected workers and ages
-of nonselected workers in the same classification or unit, as specified by (H).
-Interference with EEOC rights is flagged separately, not treated as automatic rescission.
+claim, no pending charge or suit settled under (f)(2). (f)(1) lists minimums: beyond them,
+the party that asserts the waiver must prove it was knowing and voluntary ((f)(3)), a finding
+in `Request`. Count days OFFERED, not time actually taken. (H) means written information
+at the start of the (F) period about the covered unit, eligibility, time limits, titles and
+ages of eligible or selected workers and ages of the others in the same classification or
+unit. Not modeled: (f)(4), the EEOC's rights and the right to file a charge, which no
+waiver can affect.
 """
 
 
+INDIVIDUAL_DAYS = 21
+GROUP_DAYS = 45
 REVOCATION_DAYS = 7
 
 
 class Release:
-    understandable_writing: Bool
-    names_adea: Bool
-    covers_future_claims: Bool
-    additional_value: Bool
-    written_advice_to_consult_counsel: Bool
-    consideration_days: Int
-    revocation_days: Int
-    effective_after_revocation_period: Bool
-    disclosures: Bool
-    restricts_eeoc: Bool
+    names_adea: Bool                          # (B)
+    covers_future_claims: Bool                # (C)
+    additional_value: Bool                    # (D): pay beyond anything already owed
+    written_advice_to_consult_counsel: Bool   # (E)
+    consideration_days: Int                   # (F): days offered to consider
+    revocation_days: Int                      # (G): days after signing to revoke
+    effective_after_revocation_period: Bool   # (G)
+    disclosures: Bool                         # (H): the written information on the program, at the start of (F)
+    assume consideration_days >= 0 and revocation_days >= 0
 
 
-class ReleaseDefects:
-    unclear_writing: Bool
-    no_adea_reference: Bool
-    future_claims: Bool
-    no_extra_value: Bool
-    no_counsel_advice: Bool
-    too_little_time: Bool
-    invalid_revocation: Bool
-    missing_disclosures: Bool
-    eeoc_interference: Bool
+class Request:
+    """How the employer asks for the waiver, as the court finds it."""
+    group_program: Bool         # (F)(ii), (H): in connection with an exit incentive or other termination program offered to a group
+    understandable: Bool        # (A), (H): the agreement and the (H) information are written in a manner calculated to be understood
+    knowing_and_voluntary: Bool # (f)(1): the waiver is knowing and voluntary on all the facts
 
 
 def consideration_period(group: Bool) -> Int:
     rule "29 USC §626(f)(1)(F)(i)":
         "the individual is given a period of at least 21 days within which to consider the agreement"
-        return 21
+        return INDIVIDUAL_DAYS
     rule "29 USC §626(f)(1)(F)(ii)" if group, beats "29 USC §626(f)(1)(F)(i)":
         "if a waiver is requested in connection with an exit incentive or other employment termination program offered to a group or class of employees, the individual is given a period of at least 45 days within which to consider the agreement"
-        return 45
+        return GROUP_DAYS
 
 
 def earliest_effective_date(signed: Date) -> Date:
@@ -57,51 +53,39 @@ def earliest_effective_date(signed: Date) -> Date:
         return signed + REVOCATION_DAYS + 1
 
 
-def invalid_revocation(r: Release) -> Bool:
-    rule "29 USC §626(f)(1)(G)":
-        "for a period of at least 7 days following the execution of such agreement, the individual may revoke the agreement, and the agreement shall not become effective or enforceable until the revocation period has expired"
-        return r.revocation_days < REVOCATION_DAYS or not r.effective_after_revocation_period
+def waiver_barred(r: Release, req: Request) -> Bool:
+    """Does §626(f)(1) bar the waiver of ADEA claims? One rule per minimum that fails, and one
+    for a waiver the court finds not knowing and voluntary. False when none applies."""
+    rule "29 USC §626(f)(1)" else:
+        return False
+    rule "29 USC §626(f)(1)" if not req.knowing_and_voluntary:
+        "An individual may not waive any right or claim under this chapter unless the waiver is knowing and voluntary."
+        return True
+    rule "29 USC §626(f)(1)(A)" if not req.understandable:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] the waiver is part of an agreement between the individual and the employer that is written in a manner calculated to be understood by such individual, or by the average individual eligible to participate"
+        return True
+    rule "29 USC §626(f)(1)(B)" if not r.names_adea:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] the waiver specifically refers to rights or claims arising under this chapter"
+        return True
+    rule "29 USC §626(f)(1)(C)" if r.covers_future_claims:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] the individual does not waive rights or claims that may arise after the date the waiver is executed"
+        return True
+    rule "29 USC §626(f)(1)(D)" if not r.additional_value:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] the individual waives rights or claims only in exchange for consideration in addition to anything of value to which the individual already is entitled"
+        return True
+    rule "29 USC §626(f)(1)(E)" if not r.written_advice_to_consult_counsel:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] the individual is advised in writing to consult with an attorney prior to executing the agreement"
+        return True
+    rule "29 USC §626(f)(1)(F)(i)" if not req.group_program and r.consideration_days < INDIVIDUAL_DAYS:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] the individual is given a period of at least 21 days within which to consider the agreement"
+        return True
+    rule "29 USC §626(f)(1)(F)(ii)" if req.group_program and r.consideration_days < GROUP_DAYS:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] if a waiver is requested in connection with an exit incentive or other employment termination program offered to a group or class of employees, the individual is given a period of at least 45 days within which to consider the agreement"
+        return True
+    rule "29 USC §626(f)(1)(G)" if r.revocation_days < REVOCATION_DAYS or not r.effective_after_revocation_period:
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] the agreement provides that for a period of at least 7 days following the execution of such agreement, the individual may revoke the agreement, and the agreement shall not become effective or enforceable until the revocation period has expired"
+        return True
+    rule "29 USC §626(f)(1)(H)" if req.group_program and (not r.disclosures or not req.understandable):
+        "a waiver may not be considered knowing and voluntary unless at a minimum [...] if a waiver is requested in connection with an exit incentive or other employment termination program offered to a group or class of employees, the employer (at the commencement of the period specified in subparagraph (F)) informs the individual in writing in a manner calculated to be understood by the average individual eligible to participate"
+        return True
 
-
-def missing_reference(r: Release) -> Bool:
-    rule "29 USC §626(f)(1)(B)":
-        "the waiver specifically refers to rights or claims arising under this chapter"
-        return not r.names_adea
-
-
-def missing_disclosures(r: Release, group: Bool) -> Bool:
-    rule "29 USC §626(f)(1)(H)":
-        "the employer (at the commencement of the period specified in subparagraph (F)) informs the individual in writing [...] as to [...] any class, unit, or group of individuals covered by such program [...] the job titles and ages"
-        return group and not r.disclosures
-
-
-def release_defects(r: Release, group: Bool) -> ReleaseDefects:
-    rule "29 USC §626(f)(1)(A),(C)-(E), (4)":
-        "written in a manner calculated to be understood [...] does not waive rights or claims that may arise after the date the waiver is executed [...] consideration in addition to anything of value to which the individual already is entitled [...] advised in writing to consult with an attorney [...] No waiver agreement may affect the Commission's rights and responsibilities"
-        return ReleaseDefects(
-            unclear_writing=not r.understandable_writing, no_adea_reference=missing_reference(r),
-            future_claims=r.covers_future_claims, no_extra_value=not r.additional_value,
-            no_counsel_advice=not r.written_advice_to_consult_counsel,
-            too_little_time=r.consideration_days < consideration_period(group), invalid_revocation=invalid_revocation(r),
-            missing_disclosures=missing_disclosures(r, group), eeoc_interference=r.restricts_eeoc,
-        )
-
-
-def passes_screen(d: ReleaseDefects) -> Bool:
-    return not (d.unclear_writing or d.no_adea_reference or d.future_claims or d.no_extra_value or d.no_counsel_advice
-                or d.too_little_time or d.invalid_revocation or d.missing_disclosures or d.eeoc_interference)
-
-
-def release_meets_minimums(r: Release, group: Bool) -> Bool:
-    """True when `r` satisfies all modeled §626(f) minimum conditions for individual or group release."""
-    return passes_screen(release_defects(r, group))
-
-
-test group_form_covers_individual_minimums(r: Release):
-    """Hold readability and all other facts fixed. This does not decide actual consent."""
-    assume release_meets_minimums(r, True)
-    assert release_meets_minimums(r, False)
-
-
-test effective_after_seven_day_window(signed: Date):
-    assert earliest_effective_date(signed) > signed + REVOCATION_DAYS

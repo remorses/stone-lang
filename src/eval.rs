@@ -908,6 +908,7 @@ impl<'p> Evaluator<'p> {
                 let (ok, _) = self.eval_fails(expr, kind.as_deref(), span, frame)?;
                 Ok(Value::Bool(ok))
             }
+            ExprKind::Cites(expr) => self.eval_cites(expr, frame),
             ExprKind::Prior => self.eval_prior(span, frame),
             ExprKind::Aggregate { agg, iter, cond, elem } => self.eval_aggregate(*agg, iter, cond.as_deref(), elem, span, frame),
             ExprKind::Next { iter, cond, elem, default } => self.eval_next(iter, cond.as_deref(), elem, default.as_deref(), span, frame),
@@ -1311,6 +1312,26 @@ impl<'p> Evaluator<'p> {
         let res = self.decide_subset(group, &subset, frame, func_id).map(|(_, _, v)| v);
         frame.prior_cache.insert(origin, res.clone());
         res
+    }
+
+    /// Cites of the winning rules of every rule group `expr` evaluates, callers first, each once.
+    /// A fresh trace, so a call already traced earlier in the test still counts.
+    #[inline(never)]
+    fn eval_cites(&mut self, expr: &Expr, frame: &mut Frame<'p>) -> R<Value> {
+        let outer = std::mem::take(&mut self.trace);
+        let outer_slots = std::mem::take(&mut self.trace_slots);
+        let res = self.eval(expr, frame);
+        let inner = std::mem::replace(&mut self.trace, outer);
+        self.trace_slots = outer_slots;
+        res?;
+        let mut cites: Vec<Value> = vec![];
+        for (cite, _) in inner.groups.iter().flat_map(|g| &g.winners) {
+            let cite = Value::Text(cite.clone());
+            if !cites.contains(&cite) {
+                cites.push(cite);
+            }
+        }
+        Ok(Value::List(cites))
     }
 
     #[inline(never)]

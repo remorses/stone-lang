@@ -104,11 +104,11 @@ def dl162_2026_bollo_exempt(
     """
     assume year >= 2026
     assume kw >= 0
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 162/2026, art. 2, c. 2 (autovettura <=80 kW)" if year == 2027 and is_natural_person and insured and category == VehicleCategory.Car and fuel in [FuelKind.PetrolOrHybrid, FuelKind.DieselOrHybrid] and kw <= BOLLO_EXEMPTION_MAX_KW:
         "Per l'anno 2027, le persone fisiche [...] sono esentate dal pagamento della tassa automobilistica relativa a un solo veicolo regolarmente assicurato. [...] autovetture, alimentate, anche in combinazione con altra fonte di propulsione, a benzina o gasolio, aventi potenza non superiore a 80 kilowatt (kW)."
         return True
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 162/2026, art. 2, c. 3 (motociclo/ciclomotore benzina)" if year == 2027 and is_natural_person and insured and category in [VehicleCategory.Motorcycle, VehicleCategory.Moped] and fuel == FuelKind.PetrolOrHybrid and not owns_eligible_car:
         "Per i motocicli ed i ciclomotori l'esenzione spetta alle persone fisiche [...] relativamente a uno o piu' motocicli o ciclomotori alimentati, anche in combinazione con altra fonte di propulsione, a benzina, a condizione che non risultino soggetti passivi della tassa automobilistica relativamente ad alcuna autovettura con potenza pari o inferiore a 80 kW."
         return True

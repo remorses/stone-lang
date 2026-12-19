@@ -12,10 +12,10 @@ stone check std/law/it/tuir/art13.stone std/law/it/tuir/art15.stone
 
 **Confirmed textual mismatch.** [Art. 15 c. 1](https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917!vig=2026-12-14~art15) opens with “Dall'imposta lorda si detrae un importo pari al 22 per cento”. The [1998 art. 13-bis](https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917!vig=1998-01-01~art13bis) and [2004 art. 15](https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917!vig=2004-01-01~art15) say the same.
 
-[D.Lgs. 446/1997 art. 49 cc. 1 and 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1997-12-15;446!vig=2026-12-14~art49) sets **19%** separately, starting with the tax period that included 1 January 1998. It does not replace the words in the TUIR. The `dead-rule` result follows from encoding that priority explicitly. Taxpayers cannot choose 22%.
+[D.Lgs. 446/1997 art. 49 cc. 1 and 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1997-12-15;446!vig=2026-12-14~art49) sets **19%** separately, starting with the tax period that included 1 January 1998. It does not replace the words in the TUIR. The `void` result follows from encoding that priority explicitly. Taxpayers cannot choose 22%.
 
 ```text
-expected dead-rule in `rate` (std/law/it/tuir/art15.stone:34): Art. 15 c. 1 prints 22%. D.Lgs. 446/1997 art. 49 sets 19% separately for qualifying expenses from 1998. The 2027 text prints 19% (art. 14 c. 1).
+expected void in `rate` (std/law/it/tuir/art15.stone:34): Art. 15 c. 1 prints 22%. D.Lgs. 446/1997 art. 49 sets 19% separately for qualifying expenses from 1998. The 2027 text prints 19% (art. 14 c. 1).
   why: rule "D.Lgs. 446/1997, art. 49, c. 1" beats it whenever it applies
 
 $ stone run std/law/it/tuir/art15.stone rate --trace

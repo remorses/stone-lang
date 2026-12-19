@@ -32,7 +32,7 @@ class Filer:
 def amount_c(year: Int) -> Money:
     """(c)(2)(C): "$3,000 in any other case", as substituted by (c)(7)(A)(ii)."""
     assume year == 2025
-    @expect("dead-rule", "Rev. Proc. 2024-40 section 3.15 is superseded for 2025 by Pub. L. 119-21 section 70102, so this $15,000 rule never wins")
+    @expect("void", "Rev. Proc. 2024-40 section 3.15 is superseded for 2025 by Pub. L. 119-21 section 70102, so this $15,000 rule never wins")
     rule "(c)(7)(A)(ii)" if year == 2025:
         'by substituting "$12,000" for "$3,000" in subparagraph (C)'
         return $15_000          # Rev. Proc. 2024-40 section 3.15(1), indexed under (c)(7)(B)(ii)
@@ -41,7 +41,7 @@ def amount_c(year: Int) -> Money:
 def amount_b(year: Int) -> Money:
     """(c)(2)(B): "$4,400 in the case of a head of household", as substituted by (c)(7)(A)(i)."""
     assume year == 2025
-    @expect("dead-rule", "Rev. Proc. 2024-40 section 3.15 is superseded for 2025 by Pub. L. 119-21 section 70102, so this $22,500 rule never wins")
+    @expect("void", "Rev. Proc. 2024-40 section 3.15 is superseded for 2025 by Pub. L. 119-21 section 70102, so this $22,500 rule never wins")
     rule "(c)(7)(A)(i)" if year == 2025:
         'by substituting "$18,000" for "$4,400" in subparagraph (B)'
         return $22_500          # Rev. Proc. 2024-40 section 3.15(1)

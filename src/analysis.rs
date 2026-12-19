@@ -1123,11 +1123,16 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], out: &mut Analys
             Question::Dead { group, rule, applicable, remaining } => {
                 let g = &sym.groups[*group];
                 let r = &g.rules[*rule];
+                let mut kind = "dead-rule";
                 let (status, diag) = match (&outcomes[*remaining], &outcomes[*applicable]) {
                     (Outcome::Sat(_), _) => (Status::Proved, None),
                     (Outcome::Unknown(reason), _) => (Status::Unknown { reason: reason.clone() }, None),
                     (Outcome::Unsat, applicable) => {
                         let beaten = !matches!(applicable, Outcome::Unsat);
+                        // A clause the law overrides in every case: the beaters all come from `@amends`.
+                        if beaten && r.beaten_by_amendments {
+                            kind = "void";
+                        }
                         let why = match applicable {
                             Outcome::Unsat if r.is_else => "another rule always applies".into(),
                             Outcome::Unsat => "its condition is never true where the group is reached".into(),
@@ -1135,7 +1140,11 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], out: &mut Analys
                             _ if !r.beaters.is_empty() => format!("always beaten by one of: {}", r.beaters.iter().map(|b| format!("{b:?}")).collect::<Vec<_>>().join(", ")),
                             _ => "another applicable rule always beats it".into(),
                         };
-                        let mut d = Diagnostic::error("dead-rule", format!("rule {:?} of `{name}` can never win", r.cite), r.span);
+                        let mut d = if kind == "void" {
+                            Diagnostic::error("void", format!("rule {:?} of `{name}` is void: a rule added by `@amends` beats it whenever it applies", r.cite), r.span)
+                        } else {
+                            Diagnostic::error("dead-rule", format!("rule {:?} of `{name}` can never win", r.cite), r.span)
+                        };
                         d.labels[0].1 = why;
                         if beaten {
                             let mut seen = HashSet::new();
@@ -1148,7 +1157,7 @@ fn report(program: &Program, unit: &Unit, outcomes: &[Outcome], out: &mut Analys
                         (Status::Failed { witness: String::new() }, Some(d))
                     }
                 };
-                push(out, "dead-rule", format!("rule {:?}", r.cite), r.span, status, diag);
+                push(out, kind, format!("rule {:?}", r.cite), r.span, status, diag);
             }
             Question::Error { kind, span, precondition, invariant, sites, q } => {
                 let (status, diag) = match &outcomes[*q] {
@@ -1368,7 +1377,7 @@ fn apply_expects(program: &Program, mine: &[&(Def, Owner)], options: &Options, s
         let code = finding.expect_kind();
         if let Some(e) = expects_of(program, finding).into_iter().find(|e| e.kind == code) {
             used.insert(e.span);
-            let why = finding.diagnostic.filter(|_| finding.kind == "dead-rule").and_then(|d| out.diagnostics[d].labels.first()).map(|l| l.1.clone());
+            let why = finding.diagnostic.filter(|_| matches!(finding.kind, "dead-rule" | "void")).and_then(|d| out.diagnostics[d].labels.first()).map(|l| l.1.clone());
             out.expected.push(Expected { finding: i, reason: e.reason.clone(), why });
             if let Some(d) = finding.diagnostic.take() {
                 keep[d] = false;
@@ -1421,7 +1430,7 @@ fn apply_expects(program: &Program, mine: &[&(Def, Owner)], options: &Options, s
     }
 }
 
-/// The `@expect`s that can accept a finding: of its rule for a dead rule, else of its constant or
+/// The `@expect`s that can accept a finding: of its rule for a dead or void rule, else of its constant or
 /// function (the version whose span holds the finding, or every version when none does). A callee
 /// error reached by a property is accepted first by the property, then by the callee.
 fn expects_of<'p>(program: &'p Program, finding: &Finding) -> Vec<&'p ir::Expect> {
@@ -1434,7 +1443,7 @@ fn expects_of<'p>(program: &'p Program, finding: &Finding) -> Vec<&'p ir::Expect
         return c.expects.iter().collect();
     }
     let funcs: Vec<&Func> = program.funcs.iter().filter(|f| f.qualified == finding.func).collect();
-    if finding.kind == "dead-rule" {
+    if matches!(finding.kind, "dead-rule" | "void") {
         return funcs.iter().flat_map(|f| rules_of(f)).filter(|r| r.span == finding.span).flat_map(|r| &r.expects).collect();
     }
     let holds = |f: &&&Func| f.span.file == finding.span.file && f.span.start <= finding.span.start && finding.span.end <= f.span.end;
@@ -1598,7 +1607,7 @@ fn walk_expr<'a>(e: &'a Expr, guarded: bool, out: &mut Vec<CallSite<'a>>) {
             walk_expr(init, guarded, out);
             walk_expr(body, true, out);
         }
-        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) | ExprKind::Fails { expr: x, .. } => {
+        ExprKind::Some(x) | ExprKind::IntToNum(x) | ExprKind::Unary { expr: x, .. } | ExprKind::Field { base: x, .. } | ExprKind::Unwrap(x) | ExprKind::Fails { expr: x, .. } | ExprKind::Cites(x) => {
             walk_expr(x, guarded, out)
         }
         ExprKind::Replace { base, fields } => {

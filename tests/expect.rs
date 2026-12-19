@@ -129,6 +129,65 @@ def rate(income: Money) -> Money:
     ");
 }
 
+/// A clause that an `@amends` rule beats in every case is `void`, not `dead-rule`; one the law
+/// overrides only sometimes is no finding.
+#[test]
+fn clauses_the_law_always_beats_are_void() {
+    let src = r#"
+class Lease:
+    deposit: Money
+    fee: Money
+
+def deposit_due(l: Lease) -> Money:
+    rule "Lease §4":
+        "Tenant pays a deposit of the stated amount."
+        return l.deposit
+
+@amends(deposit_due)
+def deposit_cap(l: Lease) -> Money:
+    rule "Civ. Code §1950.5(c)" if l.deposit > $1_000, beats "Lease §4":
+        return $1_000
+
+def fee_kept(l: Lease) -> Money:
+    @expect("void", "§1950.5(n) bars nonrefundable fees in every case")
+    rule "Lease §5":
+        "Landlord keeps the cleaning fee."
+        return l.fee
+
+@amends(fee_kept)
+def nothing_nonrefundable(l: Lease) -> Money:
+    rule "Civ. Code §1950.5(n)", beats "Lease §5":
+        return $0
+
+def return_days(l: Lease) -> Int:
+    rule "Lease §9(a)":
+        "Landlord returns the deposit within 30 days."
+        return 30
+
+@amends(return_days)
+def twenty_one_days(l: Lease) -> Int:
+    rule "Civ. Code §1950.5(h)(1)", beats "Lease §9(a)":
+        return 21
+"#;
+    insta::assert_snapshot!(check_cli("void", src, &[]), @r#"
+    [void] Error: rule "Lease §9(a)" of `return_days` is void: a rule added by `@amends` beats it whenever it applies
+        ╭─[ law.stone:28:5 ]
+        │
+     28 │     rule "Lease §9(a)":
+        │     ─────────┬─────────  
+        │              ╰─────────── rule "Civ. Code §1950.5(h)(1)" beats it whenever it applies
+        │ 
+     34 │     rule "Civ. Code §1950.5(h)(1)", beats "Lease §9(a)":
+        │     ──────────────────────────┬─────────────────────────  
+        │                               ╰─────────────────────────── beats "Lease §9(a)"
+    ────╯
+    expected void in `fee_kept` (law.stone:18): §1950.5(n) bars nonrefundable fees in every case
+      why: rule "Civ. Code §1950.5(n)" beats it whenever it applies
+    12 queries: 10 proved, 2 failed, 0 unknown; 1 expected, 1 unexpected
+    exit: 1
+    "#);
+}
+
 #[test]
 fn expect_needs_a_kind_and_a_reason() {
     let src = r#"
@@ -167,12 +226,12 @@ LIMIT = $10
        │
      6 │ @expect("gap", "")
     ───╯
-    [syntax] Error: unknown finding kind "hole"; expected one of: "conflict", "gap", "dead-rule", "missing-key", "division", "assert", "empty", "date", "range", "precondition", "invariant", "repealed-reference", "constant", "call", "check-failed", "invariant-failed", "version-gap", "unknown"
+    [syntax] Error: unknown finding kind "hole"; expected one of: "conflict", "gap", "dead-rule", "void", "missing-key", "division", "assert", "empty", "date", "range", "precondition", "invariant", "repealed-reference", "constant", "call", "check-failed", "invariant-failed", "version-gap", "unknown"
         ╭─[ law.stone:10:9 ]
         │
      10 │ @expect("hole", "no such kind")
     ────╯
-    [syntax] Error: a dead rule belongs to its rule: put `@expect("dead-rule", ...)` on the line above the `rule`
+    [syntax] Error: a dead-rule finding belongs to its rule: put `@expect("dead-rule", ...)` on the line above the `rule`
         ╭─[ law.stone:14:9 ]
         │
      14 │ @expect("dead-rule", "the dead rule is below")
@@ -182,7 +241,7 @@ LIMIT = $10
         │
      22 │ @invariant
     ────╯
-    [syntax] Error: a rule can only expect "dead-rule" or "unknown"; put `@expect("gap", ...)` on the function
+    [syntax] Error: a rule can only expect "dead-rule", "void" or "unknown"; put `@expect("gap", ...)` on the function
         ╭─[ law.stone:16:13 ]
         │
      16 │     @expect("gap", "a rule cannot have a gap")

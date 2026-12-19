@@ -30,7 +30,7 @@ assert MEDICAL_FRANCHISE == €129.11
 
 def rate() -> Percent:
     """C. 1: the percentage of the oneri detracted from the gross tax."""
-    @expect("dead-rule", "Art. 15 c. 1 prints 22%. D.Lgs. 446/1997 art. 49 sets 19% separately for qualifying expenses from 1998. The 2027 text prints 19% (art. 14 c. 1).")
+    @expect("void", "Art. 15 c. 1 prints 22%. D.Lgs. 446/1997 art. 49 sets 19% separately for qualifying expenses from 1998. The 2027 text prints 19% (art. 14 c. 1).")
     rule "15.1":
         "Dall'imposta lorda si detrae un importo pari al 22 per cento dei seguenti oneri sostenuti dal contribuente"
         return 22%

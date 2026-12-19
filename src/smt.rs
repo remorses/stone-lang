@@ -1996,6 +1996,9 @@ pub struct RuleSite {
     pub remaining: TermId,
     pub value: Option<Val>,
     pub beaters: Vec<String>,
+    /// Every rule that can beat this one was added by another function (`@amends`): if it never
+    /// wins, it is `void`, not `dead-rule`.
+    pub beaten_by_amendments: bool,
     pub cond_text: Option<String>,
     pub cond_explain: Option<CondExplain>,
 }
@@ -2976,12 +2979,14 @@ impl<'p> Ctx<'p> {
                 let r = &rules[idx];
                 let applicable = cx.t.and([p1, if r.is_else { none_applies } else { app[k] }]);
                 let remaining = cx.t.and([p1, rem[k]]);
-                let beaters = subset
+                let beater_ids: Vec<usize> = subset
                     .iter()
                     .enumerate()
                     .filter(|&(j, &jdx)| j != k && !rules[jdx].is_else && rules[jdx].beats.contains(&idx) && cx.t.as_bool(app[j]) != Some(false))
-                    .map(|(_, &jdx)| rules[jdx].cite.clone())
+                    .map(|(_, &jdx)| jdx)
                     .collect();
+                let beaten_by_amendments = !beater_ids.is_empty() && beater_ids.iter().all(|&j| rules[j].origin != r.origin);
+                let beaters = beater_ids.iter().map(|&j| rules[j].cite.clone()).collect();
                 let beats: Vec<usize> = r.beats.iter().filter_map(|&b| subset.iter().position(|&s| s == b)).collect();
                 sites.push(RuleSite {
                     cite: r.cite.clone(),
@@ -2993,6 +2998,7 @@ impl<'p> Ctx<'p> {
                     remaining,
                     value: vals[k].clone(),
                     beaters,
+                    beaten_by_amendments,
                     cond_text: cond_texts[k].take(),
                     cond_explain: cond_explains[k].take(),
                 });
@@ -3413,6 +3419,7 @@ impl<'p> Ctx<'p> {
             ExprKind::Sorted { var, iter, key, reverse } => self.sorted(*var, iter, key, reverse, &e.ty),
             ExprKind::Reduce { acc, var, iter, init, body } => self.reduce(*acc, *var, iter, init, body, &e.ty),
             ExprKind::Fails { .. } => self.unknown(&e.ty, "internal: `fails` outside a test"),
+            ExprKind::Cites(_) => self.unknown(&e.ty, "internal: `cites` outside a test"),
             ExprKind::Prior => {
                 let (Some(func_id), Some(rule_index)) = (self.frame().func, self.frame().rule_index) else {
                     return self.unknown(&e.ty, "internal: `prior` outside an amendment rule");

@@ -41,7 +41,7 @@ def gross_tax(year: Int, income: Money) -> Money:
 def political_donation_irpef_rate(year: Int) -> Percent:
     """Art. 15 c. 1: IRPEF detraction rate for cash donations to registered political parties."""
     assume in_scope_2027(year)
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "117/2026, 15.1":
         "A decorrere dall'anno 2014, dall'imposta lorda si detrae il 26 per cento delle erogazioni liberali in denaro effettuate dalle persone fisiche in favore dei partiti politici iscritti nella prima sezione del registro"
         return 26%
@@ -68,7 +68,7 @@ def political_donation_irpef_detraction(
 def political_donation_ires_rate(year: Int) -> Percent:
     """Art. 109 c. 5: IRES detraction rate for cash donations to registered political parties."""
     assume in_scope_2027(year)
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "117/2026, 109.5":
         "A decorrere dall'anno 2014, ai fini dell'imposta sul reddito delle societa', si detrae, fino a concorrenza dell'ammontare dell'imposta lorda, un importo pari al 26 per cento dell'onere per le erogazioni liberali in denaro effettuate in favore dei partiti politici"
         return 26%

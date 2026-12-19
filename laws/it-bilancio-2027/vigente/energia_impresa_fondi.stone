@@ -57,11 +57,11 @@ def zes_unica_budget_cap(year: Int) -> Money:
     rule "D.L. 124/2023, art. 16, c. 6 (2026)" if year == 2026:
         "2.300 milioni di euro per l'anno 2026"
         return €2_300_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 124/2023, art. 16, c. 6 (2027)" if year == 2027:
         "1.000 milioni di euro per l'anno 2027"
         return €1_000_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 124/2023, art. 16, c. 6 (2028)" if year == 2028:
         "e 750 milioni di euro per l'anno 2028"
         return €750_000_000

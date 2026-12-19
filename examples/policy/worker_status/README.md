@@ -11,6 +11,6 @@ Run from `examples/`:
 ../target/debug/stone test policy/worker_status/tests.stone
 ```
 
-Stone finds one expected counterexample to `shortcut_is_safe`: A and C hold but `outside_usual_course=False`. The shortcut misclassifies an employee.
+Stone finds one expected counterexample to `a_and_c_without_b_make_a_contractor`: A and C hold but `outside_usual_course=False`. An intake check of A and C alone misclassifies an employee.
 
 The example covers one exception. Under §2783(c), a lawyer with an active California license who performs legal work needs a separate *Borello* review. The license alone changes nothing when the lawyer decorates cakes.

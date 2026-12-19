@@ -20,3 +20,20 @@ test "A California lawyer decorates cakes on weekends":
     legal_work = replace(decorator, practicing_law=True)
     assert classify(legal_work) == Status.BORELLO_REVIEW
     assert classify(replace(legal_work, outside_usual_course=True)) == Status.BORELLO_REVIEW
+
+
+@expect("check-failed", "Freedom from control (A) and an independent business (C) are not enough: B still fails when the work is in the hiring entity's usual course of business.")
+test a_and_c_without_b_make_a_contractor(w: Work):
+    assume not w.practicing_law
+    assume w.free_by_contract and w.free_in_fact and w.independent_same_trade
+    assert classify(w) == Status.CONTRACTOR
+
+
+test usual_course_of_business_is_never_contractor_work(w: Work):
+    assume not w.outside_usual_course
+    assert classify(w) != Status.CONTRACTOR
+
+
+test licensed_lawyer_practicing_law_goes_to_borello(w: Work):
+    assume w.active_ca_law_license and w.practicing_law
+    assert classify(w) == Status.BORELLO_REVIEW

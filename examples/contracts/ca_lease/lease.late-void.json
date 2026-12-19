@@ -30,11 +30,15 @@
     "late_first": "100",
     "late_per_day": "20",
     "late_cap": "300",
-    "late_fee_estimate": {
+    "deposit_covers_property": false
+  },
+  "p": {
+    "due": "2024-10-01",
+    "paid": "2024-10-09",
+    "fee_estimate": {
       "impracticable": false,
       "reasonable_endeavor": false,
       "unreasonable_when_made": false
     }
-  },
-  "days_late": 8
+  }
 }

@@ -30,11 +30,7 @@
     "late_first": "100",
     "late_per_day": "20",
     "late_cap": "300",
-    "late_fee_estimate": {
-      "impracticable": false,
-      "reasonable_endeavor": false,
-      "unreasonable_when_made": false
-    }
+    "deposit_covers_property": false
   },
   "inc": {
     "current_rent": "3300",

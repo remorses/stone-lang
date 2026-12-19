@@ -30,11 +30,7 @@
     "late_first": "100",
     "late_per_day": "20",
     "late_cap": "300",
-    "late_fee_estimate": {
-      "impracticable": false,
-      "reasonable_endeavor": false,
-      "unreasonable_when_made": false
-    }
+    "deposit_covers_property": false
   },
   "m": {
     "vacated": "2026-03-31",
@@ -72,7 +68,12 @@
     "late_payments": [
       {
         "due": "2024-10-01",
-        "paid": "2024-10-09"
+        "paid": "2024-10-09",
+        "fee_estimate": {
+          "impracticable": false,
+          "reasonable_endeavor": false,
+          "unreasonable_when_made": false
+        }
       }
     ],
     "bad_faith": false

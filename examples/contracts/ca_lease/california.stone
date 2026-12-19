@@ -1,25 +1,40 @@
-"""California law applied to the lease: each statute rule that overrides a clause.
+"""California law applied to the lease: the statute rules that override its clauses, and the
+duties §1950.5 gives the landlord once the tenant has vacated.
 
 `lease.stone` never mentions these rules. Each `@amends` below adds one statute rule to the
 rule group of one or more clauses and `beats` them, the way a court reads a void clause out
 of a lease. Every caller of `security_due`, `late_fee`, ... gets the law. An amendment with
 `@in_force` joins the clause only while the statute is in force: after 1 January 2030 the
 rent cap and just cause amendments drop out and Lease §6 and §8 apply as written.
+
+Civ. Code §1950.5 read on leginfo.legislature.ca.gov on 2026-12-19 (as amended by AB 414).
+
+Simplifications:
+- `security`: the old service member exceptions of §1950.5(c)(2)(A)-(B) (credit or damage
+  history, a group rental) are not facts of the lease, so they never apply.
+- `small_claims_action`: the jurisdictional amount of Code Civ. Proc. §116.220 is not modeled.
 """
 
-from contracts.ca_lease.lease import Lease, MAX_INCREASE, RETURN_DAYS, security, security_demanded, security_due, cleaning_fee_kept, pet_fee_kept, late_fee, max_new_rent, notice_valid, return_deadline, deduction
-from us.ca.civ.s1950_5 import Deduction, advance_payment, max_security, nonrefundable_allowed, allowed_deduction, deposit_deadline
-from us.ca.civ.s1947_12 import Increase, CpiTable, AB1482_FROM, SB567_OPERATIVE, SUNSET, max_rent, limit, increase_cap, overcharge_damages
+from contracts.ca_lease.lease import Lease, LatePayment, MoveOut, RETURN_DAYS, security_due, cleaning_fee_kept, pet_fee_kept, late_fee, max_new_rent, notice_valid, return_deadline, refund, deduction
+from us.ca.civ.s1950_5 import Security, Deduction, max_security, nonrefundable_allowed, allowed_deduction, deposit_deadline, documents_required, bad_faith_damages, photos_at_move_out
+from us.ca.civ.s1947_12 import Increase, CpiTable, AB1482_FROM, SB567_OPERATIVE, SUNSET, max_rent, limit, overcharge_damages
 from us.ca.civ.s1946_2 import Termination, AB1482_OPERATIVE, termination_notice_valid
 from us.ca.civ.s1671 import ContractKind, enforceable
 
-# Lease §9 does not let the landlord apply the deposit to personal property, §1950.5(b)(4).
-LEASE_ALLOWS_PROPERTY = False
+
+def security(l: Lease) -> Security:
+    """The security the lease demands, as §1950.5 counts it: the deposit, both fees and the
+    rent paid in advance."""
+    rule "Civ. Code §1950.5(b)":
+        "“security” means any payment, fee, deposit, or charge [...] that is imposed at the beginning of the tenancy to be used to reimburse the landlord for costs associated with processing a new tenant or that is imposed as an advance payment of rent, used or to be used for any purpose"
+        return Security(monthly_rent=l.monthly_rent, total=l.deposit + l.cleaning_fee + l.pet_fee + l.advance_rent,
+                        advance_rent=l.advance_rent, term_months=l.term_months, furnished=l.furnished,
+                        waterbed=l.waterbed, service_member=l.service_member, service_member_exception=False)
 
 
 @amends(security_due)
 def security_cap(l: Lease) -> Money:
-    rule "Civ. Code §1950.5(c)" if security_demanded(l) > max_security(security(l), l.unit.owner), beats "Lease §4":
+    rule "Civ. Code §1950.5(c)" if prior > max_security(security(l), l.unit.owner), beats "Lease §4":
         "a landlord shall not demand or receive security, however denominated, in an amount or value in excess of [the cap]"
         return max_security(security(l), l.unit.owner)
 
@@ -32,8 +47,8 @@ def nothing_nonrefundable(l: Lease) -> Money:
 
 
 @amends(late_fee)
-def late_fee_void(l: Lease, days_late: Int) -> Money:
-    rule "Civ. Code §1671(d), §1951.5" if not enforceable(DWELLING_LEASE, l.late_fee_estimate), beats "Lease §5":
+def late_fee_void(l: Lease, p: LatePayment) -> Money:
+    rule "Civ. Code §1671(d), §1951.5" if not enforceable(DWELLING_LEASE, p.fee_estimate), beats "Lease §5":
         "Section 1671, relating to liquidated damages, applies to a lease of real property."
         return $0
 
@@ -55,22 +70,24 @@ def just_cause(l: Lease, t: Termination) -> Bool:
 
 
 @amends(return_deadline)
-def twenty_one_days(l: Lease, vacated: Date) -> Date:
-    rule "Civ. Code §1950.5(h)(1)" if deposit_deadline(vacated) < vacated + RETURN_DAYS, beats "Lease §9(a)":
+def twenty_one_days(l: Lease, m: MoveOut) -> Date:
+    rule "Civ. Code §1950.5(h)(1)" if deposit_deadline(m.vacated) < m.vacated + RETURN_DAYS, beats "Lease §9(a)":
         "No later than 21 calendar days after the tenant has vacated the premises"
-        return deposit_deadline(vacated)
+        return deposit_deadline(m.vacated)
+
+
+@amends(refund)
+def bad_faith_forfeits(l: Lease, m: MoveOut) -> Money:
+    rule "Civ. Code §1950.5(h)(7)" if m.bad_faith, beats "Lease §9(a)":
+        "The landlord shall not be entitled to claim any amount of the security if the landlord, in bad faith, fails to comply with this subdivision."
+        return m.security_paid
 
 
 @amends(deduction)
 def reasonable_only(l: Lease, d: Deduction) -> Money:
-    rule "Civ. Code §1950.5(e)" if allowed_deduction(d, LEASE_ALLOWS_PROPERTY) < d.amount, beats "Lease §9(b)", "Lease §9(c)":
+    rule "Civ. Code §1950.5(e)" if allowed_deduction(d, l.deposit_covers_property) < d.amount, beats "Lease §9(b)", "Lease §9(c)":
         "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
-        return allowed_deduction(d, LEASE_ALLOWS_PROPERTY)
-
-
-def security_overpaid(l: Lease) -> Money:
-    """What the tenant paid at signing beyond the cap: recoverable at once, not at move-out."""
-    return security_demanded(l) - security_due(l)
+        return allowed_deduction(d, l.deposit_covers_property)
 
 
 @in_force(since=SB567_OPERATIVE, until=SUNSET)
@@ -79,26 +96,33 @@ def rent_overcharge(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
     return overcharge_damages(max_new_rent(l, inc, cpi), inc.new_rent)
 
 
-test law_never_raises_security(l: Lease):
-    """Without the advance payment conflict of §1950.5(c) (see `stone check`), the law never asks
-    for more than the lease. With it, the check fails: the conflict is an error the law can reach."""
-    assume not advance_payment(security(l))
-    assert security_due(l) <= security_demanded(l)
+def security_return_duty(l: Lease, m: MoveOut) -> Norm:
+    rule "Civ. Code §1950.5(h)(1), (m)":
+        "the landlord shall furnish the tenant, a copy of an itemized statement indicating the basis for, and the amount of, any security received and the disposition of the security, and shall return any remaining portion of the security to the tenant"
+        return must(l.unit.owner.name, "furnish an itemized statement and return the remaining security", by=return_deadline(l, m), else_=bad_faith_damages(m.security_paid))
 
 
-test nothing_kept_as_nonrefundable(l: Lease):
-    assert cleaning_fee_kept(l) == $0 and pet_fee_kept(l) == $0
+def documents_duty(l: Lease, m: MoveOut) -> Optional[Norm]:
+    """The documents the landlord sends with the itemized statement. None: none are due."""
+    required = documents_required(m.deductions, l.deposit_covers_property)
+    rule "Civ. Code §1950.5(h)(2)" if required:
+        "The landlord shall also include, along with and at the same time the itemized statement is sent, copies of documents showing charges incurred and deducted by the landlord to repair or clean the premises"
+        return must(l.unit.owner.name, "attach receipts and invoices of each repair and cleaning", by=return_deadline(l, m))
+    rule "Civ. Code §1950.5(h)(2)(D)" if required and photos_at_move_out(m.vacated), beats "Civ. Code §1950.5(h)(2)":
+        "If a deduction is made for repairs or cleanings allowed by this section, the landlord shall provide photographs taken pursuant to subdivision (g)"
+        return must(l.unit.owner.name, "attach receipts, invoices and photographs of each repair and cleaning", by=return_deadline(l, m))
+    rule "Civ. Code §1950.5(h)(4)(A)" else:
+        "The landlord need not comply with paragraph (2) or (3) if either of the following applies: (A) The deductions for repairs and cleaning together do not exceed one hundred twenty-five dollars ($125)."
+        return None
 
 
-test late_fee_void_without_proof(l: Lease, days_late: Int):
-    """Orozco v. Casimiro: no proof that the damage was impracticable to fix, no late fee."""
-    assume not l.late_fee_estimate.impracticable
-    assert late_fee(l, days_late) == $0
+def wear_and_tear_ban(l: Lease, m: MoveOut) -> Norm:
+    rule "Civ. Code §1950.5(e)(2)(A), (m)":
+        "The landlord shall not assert a claim against the tenant or the security for damages to the premises or any defective conditions that preexisted the tenancy, for ordinary wear and tear or the effects thereof"
+        return must_not(l.unit.owner.name, "charge ordinary wear and tear or conditions that preexisted the tenancy", else_=bad_faith_damages(m.security_paid))
 
 
-@expect("check-failed", "Lease §6 allows 10% a year but §1947.12(a)(1) allows 5% plus the CPI change, so §6 is lawful only when the CPI rose 5% or more.")
-test clause_6_within_rent_cap(lowest: Money, change: Number):
-    """Expected to fail: Lease §6 allows 10% a year, §1947.12(a)(1) allows 5% plus the CPI change.
-    Raising the lowest rent by 10% is lawful only when the CPI rose 5% or more."""
-    assume lowest > $0 and change >= 0
-    assert lowest * MAX_INCREASE <= increase_cap(lowest, change)
+def small_claims_action(l: Lease) -> Norm:
+    rule "Civ. Code §1950.5(o)":
+        "An action under this section may be maintained in small claims court if the damages claimed, whether actual, statutory, or both, are within the jurisdictional amount allowed by Section 116.220 or 116.221 of the Code of Civil Procedure."
+        return may(l.tenant, "sue in small claims court for the security and up to twice its amount in statutory damages")

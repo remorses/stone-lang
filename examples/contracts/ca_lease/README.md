@@ -42,14 +42,16 @@ Laws change. `--at` sets the day the law is applied: `today()` in the code, and 
           ▲   ▲   ▲   ▲
           │   │   │   └──────────────── imports: records, enums, statute functions
           │   │   │
-  contracts/ca_lease/lease.stone        the lease as drafted: clauses "Lease §N", nothing else
-          ▲                    ▲
+  contracts/ca_lease/lease.stone        the lease as drafted: terms, clauses "Lease §N", the facts
+          ▲                    ▲        of each dispute (LatePayment, MoveOut), MAYA_LEASE
           │ @amends            │ imports
-  contracts/ca_lease/california.stone   statute rules added to the clauses, some only while in force
-  contracts/ca_lease/move_out.stone     deductions, refund and duties after the tenant leaves
+  contracts/ca_lease/california.stone   statute rules added to the clauses, some only while in force,
+          ▲                             and the landlord's duties after the tenant leaves
+          │ imports
+  contracts/ca_lease/tests.stone        every case of this README and the properties `stone check` proves
 ```
 
-`lease.stone` never mentions the statutes' rules. `california.stone` adds them with `@amends`. `stone run` compiles the requested file, its imports and every amendment of them, so running any clause of `lease.stone` gives the result a court would reach. Inputs are `lease.<case>.json` next to the lease and `<section>.<case>.json` next to the statutes.
+`lease.stone` never mentions the statutes' rules. `california.stone` adds them with `@amends`. `stone run` compiles the requested file, its imports and every amendment of them, so running any clause of `lease.stone` gives the result a court would reach. Inputs are `lease.<case>.json` next to the lease and `<section>.<case>.json` next to the statutes; `stone test contracts/ca_lease/tests.stone` runs every case below.
 
 ## Step 1: the deposit at signing
 
@@ -88,22 +90,38 @@ class Security:
     assume $0 <= advance_rent <= total
 ```
 
-The lease clause stays as drafted. `california.stone` adds the statute to it:
+The lease clause stays as drafted:
 
 ```python
+def security_due(l: Lease) -> Money:
+    rule "Lease §4":
+        "Tenant shall pay a security deposit equal to two months' rent, and the fees stated in §4(b), on signing this Lease."
+        return l.deposit + l.cleaning_fee + l.pet_fee + l.advance_rent
+```
+
+`california.stone` adds the statute to it. `prior` is what the clause gives without the amendment:
+
+```python
+def security(l: Lease) -> Security:
+    rule "Civ. Code §1950.5(b)":
+        return Security(monthly_rent=l.monthly_rent, total=l.deposit + l.cleaning_fee + l.pet_fee + l.advance_rent, ...)
+
 @amends(security_due)
 def security_cap(l: Lease) -> Money:
-    rule "Civ. Code §1950.5(c)" if security_demanded(l) > max_security(security(l), l.unit.owner), beats "Lease §4":
+    rule "Civ. Code §1950.5(c)" if prior > max_security(security(l), l.unit.owner), beats "Lease §4":
         return max_security(security(l), l.unit.owner)
 ```
 
-`security(l)` counts both "non-refundable" fees as security: §1950.5(b) covers any "payment, fee, deposit, or charge" at the start of the tenancy, "however denominated". Maya signed on 15 August 2024:
+`security(l)` reads the lease as the statute's own record: §1950.5(b) counts any "payment, fee, deposit, or charge" at the start of the tenancy, so both "non-refundable" fees are security, "however denominated". Maya signed on 15 August 2024:
 
 ```
 $ stone run contracts/ca_lease/lease.stone security_due --input contracts/ca_lease/lease.signing.json --at 2024-08-15 --trace
 contracts.ca_lease.lease.security_due(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …)) = 2800
   applicable: "Lease §4", "Civ. Code §1950.5(c)"
   by "Civ. Code §1950.5(c)": "a landlord shall not demand or receive security, however denominated, in an amount or value in excess of [the cap]"
+  contracts.ca_lease.california.security(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …)) = Security(monthly_rent=2800, total=6250, advance_rent=0, term_months=12, furnished=False, waterbed=False, service_member=False, service_member_exception=False) (2 calls)
+    applicable: "Civ. Code §1950.5(b)"
+    by "Civ. Code §1950.5(b)": "“security” means any payment, fee, deposit, or charge [...] that is imposed at the beginning of the tenancy to be used to reimburse the landlord for costs associated with processing a new tenant or that is imposed as an advance payment of rent, used or to be used for any purpose"
   us.ca.civ.s1950_5.deposit_cap(s=Security(monthly_rent=2800, total=6250, advance_rent=0, term_months=12, furnished=False, waterbe…), l=Landlord(name="Pacific Crest Apartments, Inc.", kind=OwnerKind.CORPORATION, rental_properties=6,…)) [in force 2024-07-01..] = 2800 (2 calls)
     applicable: "§1950.5(c)(1)"
     by "§1950.5(c)(1)": "Except as provided in paragraph (2), (3), or (5), a landlord shall not demand or receive security, however denominated, in an amount or value in excess of an amount equal to one month’s rent, in addition to any rent for the first month paid on or before initial occupancy."
@@ -111,18 +129,18 @@ contracts.ca_lease.lease.security_due(l=Lease(tenant="Maya Chen", unit=Property(
     applicable: "§1940.5(g)"
     by "§1940.5(g)"
 "2800"
-
-$ stone run contracts/ca_lease/california.stone security_overpaid --input contracts/ca_lease/lease.signing.json --at 2024-08-15
-"3450"
 ```
 
-Maya paid $6,250 and the landlord could ask for $2,800: **$3,450** too much. Had she signed the same lease on 20 June 2024, the old version runs:
+Maya paid $6,250 (`total` of `security`) and the landlord could ask for $2,800: **$3,450** too much. Had she signed the same lease on 20 June 2024, the old version runs:
 
 ```
 $ stone run contracts/ca_lease/lease.stone security_due --input contracts/ca_lease/lease.signing.json --at 2024-06-20 --trace
 contracts.ca_lease.lease.security_due(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …)) = 5600
   applicable: "Lease §4", "Civ. Code §1950.5(c)"
   by "Civ. Code §1950.5(c)": "a landlord shall not demand or receive security, however denominated, in an amount or value in excess of [the cap]"
+  contracts.ca_lease.california.security(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …)) = Security(monthly_rent=2800, total=6250, advance_rent=0, term_months=12, furnished=False, waterbed=False, service_member=False, service_member_exception=False) (2 calls)
+    applicable: "Civ. Code §1950.5(b)"
+    by "Civ. Code §1950.5(b)": "“security” means any payment, fee, deposit, or charge [...] that is imposed at the beginning of the tenancy to be used to reimburse the landlord for costs associated with processing a new tenant or that is imposed as an advance payment of rent, used or to be used for any purpose"
   us.ca.civ.s1950_5.deposit_cap(s=Security(monthly_rent=2800, total=6250, advance_rent=0, term_months=12, furnished=False, waterbe…), l=Landlord(name="Pacific Crest Apartments, Inc.", kind=OwnerKind.CORPORATION, rental_properties=6,…)) [in force ..2024-07-01] = 5600 (2 calls)
     applicable: "§1950.5(c)(1) (to 2024-06-30)"
     by "§1950.5(c)(1) (to 2024-06-30)": "a landlord may not demand or receive security, however denominated, in an amount or value in excess of an amount equal to two months’ rent, in the case of unfurnished residential property"
@@ -132,7 +150,7 @@ contracts.ca_lease.lease.security_due(l=Lease(tenant="Maya Chen", unit=Property(
 "5600"
 ```
 
-Even then the two fees put the total $650 over the cap (`security_overpaid` at 2024-06-20 gives `"650"`).
+Even then the two fees put the total $650 over the cap.
 
 **One statute, two clauses.** Lease §4(b) calls both fees non-refundable, in two clause functions. §1950.5(n) voids both with one `@amends` that names two targets:
 
@@ -144,59 +162,81 @@ def nothing_nonrefundable(l: Lease) -> Money:
 ```
 
 ```
-$ stone run contracts/ca_lease/lease.stone nonrefundable --input contracts/ca_lease/lease.signing.json --trace
+$ stone run contracts/ca_lease/lease.stone cleaning_fee_kept --input contracts/ca_lease/lease.signing.json --trace
 contracts.ca_lease.lease.cleaning_fee_kept(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …)) = 0
   applicable: "Lease §4(b)", "Civ. Code §1950.5(n)"
   by "Civ. Code §1950.5(n)": "A lease or rental agreement shall not contain a provision characterizing any security as “nonrefundable.”"
-  us.ca.civ.s1950_5.nonrefundable_allowed() = False (2 calls)
+  us.ca.civ.s1950_5.nonrefundable_allowed() = False
     applicable: "§1950.5(n)"
     by "§1950.5(n)": "A lease or rental agreement shall not contain a provision characterizing any security as “nonrefundable.”"
-contracts.ca_lease.lease.pet_fee_kept(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …)) = 0
-  applicable: "Lease §4(b)", "Civ. Code §1950.5(n)"
-  by "Civ. Code §1950.5(n)": "A lease or rental agreement shall not contain a provision characterizing any security as “nonrefundable.”"
 "0"
 ```
 
-The same lease with other facts:
+The same lease with other facts, each a case in `tests.stone`:
 
-| Case | At | `security_due` | Why |
+| Facts | At | `security_due` | Why |
 | --- | --- | --- | --- |
-| `lease.small-landlord` (landlord Daniel Ortiz, one condo) | 2024-08-15 | `"5600"` | (c)(5)(A): two months for a small landlord |
-| `lease.service-member` (small landlord, tenant is a service member) | 2024-08-15 | `"2800"` | (c)(5)(B) beats (c)(5)(A) |
-| `lease.waterbed` (corporate landlord, waterbed) | 2024-08-15 | `"4200"` | §1940.5(g): + half a month, "notwithstanding Section 1950.5" |
-| `lease.prepaid` (small landlord, six months' rent paid in advance) | 2024-08-15 | error **conflict** | see "Checking" below |
+| landlord Daniel Ortiz, one condo | 2024-08-15 | `$5,600` | (c)(5)(A): two months for a small landlord |
+| small landlord, tenant is a service member | 2024-08-15 | `$2,800` | (c)(5)(B) beats (c)(5)(A) |
+| corporate landlord, waterbed | 2024-08-15 | `$4,200` | §1940.5(g): + half a month, "notwithstanding Section 1950.5" |
+| small landlord, six months' rent paid in advance (`lease.prepaid.json`) | 2024-08-15 | error **conflict** | see "Checking" below |
 
 ```
 $ stone run contracts/ca_lease/lease.stone security_due --input contracts/ca_lease/lease.prepaid.json --at 2024-08-15
-[conflict] Error: rules of `deposit_cap` give different values: "§1950.5(c)(5)(A)" gives 5600, "§1950.5(c)(2)" gives 19600
-     ╭─[ us/ca/civ/s1950_5.stone:115:5 ]
+[conflict] Error: rules of `deposit_cap` give different values: "§1950.5(c)(5)(A)" gives $5,600, "§1950.5(c)(2)" gives $19,600
+     ╭─[ us/ca/civ/s1950_5.stone:117:5 ]
      │
- 115 │     rule "§1950.5(c)(1)":
-     │
- 118 │     rule "§1950.5(c)(5)(A)" if small_landlord(l), beats "§1950.5(c)(1)":
-     │     ──────────────────────────────────┬─────────────────────────────────
-     │                                       ╰─────────────────────────────────── "§1950.5(c)(5)(A)" gives 5600
-     │
- 124 │     rule "§1950.5(c)(2)" if advance_payment(s), beats "§1950.5(c)(1)":
-     │     ─────────────────────────────────┬────────────────────────────────
-     │                                      ╰────────────────────────────────── "§1950.5(c)(2)" gives 19600
+ 117 │     rule "§1950.5(c)(1)":
+     │ 
+ 120 │     rule "§1950.5(c)(5)(A)" if small_landlord(l), beats "§1950.5(c)(1)":
+     │     ──────────────────────────────────┬─────────────────────────────────  
+     │                                       ╰─────────────────────────────────── "§1950.5(c)(5)(A)" gives $5,600
+     │ 
+ 126 │     rule "§1950.5(c)(2)" if advance_payment(s), beats "§1950.5(c)(1)":
+     │     ─────────────────────────────────┬────────────────────────────────  
+     │                                      ╰────────────────────────────────── "§1950.5(c)(2)" gives $19,600
+     │ 
+     │ Note 1: quotes:
+     │           "§1950.5(c)(5)(A)": "Notwithstanding paragraph (1), a landlord shall not demand or receive security, however denominated,…"
+     │           "§1950.5(c)(2)": "This subdivision does not prohibit an advance payment of not less than six months’ rent if the term…"
+     │ 
+     │ Note 2: arguments: s = Security(monthly_rent=$2,800, total=$22,400, advance_rent=$16,800, term_months=1…, l = Landlord(name="Daniel Ortiz", kind=OwnerKind.NATURAL_PERSON, rental_properties=1…
+     │ 
+     │ Note 3: a known flaw of `deposit_cap`, expected by the law: (c)(5)(A) small landlord cap and (c)(2) advance payment both beat (c)(1) but neither beats the other: the text does not rank them.
+     │ 
+     │ Note 4: to decide these cases, add a reading to your program: `@amends(deposit_cap)` with a rule that beats the conflicting ones
 ─────╯
+```
+
+A test names the provision that decided a case with `cites()`:
+
+```python
+test "Civ. Code §1950.5(c)(5): two months for a small landlord, but not from a service member" at date(2024, 8, 15):
+    small = replace(MAYA_LEASE, unit=replace(MAYA_LEASE.unit, owner=SMALL_LANDLORD))
+    assert security_due(small) == $5_600
+    assert "§1950.5(c)(5)(A)" in cites(security_due(small))
 ```
 
 ## Step 2: the late fee
 
-A late fee in a residential lease is liquidated damages (§1951.5, §1671(c)(2)). Under §1671(d) it is void unless the landlord shows that the damage of a late payment was "impracticable or extremely difficult to fix" and the fee was a reasonable estimate of it. In *Orozco v. Casimiro* (2004) a $50 fee on a $550 rent was void because the landlord "neither pleaded nor proved" it. Both points are findings of the court, so they are facts (`Estimate`), not a guess from the size of the fee:
+A late fee in a residential lease is liquidated damages (§1951.5, §1671(c)(2)). Under §1671(d) it is void unless the landlord shows that the damage of a late payment was "impracticable or extremely difficult to fix" and the fee was a reasonable estimate of it. In *Orozco v. Casimiro* (2004) a $50 fee on a $550 rent was void because the landlord "neither pleaded nor proved" it. Both points are findings of the court in the dispute over a late payment, so they are facts of that dispute (`LatePayment.fee_estimate`), not terms of the lease and not a guess from the size of the fee:
 
 ```python
+class LatePayment:
+    due: Date
+    paid: Date
+    fee_estimate: Estimate          # §1671(d): the court's finding on the late charge of §5
+    assume due < paid
+
 @amends(late_fee)
-def late_fee_void(l: Lease, days_late: Int) -> Money:
-    rule "Civ. Code §1671(d), §1951.5" if not enforceable(DWELLING_LEASE, l.late_fee_estimate), beats "Lease §5":
+def late_fee_void(l: Lease, p: LatePayment) -> Money:
+    rule "Civ. Code §1671(d), §1951.5" if not enforceable(DWELLING_LEASE, p.fee_estimate), beats "Lease §5":
         return $0
 ```
 
 ```
 $ stone run contracts/ca_lease/lease.stone late_fee --input contracts/ca_lease/lease.late-void.json --trace
-contracts.ca_lease.lease.late_fee(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), days_late=8) = 0
+contracts.ca_lease.lease.late_fee(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), p=LatePayment(due=2024-10-01, paid=2024-10-09, fee_estimate=Estimate(impracticable=False, reasonab…)) = 0
   applicable: "Lease §5", "Civ. Code §1671(d), §1951.5"
   by "Civ. Code §1671(d), §1951.5": "Section 1671, relating to liquidated damages, applies to a lease of real property."
   us.ca.civ.s1671.enforceable(kind=ContractKind.DWELLING_LEASE, e=Estimate(impracticable=False, reasonable_endeavor=False, unreasonable_when_made=False)) = False
@@ -205,12 +245,12 @@ contracts.ca_lease.lease.late_fee(l=Lease(tenant="Maya Chen", unit=Property(regi
 "0"
 ```
 
-| Case | Facts | `late_fee` |
-| --- | --- | --- |
-| `lease.late-void` | 8 days late, nothing proven | `"0"` |
-| `lease.late-proven` | 8 days late, both points proven | `"200"`: 100 + 20 x (8 - 3) |
-| `lease.late-capped` | 20 days late, proven | `"300"`: 100 + 20 x 17 = 440, cap 300 |
-| `lease.late-grace` | 3 days late, proven | `"0"`: grace period |
+| Facts | `late_fee` |
+| --- | --- |
+| 8 days late, nothing proven (`lease.late-void.json`) | `$0` |
+| 8 days late, both points proven | `$200`: 100 + 20 x (8 - 3) |
+| 20 days late, proven | `$300`: 100 + 20 x 17 = 440, cap 300 |
+| 3 days late, proven | `$0`: grace period |
 
 ## Step 3: the rent increase
 
@@ -239,49 +279,48 @@ cap        min(5% x 2,800 + 3.0% x 2,800, 10% x 2,800) = min(224, 280) = 224
 max rent   2,800 + 224 = 3,024          the lease's 10% would give 3,080
 ```
 
-The rent cap amendment is itself dated: it joins Lease §6 only while §1947.12 is in force.
+The rent cap amendment is itself dated: it joins Lease §6 only while §1947.12 is in force. `limit` takes the lower of the statute's cap (`None`: no cap) and `prior`, the rent Lease §6 allows on its own:
 
 ```python
 @in_force(since=AB1482_FROM, until=SUNSET)
 @amends(max_new_rent)
 def rent_cap(l: Lease, inc: Increase, cpi: CpiTable) -> Money:
-    rule "Civ. Code §1947.12(a), (l)" if max_rent(l.unit, inc, cpi) is not None, beats "Lease §6":
-        return limit(max_rent(l.unit, inc, cpi), lease_max_rent(l, inc))
+    rule "Civ. Code §1947.12(a), (l)", beats "Lease §6":
+        return limit(max_rent(l.unit, inc, cpi), prior)
 ```
+
+An amendment takes the same parameters as its clause, so `max_new_rent` takes `cpi` although Lease §6 does not read it.
 
 ```
 $ stone run contracts/ca_lease/lease.stone max_new_rent --input contracts/ca_lease/lease.increase-2025.json --at 2025-09-01 --trace
 contracts.ca_lease.lease.max_new_rent(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…), cpi=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…)) = 3024
   applicable: "Lease §6", "Civ. Code §1947.12(a), (l)"
   by "Civ. Code §1947.12(a), (l)": "Any waiver of the rights under this section shall be void as contrary to public policy."
-  us.ca.civ.s1947_12.max_rent(p=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific Crest Apartments, Inc.", kind=O…), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…), cpi=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…)) [in force 2019-03-15..2030-01-01] = 3024 (2 calls)
+  us.ca.civ.s1947_12.max_rent(p=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific Crest Apartments, Inc.", kind=O…), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…), cpi=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…)) [in force 2019-03-15..2030-01-01] = 3024
     applicable: "§1947.12(a)(1)"
     by "§1947.12(a)(1)": "an owner of residential real property shall not, over the course of any 12-month period, increase the gross rental rate for a dwelling or a unit more than 5 percent plus the percentage change in the cost of living, or 10 percent, whichever is lower"
-    us.ca.civ.s1947_12.lowest_rent(inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…)) = 2800 (2 calls)
+    us.ca.civ.s1947_12.lowest_rent(inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…)) = 2800
       applicable: "§1947.12(a)(1)"
       by "§1947.12(a)(1)": "of the lowest gross rental rate charged for that dwelling or unit at any time during the 12 months prior to the effective date of the increase. In determining the lowest gross rental amount pursuant to this section, any rent discounts, incentives, concessions, or credits offered by the owner [...] shall be excluded."
-    us.ca.civ.s1947_12.cost_of_living_change(t=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…), r=Region.LOS_ANGELES) [in force 2020-08-31..2030-01-01] = 0.03 (2 calls)
+    us.ca.civ.s1947_12.cost_of_living_change(t=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…), r=Region.LOS_ANGELES) [in force 2020-08-31..2030-01-01] = 0.03
       applicable: "§1947.12(g)(3)(B)(ii), (iii)"
       by "§1947.12(g)(3)(B)(ii), (iii)": "For rent increases that take effect on or after August 1 of any calendar year [...] the percentage change in the amount published for April of that calendar year and April of the immediately preceding calendar year."
-      us.ca.civ.s1947_12.april_or_march(p=Published(april=342.565, march=340.648)) = 342.565 (2 calls)
+      us.ca.civ.s1947_12.april_or_march(p=Published(april=342.565, march=340.648)) = 342.565
         applicable: "§1947.12(g)(3)(B)(i)(I), (ii)(I)"
         by "§1947.12(g)(3)(B)(i)(I), (ii)(I)": "The percentage change shall be the percentage change in the amount published for April"
-      us.ca.civ.s1947_12.april_or_march(p=Published(april=332.572, march=330.671)) = 332.572 (2 calls)
+      us.ca.civ.s1947_12.april_or_march(p=Published(april=332.572, march=330.671)) = 332.572
         applicable: "§1947.12(g)(3)(B)(i)(I), (ii)(I)"
         by "§1947.12(g)(3)(B)(i)(I), (ii)(I)": "The percentage change shall be the percentage change in the amount published for April"
-    us.ca.civ.s1947_12.increase_cap(lowest=2800, change=0.03) = 224 (2 calls)
+    us.ca.civ.s1947_12.increase_cap(lowest=2800, change=0.03) = 224
       applicable: "§1947.12(a)(1)"
       by "§1947.12(a)(1)": "more than 5 percent plus the percentage change in the cost of living, or 10 percent, whichever is lower"
-  contracts.ca_lease.lease.lease_max_rent(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), inc=Increase(current_rent=2800, new_rent=3080, history=[RentPeriod(start=2024-09-01, end=2024-10-01,…)) = 3080
-    applicable: "Lease §6"
-    by "Lease §6": "After the first twelve months, Landlord may increase the rent once in any twelve months, by up to 10% of the rent then in effect, on written notice."
 "3024"
 
 $ stone run contracts/ca_lease/california.stone rent_overcharge --input contracts/ca_lease/lease.increase-2025.json --at 2025-09-01
 "56"
 ```
 
-The amendment calls `max_rent` twice (condition and body; an amendment holds only rules), so the trace counts "(2 calls)". The landlord overcharges $56 a month; §1947.12(k)(1)(B), added by SB 567 from 1 April 2024, gives Maya that amount as damages.
+`max_rent` runs once: the amendment reads the clause through `prior` instead of calling it again. The landlord overcharges $56 a month; §1947.12(k)(1)(B), added by SB 567 from 1 April 2024, gives Maya that amount as damages.
 
 **The cap is charged in cents.** The statute does not say how to round, but rent is paid in cents, so `max_rent` floors the cap to a cent (`floor(x, 2)`): the 2026 increase gives `"3287.08"`, not 3,287.088.
 
@@ -315,20 +354,17 @@ us.ca.civ.s1947_12.cost_of_living_change(t=CpiTable(los_angeles={2018: Published
 $ stone run contracts/ca_lease/lease.stone max_new_rent --input contracts/ca_lease/lease.increase-2030.json --at 2030-03-01 --trace
 contracts.ca_lease.lease.max_new_rent(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), inc=Increase(current_rent=3300, new_rent=3630, history=[RentPeriod(start=2029-03-01, end=2030-03-01,…), cpi=CpiTable(los_angeles={2018: Published(april=265.095, march=264.158), 2019: Published(april=273.9…)) = 3630
   applicable: "Lease §6"
-  by "Lease §6"
-  contracts.ca_lease.lease.lease_max_rent(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), inc=Increase(current_rent=3300, new_rent=3630, history=[RentPeriod(start=2029-03-01, end=2030-03-01,…)) = 3630
-    applicable: "Lease §6"
-    by "Lease §6": "After the first twelve months, Landlord may increase the rent once in any twelve months, by up to 10% of the rent then in effect, on written notice."
+  by "Lease §6": "After the first twelve months, Landlord may increase the rent once in any twelve months, by up to 10% of the rent then in effect, on written notice."
 "3630"
 
 $ stone run contracts/ca_lease/california.stone rent_overcharge --input contracts/ca_lease/lease.increase-2030.json --at 2030-03-01
 [repealed] Error: `rent_overcharge` is not in force on 2030-03-01
-    ╭─[ contracts/ca_lease/california.stone:78:1 ]
+    ╭─[ contracts/ca_lease/california.stone:93:1 ]
     │
- 78 │ @in_force(since=SB567_OPERATIVE, until=SUNSET)
-    │
+ 93 │ @in_force(since=SB567_OPERATIVE, until=SUNSET)
+    │ 
     │ Note 1: in force 2024-04-01..2030-01-01
-    │
+    │ 
     │ Note 2: set the date of application with `--at YYYY-MM-DD`
 ────╯
 ```
@@ -341,22 +377,27 @@ $ stone run contracts/ca_lease/lease.stone max_new_rent --input contracts/ca_lea
     ╭─[ us/ca/civ/s1947_12.stone:43:5 ]
     │
  43 │     assume april is None or april > 0
-    │     ────────────────┬────────────────
+    │     ────────────────┬────────────────  
     │                     ╰────────────────── invariant of `Published`
+    │ 
+    │ Note: record: Published(april=0, march=330.671)
+    │         failed:
+    │           april == None -> 0 == None is False
+    │           april > 0 -> 0 > 0 is False
 ────╯
 ```
 
 Other increases:
 
-| Case | At | `max_new_rent` | Why |
+| Facts | At | `max_new_rent` | Why |
 | --- | --- | --- | --- |
-| `lease.increase-2025` | 2025-07-01 | `"2800"` | statute: 3.9% + 5%, cap 3,049.20; but Lease §6 allows no increase in the first 12 months (`months_between(start, today()) < 12`), and the lower limit wins |
-| `lease.increase-2026` | 2026-09-01 | `"3287.08"` | 3.7% + 5% = 8.7% of 3,024, floored to a cent; overcharge on 3,326.40: `"39.32"` |
-| `lease.increase-san-diego` | 2025-09-01 | `"3046.4"` | March 2025 / March 2024 = 3.8%, (g)(3)(B)(ii)(II) |
-| `lease.increase-new-building` | 2025-09-01 | `"3080"` | (d)(4): less than 15 years old, no cap, the lease's 10% applies |
-| `lease.increase-third` | 2025-09-01 | `"2800"` | (a)(2): at most two increments in 12 months; overcharge on 2,900: `"100"` |
-| `lease.increase-fresno` | 2025-09-01 | error **missing-key** `2025` | the facts lack the DIR California CPI of (g)(1)(B) |
-| `lease.increase-no-index` | 2025-09-01 | error **gap** | neither April nor March 2024 published; see "Checking" below |
+| the 2025 increase, served early | 2025-07-01 | `$2,800` | statute: 3.9% + 5%, cap 3,049.20; but Lease §6 allows no increase in the first 12 months (`months_between(start, today()) < 12`), and the lower limit wins |
+| the 2026 increase, to 3,326.40 | 2026-09-01 | `$3,287.08` | 3.7% + 5% = 8.7% of 3,024, floored to a cent; overcharge `$39.32` |
+| a unit in San Diego | 2025-09-01 | `$3,046.40` | March 2025 / March 2024 = 3.8%, (g)(3)(B)(ii)(II) |
+| a building certified in 2016 | 2025-09-01 | `$3,080` | (d)(4): less than 15 years old, no cap, the lease's 10% applies |
+| a third increase in 12 months, to 2,900 | 2025-09-01 | `$2,800` | (a)(2): at most two increments in 12 months; overcharge `$100` |
+| a unit in Fresno | 2025-09-01 | error **missing-key** `2025` | the facts lack the DIR California CPI of (g)(1)(B) |
+| no April or March 2024 index | 2025-09-01 | error **gap** | see "Checking" below |
 
 ## Step 4: the notice to leave
 
@@ -377,7 +418,18 @@ def cause_kind(c: Cause) -> CauseKind:
         return NOT_JUST_CAUSE
 ```
 
-Lease §8 ("for any reason") is beaten while §1946.2 is in force:
+Lease §8 lets the landlord end the tenancy after the term, with 60 days' notice, "for any reason". The notice is served on the date of application:
+
+```python
+def notice_valid(l: Lease, t: Termination) -> Bool:
+    rule "Lease §8" if t.tenancy_ends >= add_months(l.start, l.term_months) and t.tenancy_ends >= today() + LANDLORD_NOTICE_DAYS:
+        "After the term, this Lease continues from month to month. Either party may end it by written notice: Tenant with 30 days' notice, Landlord with 60 days' notice, for any reason."
+        return True
+    rule "Lease §8" else:
+        return False
+```
+
+§1946.2 beats the clause while it is in force:
 
 ```
 $ stone run contracts/ca_lease/lease.stone notice_valid --input contracts/ca_lease/lease.notice-no-cause.json --at 2026-01-15 --trace
@@ -396,7 +448,7 @@ contracts.ca_lease.lease.notice_valid(l=Lease(tenant="Maya Chen", unit=Property(
 false
 ```
 
-The same notice served on 2030-02-01, after the repeal, is valid (`true`): the dated amendment no longer applies and Lease §8 wins alone.
+The same kind of notice served on 2030-02-01, after the repeal, for 2 April 2030, is valid (`true`): the dated amendment no longer applies and Lease §8 decides alone (`cites()` gives only `"Lease §8"`).
 
 An **owner move-in** needs a natural person as owner from 1 April 2024 (SB 567). That rule has a date in its condition, `today() >= SB567_OPERATIVE`, instead of a second version of the function:
 
@@ -417,7 +469,7 @@ contracts.ca_lease.lease.notice_valid(l=Lease(tenant="Maya Chen", unit=Property(
 false
 ```
 
-The remodel notice is valid (`lease.notice-remodel` gives `true`), and the landlord now owes one month's rent within 15 days. `relocation` returns an `Optional[Norm]`:
+A notice for a substantial remodel is valid (`true`), and the landlord now owes one month's rent within 15 days. `relocation` returns an `Optional[Norm]`:
 
 ```
 $ stone run us/ca/civ/s1946_2.stone relocation --input us/ca/civ/s1946_2.remodel.json --at 2026-01-15
@@ -441,15 +493,29 @@ $ stone run us/ca/civ/s1946_2.stone relocation --input us/ca/civ/s1946_2.remodel
 
 The waiver must come "prior to the rent becoming due": the tenancy ends on 2026-03-16 and rent is due on the first, so the last rent falls due on `end_of_month(add_months(ends, -1)) + 1` = 2026-03-01.
 
-| Case | At | Result |
+| Facts | At | Result |
 | --- | --- | --- |
 | `s1946_2.new-building` | 2026-01-15 | `relocation` `null`, `just_cause_required` `false`: (e)(7), less than 15 years old |
 | `s1946_2.remodel` | 2030-02-01 | `just_cause_required`: error **repealed** |
-| `lease.notice-first-year` | 2025-06-01 | `notice_valid` `true`: 9 months of occupancy |
+| no cause, served after 11 months, tenancy ends 2025-10-14 | 2025-08-15 | `notice_valid` `true`: no just cause needed before 12 months |
+| no cause, tenancy ends 2025-07-31, inside the term | 2025-06-01 | `notice_valid` `false`: Lease §8 ends only the month-to-month tenancy |
+| remodel, tenancy ends 2026-02-14, 30 days later | 2026-01-15 | `notice_valid` `false`: Lease §8 asks the landlord for 60 days |
 
 ## Step 5: moving out
 
-`move_out.stone` settles the deposit with the amended clauses. Each deduction goes through `allowed_deduction` (§1950.5(e)); late fees through the amended `late_fee`; the deadline through the amended `return_deadline`. The date of application is any day after Maya left (`assume m.vacated <= today()`); asking on 2026-03-15 is an `assume` error.
+The move-out is a dispute with its own facts, `MoveOut`, passed to the clauses next to the lease. The date of application is any day after Maya left: the invariant `assume vacated <= today()` makes a move-out dated 2026-03-15 an `invariant` error.
+
+```python
+class MoveOut:
+    vacated: Date
+    security_paid: Money            # what the tenant really paid at signing, lawful or not
+    deductions: list[Deduction]     # what the landlord's statement claims
+    late_payments: list[LatePayment]
+    bad_faith: Bool                 # the court finds the landlord failed §1950.5(h) in bad faith
+    assume vacated <= today(), "the tenant has vacated"
+```
+
+Lease §9(a) gives the refund and the deadline. Each deduction goes through the amended `deduction` (§1950.5(e)), each late payment through the amended `late_fee`, the deadline through the amended `return_deadline`:
 
 | Item | Claimed | Kept | Rule |
 | --- | --- | --- | --- |
@@ -460,100 +526,131 @@ The waiver must come "prior to the rent becoming due": the tenancy ends on 2026-
 | late fee, October 2024 | 200 | 0 | §1671(d) |
 
 ```
-$ stone run contracts/ca_lease/move_out.stone settle --input contracts/ca_lease/lease.move-out.json --at 2026-04-01 --trace
-contracts.ca_lease.move_out.kept(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), m=MoveOut(vacated=2026-03-31, security_paid=6250, deductions=[Deduction(kind=DeductionKind.PROFESS…)) = 230
+$ stone run contracts/ca_lease/lease.stone refund --input contracts/ca_lease/lease.move-out.json --at 2026-04-01 --trace
+contracts.ca_lease.lease.refund(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), m=MoveOut(vacated=2026-03-31, security_paid=6250, deductions=[Deduction(kind=DeductionKind.PROFESS…)) = 6020
   applicable: "Lease §9(a)"
-  by "Lease §9(a)": "Within 30 days after Tenant vacates, Landlord shall return the security deposit, less the deductions allowed by this Lease"
-  contracts.ca_lease.lease.deduction(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), d=Deduction(kind=DeductionKind.PROFESSIONAL_CLEANING, what="professional carpet cleaning", amount=…)) = 0 (2 calls)
+  by "Lease §9(a)": "Within 30 days after Tenant vacates, Landlord shall return the security deposit, less the deductions allowed by this Lease, with a list of the deductions."
+  contracts.ca_lease.lease.deduction(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), d=Deduction(kind=DeductionKind.PROFESSIONAL_CLEANING, what="professional carpet cleaning", amount=…)) = 0
     applicable: "Lease §9(c)", "Lease §9(b)", "Civ. Code §1950.5(e)"
     by "Civ. Code §1950.5(e)": "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
-    us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.PROFESSIONAL_CLEANING, what="professional carpet cleaning", amount=…), lease_allows_property=False) = 0 (5 calls)
+    us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.PROFESSIONAL_CLEANING, what="professional carpet cleaning", amount=…), lease_allows_property=False) = 0 (2 calls)
       applicable: "§1950.5(e)(1)", "§1950.5(e)(2)(C)"
       by "§1950.5(e)(2)(C)": "The landlord shall not require a tenant to pay for, or assert a claim against the tenant or the security for, professional carpet cleaning or other professional cleaning services, unless reasonably necessary to return the premises to the condition it was in at the inception of tenancy"
-  ... (three more deductions)
-  contracts.ca_lease.lease.late_fee(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), days_late=8) = 0 (2 calls)
+  contracts.ca_lease.lease.deduction(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), d=Deduction(kind=DeductionKind.DAMAGE, what="patch and paint a hole in the bedroom wall", amount=1…)) = 150
+    applicable: "Lease §9(c)", "Civ. Code §1950.5(e)"
+    by "Civ. Code §1950.5(e)": "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+    us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.DAMAGE, what="patch and paint a hole in the bedroom wall", amount=1…), lease_allows_property=False) = 150 (2 calls)
+      applicable: "§1950.5(e)(1)"
+      by "§1950.5(e)(1)": "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+  contracts.ca_lease.lease.deduction(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), d=Deduction(kind=DeductionKind.WEAR_AND_TEAR, what="repaint the whole unit after 19 months", amoun…)) = 0
+    applicable: "Lease §9(c)", "Civ. Code §1950.5(e)"
+    by "Civ. Code §1950.5(e)": "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+    us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.WEAR_AND_TEAR, what="repaint the whole unit after 19 months", amoun…), lease_allows_property=False) = 0 (2 calls)
+      applicable: "§1950.5(e)(1)", "§1950.5(e)(2)(A)"
+      by "§1950.5(e)(2)(A)": "The landlord shall not assert a claim against the tenant or the security for damages to the premises or any defective conditions that preexisted the tenancy, for ordinary wear and tear or the effects thereof"
+  contracts.ca_lease.lease.deduction(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), d=Deduction(kind=DeductionKind.CLEANING, what="clean the oven and the refrigerator", amount=80, re…)) = 80
+    applicable: "Lease §9(c)"
+    by "Lease §9(c)": "Tenant shall pay the cost of returning the Premises to their condition at the start of the tenancy."
+    us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.CLEANING, what="clean the oven and the refrigerator", amount=80, re…), lease_allows_property=False) = 80
+      applicable: "§1950.5(e)(1)"
+      by "§1950.5(e)(1)": "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+  contracts.ca_lease.lease.late_fee(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), p=LatePayment(due=2024-10-01, paid=2024-10-09, fee_estimate=Estimate(impracticable=False, reasonab…)) = 0
     applicable: "Lease §5", "Civ. Code §1671(d), §1951.5"
     by "Civ. Code §1671(d), §1951.5": "Section 1671, relating to liquidated damages, applies to a lease of real property."
-  ... (trace trimmed)
+    us.ca.civ.s1671.enforceable(kind=ContractKind.DWELLING_LEASE, e=Estimate(impracticable=False, reasonable_endeavor=False, unreasonable_when_made=False)) = False
+      applicable: "§1671(b)", "§1671(c), (d); Orozco v. Casimiro"
+      by "§1671(c), (d); Orozco v. Casimiro": "a provision in a contract liquidating damages for the breach of the contract is void except that the parties to such a contract may agree therein upon an amount which shall be presumed to be the amount of damage sustained by a breach thereof, when, from the nature of the case, it would be impracticable or extremely difficult to fix the actual damage"
+"6020"
+
+$ stone run contracts/ca_lease/lease.stone return_deadline --input contracts/ca_lease/lease.move-out.json --at 2026-04-01
+"2026-04-21"
+```
+
+The refund is 6,250 - 230 = **$6,020**, due by **21 April 2026** (21 days, not the lease's 30). If the court finds bad faith, (h)(7) beats Lease §9(a) and the landlord keeps nothing:
+
+```python
+@amends(refund)
+def bad_faith_forfeits(l: Lease, m: MoveOut) -> Money:
+    rule "Civ. Code §1950.5(h)(7)" if m.bad_faith, beats "Lease §9(a)":
+        "The landlord shall not be entitled to claim any amount of the security if the landlord, in bad faith, fails to comply with this subdivision."
+        return m.security_paid
+```
+
+**Duties.** §1950.5 gives the landlord duties once the tenant has vacated. Each is a function in `california.stone` that returns a `Norm`, one rule per subdivision:
+
+| Function | Returns | Provision |
+| --- | --- | --- |
+| `security_return_duty` | `must` furnish the statement and return the rest, by the deadline, else up to twice the security | (h)(1), (m) |
+| `documents_duty` | `must` attach receipts and invoices, with photographs from 1 April 2025; `None` for $125 or less | (h)(2), (h)(2)(D), (h)(4)(A) |
+| `wear_and_tear_ban` | `must_not` charge ordinary wear and tear | (e)(2)(A), (m) |
+| `small_claims_action` | `may` sue in small claims court | (o) |
+
+```
+$ stone run contracts/ca_lease/california.stone security_return_duty --input contracts/ca_lease/lease.move-out.json --at 2026-04-01
 {
-  "all_claims_reasonable": false,
-  "charges_wear_and_tear": true,
-  "deadline": "2026-04-21",
-  "documents_required": true,
-  "kept_for_items": "230",
-  "kept_for_late_fees": "0",
-  "max_statutory_damages": "12500",
-  "refund": "6020",
-  "tenant_still_owes": "0"
+  "action": "furnish an itemized statement and return the remaining security",
+  "by": "2026-04-21",
+  "else": "12500",
+  "kind": "must",
+  "who": "Pacific Crest Apartments, Inc."
+}
+
+$ stone run contracts/ca_lease/california.stone documents_duty --input contracts/ca_lease/lease.move-out.json --at 2026-04-01 --trace
+us.ca.civ.s1950_5.documents_required(ds=[Deduction(kind=DeductionKind.PROFESSIONAL_CLEANING, what="professional carpet cleaning", amount…], lease_allows_property=False) = True
+  applicable: "§1950.5(h)(2)"
+  by "§1950.5(h)(2)": "The landlord shall also include, along with and at the same time the itemized statement is sent, copies of documents showing charges incurred and deducted by the landlord to repair or clean the premises"
+  us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.PROFESSIONAL_CLEANING, what="professional carpet cleaning", amount=…), lease_allows_property=False) = 0
+    applicable: "§1950.5(e)(1)", "§1950.5(e)(2)(C)"
+    by "§1950.5(e)(2)(C)": "The landlord shall not require a tenant to pay for, or assert a claim against the tenant or the security for, professional carpet cleaning or other professional cleaning services, unless reasonably necessary to return the premises to the condition it was in at the inception of tenancy"
+  us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.DAMAGE, what="patch and paint a hole in the bedroom wall", amount=1…), lease_allows_property=False) = 150
+    applicable: "§1950.5(e)(1)"
+    by "§1950.5(e)(1)": "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+  us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.WEAR_AND_TEAR, what="repaint the whole unit after 19 months", amoun…), lease_allows_property=False) = 0
+    applicable: "§1950.5(e)(1)", "§1950.5(e)(2)(A)"
+    by "§1950.5(e)(2)(A)": "The landlord shall not assert a claim against the tenant or the security for damages to the premises or any defective conditions that preexisted the tenancy, for ordinary wear and tear or the effects thereof"
+  us.ca.civ.s1950_5.allowed_deduction(d=Deduction(kind=DeductionKind.CLEANING, what="clean the oven and the refrigerator", amount=80, re…), lease_allows_property=False) = 80
+    applicable: "§1950.5(e)(1)"
+    by "§1950.5(e)(1)": "the landlord may claim of the security only those amounts as are reasonably necessary for the purposes specified in subdivision (b)"
+contracts.ca_lease.california.documents_duty(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), m=MoveOut(vacated=2026-03-31, security_paid=6250, deductions=[Deduction(kind=DeductionKind.PROFESS…)) = must("Pacific Crest Apartments, Inc.", "attach receipts, invoices and photographs of each repair and cleaning", by=2026-04-21)
+  applicable: "Civ. Code §1950.5(h)(2)", "Civ. Code §1950.5(h)(2)(D)"
+  by "Civ. Code §1950.5(h)(2)(D)": "If a deduction is made for repairs or cleanings allowed by this section, the landlord shall provide photographs taken pursuant to subdivision (g)"
+  us.ca.civ.s1950_5.photos_at_move_out(returned=2026-03-31) = True
+    applicable: "§1950.5(g)(2)"
+    by "§1950.5(g)(2)": "Beginning April 1, 2025, the landlord shall take photographs of the unit within a reasonable time after the possession of the unit is returned to the landlord, but prior to any repairs or cleanings"
+  contracts.ca_lease.lease.return_deadline(l=Lease(tenant="Maya Chen", unit=Property(region=Region.LOS_ANGELES, owner=Landlord(name="Pacific …), m=MoveOut(vacated=2026-03-31, security_paid=6250, deductions=[Deduction(kind=DeductionKind.PROFESS…)) = 2026-04-21
+    applicable: "Lease §9(a)", "Civ. Code §1950.5(h)(1)"
+    by "Civ. Code §1950.5(h)(1)": "No later than 21 calendar days after the tenant has vacated the premises"
+    us.ca.civ.s1950_5.deposit_deadline(vacated=2026-03-31) = 2026-04-21 (2 calls)
+      applicable: "§1950.5(h)(1)"
+      by "§1950.5(h)(1)": "No later than 21 calendar days after the tenant has vacated the premises [...] the landlord shall furnish the tenant [...] a copy of an itemized statement [...] and shall return any remaining portion of the security to the tenant"
+{
+  "action": "attach receipts, invoices and photographs of each repair and cleaning",
+  "by": "2026-04-21",
+  "else": null,
+  "kind": "must",
+  "who": "Pacific Crest Apartments, Inc."
 }
 ```
 
-The refund is 6,250 - 230 = **$6,020**, due by **21 April 2026** (21 days, not the lease's 30). Repairs and cleaning exceed $125, so receipts are due with the statement (§1950.5(h)(2), (h)(4)(A)). A bad faith retention can cost the landlord up to twice the security (§1950.5(m)): $12,500. `settle_if_bad_faith` runs the same move-out with `replace(m, bad_faith=True)`: refund `"6250"`, nothing may be kept (§1950.5(h)(7)).
+Repairs and cleaning exceed $125, so receipts are due with the statement, and photographs too because the unit was returned after 1 April 2025 (§1950.5(g)(2)). A bad faith retention can cost the landlord up to twice the security (§1950.5(m)): $12,500.
 
-The duties are a list comprehension over candidate duties, each with the condition that makes it apply:
-
-```python
-candidates = [
-    Duty(norm=must(landlord, "furnish an itemized statement and return ...", by=s.deadline, else_=s.max_statutory_damages), applies=True),
-    Duty(norm=must(landlord, "attach receipts, invoices and photographs ...", by=s.deadline), applies=s.documents_required and photos),
-    ...
-]
-return [d.norm for d in candidates if d.applies]
-```
-
-```
-$ stone run contracts/ca_lease/move_out.stone duties --input contracts/ca_lease/lease.move-out.json --at 2026-04-01
-[
-  {
-    "action": "furnish an itemized statement and return the remaining security (§1950.5(h)(1))",
-    "by": "2026-04-21",
-    "else": "12500",
-    "kind": "must",
-    "who": "Pacific Crest Apartments, Inc."
-  },
-  {
-    "action": "attach receipts, invoices and photographs of each repair and cleaning (§1950.5(g)(2), (h)(2))",
-    "by": "2026-04-21",
-    "else": null,
-    "kind": "must",
-    "who": "Pacific Crest Apartments, Inc."
-  },
-  {
-    "action": "charge ordinary wear and tear or conditions that preexisted the tenancy (§1950.5(e)(2)(A))",
-    "by": null,
-    "else": "12500",
-    "kind": "must_not",
-    "who": "Pacific Crest Apartments, Inc."
-  },
-  {
-    "action": "sue in small claims court for the security and up to twice its amount in statutory damages (§1950.5(m), (o))",
-    "by": null,
-    "else": null,
-    "kind": "may",
-    "who": "Maya Chen"
-  }
-]
-```
-
-Photographs are required because the unit was returned after 1 April 2025 (§1950.5(g)(2)). Move-in photographs were not, because the tenancy began before 1 July 2025 (`photos_at_move_in` gives `false`).
-
-| Case | Facts | `settle` refund |
-| --- | --- | --- |
-| `lease.move-out-bad-faith` | the court finds bad faith | `"6250"`: (h)(7) |
-| `lease.move-out-fee-proven` | the late fee was proven reasonable | `"5820"`: 200 kept for the fee |
-| `lease.move-out-small` | only the oven cleaning and the repaint | `"6170"`; `documents_required` is `false` (80 ≤ 125), and `duties` has 3 norms |
+| Facts | `refund` |
+| --- | --- |
+| the court finds bad faith | `$6,250`: (h)(7) |
+| the late fee was proven reasonable | `$5,820`: 200 kept for the fee |
+| only the oven cleaning and the repaint | `$6,170`; `documents_duty` is `None` (80 ≤ 125, (h)(4)(A)) |
 
 ## Checking (the drafter)
 
 ```bash
 stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone us/ca/civ/s1946_2.stone us/ca/civ/s1671.stone \
-  contracts/ca_lease/lease.stone contracts/ca_lease/california.stone contracts/ca_lease/move_out.stone
+  contracts/ca_lease/lease.stone contracts/ca_lease/california.stone contracts/ca_lease/tests.stone
 ```
 
 Without `--at`, every date of application from 1900 to 2199 is checked, and a witness shows the day it needs as `today() = ...`. Every finding below is a real problem of the text, so each has an `@expect(kind, reason)` in the code: `stone check` prints it as one `expected` line with its reason and witness, and exits with 0.
 
 ```
-228 queries: 211 proved, 16 failed, 1 unknown; 17 expected, 0 unexpected
+244 queries: 227 proved, 16 failed, 1 unknown; 17 expected, 0 unexpected
 ```
 
 ### Conflict: two exceptions of §1950.5(c) are not ranked
@@ -583,26 +680,26 @@ expected gap in `april_or_march` (us/ca/civ/s1947_12.stone:117): (g)(3)(B) gives
 
 The current text uses April, else March, and says nothing else. If BLS publishes neither month for an area (bimonthly areas skip months, and BLS can miss a release), no rule says how to compute the cap. (g)(1)(B), the California CPI, covers only an area with no CPI-U at all.
 
-`missing-key` in `cost_of_living_change` (6 places, one per dict read, in both versions): the table has no value for a year it needs, a gap in the facts. A witness: `today() = 2020-02-29` with no 2019 or 2020 values. `lease.increase-fresno` shows it in a run.
+`missing-key` in `cost_of_living_change` (6 places, one per dict read, in both versions): the table has no value for a year it needs, a gap in the facts. A witness: `today() = 2020-02-29` with no 2019 or 2020 values. A unit in Fresno shows it in a run.
 
 ### Void clauses of the lease
 
 ```
-expected void in `cleaning_fee_kept` (contracts/ca_lease/lease.stone:74): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
+expected void in `cleaning_fee_kept` (contracts/ca_lease/lease.stone:114): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
   why: rule "Civ. Code §1950.5(n)" beats it whenever it applies
-expected void in `pet_fee_kept` (contracts/ca_lease/lease.stone:81): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
+expected void in `pet_fee_kept` (contracts/ca_lease/lease.stone:121): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
   why: rule "Civ. Code §1950.5(n)" beats it whenever it applies
-expected void in `return_deadline` (contracts/ca_lease/lease.stone:123): Civ. Code §1950.5(h)(1) sets 21 days to return the deposit and beats the lease's 30 days in every case, so the clause is void.
+expected void in `return_deadline` (contracts/ca_lease/lease.stone:156): Civ. Code §1950.5(h)(1) sets 21 days to return the deposit and beats the lease's 30 days in every case, so the clause is void.
   why: rule "Civ. Code §1950.5(h)(1)" beats it whenever it applies
 ```
 
-The non-refundable fees and the 30-day return are void for every possible tenancy, and the finding names the statute that voids them. Lease §4, §5, §6, §8 and §9(b) are not void: each still applies in some cases (a deposit under the cap, a proven late fee, an exempt building or a day after 2029, the first year, a necessary cleaning).
+The non-refundable fees and the 30-day return are void for every possible tenancy, and the finding names the statute that voids them. Lease §4, §5, §6, §8 and §9(b) are not void: each still applies in some cases (a deposit under the cap, a proven late fee, an exempt building or a day after 2029, the first year or a day after 2029, a necessary cleaning).
 
 ### Failed properties
 
 | Check | Witness | Meaning |
 | --- | --- | --- |
-| `clause_6_within_rent_cap` (california.stone) | `lowest = $0.01, change = 0` | Lease §6 (10%) is lawful only when the CPI rose 5% or more |
+| `clause_6_within_rent_cap` (tests.stone) | `lowest = $0.01, change = 0` | Lease §6 (10%) is lawful only when the CPI rose 5% or more |
 | `every_long_tenancy_needs_cause` (s1946_2.stone) | certificate of occupancy 2008-02-01, notice `today() = 2020-01-01` | 12 months are not enough: a building less than 15 years old is exempt, (e)(7) |
 | `one_month_for_large_landlords` (s1950_5.stone) | a furnished unit, `today() = 1900-01-01` | before AB 12 the cap was higher; `one_month_for_large_landlords_after_ab12` proves it from 2024-07-01 |
 
@@ -614,9 +711,7 @@ The non-refundable fees and the 30-day return are void for every possible tenanc
 | `s1947_12.stone` | `cap_at_most_ten_percent`, `cap_at_least_five_percent_when_prices_rise` |
 | `s1946_2.stone` | `no_cause_notice_needs_exemption` |
 | `s1671.stone` | `dwelling_fee_needs_impracticability`, `commercial_fee_valid_unless_unreasonable` |
-| `lease.stone` | `late_fee_within_cap` |
-| `california.stone` | `law_never_raises_security`, `nothing_kept_as_nonrefundable`, `late_fee_void_without_proof` |
-| `move_out.stone` | `deduction_never_above_claim` |
+| `contracts/ca_lease/tests.stone` | `law_never_raises_security`, `nothing_kept_as_nonrefundable`, `late_fee_within_cap`, `late_fee_void_without_proof`, `deduction_never_above_claim` |
 
 `law_never_raises_security` needs `assume not advance_payment(security(l))`. Without it the check **fails**: v0.2 counts an error a callee can reach (here the conflict above) as a failure of the check. v0.1 reported the same check proved.
 
@@ -642,27 +737,29 @@ One question stays `unknown`, accepted with `@expect("unknown", ...)`: whether t
 | `rule`, `beats`, `else` | every statute; `rule "§1940.5(g)" else`, `rule "§1946.2(d)" else`, `rule "§1946.2(b)" else` |
 | Money, percent, date units, exact arithmetic | `increase_cap` (Money x Percent, Money x Number), `vacated + 21`, `add_months(today(), -12)`, `636/91315` kept exact |
 | records, enums | `Lease`, `Property`, `Security`, `Deduction`, `Termination`; `OwnerKind`, `Region`, `Cause`, `DeductionKind` |
-| `Optional` | `Published.april`, `max_rent -> Optional[Money]` (None: no cap), `relocation -> Optional[Norm]` |
+| `Optional` | `Published.april`, `max_rent -> Optional[Money]` (None: no cap), `relocation`, `documents_duty -> Optional[Norm]` |
 | lists, dicts | `inc.history`, `m.deductions`; `CpiTable.los_angeles: dict[Int, Published]` |
 | `match` | `series` (region) |
 | imports across modules | `us.ca.civ.*` statutes, `contracts.ca_lease.*` lease |
-| `@amends` | 7 amendments in `california.stone` |
-| `assume` preconditions | `deposit_deadline`, `return_deadline`, `settle`, `duties`: the date of application is after the move-out; `final_rent_due`, `relocation` |
-| `test` | 14 proved, 3 failed with witnesses |
-| norms | `must` with `by` and `else_` (deposit return, relocation), `must_not`, `may` |
-| aggregates | `sum` (deductions, late fees), `any` (wear and tear), `all` (claims reasonable), `count` (increments), `min` (lowest rent) |
+| `@amends` | 8 amendments in `california.stone` |
+| `prior` in amendments | `security_cap`, `rent_cap`: the clause's own value |
+| `assume` preconditions | `deposit_deadline`: the date of application is after the move-out; `final_rent_due`, `relocation` |
+| `test` | 32 cases in `tests.stone` (`stone test`); 15 properties proved, 3 failed with witnesses (`stone check`) |
+| `cites()` | cases that name the provision that decided them, e.g. `"§1950.5(c)(5)(A)" in cites(security_due(small))` |
+| norms | `must` with `by` and `else_` (`security_return_duty`, `relocation`), `must_not` (`wear_and_tear_ban`), `may` (`small_claims_action`) |
+| aggregates | `sum` (deductions, late fees), `count` (increments), `min` (lowest rent) |
 | conflict, gap, dead rule, missing key | see "Checking" |
 | `@in_force` versions + `today()` + `--at` | `deposit_cap` (2 versions), `cost_of_living_change` (2 versions), `max_rent`, `overcharge_damages`, `just_cause_required`, `termination_notice_valid`, `relocation` |
 | dated `@amends` | `rent_cap`, `just_cause` in `california.stone` |
 | a rule dated in its condition | `termination_notice_valid`: `today() >= SB567_OPERATIVE` |
-| record invariants | `Security`, `Landlord`, `Deduction`, `Published`, `RentPeriod`, `Increase`, `Termination`, `Lease`, `MoveOut` |
+| record invariants | `Security`, `Landlord`, `Deduction`, `Published`, `RentPeriod`, `Increase`, `Termination`, `Lease`, `LatePayment`; `MoveOut` with `today()`: the date of application is after the move-out |
 | Optional narrowing | `april_or_march`, the AB 1482 `cost_of_living_change`, `limit` |
 | `in`, `not in` | `small_landlord`, `exempt_owner`, `natural_owner`, `allowed_deduction` |
 | rule table (comptime loop) | `cause_kind` over `CAUSES` |
-| list comprehension, `+` on lists | `lowest_rent`, `duties` |
-| `replace` | `settle_if_bad_faith` |
+| list comprehension, `+` on lists | `lowest_rent`; `sum(... for d in m.deductions)` in `refund` |
+| `replace` | the cases of `tests.stone`: `replace(MAYA_LEASE, waterbed=True)` |
 | Money in cents | `floor(..., 2)` in `max_rent`; inputs in whole cents |
-| `months_between`, `end_of_month` | `lease_max_rent`, `twelve_months`, `new_building`, `count` in `max_rent`; `final_rent_due` |
+| `months_between`, `end_of_month` | `max_new_rent`, `twelve_months`, `new_building`, `count` in `max_rent`; `final_rent_due` |
 | multi-target `@amends` | `nothing_nonrefundable` on `cleaning_fee_kept` and `pet_fee_kept` |
 | `repealed` run error | `rent_overcharge` and `just_cause_required` after 2030 |
 
@@ -673,10 +770,12 @@ Not used: `@repeals`. The 2030 sunset is written in §§1946.2(n) and 1947.12(o)
 Each one is also a comment in the code.
 
 - **(c)(2) advance payment**: modeled as allowed on top of the one-month cap. The text only says the subdivision "does not prohibit" it.
-- **Old service member rule**: (c)(2)(A)-(B) of the pre-2024 text is one fact, `service_member_exception`. (c)(4) (higher security for a service member, from 2025) is not modeled.
+- **Old service member rule**: (c)(2)(A)-(B) of the pre-2024 text is one fact, `service_member_exception`. The lease records no credit history or group rental, so `security(l)` sets it to `False`. (c)(4) (higher security for a service member, from 2025) is not modeled.
 - **Improvements**: (b) lists purposes "including, but not limited to"; a deduction for an improvement is read as outside them, after AB 2801 sec. 1.
 - **Bad faith damages**: (m) says "up to twice"; Stone gives the maximum. Bad faith itself is a fact the court finds.
-- **Late fee**: §1671(d) and *Orozco* turn on facts the court finds; no statute sets a percentage.
+- **Late fee**: §1671(d) and *Orozco* turn on facts the court finds; no statute sets a percentage. Unpaid late charges are deducted from the security at move-out, as Lease §9(a) "deductions allowed by this Lease".
+- **Lease §8**: read as ending only the month-to-month tenancy after the term, with 60 days' notice from the landlord (§1946.1 is not modeled). The tenant's 30-day notice is not modeled.
+- **Small claims**: (o) depends on the jurisdictional amount of Code Civ. Proc. §116.220; `small_claims_action` does not model it.
 - **Rent cap**: mobilehomes, subleases (c), the notice of §827 (e), new BLS areas (g)(1)(C), and the 2019 rollback (h)(2)-(3) are not modeled. Flooring the cap to a cent is a reading, not in the text. AB 1482's (g)(2) "from April 1 [...] to April 1" is read as the April index of the prior year and of the current year.
 - **Just cause**: adult tenants added before 24 months ((a)(1)-(2)), exemptions (e)(1), (2), (4), (5), the cure notice (c), and the required content of the notices are not modeled. For an owner move-in, an LLC of natural persons counts as a natural owner ((viii)(II)(ic)).
 - **Local law**: Irvine is assumed to have no local rent control or just cause ordinance (`stricter_local_control = false`). Many California cities do.
@@ -704,4 +803,4 @@ Read on 2026-12-13. leginfo.legislature.ca.gov blocks plain HTTP clients (403); 
 
 ## Manifests
 
-The runs are `test` blocks in `contracts/ca_lease/tests.stone` and `us/ca/civ/tests.stone` (59 runs, most with `at`), next to the hand-written scenarios. The expected findings are `@expect` decorators in the code; `one_month_for_large_landlords_after_ab12` proves the AB 12 cap for every day from 2024-07-01. Every expected value was computed by hand first, then confirmed with `stone run`.
+The runs are `test` blocks in `contracts/ca_lease/tests.stone` (32 cases, named for the clause or provision that decides them) and `us/ca/civ/tests.stone`. Each lease case starts from `MAYA_LEASE`, the signed lease in `lease.stone`, and changes one fact with `replace`. The expected findings are `@expect` decorators in the code; `one_month_for_large_landlords_after_ab12` proves the AB 12 cap for every day from 2024-07-01. Every expected value was computed by hand first, then confirmed with `stone run`.

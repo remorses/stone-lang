@@ -1,0 +1,9 @@
+"""Checks of the codice civile modules in this folder (`stone check`)."""
+
+from it.cc.art2120 import tfr_dopo_un_anno
+
+
+test tfr_never_shrinks(fondo: Money, istat: Percent, r: Money):
+    """Art. 2120 c. 4 c.c.: with prices not falling more than 2% a year, the fund never shrinks."""
+    assume fondo >= €0 and r >= €0 and istat >= -2%
+    assert tfr_dopo_un_anno(fondo, istat, r) >= fondo

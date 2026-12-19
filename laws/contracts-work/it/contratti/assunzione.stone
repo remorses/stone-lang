@@ -1,16 +1,15 @@
 """Lettera di assunzione a tempo indeterminato, CCNL Terziario Confcommercio, IV livello.
 
 A sample letter written on the usual template for a shop assistant (commessa): its clauses
-are cited "Contratto §N". It applies the CCNL modules of `it.ccnl_terziario`; art. 2077 c.c.
-replaces each clause worse than the CCNL. §3 and §5 are drafted to show it: §3 fixes a pay
-that the February 2027 tranche overtakes, §5 a trial period longer than art. 121 allows.
-Money is rounded to the cent only where a payslip shows an amount (payroll practice).
+are cited "Contratto §N". This module holds the clauses only; `italia.stone` adds art. 2077
+c.c., which replaces of right each clause worse than the CCNL, and the TFR. §3 and §5 are
+drafted to show it: §3 fixes a pay that the February 2027 tranche overtakes, §5 a trial
+period longer than art. 121 allows. Money is rounded to the cent only where a payslip shows
+an amount (payroll practice).
 """
 
-from it.ccnl_terziario.retribuzione import Level, Straordinario, minimo, scatti, importo_scatto, normale_retribuzione, quota_oraria, maggiorazione, mesi_interi, in_servizio_fino, FIRST_TABLE
-from it.ccnl_terziario.rapporto import Durata, prova_massima, fascia, preavviso_licenziamento, preavviso_dimissioni, decorrenza_preavviso, ferie_maturate, permessi_mese
-from it.ccnl_terziario.malattia import Malattia, Quota, indennita, certificati_validi
-from it.cc.art2120 import tfr_dopo_un_anno, tfr_quota
+from it.ccnl_terziario.retribuzione import Level, Straordinario, FIRST_TABLE, scatti, importo_scatto, normale_retribuzione, quota_oraria, maggiorazione, mesi_interi, tredicesima_mensilita, quattordicesima_mensilita
+from it.ccnl_terziario.rapporto import Durata, prova_massima, fascia, preavviso_licenziamento, preavviso_dimissioni, decorrenza_preavviso
 
 
 class Recesso(Enum):
@@ -23,13 +22,12 @@ class Contratto:
     lavoratrice: Text
     livello: Level                      # §1
     assunzione: Date                    # §2
-    cessazione: Optional[Date]
     retribuzione_pattuita: Money        # §3: monthly gross, superminimo assorbibile included
     ore_settimanali: Int                # §4
     prova: Durata                       # §5 as drafted
-    dipendenti: Int                     # employees of the company (art. 158 CCNL)
-    base_malattia: Money                # daily base of art. 190, from payroll (INPS criteria)
-    malattie: list[Malattia]
+    assume assunzione >= FIRST_TABLE, "the first CCNL pay table modeled starts on 1/3/2025"
+    assume ore_settimanali == 40 or ore_settimanali == 42 or ore_settimanali == 45, "art. 211 CCNL has divisors for 40, 42 and 45 hours"
+    assume retribuzione_pattuita >= €0
 
 
 class Preavviso:
@@ -38,88 +36,66 @@ class Preavviso:
     ultimo_giorno: Date
 
 
-def realistic(c: Contratto) -> Bool:
-    return (FIRST_TABLE <= c.assunzione
-            and (c.ore_settimanali == 40 or c.ore_settimanali == 42 or c.ore_settimanali == 45))
-
-
-def centesimi(x: Money) -> Money:
-    return round(x, 2)
+CONTRATTO = Contratto(
+    datore="Esempio Commercio S.r.l.",
+    lavoratrice="Giulia Verdi",
+    livello=IV,
+    assunzione=date(2025, 9, 1),
+    retribuzione_pattuita=€1_850,
+    ore_settimanali=40,
+    prova=Durata(amount=90, unit=WORK_DAYS),
+)
 
 
 def retribuzione(c: Contratto, d: Date) -> Money:
     """Monthly gross pay on `d` (retribuzione di fatto, art. 208 CCNL)."""
-    assume realistic(c) and c.assunzione <= d
+    assume c.assunzione <= d
     rule "Contratto §3":
         "La retribuzione mensile lorda è di € 1.850,00 per 14 mensilità, comprensiva del minimo tabellare del livello e di un superminimo individuale assorbibile da futuri aumenti contrattuali; gli scatti di anzianità maturano in aggiunta. La retribuzione è corrisposta entro il giorno 10 del mese successivo."
         return c.retribuzione_pattuita + importo_scatto(c.livello) * scatti(c.assunzione, d)
-    rule "art. 2077 c. 2 c.c." if c.retribuzione_pattuita < minimo(c.livello, d), beats "Contratto §3":
-        "Le clausole difformi dei contratti individuali, preesistenti o successivi al contratto collettivo, sono sostituite di diritto da quelle del contratto collettivo, salvo che contengano speciali condizioni più favorevoli ai prestatori di lavoro."
-        return normale_retribuzione(c.livello, c.assunzione, d)
 
 
-def tredicesima(c: Contratto, y: Int) -> Money:
-    assume realistic(c) and year(c.assunzione) <= y <= 2199
-    natale = date(y, 12, 24) if date(y, 12, 24) >= c.assunzione else c.assunzione     # hired after Christmas: 0 months anyway
-    rule "art. 220 CCNL":
-        "In coincidenza con la vigilia di Natale di ogni anno [...] un importo pari ad una mensilità della retribuzione di fatto [...] tanti dodicesimi [...] quanti sono i mesi interi di servizio prestato"
-        return centesimi(retribuzione(c, natale) * mesi_interi(c.assunzione, c.cessazione, date(y, 1, 1)) / 12)
+def tredicesima(c: Contratto, cessazione: Optional[Date], y: Int) -> Money:
+    """The 13ª of year `y` (art. 220 CCNL). Hired after Christmas Eve: no whole month of
+    service in the year, so nothing is due (the `else` rule has no text of its own)."""
+    assume year(c.assunzione) <= y <= 2199
+    rule "Contratto §3" if c.assunzione <= date(y, 12, 24):
+        "La retribuzione mensile lorda è di € 1.850,00 per 14 mensilità"
+        return round(tredicesima_mensilita(retribuzione(c, date(y, 12, 24)), mesi_interi(c.assunzione, cessazione, date(y, 1, 1))), 2)
+    rule "Contratto §3" else:
+        return €0
 
 
-def quattordicesima(c: Contratto, y: Int) -> Money:
-    assume realistic(c) and year(c.assunzione) <= y <= 2199
-    assume date(y, 6, 30) >= c.assunzione
-    rule "art. 221 CCNL":
-        "il 1° luglio di ogni anno, un importo pari ad una mensilità della retribuzione di fatto [...] in atto al 30 giugno immediatamente precedente"
-        return centesimi(retribuzione(c, date(y, 6, 30)) * mesi_interi(c.assunzione, c.cessazione, date(y - 1, 7, 1)) / 12)
-
-
-def mese_intero(c: Contratto, inizio: Date) -> Bool:
-    """Employed for the whole calendar month that starts on `inizio`."""
-    return c.assunzione <= inizio and in_servizio_fino(c.cessazione, add_months(inizio, 1) - 1)
-
-
-def retribuzione_annua(c: Contratto, y: Int) -> Money:
-    """Pay of year `y` that counts for the TFR: 12 months (whole months only), 13ª and 14ª.
-    Overtime is excluded (art. 249 CCNL, as art. 2120 c. 2 c.c. allows)."""
-    assume realistic(c) and year(c.assunzione) <= y <= 2199
-    mesi = sum(retribuzione(c, date(y, m, 1)) for m in range(1, 13) if mese_intero(c, date(y, m, 1)))
-    luglio = quattordicesima(c, y) if date(y, 6, 30) >= c.assunzione else €0
-    return mesi + tredicesima(c, y) + luglio
-
-
-@expect("unknown", "tfr recurses over the years and reads the istat dict by year (missing-key) and the pay of each year; the solver runs out of memory")
-def tfr(c: Contratto, istat: dict[Int, Percent], y: Int) -> Money:
-    """TFR fund at 31 December of `y`; `istat` holds the FOI rise of each later year."""
-    assume realistic(c) and year(c.assunzione) <= y <= 2199
-    if y == year(c.assunzione):
-        return centesimi(tfr_quota(retribuzione_annua(c, y)))
-    else:
-        return centesimi(tfr_dopo_un_anno(tfr(c, istat, y - 1), istat[y], retribuzione_annua(c, y)))
+def quattordicesima(c: Contratto, cessazione: Optional[Date], y: Int) -> Money:
+    """The 14ª paid on 1 July of year `y` (art. 221 CCNL). Hired after 30 June: no whole
+    month of service in the 12 months, so nothing is due (the `else` rule has no text)."""
+    assume year(c.assunzione) <= y <= 2199
+    rule "Contratto §3" if c.assunzione <= date(y, 6, 30):
+        "La retribuzione mensile lorda è di € 1.850,00 per 14 mensilità"
+        return round(quattordicesima_mensilita(retribuzione(c, date(y, 6, 30)), mesi_interi(c.assunzione, cessazione, date(y - 1, 7, 1))), 2)
+    rule "Contratto §3" else:
+        return €0
 
 
 def straordinario(c: Contratto, d: Date, s: Straordinario) -> Money:
-    """Pay of one overtime hour: hourly retribuzione di fatto plus the surcharge, which is
-    computed on the normale retribuzione (no superminimo), art. 149 CCNL."""
-    assume realistic(c) and c.assunzione <= d
+    """Pay of one overtime hour: the hourly retribuzione di fatto plus the surcharge of art.
+    149 CCNL, computed on the normale retribuzione (no superminimo)."""
+    assume c.assunzione <= d
     assume s.ora_settimanale > 40
-    fatto = quota_oraria(retribuzione(c, d), c.ore_settimanali)
-    normale = quota_oraria(normale_retribuzione(c.livello, c.assunzione, d), c.ore_settimanali)
-    return centesimi(fatto + maggiorazione(s) * normale)
+    rule "Contratto §4":
+        "L'orario di lavoro è di 40 ore settimanali. Il lavoro straordinario è retribuito con le maggiorazioni previste dal CCNL."
+        return round(quota_oraria(retribuzione(c, d), c.ore_settimanali) + maggiorazione(s) * quota_oraria(normale_retribuzione(c.livello, c.assunzione, d), c.ore_settimanali), 2)
 
 
 def prova(c: Contratto) -> Durata:
-    assume c.prova.unit == prova_massima(c.livello).unit
+    assume c.prova.unit == prova_massima(c.livello).unit      # months and work days do not compare
     rule "Contratto §5":
         "L'assunzione è subordinata al superamento di un periodo di prova di 90 giorni di lavoro effettivo."
         return c.prova
-    rule "art. 2077 c. 2 c.c." if c.prova.amount > prova_massima(c.livello).amount, beats "Contratto §5":
-        "Le clausole difformi dei contratti individuali [...] sono sostituite di diritto da quelle del contratto collettivo"
-        return prova_massima(c.livello)
 
 
 def preavviso(c: Contratto, r: Recesso, comunicato: Date) -> Preavviso:
-    assume realistic(c) and c.assunzione <= comunicato
+    assume c.assunzione <= comunicato
     f = fascia(c.assunzione, comunicato)
     giorni = preavviso_licenziamento(c.livello, f) if r == LICENZIAMENTO else preavviso_dimissioni(c.livello, f)
     inizio = decorrenza_preavviso(comunicato)
@@ -128,55 +104,27 @@ def preavviso(c: Contratto, r: Recesso, comunicato: Date) -> Preavviso:
         return Preavviso(giorni=giorni, decorrenza=inizio, ultimo_giorno=inizio + giorni - 1)
 
 
-def ferie(c: Contratto, y: Int) -> Number:
-    """Holiday days earned in year `y` (whole months of service)."""
-    assume realistic(c) and year(c.assunzione) <= y <= 2199
-    return round(ferie_maturate(mesi_interi(c.assunzione, c.cessazione, date(y, 1, 1))), 2)
-
-
-def permessi(c: Contratto, y: Int) -> Number:
-    """Hours of paid leave (ex festività and ROL) earned in year `y`, art. 158 CCNL."""
-    assume realistic(c) and year(c.assunzione) <= y <= 2199
-    return round(sum(permessi_mese(c.assunzione, c.dipendenti, date(y, m, 1)) for m in range(1, 13) if mese_intero(c, date(y, m, 1))), 2)
-
-
-@expect("unknown", "malattia calls indennita on the list of sick events; a witness may need lists longer than 3 items")
-def malattia(c: Contratto, k: Int) -> Quota:
-    assume certificati_validi(c.malattie) and 0 <= k < len(c.malattie)
-    q = indennita(c.base_malattia, c.malattie, k)
-    return Quota(inps=centesimi(q.inps), datore=centesimi(q.datore))
-
-
-def doveri(c: Contratto, on: Date) -> list[Norm]:
-    """What each party must, may or must not do on a date, while employed."""
-    assume realistic(c) and c.assunzione <= on
+def doveri_retribuzione(c: Contratto, on: Date) -> list[Norm]:
+    """What the employer must pay, while employed on `on`: the month's pay, the 13ª by
+    Christmas Eve (art. 220 CCNL) and the 14ª by the next 1 July (art. 221 CCNL)."""
+    assume c.assunzione <= on
     y = year(on)
     luglio = date(y, 7, 1) if on <= date(y, 7, 1) else date(y + 1, 7, 1)
-    dimissioni = preavviso(c, DIMISSIONI, on)
-    return [
-        must(c.datore, "pay the salary of this month (Contratto §3)", by=add_months(date(y, month(on), 10), 1), else_=retribuzione(c, on)),
-        must(c.datore, "pay the 13a mensilita (art. 220 CCNL)", by=date(y, 12, 24), else_=tredicesima(c, y)),
-        must(c.datore, "pay the 14a mensilita (art. 221 CCNL)", by=luglio),
-        must(c.datore, "let the worker take at least two weeks of this year's holidays (art. 10 c. 1 D.Lgs. 66/2003)", by=date(y, 12, 31)),
-        must_not(c.datore, "pay out the 4 minimum weeks of holiday instead of granting them (art. 10 c. 2 D.Lgs. 66/2003)"),
-        may(c.lavoratrice, "resign with notice running from the next 1st or 16th (art. 254 CCNL)"),
-        must(c.lavoratrice, "work the resignation notice, or the employer withholds its pay (art. 254 c. 3 CCNL)", by=dimissioni.ultimo_giorno),
-    ]
+    rule "Contratto §3":
+        "La retribuzione mensile lorda è di € 1.850,00 per 14 mensilità [...] La retribuzione è corrisposta entro il giorno 10 del mese successivo."
+        return [
+            must(c.datore, "pay the salary of this month (Contratto §3)", by=add_months(date(y, month(on), 10), 1), else_=retribuzione(c, on)),
+            must(c.datore, "pay the 13a mensilita (art. 220 CCNL)", by=date(y, 12, 24), else_=tredicesima(c, None, y)),
+            must(c.datore, "pay the 14a mensilita (art. 221 CCNL)", by=luglio),
+        ]
 
 
-test pay_never_below_ccnl_minimum(c: Contratto, d: Date):
-    """Contratto §3 plus art. 2077 c.c.: pay is never below the CCNL minimum and seniority."""
-    assume realistic(c) and c.assunzione <= d
-    assert retribuzione(c, d) >= minimo(c.livello, d) + importo_scatto(c.livello) * scatti(c.assunzione, d)
-
-
-test trial_never_longer_than_ccnl(c: Contratto):
-    assume c.prova.unit == prova_massima(c.livello).unit
-    assert prova(c).amount <= prova_massima(c.livello).amount
-
-
-test overtime_pays_more_than_an_hour(c: Contratto, d: Date, s: Straordinario):
-    """An overtime hour pays at least the 15% surcharge over the ordinary hour (art. 149)."""
-    assume realistic(c) and c.assunzione <= d and c.retribuzione_pattuita >= €0
-    assume s.ora_settimanale > 40 and not (s.festivo and s.notturno)
-    assert straordinario(c, d, s) >= round(quota_oraria(retribuzione(c, d), c.ore_settimanali), 2)
+def doveri_dimissioni(c: Contratto, on: Date) -> list[Norm]:
+    """What the worker may and must do to resign on `on`."""
+    assume c.assunzione <= on
+    rule "Contratto §7":
+        "Il preavviso è quello previsto dal CCNL (artt. 247 e 254)."
+        return [
+            may(c.lavoratrice, "resign with notice running from the next 1st or 16th (art. 254 CCNL)"),
+            must(c.lavoratrice, "work the resignation notice, or the employer withholds its pay (art. 254 c. 3 CCNL)", by=preavviso(c, DIMISSIONI, on).ultimo_giorno),
+        ]

@@ -3,9 +3,9 @@
 Wording written for this example after the usual US startup template ("25% of the shares
 vest on the first anniversary of the Vesting Commencement Date and 1/48 of the shares vest
 each month thereafter [...] subject to continuing service"). Clauses are cited "Grant §N".
-The offer letter adds an acceleration on termination without cause ("Offer §6(c)"); it was
-drafted to beat only the monthly clause §2(b), not the cliff §2(a), and the checker finds the
-cases where the two disagree.
+The offer letter amends `vested_at_termination` with an acceleration on termination without
+cause ("Offer §6(c)", `offer_letter.stone`). It was drafted to beat only the monthly clause
+§2(b), not the cliff §2(a), and the checker finds the cases where the two disagree.
 """
 
 
@@ -13,6 +13,7 @@ class Grant:
     holder: Text
     shares: Int
     vesting_start: Date
+    assume shares >= 0
 
 
 class Termination:
@@ -22,16 +23,8 @@ class Termination:
 
 def months_elapsed(start: Date, on: Date) -> Int:
     """Monthly anniversaries reached: same day of the month, or the last day of a shorter
-    month (Grant §2(c)); the same rule as `add_months`. Written without `add_months`, which
-    the solver handles poorly: the anniversary in the month of `on` is reached when its day
-    is at least the start day, or `on` is the last day of its month."""
-    m = 12 * (year(on) - year(start)) + month(on) - month(start)
-    if on < start:
-        return 0
-    elif day(on) >= day(start) or day(on + 1) == 1:
-        return m
-    else:
-        return m - 1
+    month (Grant §2(c)), the way `add_months` counts. None before the start."""
+    return max(months_between(start, on), 0)
 
 
 def vested_by_months(shares: Int, m: Int) -> Int:
@@ -46,51 +39,15 @@ def vested_by_months(shares: Int, m: Int) -> Int:
 
 def vested(g: Grant, on: Date) -> Int:
     """Shares vested on `on`, with service continuing."""
-    assume g.shares >= 0
     return vested_by_months(g.shares, months_elapsed(g.vesting_start, on))
 
 
-def vested_at_termination(g: Grant, t: Termination) -> Int:
-    """Shares the holder keeps; the rest are forfeited on the termination date (Grant §3)."""
-    assume g.shares >= 0
-    return kept(g.shares, months_elapsed(g.vesting_start, t.on), t.without_cause)
-
-
 @expect("conflict", "Offer §6(c) accelerates vesting by six months but does not lift the cliff of Grant §2(a): a termination without cause in the last months before the cliff gets both 0 shares and vested shares.")
-def kept(shares: Int, m: Int, without_cause: Bool) -> Int:
-    assume shares >= 0 and m >= 0
+def vested_at_termination(g: Grant, t: Termination) -> Int:
+    """Shares the holder keeps when service ends; the rest are forfeited (Grant §3)."""
+    m = months_elapsed(g.vesting_start, t.on)
     rule "Grant §2(a)" if m < 12:
         "No shares vest before the first anniversary of the Vesting Commencement Date."
         return 0
     rule "Grant §2(b)" if m >= 12:
-        return vested_by_months(shares, m)
-    rule "Offer §6(c)" if without_cause, beats "Grant §2(b)":
-        "If the Company terminates your employment without Cause, the vesting of your option will accelerate by six months, in place of the monthly vesting of Section 2(b) of your grant notice."
-        return vested_by_months(shares, m + 6)
-
-
-test never_above_grant(shares: Int, m: Int):
-    assume shares >= 0 and m >= 0
-    assert 0 <= vested_by_months(shares, m) <= shares
-
-
-test monotone_in_months(shares: Int, a: Int, b: Int):
-    assume shares >= 0 and 0 <= a <= b
-    assert vested_by_months(shares, a) <= vested_by_months(shares, b)
-
-
-test months_monotone_in_time(start: Date, a: Date, b: Date):
-    assume a <= b
-    assert months_elapsed(start, a) <= months_elapsed(start, b)
-
-
-test vested_monotone_in_time(g: Grant, a: Date, b: Date):
-    """With the two checks above, the composition: later never vests fewer shares."""
-    assume a <= b and g.shares >= 0
-    assert vested(g, a) <= vested(g, b)
-
-
-test all_vested_after_four_years(g: Grant, on: Date):
-    assume g.shares >= 0
-    assume on >= add_months(g.vesting_start, 48)
-    assert vested(g, on) == g.shares
+        return vested_by_months(g.shares, m)

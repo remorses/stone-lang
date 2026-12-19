@@ -1,0 +1,59 @@
+"""Italian law applied to the hiring letter: art. 2077 c.c., the TFR and the holiday duties.
+
+`assunzione.stone` never mentions these rules. Art. 2077 c. 2 c.c. replaces of right each
+clause of an individual contract that is worse than the collective one; each `@amends`
+below adds that rule to one clause and `beats` it. The TFR (art. 2120 c.c.) and the
+holiday duties (art. 10 D.Lgs. 66/2003) are what the law adds to the contract.
+Art. 2077 c.c.: Gazzetta Ufficiale (1942 text) and Brocardi, read 2026-12-13. Art. 10
+D.Lgs. 66/2003: Brocardi, read 2026-12-19.
+"""
+
+from it.cc.art2120 import tfr_dopo_un_anno, tfr_quota
+from it.ccnl_terziario.retribuzione import minimo, normale_retribuzione, mese_intero
+from it.ccnl_terziario.rapporto import Durata, prova_massima
+from it.contratti.assunzione import Contratto, retribuzione, tredicesima, quattordicesima, prova
+
+
+@amends(retribuzione)
+def minimi_ccnl(c: Contratto, d: Date) -> Money:
+    rule "art. 2077 c. 2 c.c." if c.retribuzione_pattuita < minimo(c.livello, d), beats "Contratto §3":
+        "Le clausole difformi dei contratti individuali, preesistenti o successivi al contratto collettivo, sono sostituite di diritto da quelle del contratto collettivo, salvo che contengano speciali condizioni più favorevoli ai prestatori di lavoro."
+        return normale_retribuzione(c.livello, c.assunzione, d)
+
+
+@amends(prova)
+def prova_ccnl(c: Contratto) -> Durata:
+    rule "art. 2077 c. 2 c.c." if c.prova.amount > prova_massima(c.livello).amount, beats "Contratto §5":
+        "Le clausole difformi dei contratti individuali [...] sono sostituite di diritto da quelle del contratto collettivo"
+        return prova_massima(c.livello)
+
+
+def retribuzione_annua(c: Contratto, cessazione: Optional[Date], y: Int) -> Money:
+    """Pay of year `y` that counts for the TFR: whole months, 13ª and 14ª. Overtime is
+    excluded (art. 249 CCNL, as art. 2120 c. 2 c.c. allows)."""
+    assume year(c.assunzione) <= y <= 2199
+    rule "art. 2120 c. 2 c.c.":
+        "Salvo diversa previsione dei contratti collettivi la retribuzione annua, ai fini del comma precedente, comprende tutte le somme [...] corrisposte in dipendenza del rapporto di lavoro, a titolo non occasionale"
+        return (sum(retribuzione(c, date(y, m, 1)) for m in range(1, 13) if mese_intero(c.assunzione, cessazione, date(y, m, 1)))
+                + tredicesima(c, cessazione, y) + quattordicesima(c, cessazione, y))
+
+
+@expect("unknown", "tfr recurses over the years and reads the istat dict by year (missing-key) and the pay of each year; the solver runs out of memory")
+def tfr(c: Contratto, cessazione: Optional[Date], istat: dict[Int, Percent], y: Int) -> Money:
+    """TFR fund at 31 December of `y`; `istat` holds the FOI rise of each later year."""
+    assume year(c.assunzione) <= y <= 2199
+    if y == year(c.assunzione):
+        return round(tfr_quota(retribuzione_annua(c, cessazione, y)), 2)
+    else:
+        return round(tfr_dopo_un_anno(tfr(c, cessazione, istat, y - 1), istat[y], retribuzione_annua(c, cessazione, y)), 2)
+
+
+def doveri_ferie(c: Contratto, on: Date) -> list[Norm]:
+    """The employer's holiday duties in the year of `on`."""
+    y = year(on)
+    rule "art. 10 D.Lgs. 66/2003":
+        "Tale periodo [...] va goduto per almeno due settimane, consecutive in caso di richiesta del lavoratore, nel corso dell'anno di maturazione [...] Il predetto periodo minimo di quattro settimane non può essere sostituito dalla relativa indennità per ferie non godute, salvo il caso di risoluzione del rapporto di lavoro."
+        return [
+            must(c.datore, "let the worker take at least two weeks of this year's holidays (art. 10 c. 1 D.Lgs. 66/2003)", by=date(y, 12, 31)),
+            must_not(c.datore, "pay out the 4 minimum weeks of holiday instead of granting them (art. 10 c. 2 D.Lgs. 66/2003)"),
+        ]

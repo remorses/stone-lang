@@ -7,40 +7,21 @@ out, so "take-home" is income after IRPEF only.
 """
 
 from tuir.art11 import gross_tax, net_tax
-from tuir.art13 import Worker, realistic, irpef_income, employee_detraction
+from tuir.art13 import Worker, irpef_income, employee_detraction
 from l207_2024.art1 import exempt_sum, extra_detraction
 from dl3_2020.art1 import integrative
 
 
-class Result:
-    gross_tax: Money
-    detractions: Money
-    irpef: Money
-    integrative: Money
-    exempt_sum: Money
-    take_home: Money
+def detractions(w: Worker) -> Money:
+    """Art. 13 c. 1 and 1.1 TUIR, L. 207/2024 c. 6 and the other detractions claimed."""
+    return employee_detraction(w) + extra_detraction(w) + w.other_detractions
 
 
 def irpef(w: Worker) -> Money:
-    assume realistic(w)
-    detractions = employee_detraction(w) + extra_detraction(w) + w.other_detractions
-    return net_tax(gross_tax(w.year, irpef_income(w)), detractions)
+    """Art. 11 c. 3: the imposta netta."""
+    return net_tax(gross_tax(w.year, irpef_income(w)), detractions(w))
 
 
 def take_home(w: Worker) -> Money:
-    assume realistic(w)
     income = w.employee_income + w.assimilated_income + w.other_income
     return income - irpef(w) + integrative(w) + exempt_sum(w)
-
-
-def outcome(w: Worker) -> Result:
-    assume realistic(w)
-    return Result(gross_tax=gross_tax(w.year, irpef_income(w)),
-                  detractions=employee_detraction(w) + extra_detraction(w) + w.other_detractions,
-                  irpef=irpef(w), integrative=integrative(w), exempt_sum=exempt_sum(w),
-                  take_home=take_home(w))
-
-
-test irpef_below_income(w: Worker):
-    assume realistic(w)
-    assert €0 <= irpef(w) <= 43% * irpef_income(w)

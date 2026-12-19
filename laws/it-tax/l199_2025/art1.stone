@@ -8,7 +8,7 @@ Agenzia delle Entrate). Comma 4 (minus €440 on some detractions above €200,0
 art. 16-ter c. 5-bis) is not encoded.
 """
 
-from tuir.art11 import rate_b, rate_a, rate_c, gross_tax, in_scope
+from tuir.art11 import rate_b
 
 
 @amends(rate_b)
@@ -16,16 +16,3 @@ def comma_3(year: Int) -> Percent:
     rule "L. 199/2025, art. 1, c. 3" if year >= 2026, beats "11.1.b":
         "All'articolo 11, comma 1, lettera b), [...] le parole: «35 per cento» sono sostituite dalle seguenti: «33 per cento»"
         return 33%
-
-
-test brackets_rise(year: Int):
-    """Each bracket's rate is above the one before, in every year."""
-    assume in_scope(year)
-    assert rate_a(year) < rate_b(year) < rate_c(year)
-
-
-test cut_never_raises_tax(x: Money):
-    """The 2026 amendment never makes anyone pay more than in 2025, and saves at most €440."""
-    assume x >= €0
-    assert gross_tax(2026, x) <= gross_tax(2025, x)
-    assert gross_tax(2025, x) - gross_tax(2026, x) <= €440

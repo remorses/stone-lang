@@ -1,9 +1,9 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of GDPR art. 33 (`stone test`, `stone check`)."""
 
-from eu.gdpr.art33 import Breach, Organisation, infringes_33_1, notify_authority, notify_controller
+from eu.gdpr.art33 import Breach, Organisation, infringes_33_1, late, max_fine, notify_authority, notify_controller
 
 
-test "art33.late notify_authority":
+test "Art. 33(1): notify within 72 hours, under the art. 83(4) cap of 2% of EUR 2 billion":
     b = Breach(
         controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
         processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
@@ -20,7 +20,7 @@ test "art33.late notify_authority":
     )
 
 
-test "art33.late infringes_33_1":
+test "Art. 33(1): notified on the fourth day without accepted reasons":
     b = Breach(
         controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
         processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
@@ -32,7 +32,7 @@ test "art33.late infringes_33_1":
     assert infringes_33_1(b)
 
 
-test "art33.late notify_controller":
+test "Art. 33(2): the processor must notify the controller without undue delay":
     b = Breach(
         controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
         processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
@@ -48,7 +48,7 @@ test "art33.late notify_controller":
     )
 
 
-test "art33.unlikely notify_authority":
+test "Art. 33(1), unless: a breach unlikely to result in a risk needs no notification":
     b = Breach(
         controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
         processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
@@ -60,7 +60,7 @@ test "art33.unlikely notify_authority":
     assert notify_authority(b) is None
 
 
-test "art33.unlikely infringes_33_1":
+test "Art. 33(1), unless: no infringement without a risk":
     b = Breach(
         controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
         processor=Organisation(name="Cloud S.r.l.", undertaking=True, turnover=€50_000_000),
@@ -70,3 +70,28 @@ test "art33.unlikely infringes_33_1":
         delay_justified=False,
     )
     assert not infringes_33_1(b)
+
+
+test on_time_never_infringes(b: Breach):
+    assume b.notified_on is not None and not late(b)
+    assert not infringes_33_1(b)
+
+
+test fine_cap_at_least_ten_million(o: Organisation):
+    assert max_fine(o) >= €10_000_000
+
+
+test fine_cap_at_least_two_percent(o: Organisation):
+    assume o.undertaking
+    assert max_fine(o) >= 2% * o.turnover
+
+
+test "Art. 99(2): no breach before 25 May 2018":
+    assert fails(Breach(
+        controller=Organisation(name="Esempio S.p.A.", undertaking=True, turnover=€2_000_000_000),
+        processor=None,
+        aware_on=date(2018, 5, 24),
+        unlikely_risk=False,
+        notified_on=None,
+        delay_justified=False,
+    ), "invariant")

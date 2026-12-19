@@ -1,22 +1,20 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of art. 27 D.Lgs. 228/2001 and its amendment by D.Lgs. 99/2004 (`stone test`)."""
 
 from it.dlgs228_2001.art27 import Organisation, minimum_members, recognisable
 
 
-test "art27.2003 recognisable":
+test "Before 7-5-2004 the encoded text of art. 27 is not yet in force" at date(2003, 9, 1):
     o = Organisation(
-        on=date(2003, 9, 1),
         members=120,
         annex_minimum=200,
         marketed_volume=40,
         regional_volume=1_000,
     )
-    assert fails(recognisable(o), "assume")
+    assert fails(recognisable(o), "repealed")
 
 
-test "art27.2004 recognisable":
+test "Art. 27 c. 1: 120 members over the halved annex minimum of 100" at date(2004, 9, 1):
     o = Organisation(
-        on=date(2004, 9, 1),
         members=120,
         annex_minimum=200,
         marketed_volume=40,
@@ -25,9 +23,8 @@ test "art27.2004 recognisable":
     assert recognisable(o)
 
 
-test "art27.2004-few recognisable":
+test "Art. 27 c. 1: 90 members are under the halved minimum" at date(2004, 9, 1):
     o = Organisation(
-        on=date(2004, 9, 1),
         members=90,
         annex_minimum=200,
         marketed_volume=40,
@@ -36,9 +33,8 @@ test "art27.2004-few recognisable":
     assert not recognisable(o)
 
 
-test "art27.2004-big recognisable":
+test "Art. 27 c. 2: 60% of the regional volume lets the region waive the minimum" at date(2004, 9, 1):
     o = Organisation(
-        on=date(2004, 9, 1),
         members=90,
         annex_minimum=200,
         marketed_volume=600,
@@ -47,23 +43,22 @@ test "art27.2004-big recognisable":
     assert recognisable(o)
 
 
-test "art27.2026 recognisable":
+test "Art. 27 is suppressed from 30-6-2005" at date(2026, 9, 1):
     o = Organisation(
-        on=date(2026, 9, 1),
         members=120,
         annex_minimum=200,
         marketed_volume=40,
         regional_volume=1_000,
     )
-    assert fails(recognisable(o), "assume")
+    assert fails(recognisable(o), "repealed")
 
 
-test "art27.2004 minimum_members":
+test "D.Lgs. 99/2004, art. 6 c. 12: the annex minimum of 200 is halved" at date(2004, 9, 1):
     o = Organisation(
-        on=date(2004, 9, 1),
         members=120,
         annex_minimum=200,
         marketed_volume=40,
         regional_volume=1_000,
     )
     assert minimum_members(o) == 100
+    assert "99/2004, 6 c. 12" in cites(minimum_members(o))

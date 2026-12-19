@@ -1,16 +1,18 @@
 """Regime forfetario against the ordinary IRPEF rules for one self-employed person, 2025-2026.
 
-No new law here: L. 190/2014 c. 54-71 (forfettario.stone) and art. 11 TUIR. The ordinary
-side is simplified: income is compensi less costs less contributions (art. 54 and 10 TUIR);
-the self-employment detraction of art. 13 c. 5 (zero above €50,000 of income), regional and
-municipal surcharges and IRAP are left out, so the ordinary tax here is a lower bound.
+No new law here: L. 190/2014 c. 54-71 (`l190_2014/art1.stone`) and art. 11 TUIR. The
+ordinary side is simplified: income is compensi less costs less contributions (art. 54 and
+10 TUIR); the self-employment detraction of art. 13 c. 5 (zero above €50,000 of income),
+regional and municipal surcharges and IRAP are left out, so the ordinary tax here is a
+lower bound.
 
 c. 71 ends the regime "dall'anno stesso" when revenue passes €100,000, and the whole year is
 then taxed under the ordinary rules: €1 of extra revenue can cost thousands.
 """
 
 from tuir.art11 import gross_tax
-from l190_2014.art1 import Activity, Business, substitute_tax, realistic
+from l190_2014.all4 import is_ateco_2007
+from l190_2014.art1 import Activity, Business, substitute_tax
 
 
 class Professional:
@@ -22,6 +24,10 @@ class Professional:
     costs: Money                    # real costs of `year` (ignored by the regime)
     contributions: Money            # contributi previdenziali versati in `year`
     startup_conditions: Bool
+    assume 2025 <= year <= 2026, "the pack encodes tax years 2025 and 2026"
+    assume 1900 <= started <= year
+    assume is_ateco_2007(ateco), "a class of an ATECO 2007 division"
+    assume prior_revenue >= €0 and revenue >= €0 and costs >= €0 and contributions >= €0
 
 
 def business(p: Professional) -> Business:
@@ -33,23 +39,8 @@ def business(p: Professional) -> Business:
 
 def tax(p: Professional) -> Money:
     """The imposta sostitutiva while the regime applies, else IRPEF on the real income."""
-    assume realistic(business(p))
     match substitute_tax(business(p)):
         case None:
             return gross_tax(p.year, max(p.revenue - p.costs - p.contributions, €0))
         case t:
             return t
-
-
-def same_but_revenue(a: Professional, b: Professional) -> Bool:
-    return (a.year == b.year and a.started == b.started and a.ateco == b.ateco
-            and a.prior_revenue == b.prior_revenue and a.contributions == b.contributions
-            and a.startup_conditions == b.startup_conditions)
-
-
-test no_jump_below_100k(a: Professional, b: Professional):
-    """While the regime applies, €1 more revenue costs at most 15% of 86 cents."""
-    assume realistic(business(a)) and realistic(business(b)) and same_but_revenue(a, b)
-    assume a.revenue < b.revenue <= a.revenue + €1 and b.revenue <= €100_000
-    assume a.prior_revenue <= €85_000 and a.costs == b.costs
-    assert tax(b) - tax(a) <= 15% * 86% * (b.revenue - a.revenue)

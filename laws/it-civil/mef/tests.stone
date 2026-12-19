@@ -1,15 +1,16 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of the decrees on the legal rate (`stone test`)."""
 
 from mef.saggio_legale import published_in_time
 
 
-test "saggio_legale.dm-2024 published_in_time":
+test "Art. 2963 c. 3 by analogy: the 2025 decree published Monday 16 December 2024 is in time":
     assert published_in_time(date(2024, 12, 16), 2025)
+    assert "2963 c. 3 (analogy)" in cites(published_in_time(date(2024, 12, 16), 2025))
 
 
-test "saggio_legale.dm-2025 published_in_time":
+test "Art. 1284 c. 1: the 2026 decree published 13 December 2025 is in time":
     assert published_in_time(date(2025, 12, 13), 2026)
 
 
-test "saggio_legale.late-weekday published_in_time":
+test "Art. 1284 c. 1: a decree published Tuesday 16 December 2025 is late":
     assert not published_in_time(date(2025, 12, 16), 2026)

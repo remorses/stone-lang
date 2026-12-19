@@ -13,8 +13,10 @@ class Licence:
 
 
 class Deduction:
+    """One violation found: its points (Tabella) and whether it carries a suspension or revocation."""
     points: Int
     suspension_or_revocation: Bool  # c. 1-bis does not apply to these violations
+    assume points >= 0
 
 
 def table(b: Band) -> Int:
@@ -45,24 +47,13 @@ def points(s: Speeding, l: Licence) -> Int:
         return 2 * p
 
 
-def has_accessory(s: Speeding) -> Bool:
-    # TODO: `accessory(s) != None` once optionals of records compare with None (ISSUES.md).
-    assume violation(s)
-    match accessory(s):
-        case None:
-            return False
-        case _:
-            return True
-
-
 def deduction(s: Speeding, l: Licence) -> Deduction:
     assume violation(s) and l.issued <= s.on
-    return Deduction(points=points(s, l), suspension_or_revocation=has_accessory(s))
+    return Deduction(points=points(s, l), suspension_or_revocation=accessory(s) is not None)
 
 
 def together(ds: list[Deduction]) -> Int:
     """Several violations found at the same time (contestualmente)."""
-    assume all(d.points >= 0 for d in ds)
     total = sum(d.points for d in ds)
     rule "126-bis c. 1":
         return total
@@ -70,13 +61,3 @@ def together(ds: list[Deduction]) -> Int:
         "Qualora vengano accertate contemporaneamente più violazioni delle norme di cui al comma 1 possono essere decurtati un massimo di quindici punti. Le disposizioni del presente comma non si applicano nei casi in cui è prevista la sospensione o la revoca della patente."
         return 15
 
-
-test one_violation_never_takes_more_than_twenty(s: Speeding, l: Licence):
-    """20 points are given at issue (c. 1); 9-bis for a new driver takes all of them."""
-    assume violation(s) and l.issued <= s.on
-    assert points(s, l) <= 20
-
-
-test no_points_without_excess_over_ten(s: Speeding, l: Licence):
-    assume violation(s) and l.issued <= s.on and band(s) == Band.C7
-    assert points(s, l) == 0

@@ -1,0 +1,27 @@
+"""Properties of L. 199/2025 (`stone check`): the IRPEF amendment and the printed annex totals."""
+
+from l199_2025.annexes import C361, PRINTED, doctors, repayments, staff
+from tuir.art11 import gross_tax, rate_a, rate_b, rate_c
+
+
+test brackets_rise(year: Int):
+    """Each bracket's rate is above the one before, in every year."""
+    assume 2025 <= year <= 2026
+    assert rate_a() < rate_b(year) < rate_c()
+
+
+test cut_never_raises_tax(x: Money):
+    """The 2026 amendment never makes anyone pay more than in 2025, and saves at most €440."""
+    assume x >= €0
+    assert gross_tax(2026, x) <= gross_tax(2025, x)
+    assert gross_tax(2025, x) - gross_tax(2026, x) <= €440
+
+
+@expect("check-failed", "Annex III: each column sums to €1 below its printed total, possibly rounding.")
+test regional_caps_exhaust_c361():
+    assert doctors() + staff() == C361, "2026: regional caps total €143,499,998, not €143,500,000"
+
+
+@expect("check-failed", "The 26 annual payments in VII exceed Totale by one cent.")
+test repayments_match_total():
+    assert repayments() == PRINTED, "VII: €31,392,827,004.57 vs €31,392,827,004.56"

@@ -1,0 +1,16 @@
+"""Cases and properties of art. 34 L. 388/2000 (`stone test`, `stone check`)."""
+
+from it.l388_2000.art34 import REPEALED_FROM, limit
+
+
+test "D.L. 35/2013, art. 9 c. 2: EUR 700.000 for the credits of 2015" at date(2016, 5, 10):
+    assert limit(2015) == €700_000
+
+
+test "D.Lgs. 33/2025 repeals art. 34 from 1-1-2027" at date(2027, 2, 1):
+    assert fails(limit(2026), "repealed")
+
+
+test never_below_the_2001_limit(year: Int):
+    assume year >= 2001 and today() < REPEALED_FROM
+    assert limit(year) >= round(€1_000_000_000 / 1936.27, 2)

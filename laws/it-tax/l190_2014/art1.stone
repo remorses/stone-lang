@@ -19,6 +19,8 @@ YEAR_DAYS = 365
 class Activity:
     ateco: Int                      # ATECO 2007 class, 4 digits (see all4.stone)
     revenue: Money                  # ricavi or compensi percepiti in the year
+    assume is_ateco_2007(ateco), "a class of an ATECO 2007 division"
+    assume revenue >= €0
 
 
 class Business:
@@ -34,13 +36,11 @@ class Business:
     startup_conditions: Bool        # c. 65 a), b) and c) all met
     activities: list[Activity]
     contributions: Money            # contributi previdenziali obbligatori versati (c. 64)
-
-
-def realistic(b: Business) -> Bool:
-    return (2025 <= b.year <= 2026 and 1900 <= b.started <= b.year and 0 < b.prior_days <= YEAR_DAYS
-            and b.prior_revenue >= €0 and b.prior_staff_costs >= €0 and b.prior_employment_income >= €0
-            and b.contributions >= €0 and len(b.activities) <= 3
-            and all(is_ateco_2007(a.ateco) and a.revenue >= €0 for a in b.activities))
+    assume 2025 <= year <= 2026, "the pack encodes tax years 2025 and 2026"
+    assume 1900 <= started <= year
+    assume 0 < prior_days <= YEAR_DAYS
+    assume prior_revenue >= €0 and prior_staff_costs >= €0 and prior_employment_income >= €0
+    assume contributions >= €0
 
 
 def revenue(b: Business) -> Money:
@@ -48,6 +48,7 @@ def revenue(b: Business) -> Money:
 
 
 def employment_limit(b: Business) -> Money:
+    @expect("void", "L. 207/2024 c. 12 raises the limit to €35,000 for 2025 and 2026, the only tax years this pack encodes.")
     rule "57.d-ter":
         "eccedenti l'importo di 30.000 euro"
         return €30_000
@@ -55,7 +56,6 @@ def employment_limit(b: Business) -> Money:
 
 def may_enter(b: Business) -> Bool:
     """c. 54, 56 and 57: may the regime apply in `b.year`, judged on the year before?"""
-    assume realistic(b)
     annual = b.prior_revenue * YEAR_DAYS / b.prior_days
     rule "54" if b.started < b.year:
         "se, al contempo, nell'anno precedente: a) hanno conseguito ricavi ovvero hanno percepito compensi, ragguagliati ad anno, non superiori a euro 85.000; b) hanno sostenuto spese per un ammontare complessivamente non superiore ad euro 20.000"
@@ -72,7 +72,6 @@ def may_enter(b: Business) -> Bool:
 
 
 def applies(b: Business) -> Bool:
-    assume realistic(b)
     rule "54":
         return may_enter(b)
     rule "70" if b.opted_out, beats "54":
@@ -85,14 +84,12 @@ def applies(b: Business) -> Bool:
 
 def taxable(b: Business) -> Money:
     """c. 64: revenue times the coefficient of each activity, less the contributions paid."""
-    assume realistic(b)
     gross = sum(coefficient(a.ateco) * a.revenue for a in b.activities)
     # "l'eventuale eccedenza è deducibile dal reddito complessivo": not below zero here.
     return max(gross - b.contributions, €0)
 
 
 def rate(b: Business) -> Percent:
-    assume realistic(b)
     rule "64":
         "un'imposta sostitutiva dell'imposta sui redditi, delle addizionali regionali e comunali e dell'imposta regionale sulle attività produttive [...] pari al 15 per cento"
         return 15%
@@ -103,18 +100,7 @@ def rate(b: Business) -> Percent:
 
 def substitute_tax(b: Business) -> Optional[Money]:
     """The imposta sostitutiva, or None when the ordinary rules apply."""
-    assume realistic(b)
     if applies(b):
         return rate(b) * taxable(b)
     return None
 
-
-test never_above_revenue(b: Business):
-    assume realistic(b)
-    assert taxable(b) <= 86% * revenue(b)
-
-
-test over_100k_is_out(b: Business):
-    assume realistic(b)
-    assume revenue(b) > €100_000
-    assert substitute_tax(b) == None

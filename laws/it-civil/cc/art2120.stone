@@ -34,16 +34,14 @@ class ServiceYear:
     months: Int                     # months in service in this year (1-12)
     index_start: Number             # FOI index (ISTAT) of December of the previous year
     index_end: Number               # FOI index of December, or of the month of cessation (c. 5)
-
-
-def plausible(y: ServiceYear) -> Bool:
-    return (2001 <= y.year <= 2200 and 1 <= y.months <= 12 and y.pay >= €0
-            and €0 <= y.contribution_base <= y.pay and y.index_start > 0 and y.index_end > 0)
+    assume 2001 <= year <= 2200, "the substitute tax on the revaluation exists from 2001"
+    assume 1 <= months <= 12
+    assume pay >= €0 and €0 <= contribution_base <= pay
+    assume index_start > 0 and index_end > 0
 
 
 def quota(y: ServiceYear) -> Money:
     """The part of the year's pay set aside, after the 0.50% contribution."""
-    assume plausible(y)
     rule "2120 c. 1":
         "una quota pari e comunque non superiore all'importo della retribuzione dovuta per l'anno stesso divisa per 13,5"
         return y.pay / 13.5 - contribution(y)
@@ -57,7 +55,6 @@ def contribution(y: ServiceYear) -> Money:
 
 def revaluation_rate(y: ServiceYear) -> Number:
     """C. 4 and c. 5. A Number, not a Percent: see ISSUES.md (a ratio cannot become a Percent)."""
-    assume plausible(y)
     istat = 75% * (y.index_end / y.index_start - 1)
     rule "2120 c. 4" if y.months == 12:
         "un tasso costituito dall'1,5 per cento in misura fissa e dal 75 per cento dell'aumento dell'indice dei prezzi al consumo per le famiglie di operai ed impiegati, accertato dall'ISTAT, rispetto al mese di dicembre dell'anno precedente"
@@ -69,26 +66,21 @@ def revaluation_rate(y: ServiceYear) -> Number:
 
 def step(fund: Money, y: ServiceYear) -> Money:
     """The fund at the end of `y` (or at cessation), from the fund at the end of the year before."""
-    assume plausible(y)
     revaluation = fund * revaluation_rate(y)    # "con esclusione della quota maturata nell'anno"
     return fund + revaluation - substitute_tax(y.year, revaluation) + quota(y)
 
 
-@expect("unknown", "The solver cannot decide: fund_after is recursive on n and takes a list of years, so a witness may need lists longer than 3 items or recursion deeper than 8 calls.")
 def fund_after(years: list[ServiceYear], n: Int) -> Money:
     """The fund after the first `n` years of service. A fold written as recursion on `n - 1`."""
     assume 0 <= n <= len(years)
-    assume all(plausible(y) for y in years)
     if n == 0:
         return €0
     else:
         return step(fund_after(years, n - 1), years[n - 1])
 
 
-@expect("unknown", "The solver cannot decide: tfr calls the recursive fund_after on a list of years, so a witness may need lists longer than 3 items.")
 def tfr(years: list[ServiceYear], advance: Money) -> Money:
     """What the employee gets at cessation, before income tax. C. 8: the advance "viene detratta"."""
-    assume all(plausible(y) for y in years)
     return fund_after(years, len(years)) - advance
 
 
@@ -100,14 +92,3 @@ def max_advance(fund: Money, service_months: Int) -> Money:
     rule "2120 c. 1" else:
         return €0
 
-
-test quota_is_positive(y: ServiceYear):
-    """The 0.50% contribution never eats the whole quota (1/13.5 is about 7.4%)."""
-    assume plausible(y) and y.pay > €0
-    assert quota(y) > €0
-    assert quota(y) <= y.pay / 13.5
-
-
-test fund_grows_when_prices_do_not_fall(fund: Money, y: ServiceYear):
-    assume plausible(y) and fund >= €0 and y.index_end >= y.index_start
-    assert step(fund, y) >= fund

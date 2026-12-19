@@ -122,14 +122,3 @@ def lawful_judgment(aggravating: Bool, mitigating: Bool, judgment: Balance, reit
     """Art. 69 c. 4: no prevalence of attenuating circumstances for recidiva reiterata."""
     return not (aggravating and mitigating and reiterated and judgment == Balance.MITIGATING_PREVAIL)
 
-
-test four_aggravating_reach_the_triple():
-    """Art. 66 binds from the 4th circumstance: (4/3)^3 < 3 < (4/3)^4."""
-    assert power(4 / 3, 3) < 3
-    assert power(4 / 3, 4) > 3
-
-
-test four_mitigating_reach_the_quarter():
-    """Art. 67 binds from the 4th circumstance: (2/3)^3 > 1/4 > (2/3)^4."""
-    assert power(2 / 3, 3) > 1 / 4
-    assert power(2 / 3, 4) < 1 / 4

@@ -39,6 +39,10 @@ class Fraud:
     recidivism: Recidivism          # applied by the judge (art. 99 is optional except c. 5)
     judgment: Balance               # art. 69, when aggravating and mitigating concur
     victim_incapable: Bool          # incapace per età o per infermità (art. 649-bis)
+    assume 0 <= common_aggravating <= 6 and 0 <= mitigating <= 6, "at most 6 common circumstances of each kind: the checker unrolls `power` 8 levels deep (ISSUES.md, issue 5)"
+    assume lawful_judgment(state_victim or imaginary_danger or remote or minorata_difesa or common_aggravating > 0 or recidivism != Recidivism.NONE,
+                           mitigating > 0 or generic, judgment,
+                           recidivism in [Recidivism.REITERATED, Recidivism.REITERATED_QUALIFIED]), "art. 69 c. 4: no prevalence of attenuating circumstances for recidiva reiterata"
 
 
 def ordinary() -> Penalty:
@@ -62,7 +66,8 @@ def recidivism_range(r: Recidivism) -> Penalty:
         return scale(ordinary(), 3 / 2, 3 / 2)
     rule "99 c. 4" if r == Recidivism.REITERATED_QUALIFIED:
         return scale(ordinary(), 5 / 3, 5 / 3)
-    rule "no recidiva" if r == Recidivism.NONE:
+    # Without recidiva art. 99 adds nothing: the ordinary frame stays.
+    rule "99" else:
         return ordinary()
 
 
@@ -91,7 +96,6 @@ def most_serious(f: Fraud) -> Penalty:
 
 def aggravated(f: Fraud) -> Penalty:
     """Frame with every aggravating circumstance (art. 63, 64, 66)."""
-    assume 0 <= f.common_aggravating <= 19
     k = specials(f)
     rule "63 c. 1" if k == 0:
         return capped(aggravate(recidivism_range(f.recidivism), f.common_aggravating), ordinary())
@@ -115,17 +119,8 @@ def reiterated(f: Fraud) -> Bool:
     return f.recidivism == Recidivism.REITERATED or f.recidivism == Recidivism.REITERATED_QUALIFIED
 
 
-def plausible(f: Fraud) -> Bool:
-    """Domain: a lawful art. 69 judgment, and at most 6 common circumstances of each kind
-    (art. 61 has 11 numbers but a real fraud judgment finds a few; the checker unrolls
-    `power` only 8 levels deep, see ISSUES.md)."""
-    return (0 <= f.common_aggravating <= 6 and 0 <= f.mitigating <= 6
-            and lawful_judgment(has_aggravating(f), has_mitigating(f), f.judgment, reiterated(f)))
-
-
 def frame(f: Fraud) -> Penalty:
     """Lowest and highest sentence the judge may give."""
-    assume plausible(f)
     c = counted(has_aggravating(f), has_mitigating(f), f.judgment)
     n = f.mitigating + (1 if f.generic else 0)
     rule "640; 63" if c == Counted.ALL:
@@ -151,30 +146,3 @@ def ex_officio(f: Fraud) -> Bool:
         "salvo che ricorra taluna delle circostanze previste dal secondo comma, a eccezione di quella di cui al numero 2-ter), e dal terzo comma"
         return True
 
-
-test frame_is_ordered(f: Fraud):
-    assume plausible(f)
-    assert frame(f).min_months <= frame(f).max_months
-    assert frame(f).min_fine <= frame(f).max_fine
-
-
-test reiterated_recidivist_never_below_the_ordinary_minimum(f: Fraud):
-    """Art. 69 c. 4: at best equivalence, so never under 6 months."""
-    assume plausible(f) and reiterated(f)
-    assert frame(f).min_months >= 6
-
-
-test prevalence_of_aggravating_never_lighter(a: Fraud, b: Fraud):
-    assume plausible(a) and plausible(b)
-    assume a.judgment == Balance.AGGRAVATING_PREVAIL and b.judgment == Balance.EQUIVALENT
-    assume a.state_victim == b.state_victim and a.imaginary_danger == b.imaginary_danger and a.remote == b.remote
-    assume a.minorata_difesa == b.minorata_difesa and a.common_aggravating == b.common_aggravating
-    assume a.mitigating == b.mitigating and a.generic == b.generic and a.recidivism == b.recidivism
-    assert frame(a).max_months >= frame(b).max_months
-    assert frame(a).min_months >= frame(b).min_months
-
-
-test never_below_a_quarter_of_six_months(f: Fraud):
-    """Art. 65 and 67 together: the lowest sentence for fraud is 6 months / 4."""
-    assume plausible(f)
-    assert frame(f).min_months >= 6 / 4

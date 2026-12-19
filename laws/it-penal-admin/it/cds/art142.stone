@@ -7,11 +7,13 @@ since 14-12-2024 (L. 177/2024 added c. 6-ter and the second sentence of c. 8), a
 31-12-2025, reg. art. 345 since 19-12-1996. The amounts are the ones Normattiva prints; the
 biennial ISTAT update of art. 195 c. 3 is suspended for 2023-2026 (L. 197/2022, art. 1
 c. 497, as amended by D.L. 200/2025). Older versions of art. 142 are not encoded: every
-function assumes a violation on or after 14-12-2024.
+`Speeding` holds only violations on or after 14-12-2024 (a class invariant).
 
 Stone has no time of day: `minute` is minutes after midnight. "Dopo le ore 22" is read as
 strictly after 22:00. A month is not a number of days, so a suspension is a `Duration`.
 """
+
+TEXT_IN_FORCE = date(2024, 12, 14)
 
 
 class Speeding:
@@ -23,6 +25,10 @@ class Speeding:
     second_in_year: Bool            # c. 8: at least the second c. 8 violation in a centro abitato in one year
     heavy_vehicle: Bool             # c. 11: vehicle of c. 3, lett. b), e), f), g), h), i), l)
     repeat_two_years: Bool          # c. 12: a further violation of the same comma (9 or 9-bis) within two years
+    assume on >= TEXT_IN_FORCE, "only the text of art. 142 in force since 14-12-2024 is encoded"
+    assume 0 <= minute < 1440
+    assume 5 <= limit_kmh <= 150, "c. 1: no limit above 150 km/h"
+    assume 0 <= measured_kmh <= 500
 
 
 class Band(Enum):
@@ -49,24 +55,13 @@ class Accessory:
     max: Duration
 
 
-TEXT_IN_FORCE = date(2024, 12, 14)
-
-
-def plausible(s: Speeding) -> Bool:
-    """Domain: today's text, a real limit (c. 1: at most 150 km/h), a real speed and time."""
-    return (TEXT_IN_FORCE <= s.on and 0 <= s.minute < 1440
-            and 5 <= s.limit_kmh <= 150 and 0 <= s.measured_kmh <= 500)
-
-
 def excess(s: Speeding) -> Number:
-    assume plausible(s)
     rule "reg. art. 345 c. 2":
         "al valore rilevato sia applicata una riduzione pari al 5%, con un minimo di 5 km/h. Nella riduzione è compresa anche la tolleranza strumentale."
         return s.measured_kmh - max(5% * s.measured_kmh, 5) - s.limit_kmh
 
 
 def band(s: Speeding) -> Band:
-    assume plausible(s)
     x = excess(s)
     rule "142 c. 1" if x <= 0:
         return Band.NONE
@@ -85,7 +80,7 @@ def band(s: Speeding) -> Band:
 
 
 def violation(s: Speeding) -> Bool:
-    return plausible(s) and band(s) != Band.NONE
+    return band(s) != Band.NONE
 
 
 def edictal(s: Speeding) -> Fine:
@@ -195,16 +190,3 @@ def combined(vs: list[Speeding]) -> Fine:
         "si applicano, se più favorevoli, le sanzioni amministrative previste per la violazione più grave aumentate di un terzo"
         return Fine(min=worst.min * 4 / 3, max=worst.max * 4 / 3)
 
-
-test faster_never_cheaper(a: Speeding, b: Speeding):
-    assume violation(a) and violation(b) and a.measured_kmh <= b.measured_kmh
-    assume a.on == b.on and a.minute == b.minute and a.limit_kmh == b.limit_kmh and a.urban == b.urban
-    assume a.second_in_year == b.second_in_year and a.heavy_vehicle == b.heavy_vehicle
-    assert fine(a).min <= fine(b).min
-    assert fine(a).max <= fine(b).max
-
-
-test half_the_maximum_is_at_least_the_minimum(s: Speeding):
-    """Art. 203 c. 3 (half the maximum after 60 days) never rewards paying late."""
-    assume violation(s)
-    assert fine(s).max / 2 >= fine(s).min

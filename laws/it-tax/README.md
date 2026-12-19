@@ -4,7 +4,7 @@ Stone pack for the Italian personal income tax as it stands for **2025 and 2026*
 
 ```bash
 cd laws/it-tax
-../../target/debug/stone run combined/employee.stone outcome --input combined/employee.at-15000.json --trace
+../../target/debug/stone run combined/employee.stone take_home --input combined/employee.at-15000.json --trace
 ../../target/debug/stone check combined/employee.stone
 ```
 
@@ -15,7 +15,7 @@ cd laws/it-tax
 ../../target/debug/stone check l199_2025
 ```
 
-[`quadro.stone`](l199_2025/quadro.stone) checks arts. 18-19 against the State accounts and art. 1 c. 1, annex I. [`coverage.stone`](l199_2025/coverage.stone) checks selected art. 1 charges and their named funding sources. [`annexes.stone`](l199_2025/annexes.stone) adds the rows independently. Module assertions pin the figures, including the exact differences below.
+[`quadro.stone`](l199_2025/quadro.stone) checks arts. 18-19 against the State accounts and art. 1 c. 1, annex I. [`coverage.stone`](l199_2025/coverage.stone) checks selected art. 1 charges and their named funding sources. [`annexes.stone`](l199_2025/annexes.stone) adds the rows independently. Module assertions pin the figures, including the exact differences below; the two printed totals that do not match are failing tests in [`tests.stone`](l199_2025/tests.stone), accepted with `@expect`.
 
 ### Printed totals and funding dates
 
@@ -45,10 +45,10 @@ Sources: [Normattiva, original text](https://www.normattiva.it/uri-res/N2Ls?urn:
 | `dl3_2020/art1.stone` | D.L. 3/2020, art. 1 | trattamento integrativo €1,200, both periods |
 | `l190_2014/art1.stone` | L. 190/2014, art. 1, c. 54-71 | access (€85,000, €20,000 staff, d-ter), exit at €100,000 in the same year, 15%/5% |
 | `l190_2014/all4.stone` | L. 190/2014, Allegato 4 | coefficienti di redditività by ATECO 2007 class |
-| `combined/employee.stone` | all of the above | IRPEF and take-home pay of an employee |
+| `combined/employee.stone` | all of the above | detractions, IRPEF and take-home pay of an employee |
 | `combined/exit100k.stone` | c. 64, 71 + art. 11 | forfettario against ordinary IRPEF around €100,000 |
 
-Not encoded: addizionali regionali and comunali, social contributions, art. 12 family detractions (one input `other_detractions`), pensions and self-employment detractions (art. 13 c. 3, 5), VAT side of the regime, art. 16-ter caps. From 2027 the new Testo unico (D.Lgs. 19 giugno 2026, n. 117) replaces these texts; every function assumes `2025 <= year <= 2026`.
+Not encoded: addizionali regionali and comunali, social contributions, art. 12 family detractions (one input `other_detractions`), pensions and self-employment detractions (art. 13 c. 3, 5), VAT side of the regime, art. 16-ter caps. From 2027 the new Testo unico (D.Lgs. 19 giugno 2026, n. 117) replaces these texts. IRPEF is due per tax year, so the year is a fact, not the date of application (`today()`): `Worker` and `Business` hold only tax years 2025 and 2026 (class invariants), and `gross_tax` requires one of them.
 
 ## Modeling choices
 
@@ -57,30 +57,30 @@ Not encoded: addizionali regionali and comunali, social contributions, art. 12 f
 - **Forfettario income counts for employee measures.** L. 190/2014 c. 75 adds it to the reddito complessivo for every income test: €15,000 of wages plus €6,000 forfettario income loses the €720 exempt sum (`art1.forfettario-side`).
 - **ATECO 2025.** Allegato 4 still names ATECO 2007 codes; ATECO 2025 is in use since 1 April 2025.
 
-`stone check` found no conflict and no gap in any rule group: the thresholds of each article touch without holes.
+`stone check` found no conflict and no gap in any rule group: the thresholds of each article touch without holes. The €30,000 limit of c. 57 lett. d-ter) is **void** in 2025 and 2026: L. 207/2024 c. 12 replaces it with €35,000 in every year the pack encodes.
 
 ## Runs
 
-The 42 runs are `test` blocks in the `tests.stone` of each folder; all pass with `stone test`. Highlights:
+The 42 runs are quoted `test` blocks in the `tests.stone` of each folder; all pass with `stone test`. The named properties (`progressive`, `one_measure_only`, `no_jump_below_100k`, ...) sit in the same files and are proved by `stone check`. Highlights:
 
 | File | Function | Case | Expected | Why |
 | --- | --- | --- | --- | --- |
-| `tuir/art11.stone` | `gross_tax` | `y2025-60k` | `18440` | 6,440 + 35% × 22,000 + 43% × 10,000 |
-| `tuir/art11.stone` | `gross_tax` | `y2026-60k` | `18000` | the middle bracket at 33% (L. 199/2025) |
-| `tuir/art11.stone` | `gross_tax` | `y2024` | error `assume` | outside 2025-2026 |
-| `tuir/art13.stone` | `employee_detraction` | `full-year-20k` | `2642.207` | 1,910 + 1,190 × 0.6153 (truncated); the main home is left out (6-bis) |
-| `tuir/art13.stone` | `employee_detraction` | `part-year-minimum` | `1380` | 1,955 × 120/365 = 642.74 < fixed-term minimum |
-| `tuir/art13.stone` | `employee_detraction` | `bonus-65` | `1801.19` | 1,910 × 0.9090 + 65 |
-| `l207_2024/art1.stone` | `exempt_sum` | `part-year` | `288` | €6,000 in 120 days annualizes to €18,250: 4.8% × 6,000 |
-| `l207_2024/art1.stone` | `extra_detraction` | `half-year` | `36400/73` | 1,000 × 182/365: no rounding rule, so an exact fraction |
-| `dl3_2020/art1.stone` | `integrative` | `incapiente` | `0` | gross tax 1,840 ≤ 1,955 − 75 |
-| `dl3_2020/art1.stone` | `integrative` | `second-period` | `542.207` | (2,642.207 + 2,500) − 4,600 |
-| `l190_2014/art1.stone` | `substitute_tax` | `lawyer` | `5820` | 15% × (78% × 60,000 − 8,000) |
-| `l190_2014/art1.stone` | `substitute_tax` | `startup` | `450` | 5% × (40% × 30,000 − 3,000), third year of activity |
-| `l190_2014/art1.stone` | `substitute_tax` | `employee-32k` | `2010` | €32,000 of wages is under the €35,000 of L. 207 c. 12 |
-| `l190_2014/art1.stone` | `substitute_tax` | `annualized` | `null` | €50,000 in 200 days = €91,250 a year > €85,000 |
-| `combined/employee.stone` | `outcome` | `at-15000` / `over-15000` | take-home `15500` / `15369.88918` | the €15,000 threshold |
-| `combined/exit100k.stone` | `tax` | `at-100k` / `over-100k` | `9900` / `23590.43` | the €100,000 threshold |
+| `tuir/art11.stone` | `gross_tax` | €60,000 in 2025 | `18440` | 6,440 + 35% × 22,000 + 43% × 10,000 |
+| `tuir/art11.stone` | `gross_tax` | €60,000 in 2026 | `18000` | the middle bracket at 33% (L. 199/2025) |
+| `tuir/art11.stone` | `gross_tax` | tax year 2024 | error `assume` | outside 2025-2026 |
+| `tuir/art13.stone` | `employee_detraction` | €20,000, full year | `2642.207` | 1,910 + 1,190 × 0.6153 (truncated); the main home is left out (6-bis) |
+| `tuir/art13.stone` | `employee_detraction` | fixed term, 120 days | `1380` | 1,955 × 120/365 = 642.74 < fixed-term minimum |
+| `tuir/art13.stone` | `employee_detraction` | €30,000 | `1801.19` | 1,910 × 0.9090 + 65 |
+| `l207_2024/art1.stone` | `exempt_sum` | €6,000 in 120 days | `288` | €6,000 in 120 days annualizes to €18,250: 4.8% × 6,000 |
+| `l207_2024/art1.stone` | `extra_detraction` | 182 days | `36400/73` | 1,000 × 182/365: no rounding rule, so an exact fraction |
+| `dl3_2020/art1.stone` | `integrative` | €8,000 | `0` | gross tax 1,840 ≤ 1,955 − 75 |
+| `dl3_2020/art1.stone` | `integrative` | €20,000, second period | `542.207` | (2,642.207 + 2,500) − 4,600 |
+| `l190_2014/art1.stone` | `substitute_tax` | lawyer | `5820` | 15% × (78% × 60,000 − 8,000) |
+| `l190_2014/art1.stone` | `substitute_tax` | start-up | `450` | 5% × (40% × 30,000 − 3,000), third year of activity |
+| `l190_2014/art1.stone` | `substitute_tax` | €32,000 of wages | `2010` | €32,000 of wages is under the €35,000 of L. 207 c. 12 |
+| `l190_2014/art1.stone` | `substitute_tax` | 200 days in the year before | `null` | €50,000 in 200 days = €91,250 a year > €85,000 |
+| `combined/employee.stone` | `take_home` | €15,000 / €15,000.01 | `15500` / `15369.88918` | the €15,000 threshold |
+| `combined/exit100k.stone` | `tax` | €100,000 / €100,001 | `9900` / `23590.43` | the €100,000 threshold |
 
 ## Sources
 

@@ -5,8 +5,8 @@ as replaced by D.Lgs. 99/2004, art. 6 c. 13). From 30-6-2005: "ARTICOLO SOPPRESS
 D.LGS. 27 MAGGIO 2005, N. 102". The numbers of allegato 1 (minimum members per sector) were
 not read: they are a fact of the case (`annex_minimum`).
 
-Stone has no in-force dates or versions: the version encoded and the suppression are a
-precondition. Before 7-5-2004 the original text of c. 1 applied (not read, not encoded).
+The version encoded and the suppression are its `@in_force` window. Before 7-5-2004 the
+original text of c. 1 applied (not read, not encoded), so earlier days are outside the window.
 """
 
 VERSION_FROM = date(2004, 5, 7)
@@ -15,27 +15,23 @@ SUPPRESSED_FROM = date(2005, 6, 30)
 
 
 class Organisation:
-    on: Date                        # day the region decides on the recognition
+    """An organisation the region decides on, on `today()`."""
     members: Int
     annex_minimum: Int              # allegato 1, the sector of the organisation
     marketed_volume: Number         # production actually marketed
     regional_volume: Number         # production of the region of reference
 
 
-def in_force(o: Organisation) -> Bool:
-    return VERSION_FROM <= o.on < SUPPRESSED_FROM
-
-
+@in_force(since=VERSION_FROM, until=SUPPRESSED_FROM)
 def minimum_members(o: Organisation) -> Number:
-    assume in_force(o)
     @expect("void", "D.Lgs. 99/2004 rewrote art. 27 c. 1 and halved the annex the same day, so the original rule \"27 c. 1\" alone never applies in this version.")
     rule "27 c. 1":
         "rappresentare un numero minimo di produttori aderenti come determinati in relazione a ciascun settore produttivo nell'allegato 1"
         return o.annex_minimum
 
 
+@in_force(since=VERSION_FROM, until=SUPPRESSED_FROM)
 def recognisable(o: Organisation) -> Bool:
-    assume in_force(o)
     volume = o.marketed_volume >= 3% * o.regional_volume
     rule "27 c. 1":
         "ed un volume minimo di produzione effettivamente commercializzata determinato nel tre per cento del volume di produzione della regione di riferimento"

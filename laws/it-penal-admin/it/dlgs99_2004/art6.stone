@@ -5,18 +5,16 @@ https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2004-03
 cites art. 27 c. 1 D.Lgs. 228/2001, suppressed from 30-6-2005. Text read on 2026-12-13 (in
 force since 7-5-2004, never changed).
 
-Comma 12 is an amendment: it halves the numbers of allegato 1. In Stone it is `@amends`.
-`stone check` reports nothing here, and that is the finding of ISSUES.md: an amendment
-outlives its target. The suppressed rule is guarded by a precondition, but the amending
-rule is merged into the target and runs under the target's precondition; nothing marks
-comma 12 as spent since 2005. Also, "ridotto del cinquanta per cento" is relative to the
-target's value, and an amendment cannot read it: the annex number is repeated here.
+Comma 12 is an amendment: it halves the numbers of allegato 1, so it is `@amends` with
+`prior` (the number before the cut). It has been in force since 7-5-2004, while its target
+was suppressed from 30-6-2005: the type checker warns `spent-amendment`, the DVNS finding.
 """
 from it.dlgs228_2001.art27 import Organisation, minimum_members
 
 
+@in_force(since=date(2004, 5, 7))
 @amends(minimum_members)
 def comma_12(o: Organisation) -> Number:
-    rule "99/2004, 6 c. 12" if o.on >= date(2004, 5, 7), beats "27 c. 1":
+    rule "99/2004, 6 c. 12", beats "27 c. 1":
         "All'allegato 1 di cui all'articolo 27, comma 1, del decreto legislativo 18 maggio 2001, n. 228, il numero dei produttori è ridotto del cinquanta per cento."
-        return o.annex_minimum * 50%
+        return prior * 50%

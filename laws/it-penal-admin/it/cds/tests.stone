@@ -1,11 +1,11 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the Codice della strada modules (`stone test`, `stone check`)."""
 
 from it.cds.art126bis import Deduction, Licence, deduction, points, together
-from it.cds.art142 import Speeding, accessory, band, combined, fine
+from it.cds.art142 import Band, Speeding, accessory, band, combined, fine, violation
 from it.cds.art202 import amount_due
 
 
-test "art142.c8-day band":
+test "Art. 142 c. 8: 160 km/h in a 130 zone exceeds by 22 km/h after the 5% reduction":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -19,7 +19,7 @@ test "art142.c8-day band":
     assert band(s) == C8
 
 
-test "art142.edge-10 band":
+test "Art. 142 c. 7: 65 km/h in a 50 zone exceeds by 10, \"non oltre 10 km/h\"":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -33,7 +33,7 @@ test "art142.edge-10 band":
     assert band(s) == C7
 
 
-test "art142.edge-10-1 band":
+test "Art. 142 c. 8: 65.1 km/h in a 50 zone exceeds by more than 10":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -47,7 +47,7 @@ test "art142.edge-10-1 band":
     assert band(s) == C8
 
 
-test "art142.within-tolerance band":
+test "Reg. art. 345 c. 2: 55 km/h in a 50 zone is within the 5 km/h reduction":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -61,7 +61,7 @@ test "art142.within-tolerance band":
     assert band(s) == NONE
 
 
-test "art142.c9bis-repeat band":
+test "Art. 142 c. 9-bis: 170 km/h in a 90 zone exceeds by more than 60":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -75,7 +75,7 @@ test "art142.c9bis-repeat band":
     assert band(s) == C9_BIS
 
 
-test "art142.c8-day fine":
+test "Art. 142 c. 8: EUR 173-694 by day":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -91,7 +91,7 @@ test "art142.c8-day fine":
     assert result.max == €694
 
 
-test "art142.c8-night fine":
+test "Art. 195 c. 2-bis: one third more after 22:00":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=1410,
@@ -107,7 +107,7 @@ test "art142.c8-night fine":
     assert result.max == €2_776 / 3
 
 
-test "art142.urban-repeat fine":
+test "Art. 142 c. 8, second sentence: the second urban violation in a year costs EUR 220-880":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -123,7 +123,7 @@ test "art142.urban-repeat fine":
     assert result.max == €880
 
 
-test "art142.heavy-c9 fine":
+test "Art. 142 c. 11: a heavy vehicle pays the c. 9 fine doubled":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -139,7 +139,7 @@ test "art142.heavy-c9 fine":
     assert result.max == €4_340
 
 
-test "art142.within-tolerance fine":
+test "No violation, no fine":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -153,8 +153,8 @@ test "art142.within-tolerance fine":
     assert fails(fine(s), "assume")
 
 
-test "art142.before-2024-reform fine":
-    s = Speeding(
+test "A violation before 14-12-2024 is outside the encoded text":
+    assert fails(Speeding(
         on=date(2024, 12, 13),
         minute=600,
         measured_kmh=160,
@@ -163,11 +163,10 @@ test "art142.before-2024-reform fine":
         second_in_year=False,
         heavy_vehicle=False,
         repeat_two_years=False,
-    )
-    assert fails(fine(s), "assume")
+    ), "invariant")
 
 
-test "art142.c8-day accessory":
+test "Art. 142 c. 8: no suspension":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -181,7 +180,7 @@ test "art142.c8-day accessory":
     assert accessory(s) is None
 
 
-test "art142.urban-repeat accessory":
+test "Art. 142 c. 8, second sentence: suspension from 15 to 30 days":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -201,7 +200,7 @@ test "art142.urban-repeat accessory":
     assert result.max.days == 30
 
 
-test "art142.heavy-c9 accessory":
+test "Art. 142 c. 11: a heavy vehicle doubles the c. 9 suspension to 2-6 months":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -221,7 +220,7 @@ test "art142.heavy-c9 accessory":
     assert result.max.days == 0
 
 
-test "art142.c9bis-repeat accessory":
+test "Art. 142 c. 12: a further c. 9-bis violation within two years revokes the licence":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -241,7 +240,7 @@ test "art142.c9bis-repeat accessory":
     assert result.max.days == 0
 
 
-test "art142.two-in-an-hour combined":
+test "Art. 142 c. 6-ter: two violations in an hour keep their separate fines when that is lighter":
     vs = [
         Speeding(
             on=date(2026, 3, 10),
@@ -269,7 +268,7 @@ test "art142.two-in-an-hour combined":
     assert result.max == €2_864
 
 
-test "art142.three-in-an-hour combined":
+test "Art. 142 c. 6-ter: three violations in an hour pay the most serious one plus a third":
     vs = [
         Speeding(
             on=date(2026, 3, 10),
@@ -307,7 +306,7 @@ test "art142.three-in-an-hour combined":
     assert result.max == €8_680 / 3
 
 
-test "art202.c8-day amount_due":
+test "Art. 202 c. 1: paid within 5 days, the minimum less 30%":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -321,7 +320,7 @@ test "art202.c8-day amount_due":
     assert amount_due(s, 5) == €121.1
 
 
-test "art202.c8-day-30 amount_due":
+test "Art. 202 c. 1: paid within 60 days, the minimum":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -335,7 +334,7 @@ test "art202.c8-day-30 amount_due":
     assert amount_due(s, 30) == €173
 
 
-test "art202.c8-late amount_due":
+test "Art. 203 c. 3: after 60 days, half the maximum":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -349,7 +348,7 @@ test "art202.c8-late amount_due":
     assert amount_due(s, 61) == €347
 
 
-test "art202.c8-night amount_due":
+test "Art. 202 c. 1: the 30% reduction applies to the night fine":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=1410,
@@ -363,7 +362,7 @@ test "art202.c8-night amount_due":
     assert amount_due(s, 5) == €2_422 / 15
 
 
-test "art202.urban-repeat amount_due":
+test "Art. 202 c. 1: no 30% reduction when a suspension is provided":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -375,9 +374,10 @@ test "art202.urban-repeat amount_due":
         repeat_two_years=False,
     )
     assert amount_due(s, 3) == €220
+    assert "202 c. 1, second sentence" not in cites(amount_due(s, 3))
 
 
-test "art202.c9bis-repeat amount_due":
+test "Art. 202 c. 1: no 30% reduction for a repeat c. 9-bis violation, read on the violation":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -391,7 +391,7 @@ test "art202.c9bis-repeat amount_due":
     assert amount_due(s, 5) == €845
 
 
-test "art126bis.c8 points":
+test "Tabella: 3 points for art. 142 c. 8":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -406,7 +406,7 @@ test "art126bis.c8 points":
     assert points(s, l) == 3
 
 
-test "art126bis.c7 points":
+test "Tabella: no points for art. 142 c. 7":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -421,7 +421,7 @@ test "art126bis.c7 points":
     assert points(s, l) == 0
 
 
-test "art126bis.new-driver-9bis points":
+test "Tabella, last paragraph: a new driver loses 20 points for c. 9-bis":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -436,7 +436,7 @@ test "art126bis.new-driver-9bis points":
     assert points(s, l) == 20
 
 
-test "art126bis.anniversary points":
+test "Tabella, last paragraph: the third anniversary of the licence is within the three years":
     s = Speeding(
         on=date(2028, 1, 15),
         minute=600,
@@ -451,7 +451,7 @@ test "art126bis.anniversary points":
     assert points(s, l) == 20
 
 
-test "art126bis.three-years-later points":
+test "Tabella, last paragraph: from the day after the third anniversary points are not doubled":
     s = Speeding(
         on=date(2028, 1, 16),
         minute=600,
@@ -466,7 +466,7 @@ test "art126bis.three-years-later points":
     assert points(s, l) == 10
 
 
-test "art126bis.new-driver-9bis deduction":
+test "Art. 126-bis c. 1-bis: a c. 9-bis violation carries a suspension or revocation":
     s = Speeding(
         on=date(2026, 3, 10),
         minute=600,
@@ -483,7 +483,7 @@ test "art126bis.new-driver-9bis deduction":
     assert result.suspension_or_revocation
 
 
-test "art126bis.capped together":
+test "Art. 126-bis c. 1-bis: at most 15 points for violations found together":
     ds = [
         Deduction(points=6, suspension_or_revocation=False),
         Deduction(points=6, suspension_or_revocation=False),
@@ -492,9 +492,39 @@ test "art126bis.capped together":
     assert together(ds) == 15
 
 
-test "art126bis.not-capped together":
+test "Art. 126-bis c. 1-bis does not apply when a suspension or revocation is provided":
     ds = [
         Deduction(points=6, suspension_or_revocation=False),
         Deduction(points=12, suspension_or_revocation=True),
     ]
     assert together(ds) == 18
+
+
+test faster_never_cheaper(a: Speeding, faster: Number):
+    assume a.measured_kmh <= faster <= 500
+    b = replace(a, measured_kmh=faster)
+    assume violation(a) and violation(b)
+    assert fine(a).min <= fine(b).min
+    assert fine(a).max <= fine(b).max
+
+
+test half_the_maximum_is_at_least_the_minimum(s: Speeding):
+    """Art. 203 c. 3 (half the maximum after 60 days) never rewards paying late."""
+    assume violation(s)
+    assert fine(s).max / 2 >= fine(s).min
+
+
+test paying_early_never_costs_more(s: Speeding, d: Int, e: Int):
+    assume violation(s) and 0 <= d <= e
+    assert amount_due(s, d) <= amount_due(s, e)
+
+
+test one_violation_never_takes_more_than_twenty(s: Speeding, l: Licence):
+    """20 points are given at issue (c. 1); 9-bis for a new driver takes all of them."""
+    assume violation(s) and l.issued <= s.on
+    assert points(s, l) <= 20
+
+
+test no_points_without_excess_over_ten(s: Speeding, l: Licence):
+    assume violation(s) and l.issued <= s.on and band(s) == Band.C7
+    assert points(s, l) == 0

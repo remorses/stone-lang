@@ -14,8 +14,8 @@ with a fraud against an incapable person that stays on complaint.
 
 Before 2025 the same rule made a remote fraud (640 c. 2 n. 2-ter, a special circumstance:
 1-5 years instead of 6 months-3 years) ex officio, against the exception "a eccezione di
-quella di cui al numero 2-ter" added in 2024. Stone has no versions, so only today's text
-is encoded (ISSUES.md, versions).
+quella di cui al numero 2-ter" added in 2024. Only today's text of art. 640 is encoded: the
+2022 and 2024 versions (`@in_force` versions) need their official texts, not read here.
 """
 from it.cp.art640 import Fraud, ex_officio, on_complaint, comma_2
 
@@ -31,9 +31,3 @@ def art_649_bis(f: Fraud) -> Bool:
         "Per i fatti perseguibili a querela preveduti dagli articoli 640, terzo comma, [...] si procede d'ufficio qualora ricorrano circostanze aggravanti ad effetto speciale, diverse dalla recidiva, ovvero se la persona offesa è incapace per età o per infermità"
         return True
 
-
-@expect("check-failed", "Since D.L. 48/2025 the cited c. 3 is no longer the querela clause, so by the letter a fraud against an incapable victim stays on complaint.")
-test incapable_victim_ex_officio(f: Fraud):
-    """What art. 649-bis meant in 2022: fails since 12-4-2025."""
-    assume f.victim_incapable
-    assert ex_officio(f)

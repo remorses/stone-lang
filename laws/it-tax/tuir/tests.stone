@@ -1,34 +1,34 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of art. 11 and 13 TUIR (`stone test`, `stone check`)."""
 
-from tuir.art11 import gross_tax, rate_b
-from tuir.art13 import Worker, comma_1, employee_detraction
+from tuir.art11 import BRACKET_A_TOP, gross_tax, rate_b
+from tuir.art13 import Worker, comma_1, employee_detraction, full_year_amount
 
 
-test "art11.y2025-60k gross_tax":
+test "Art. 11 c. 1: €60,000 of income in 2025 pays €18,440":
     assert gross_tax(2025, €60_000) == €18_440
 
 
-test "art11.y2026-60k gross_tax":
+test "Art. 11 c. 1 with L. 199/2025: €60,000 in 2026 pays €18,000":
     assert gross_tax(2026, €60_000) == €18_000
 
 
-test "art11.y2026-28k gross_tax":
+test "Art. 11 c. 1 lett. a): €28,000 stays in the first bracket":
     assert gross_tax(2026, €28_000) == €6_440
 
 
-test "art11.year-2026 rate_b":
+test "L. 199/2025, c. 3: the second bracket is 33% in 2026":
     assert rate_b(2026) == 33%
 
 
-test "art11.year-2025 rate_b":
+test "Art. 11 c. 1 lett. b): the second bracket is 35% in 2025":
     assert rate_b(2025) == 35%
 
 
-test "art11.y2024 gross_tax":
+test "Tax year 2024 is outside the encoded text":
     assert fails(gross_tax(2024, €30_000), "assume")
 
 
-test "art13.full-year-20k employee_detraction":
+test "Art. 13 c. 1 lett. b): €20,000 for a full year, main home left out (c. 6-bis)":
     w = Worker(
         year=2025,
         employee_income=€20_000,
@@ -44,7 +44,7 @@ test "art13.full-year-20k employee_detraction":
     assert employee_detraction(w) == €2_642.207
 
 
-test "art13.part-year-minimum employee_detraction":
+test "Art. 13 c. 1 lett. a): a fixed-term job of 120 days gets the €1,380 minimum":
     w = Worker(
         year=2026,
         employee_income=€4_000,
@@ -60,7 +60,7 @@ test "art13.part-year-minimum employee_detraction":
     assert employee_detraction(w) == €1_380
 
 
-test "art13.forfettario-side employee_detraction":
+test "L. 190/2014 c. 75: forfettario income counts in the threshold of art. 13":
     w = Worker(
         year=2026,
         employee_income=€30_000,
@@ -76,7 +76,7 @@ test "art13.forfettario-side employee_detraction":
     assert employee_detraction(w) == €1_215.333
 
 
-test "art13.bonus-65 employee_detraction":
+test "Art. 13 c. 1.1: €30,000 adds €65":
     w = Worker(
         year=2025,
         employee_income=€30_000,
@@ -92,7 +92,7 @@ test "art13.bonus-65 employee_detraction":
     assert employee_detraction(w) == €1_801.19
 
 
-test "art13.short-job-15000 comma_1":
+test "Art. 13 c. 1 lett. a): at €15,000 of income the fixed-term minimum applies":
     w = Worker(
         year=2025,
         employee_income=€1_000,
@@ -108,7 +108,7 @@ test "art13.short-job-15000 comma_1":
     assert comma_1(w) == €1_380
 
 
-test "art13.short-job-15001 comma_1":
+test "Art. 13 c. 1 lett. b): one euro above €15,000 the minimum is lost":
     w = Worker(
         year=2025,
         employee_income=€1_000,
@@ -122,3 +122,30 @@ test "art13.short-job-15001 comma_1":
         other_detractions=€0,
     )
     assert comma_1(w) == €619.9762
+
+
+test progressive(year: Int, x: Money, y: Money):
+    """More income never means less gross tax, and the extra tax is at most 43% of the extra income."""
+    assume 2025 <= year <= 2026
+    assume €0 <= x <= y
+    assert gross_tax(year, x) <= gross_tax(year, y)
+    assert gross_tax(year, y) - gross_tax(year, x) <= 43% * (y - x)
+
+
+test average_rate_below_top(year: Int, x: Money):
+    assume 2025 <= year <= 2026
+    assume x >= €0
+    assert gross_tax(year, x) <= 43% * x
+    assert gross_tax(year, x) >= 23% * min(x, BRACKET_A_TOP)
+
+
+test full_year_bounded(rc: Money):
+    """The full-year amount is never negative and never above €3,100 (lett. b at €15,000.01)."""
+    assume rc >= €0
+    assert €0 <= full_year_amount(rc) <= €3_100
+
+
+test falls_above_15000(x: Money, y: Money):
+    """Above €15,000 the amount of comma 1 only falls."""
+    assume €15_000 < x <= y
+    assert full_year_amount(x) >= full_year_amount(y)

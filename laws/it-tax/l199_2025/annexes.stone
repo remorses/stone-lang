@@ -1,6 +1,7 @@
 """L. 199/2025 art. 1, original Normattiva text, annexes III, VI-IX, XI-XIII and tables A/B.
 Euros except XI-XIII, which use thousands as printed. No rounding tolerance.
-The failed checks compare the printed totals. The module assertions pin the differences.
+The module assertions pin the differences between the rows and the printed totals; the
+two totals that do not match are failing tests in `tests.stone`.
 """
 
 class Overtime:
@@ -45,10 +46,6 @@ assert €101_885_000 + €41_615_000 == C361, "c. 361: national totals"
 assert €101_885_000 - doctors() == €1, "III: doctors, unallocated euros changed"
 assert €41_615_000 - staff() == €1, "III: other staff, unallocated euros changed"
 
-@expect("check-failed", "Annex III: each column sums to €1 below its printed total, possibly rounding.")
-test regional_caps_exhaust_c361():
-    assert doctors() + staff() == C361, "2026: regional caps total €143,499,998, not €143,500,000"
-
 # Cc. 616-618, allegato VI: limits by earthquake vs limits by year, not a payment schedule.
 VI = {"Emilia-Romagna 2012": €61_410_000, "Ischia 2017": €260_000,
       "Campobasso 2018": €3_900_000, "Catania 2018": €12_100_000,
@@ -78,10 +75,6 @@ def repayments() -> Money:
 
 PRINTED = €31_392_827_004.56
 assert repayments() - PRINTED == €0.01, "VII: excess over printed total changed"
-
-@expect("check-failed", "The 26 annual payments in VII exceed Totale by one cent.")
-test repayments_match_total():
-    assert repayments() == PRINTED, "VII: €31,392,827,004.57 vs €31,392,827,004.56"
 
 # C. 642(c)-(e), allegato VIII: initial split of the transferable pool each year 2026-30.
 # Excludes the separate €404m for Lazio from 2027 (d.2).

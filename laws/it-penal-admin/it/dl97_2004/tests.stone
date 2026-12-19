@@ -1,47 +1,47 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of art. 5 D.L. 97/2004 (`stone test`). The limit of a year is checked at its end."""
 
 from it.dl97_2004.art5 import Accounts, counted_costs, within_limit_2004
 
 
-test "art5.within within_limit_2004":
+test "Art. 5 c. 1-2: increments left out and SSN staff counted for two thirds, 88% of the FFO" at date(2004, 12, 31):
     a = Accounts(
         year=2004,
-        staff_costs=$95_000_000,
-        increments=$3_000_000,
-        ssn_staff_costs=$12_000_000,
-        ffo=$100_000_000,
+        staff_costs=€95_000_000,
+        increments=€3_000_000,
+        ssn_staff_costs=€12_000_000,
+        ffo=€100_000_000,
     )
+    assert counted_costs(a) == €88_000_000
     assert within_limit_2004(a)
 
 
-test "art5.over within_limit_2004":
+test "Art. 51 c. 4 L. 449/1997: 95% of the FFO in 2008 is over the limit" at date(2008, 12, 31):
     a = Accounts(
         year=2008,
-        staff_costs=$97_000_000,
-        increments=$2_000_000,
-        ssn_staff_costs=$3_000_000,
-        ffo=$100_000_000,
+        staff_costs=€97_000_000,
+        increments=€2_000_000,
+        ssn_staff_costs=€3_000_000,
+        ffo=€100_000_000,
     )
     assert not within_limit_2004(a)
 
 
-test "art5.after-2008 within_limit_2004":
-    a = Accounts(
+test "Art. 5 does not reach the accounts of 2012":
+    assert fails(Accounts(
         year=2012,
-        staff_costs=$95_000_000,
-        increments=$3_000_000,
-        ssn_staff_costs=$12_000_000,
-        ffo=$100_000_000,
-    )
-    assert fails(within_limit_2004(a), "assume")
+        staff_costs=€95_000_000,
+        increments=€3_000_000,
+        ssn_staff_costs=€12_000_000,
+        ffo=€100_000_000,
+    ), "invariant")
 
 
-test "art5.within counted_costs":
+test "The effects of art. 5 end with 2008" at date(2009, 3, 1):
     a = Accounts(
-        year=2004,
-        staff_costs=$95_000_000,
-        increments=$3_000_000,
-        ssn_staff_costs=$12_000_000,
-        ffo=$100_000_000,
+        year=2008,
+        staff_costs=€97_000_000,
+        increments=€2_000_000,
+        ssn_staff_costs=€3_000_000,
+        ffo=€100_000_000,
     )
-    assert counted_costs(a) == $88_000_000
+    assert fails(within_limit_2004(a), "repealed")

@@ -1,10 +1,10 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the 2025 "cuneo fiscale" (`stone test`, `stone check`)."""
 
 from l207_2024.art1 import exempt_sum, extra_detraction
 from tuir.art13 import Worker
 
 
-test "art1.edge-8500 exempt_sum":
+test "L. 207/2024 c. 4 lett. a): €8,500 of wages gets 7.1%":
     w = Worker(
         year=2025,
         employee_income=€8_500,
@@ -20,7 +20,7 @@ test "art1.edge-8500 exempt_sum":
     assert exempt_sum(w) == €603.5
 
 
-test "art1.over-8500 exempt_sum":
+test "L. 207/2024 c. 4 lett. b): one cent above €8,500 gets 5.3%":
     w = Worker(
         year=2025,
         employee_income=€8_500.01,
@@ -36,7 +36,7 @@ test "art1.over-8500 exempt_sum":
     assert exempt_sum(w) == €450.50053
 
 
-test "art1.part-year exempt_sum":
+test "L. 207/2024 c. 5: €6,000 in 120 days is annualized to €18,250, so 4.8%":
     w = Worker(
         year=2025,
         employee_income=€6_000,
@@ -52,7 +52,7 @@ test "art1.part-year exempt_sum":
     assert exempt_sum(w) == €288
 
 
-test "art1.forfettario-side exempt_sum":
+test "L. 190/2014 c. 75: forfettario income lifts the reddito complessivo above €20,000":
     w = Worker(
         year=2025,
         employee_income=€15_000,
@@ -68,7 +68,7 @@ test "art1.forfettario-side exempt_sum":
     assert exempt_sum(w) == €0
 
 
-test "art1.forfettario-side extra_detraction":
+test "L. 207/2024 c. 6 lett. a): the same worker gets the €1,000 detraction instead":
     w = Worker(
         year=2025,
         employee_income=€15_000,
@@ -84,7 +84,7 @@ test "art1.forfettario-side extra_detraction":
     assert extra_detraction(w) == €1_000
 
 
-test "art1.phase-out extra_detraction":
+test "L. 207/2024 c. 6 lett. b): €36,000 gets half of €1,000":
     w = Worker(
         year=2026,
         employee_income=€36_000,
@@ -100,7 +100,7 @@ test "art1.phase-out extra_detraction":
     assert extra_detraction(w) == €500
 
 
-test "art1.half-year extra_detraction":
+test "L. 207/2024 c. 6: 182 days of work get 182/365 of €1,000":
     w = Worker(
         year=2025,
         employee_income=€25_000,
@@ -114,3 +114,12 @@ test "art1.half-year extra_detraction":
         other_detractions=€0,
     )
     assert extra_detraction(w) == €36_400 / 73
+
+
+test extra_detraction_capped(w: Worker):
+    assert €0 <= extra_detraction(w) <= €1_000
+
+
+test one_measure_only(w: Worker):
+    """Nobody gets both the sum of c. 4 and the detraction of c. 6."""
+    assert exempt_sum(w) == €0 or extra_detraction(w) == €0

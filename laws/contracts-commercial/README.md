@@ -9,7 +9,7 @@ statute rules that beat a clause, with `@amends`.
 cd laws/contracts-commercial
 ../../target/debug/stone run consumer_loan/loan.stone installment --input consumer_loan/loan.ok-terms.json   # "311.06"
 ../../target/debug/stone check consumer_loan                                                                # 51 queries, 0 unexpected
-../../target/debug/stone test                                                                               # 45 passed
+../../target/debug/stone test                                                                               # 47 passed
 ```
 
 This folder is its own module root. Every case is a `test` block in a `tests.stone` (`stone test`),

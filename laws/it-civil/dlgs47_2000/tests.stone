@@ -1,11 +1,12 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of the substitute tax on the TFR revaluation (`stone test`)."""
 
 from dlgs47_2000.art11 import substitute_tax_rate
 
 
-test "art11.y2014 substitute_tax_rate":
+test "D.Lgs. 47/2000 art. 11 c. 3: 11% on the 2014 revaluation":
     assert substitute_tax_rate(2014) == 11%
 
 
-test "art11.y2026 substitute_tax_rate":
+test "L. 190/2014 c. 623: 17% from 2015":
     assert substitute_tax_rate(2026) == 17%
+    assert "L. 190/2014, art. 1, c. 623" in cites(substitute_tax_rate(2026))

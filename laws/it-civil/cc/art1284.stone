@@ -26,11 +26,13 @@ class Claim:
     capital: Money
     start: Date                     # interest runs from the day after
     end: Date                       # last day of interest, included
-    has_agreed_rate: Bool           # the parties set a rate
-    agreed_rate: Percent            # the rate they set (ignored when `has_agreed_rate` is False)
+    agreed_rate: Optional[Percent]  # the rate the parties set, if they set one
     in_writing: Bool                # the agreed rate was set in writing
     judicial_demand: Optional[Date] # day the domanda giudiziale (or arbitration) was proposed
     late_payment_rate: Percent      # D.Lgs. 231/2002 rate, used by comma 4
+    assume capital >= €0
+    assume date(1997, 1, 1) <= start <= end, "comma 1 in its current text applies from 1997"
+    assume judicial_demand is None or date(1997, 1, 1) <= judicial_demand
 
 
 def legal_rate(year: Int) -> Percent:
@@ -43,80 +45,43 @@ def legal_rate(year: Int) -> Percent:
         return legal_rate(year - 1)
 
 
-def realistic(c: Claim) -> Bool:
-    """Claims from 1997 (comma 1 in its current form), with a non-negative capital."""
-    base = date(1997, 1, 1) <= c.start <= c.end and c.capital >= €0
-    match c.judicial_demand:
-        case None:
-            return base
-        case d:
-            return base and date(1997, 1, 1) <= d
-
-
 def demand_rule_applies(c: Claim) -> Bool:
     """Comma 4 exists only for proceedings started from 11 December 2014."""
-    match c.judicial_demand:
-        case None:
-            return False
-        case d:
-            return d >= date(2014, 12, 11)
+    return c.judicial_demand is not None and c.judicial_demand >= date(2014, 12, 11)
 
 
 def rate(c: Claim, year: Int, after_demand: Bool) -> Percent:
     assume year >= 1997
-    rule "1284 c. 1" if not c.has_agreed_rate:
+    rule "1284 c. 1" if c.agreed_rate is None:
         "Il saggio degli interessi legali è determinato in misura pari al 5 per cento in ragione d'anno."
         return legal_rate(year)
-    rule "1284 c. 3" if c.has_agreed_rate:
+    rule "1284 c. 3" if c.agreed_rate is not None:
         "Gli interessi superiori alla misura legale devono essere determinati per iscritto"
         return c.agreed_rate
-    rule "1284 c. 3, altrimenti" if c.has_agreed_rate and c.agreed_rate > legal_rate(year) and not c.in_writing, beats "1284 c. 3":
+    rule "1284 c. 3, altrimenti" if c.agreed_rate is not None and c.agreed_rate > legal_rate(year) and not c.in_writing, beats "1284 c. 3":
         "altrimenti sono dovuti nella misura legale"
         return legal_rate(year)
-    rule "1284 c. 4" if not c.has_agreed_rate and after_demand and demand_rule_applies(c), beats "1284 c. 1":
+    rule "1284 c. 4" if c.agreed_rate is None and after_demand and demand_rule_applies(c), beats "1284 c. 1":
         "Se le parti non ne hanno determinato la misura, dal momento in cui è proposta domanda giudiziale il saggio degli interessi legali è pari a quello previsto dalla legislazione speciale relativa ai ritardi di pagamento nelle transazioni commerciali."
         return c.late_payment_rate
 
 
-def later(a: Date, b: Date) -> Date:
-    return a if a > b else b
-
-
-def earlier(a: Date, b: Date) -> Date:
-    return a if a < b else b
-
-
 def interest_in_year(c: Claim, y: Int) -> Money:
     """Interest for the days of year `y` in (start, end], split at the judicial demand."""
-    assume realistic(c)
     assume year(c.start) <= y <= year(c.end)
-    first = later(c.start, date(y - 1, 12, 31))             # days after `first` count
-    last = earlier(c.end, date(y, 12, 31))
+    first = max(c.start, date(y - 1, 12, 31))               # days after `first` count
+    last = min(c.end, date(y, 12, 31))
     days_in_year = date(y, 12, 31) - date(y - 1, 12, 31)
     match c.judicial_demand:
         case None:
             return c.capital * rate(c, y, False) * (last - first) / days_in_year
         case d:
-            cut = earlier(later(d - 1, first), last)        # the day of the demand takes the new rate
+            cut = min(max(d - 1, first), last)              # the day of the demand takes the new rate
             before = c.capital * rate(c, y, False) * (cut - first) / days_in_year
             return before + c.capital * rate(c, y, True) * (last - cut) / days_in_year
 
 
 @expect("unknown", "The solver cannot decide: a witness may need lists longer than 3 items and recursion deeper than 8 calls, because the sum runs over the years of the claim.")
 def interest(c: Claim) -> Money:
-    assume realistic(c)
     return sum(interest_in_year(c, y) for y in range(year(c.start), year(c.end) + 1))
 
-
-test legal_rate_in_force_is_bounded(year: Int):
-    """No decree since 1997 set the rate above 5% or below zero."""
-    assume 1997 <= year <= 2030
-    assert 0% <= legal_rate(year) <= 5%
-
-
-test one_year_of_legal_interest(c: Claim, y: Int):
-    """Legal interest for the days of 2026 never exceeds that year's rate on the capital.
-    Only one year: with the year free the solver times out (see ISSUES.md)."""
-    assume realistic(c) and not c.has_agreed_rate and c.judicial_demand == None
-    assume year(c.start) <= y <= year(c.end) and y == 2026
-    assert interest_in_year(c, y) <= legal_rate(y) * c.capital

@@ -49,30 +49,30 @@ All 36 runs are `test` blocks in the `tests.stone` of each folder; all pass. Fra
 
 | File | Function | Case | Expected |
 | --- | --- | --- | --- |
-| `cc/art565.stone` | `shares` | `spouse-two-children` | spouse 1/3, each child 1/3; parents and sibling excluded (581) |
-| | | `parents-siblings` | 2 parents, 1 full, 1 half sibling: by head 2+2+2+1 units, parents 4/7 ≥ 1/2 (571): parent 2/7, full 2/7, half 1/7 |
-| | | `parent-floor` | 1 parent, 3 full siblings: by head 1/4 < 1/2, so parent 1/2, each sibling 1/6 (571 c. 1) |
-| | | `spouse-quarter` | spouse, 1 parent, 2 siblings: spouse 2/3; parent by head 1/9 < 1/4, so 1/4 (582); siblings 1/24 each |
-| | | `cousins` | spouse separated at fault (585 c. 2), 2 cousins of 4th degree: 1/2 each |
-| | | `state` | relatives of the 7th degree only: State 1 (572 c. 2, 586) |
-| | `line_split` | `lines-equal`, `lines-nearer` | 1/2 + 1/2; maternal grandparent (2nd) beats paternal great-grandparent (3rd): all maternal |
-| `cc/art536.stone` | `reserved` | `spouse-two-children` | asse 400,000 − 40,000 + 60,000 = 420,000; 1/4 each to spouse, each child, disponibile = 105,000 |
-| | | `spouse-parents` | 300,000: spouse 1/2 = 150,000, ascendants 1/4 = 75,000 (544), disponibile 75,000 |
-| | | `separated-at-fault` | asse 120,000, one child 1/2 = 60,000; the spouse has no reserve (548 c. 2) |
-| | | `insolvent` | asse 10,000 − 50,000 + 20,000 = −20,000: child −10,000 (see the art. 556 assumption below) |
-| | `shortfall` | `imputed`, `dispensed` | 105,000 − (50,000 + 10,000 + 20,000) = 25,000; with dispensa only the share counts: 55,000 |
-| | `substitute_legacy` | `legacy-kept`, `-supplement`, `-renounced` | 40,000 (no supplement, 551 c. 2); 60,000 (supplement allowed); 60,000 (renounced) |
-| `cc/art1284.stone` | `legal_rate` | `y2025`, `y2013`, `y2027`, `y1996` | 2%; 2.5% (2012 rate kept); 1.6% (2026 kept); error `assume` (before 1997) |
-| | `interest` | `across-years` | 10,000 from 1 Jul 2025 to 30 Jun 2026: 200 × 183/365 + 160 × 181/365 = 13112/73 ≈ 179.62 |
-| | | `demand` | 50,000 in 2025, demand 1 Jul: 1,000 × 180/365 + 5,075 × 184/365 = 222760/73 ≈ 3,051.51 |
-| | | `oral-rate`, `written-rate` | 6% agreed orally: legal 1.6% → 160; in writing: 600 |
-| | | `demand-2014` | demand on 1 Jun 2014, before c. 4 existed: legal 1% → 10 |
-| `mef/saggio_legale.stone` | `published_in_time` | `dm-2024`, `dm-2025`, `late-weekday` | true (Sunday 15 Dec, 2963 c. 3 by analogy); true; false (16 Dec 2025 is a Tuesday) |
-| `cc/art2120.stone` | `tfr` | `two-years` | 2024: 30,000/13.5 − 150; 2025: revaluation × 83% at 1389/60100 (= 2.311148%) + 31,000/13.5 − 155 = 13803559153/3245400 ≈ 4,253.27 |
-| | | `cessation` | + 6 months of 2026 (fixed 0.75%, hypothetical index), − 1,000 advance ≈ 4,398.01 |
-| | | `deflation` | index 101 → 98: rate −0.73%, the fund falls, no tax ≈ 5,505.82 |
-| | `max_advance` | `advance-8y`, `advance-short` | 70% × 30,000 = 21,000; 95 months: 0 |
-| `dlgs47_2000/art11.stone` | `substitute_tax_rate` | `y2014`, `y2026` | 11%; 17% (L. 190/2014 beats "11 c. 3") |
+| `cc/art565.stone` | `spouse_share`, `child_share` | spouse and two children | spouse 1/3, each child 1/3; parents and sibling excluded (581) |
+| | `parent_share`, `full_sibling_share`, `half_sibling_share` | two parents, a full and a half sibling | by head 2+2+2+1 units, parents 4/7 ≥ 1/2 (571): parent 2/7, full 2/7, half 1/7 |
+| | | one parent, three full siblings | by head 1/4 < 1/2, so parent 1/2, each sibling 1/6 (571 c. 1) |
+| | | spouse, one parent, two siblings | spouse 2/3; parent by head 1/9 < 1/4, so 1/4 (582); siblings 1/24 each |
+| | `relative_share` | two cousins | spouse separated at fault (585 c. 2), 2 cousins of 4th degree: 1/2 each |
+| | `state_part` | relatives of the 7th degree | State 1 (572 c. 2, 586) |
+| | `line_split` | equal and unequal degrees | 1/2 + 1/2; maternal grandparent (2nd) beats paternal great-grandparent (3rd): all maternal |
+| `cc/art536.stone` | `mass` × `spouse_reserve`, `child_reserve`, `available_quota` | spouse and two children | asse 400,000 − 40,000 + 60,000 = 420,000; 1/4 each to spouse, each child, disponibile = 105,000 (542 c. 2) |
+| | | spouse and parents | 300,000: spouse 1/2 = 150,000, ascendants 1/4 = 75,000 (544), disponibile 75,000 |
+| | | spouse separated at fault | asse 120,000, one child 1/2 = 60,000; the spouse has no reserve (548 c. 2) |
+| | | insolvent estate | asse 10,000 − 50,000 + 20,000 = −20,000: child −10,000 (see the art. 556 assumption below) |
+| | `shortfall` | with and without dispensa | 105,000 − (50,000 + 10,000 + 20,000) = 25,000; with dispensa only the share counts: 55,000 |
+| | `substitute_legacy` | legacy kept, supplement allowed, legacy renounced | 40,000 (no supplement, 551 c. 2); 60,000 (supplement allowed); 60,000 (renounced) |
+| `cc/art1284.stone` | `legal_rate` | 2025, 2013, 2027, 1996 | 2%; 2.5% (2012 rate kept); 1.6% (2026 kept); error `assume` (before 1997) |
+| | `interest` | across two years | 10,000 from 1 Jul 2025 to 30 Jun 2026: 200 × 183/365 + 160 × 181/365 = 13112/73 ≈ 179.62 |
+| | | judicial demand | 50,000 in 2025, demand 1 Jul: 1,000 × 180/365 + 5,075 × 184/365 = 222760/73 ≈ 3,051.51 |
+| | | rate agreed orally, in writing | 6% agreed orally: legal 1.6% → 160; in writing: 600 |
+| | | demand in 2014 | demand on 1 Jun 2014, before c. 4 existed: legal 1% → 10 |
+| `mef/saggio_legale.stone` | `published_in_time` | decrees of 2024 and 2025, a late weekday | true (Sunday 15 Dec, 2963 c. 3 by analogy); true; false (16 Dec 2025 is a Tuesday) |
+| `cc/art2120.stone` | `tfr` | two years | 2024: 30,000/13.5 − 150; 2025: revaluation × 83% at 1389/60100 (= 2.311148%) + 31,000/13.5 − 155 = 13803559153/3245400 ≈ 4,253.27 |
+| | | cessation | + 6 months of 2026 (fixed 0.75%, hypothetical index), − 1,000 advance ≈ 4,398.01 |
+| | | deflation | index 101 → 98: rate −0.73%, the fund falls, no tax ≈ 5,505.82 |
+| | `max_advance` | 96 and 95 months of service | 70% × 30,000 = 21,000; 95 months: 0 |
+| `dlgs47_2000/art11.stone` | `substitute_tax_rate` | 2014, 2026 | 11%; 17% (L. 190/2014 beats "11 c. 3") |
 
 The TFR results were also computed independently with Python `fractions` and match.
 

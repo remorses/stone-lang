@@ -6,6 +6,8 @@ each one changed or bloated the law code. Each repro works alone in an empty fol
 
 ## 1. No domains on fields: `assume realistic(x)` in every function
 
+**Resolved (2026-12-19):** record invariants. `Family`, `Estate`, `Received`, `Claim` and `ServiceYear` state their domains in the class body; the `realistic`/`plausible` helpers are gone. The two `unknown`s of `fund_after` and `tfr` (issue 8) went with them.
+
 Counts of people are `Int`, so the solver tries `parents = -3`. Every function of
 `cc/art565.stone` starts with `assume realistic(f)` (8 times), every check repeats it, and an
 `Optional[Date]` field needs a `match` to bound it (`realistic` in `cc/art1284.stone`, added after
@@ -25,6 +27,8 @@ or a record `invariant` block; `run` rejects facts that break it, `check` assume
 value of the type (inputs, list elements, optional payloads).
 
 ## 2. Optional values cannot be narrowed in rule conditions
+
+**Resolved:** `is None` / `is not None` narrow in rule conditions, also on a field. `Claim.agreed_rate` is an `Optional[Percent]`.
 
 ```python
 def rate(agreed: Optional[Percent], legal: Percent) -> Percent:
@@ -77,9 +81,9 @@ group-level default `beats` for amendments that all override the same rule.
 
 ## 5. The trace does not show arguments and repeats subtrees
 
-`stone run cc/art565.stone shares --trace` prints `spouse_inherits = True` 4 times under each
-`spouse_share`, because each rule condition calls it; one run prints over 100 lines for 8
-numbers. In recursion the year is invisible:
+`stone run cc/art565.stone shares --trace` (a function since replaced by one function per heir)
+printed `spouse_inherits = True` 4 times under each `spouse_share`, because each rule condition
+calls it; one run printed over 100 lines for 8 numbers. In recursion the year is invisible:
 
 ```
 cc.art1284.legal_rate = 1.6%
@@ -148,14 +152,11 @@ Proposal: evaluate ground terms with the interpreter before unrolling.
 
 ## 10. Missing builtins for dates and tables
 
-- `max(a, b)` and `min` reject `Date` ("needs values of one numeric type"); helpers `later`,
-  `earlier` in `cc/art1284.stone`.
+- ~~`max(a, b)` and `min` reject `Date`~~: they take dates now; `later` and `earlier` are gone.
 - No modulo and no weekday: `is_sunday` in `mef/saggio_legale.stone` uses
   `n - 7 * floor(n / 7) == 0`. Deadlines in Italian law move past Sundays and holidays
   (art. 2963 c. 3 c.c., art. 155 c.p.c.); a `weekday(d)` and a holiday list are needed.
-- No dict literal: `RATES = {2025: 2%}` gives "unexpected character `{`" (twice); a list of
-  records works but lookup is `sum(d.rate for d in TABLE if d.year == y)`. Proposal: dict
-  literals for constants, or `first(...)`.
+- ~~No dict literal~~: dict literals exist now (not needed by this pack any more).
 - No `days_in_year`: written as `date(y, 12, 31) - date(y - 1, 12, 31)`.
 
 ## 11. Output of exact fractions is not documented
@@ -177,10 +178,8 @@ Proposal: document the fraction form; add `--decimals 2` for display only; keep 
 
 | Problem | Workaround | Where |
 | --- | --- | --- |
-| field domains (#1) | `realistic`/`plausible` helpers as `assume` everywhere | all modules |
-| Optional in rules (#2) | `has_agreed_rate` + `agreed_rate` sentinel pair | `cc/art1284.stone` |
 | Percent from ratio (#3) | rates as `Number`; `1.5% * 1` | `cc/art2120.stone` |
 | textual amendment (#4) | rule that beats the old one, explicit `year >= 2015` | `l190_2014/art1.stone` |
 | nonlinear timeout (#7) | check one year only (`y == 2026`) | `cc/art1284.stone` |
 | list checks (#8) | heirs as counts by stock, not a list of persons | `cc/art565.stone` |
-| Date min/max, weekday (#10) | `later`, `earlier`, `floor` for modulo | `cc/art1284.stone`, `mef/saggio_legale.stone` |
+| weekday (#10) | `floor` for modulo | `mef/saggio_legale.stone` |

@@ -14,21 +14,14 @@ The model subtracts debts without a zero floor. Negative values are arithmetic
 results, not a ruling on reserves in an insolvent estate.
 """
 
-from cc.art565 import Family, Spouse, realistic, ascendants, spouse_share, children_part, ascendants_part
+from cc.art565 import Family, Spouse, ascendants
 
 
 class Estate:
     relictum: Money                 # "tutti i beni che appartenevano al defunto al tempo della morte"
     debts: Money
     donations: Money                # value of all donations, art. 747-750
-
-
-class Reserved:
-    """Amounts reserved by law (legittima) and the quota the deceased could freely dispose of."""
-    spouse: Money
-    each_child: Money
-    ascendants: Money               # all ascendants together; split as in art. 569 (538 c. 2, 544 c. 2)
-    available: Money                # quota disponibile
+    assume relictum >= €0 and debts >= €0 and donations >= €0
 
 
 def spouse_is_heir_by_force(f: Family) -> Bool:
@@ -47,7 +40,6 @@ def spouse_is_heir_by_force(f: Family) -> Bool:
 
 def children_reserve(f: Family) -> Number:
     """All children together."""
-    assume realistic(f)
     rule "537 c. 1" if f.children == 1:
         "se il genitore lascia un figlio solo, a questi è riservata la metà del patrimonio"
         return 1 / 2
@@ -65,7 +57,6 @@ def children_reserve(f: Family) -> Number:
 
 
 def spouse_reserve(f: Family) -> Number:
-    assume realistic(f)
     rule "540 c. 1" if spouse_is_heir_by_force(f):
         "A favore del coniuge è riservata la metà del patrimonio dell'altro coniuge, salve le disposizioni dell'articolo 542"
         return 1 / 2
@@ -84,7 +75,6 @@ def spouse_reserve(f: Family) -> Number:
 
 def ascendants_reserve(f: Family) -> Number:
     """All ascendants together, parents included."""
-    assume realistic(f)
     rule "538 c. 1" if f.children == 0 and ascendants(f):
         "Se chi muore non lascia figli, ma ascendenti, a favore di questi è riservato un terzo del patrimonio"
         return 1 / 3
@@ -95,8 +85,19 @@ def ascendants_reserve(f: Family) -> Number:
         return 0
 
 
+def child_reserve(f: Family) -> Number:
+    """The reserve of each child (stock)."""
+    rule "537 c. 2" if f.children >= 1:
+        "da dividersi in parti uguali tra tutti i figli"
+        return children_reserve(f) / f.children
+    rule "542 c. 2" if f.children >= 1 and spouse_is_heir_by_force(f), beats "537 c. 2":
+        "La divisione tra tutti i figli, è effettuata in parti uguali."
+        return children_reserve(f) / f.children
+    rule "536" else:
+        return 0
+
+
 def available_quota(f: Family) -> Number:
-    assume realistic(f)
     return 1 - spouse_reserve(f) - children_reserve(f) - ascendants_reserve(f)
 
 
@@ -106,20 +107,13 @@ def mass(e: Estate) -> Money:
         return e.relictum - e.debts + e.donations
 
 
-def reserved(f: Family, e: Estate) -> Reserved:
-    assume realistic(f)
-    m = mass(e)
-    each = children_reserve(f) / f.children if f.children > 0 else 0
-    return Reserved(spouse=m * spouse_reserve(f), each_child=m * each,
-                    ascendants=m * ascendants_reserve(f), available=m * available_quota(f))
-
-
 class Received:
     """What one legittimario got from the deceased."""
     as_heir: Money                  # value of the share received as heir under the will
     legacies: Money
     donations: Money
     dispensed: Bool                 # "espressamente dispensato" from imputation
+    assume as_heir >= €0 and legacies >= €0 and donations >= €0
 
 
 def shortfall(reserve: Money, r: Received) -> Money:
@@ -142,25 +136,3 @@ def substitute_legacy(reserve: Money, legacy: Money, renounces: Bool, supplement
         "Questa disposizione non si applica quando il testatore ha espressamente attribuito al legittimario la facoltà di chiedere il supplemento."
         return max(legacy, reserve)
 
-
-test reserve_within_estate(f: Family):
-    """The reserved quotas never exceed the whole, and at least a quarter stays available."""
-    assume realistic(f)
-    assert spouse_reserve(f) + children_reserve(f) + ascendants_reserve(f) <= 1
-    assert available_quota(f) >= 1 / 4
-
-
-test reserve_never_exceeds_solvent_estate(f: Family, e: Estate):
-    assume realistic(f)
-    assume e.relictum >= e.debts and e.debts >= €0 and e.donations >= €0
-    r = reserved(f, e)
-    assert r.spouse + f.children * r.each_child + r.ascendants + r.available == mass(e)
-    assert r.available >= €0
-
-
-test intestate_share_covers_reserve(f: Family):
-    """Without a will and without donations no legittimario needs the azione di riduzione."""
-    assume realistic(f)
-    assert spouse_share(f) >= spouse_reserve(f)
-    assert children_part(f) >= children_reserve(f)
-    assert ascendants_part(f) >= ascendants_reserve(f)

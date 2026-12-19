@@ -1,12 +1,12 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the Codice civile modules (`stone test`, `stone check`)."""
 
-from cc.art1284 import Claim, interest, legal_rate
-from cc.art2120 import ServiceYear, max_advance, tfr
-from cc.art536 import Estate, Received, reserved, shortfall, substitute_legacy
-from cc.art565 import Family, line_split, shares
+from cc.art1284 import Claim, interest, interest_in_year, legal_rate
+from cc.art2120 import ServiceYear, max_advance, quota, step, tfr
+from cc.art536 import Estate, Received, ascendants_reserve, available_quota, child_reserve, children_reserve, mass, shortfall, spouse_reserve, substitute_legacy
+from cc.art565 import Family, ascendants_part, child_share, children_part, full_sibling_share, half_sibling_share, line_split, parent_share, relative_share, spouse_share, state_part
 
 
-test "art565.spouse-two-children shares":
+test "Art. 581: a spouse with two children takes a third, and so does each child":
     f = Family(
         spouse=MARRIED,
         children=2,
@@ -17,18 +17,14 @@ test "art565.spouse-two-children shares":
         relatives=0,
         relative_degree=0,
     )
-    result = shares(f)
-    assert result.spouse == 1 / 3
-    assert result.each_child == 1 / 3
-    assert result.each_parent == 0
-    assert result.other_ascendants == 0
-    assert result.each_full_sibling == 0
-    assert result.each_half_sibling == 0
-    assert result.each_relative == 0
-    assert result.state == 0
+    assert spouse_share(f) == 1 / 3
+    assert child_share(f) == 1 / 3
+    assert parent_share(f) == 0
+    assert full_sibling_share(f) == 0
+    assert "581" in cites(spouse_share(f))
 
 
-test "art565.parents-siblings shares":
+test "Art. 571: two parents, a full and a half sibling share by head, 2 + 2 + 2 + 1":
     f = Family(
         spouse=NONE,
         children=0,
@@ -39,18 +35,14 @@ test "art565.parents-siblings shares":
         relatives=0,
         relative_degree=0,
     )
-    result = shares(f)
-    assert result.spouse == 0
-    assert result.each_child == 0
-    assert result.each_parent == 2 / 7
-    assert result.other_ascendants == 0
-    assert result.each_full_sibling == 2 / 7
-    assert result.each_half_sibling == 1 / 7
-    assert result.each_relative == 0
-    assert result.state == 0
+    assert parent_share(f) == 2 / 7
+    assert full_sibling_share(f) == 2 / 7
+    assert half_sibling_share(f) == 1 / 7
+    assert spouse_share(f) == 0
+    assert state_part(f) == 0
 
 
-test "art565.parent-floor shares":
+test "Art. 571: one parent with three siblings keeps half the estate":
     f = Family(
         spouse=NONE,
         children=0,
@@ -61,18 +53,12 @@ test "art565.parent-floor shares":
         relatives=0,
         relative_degree=0,
     )
-    result = shares(f)
-    assert result.spouse == 0
-    assert result.each_child == 0
-    assert result.each_parent == 0.5
-    assert result.other_ascendants == 0
-    assert result.each_full_sibling == 1 / 6
-    assert result.each_half_sibling == 0
-    assert result.each_relative == 0
-    assert result.state == 0
+    assert parent_share(f) == 1 / 2
+    assert full_sibling_share(f) == 1 / 6
+    assert "571" in cites(ascendants_part(f))
 
 
-test "art565.spouse-quarter shares":
+test "Art. 582: with the spouse, the parent keeps a quarter of the estate":
     f = Family(
         spouse=MARRIED,
         children=0,
@@ -83,18 +69,13 @@ test "art565.spouse-quarter shares":
         relatives=0,
         relative_degree=0,
     )
-    result = shares(f)
-    assert result.spouse == 2 / 3
-    assert result.each_child == 0
-    assert result.each_parent == 0.25
-    assert result.other_ascendants == 0
-    assert result.each_full_sibling == 1 / 24
-    assert result.each_half_sibling == 0
-    assert result.each_relative == 0
-    assert result.state == 0
+    assert spouse_share(f) == 2 / 3
+    assert parent_share(f) == 1 / 4
+    assert full_sibling_share(f) == 1 / 24
+    assert "582" in cites(ascendants_part(f))
 
 
-test "art565.cousins shares":
+test "Art. 585 c. 2: a spouse separated at fault leaves the estate to two cousins":
     f = Family(
         spouse=SEPARATED_AT_FAULT,
         children=0,
@@ -105,18 +86,12 @@ test "art565.cousins shares":
         relatives=2,
         relative_degree=4,
     )
-    result = shares(f)
-    assert result.spouse == 0
-    assert result.each_child == 0
-    assert result.each_parent == 0
-    assert result.other_ascendants == 0
-    assert result.each_full_sibling == 0
-    assert result.each_half_sibling == 0
-    assert result.each_relative == 0.5
-    assert result.state == 0
+    assert spouse_share(f) == 0
+    assert relative_share(f) == 1 / 2
+    assert state_part(f) == 0
 
 
-test "art565.state shares":
+test "Art. 572 c. 2 and 586: relatives of the seventh degree leave the estate to the State":
     f = Family(
         spouse=NONE,
         children=0,
@@ -127,30 +102,24 @@ test "art565.state shares":
         relatives=3,
         relative_degree=7,
     )
-    result = shares(f)
-    assert result.spouse == 0
-    assert result.each_child == 0
-    assert result.each_parent == 0
-    assert result.other_ascendants == 0
-    assert result.each_full_sibling == 0
-    assert result.each_half_sibling == 0
-    assert result.each_relative == 0
-    assert result.state == 1
+    assert relative_share(f) == 0
+    assert state_part(f) == 1
+    assert "586" in cites(state_part(f))
 
 
-test "art565.lines-equal line_split":
+test "Art. 569 c. 1: ascendants of equal degree split the estate between the lines":
     result = line_split(2, 2)
-    assert result.paternal == 0.5
-    assert result.maternal == 0.5
+    assert result.paternal == 1 / 2
+    assert result.maternal == 1 / 2
 
 
-test "art565.lines-nearer line_split":
+test "Art. 569 c. 2: the nearer ascendant takes all, whatever the line":
     result = line_split(3, 2)
     assert result.paternal == 0
     assert result.maternal == 1
 
 
-test "art536.spouse-two-children reserved":
+test "Art. 542 c. 2 and 556: spouse and two children, a quarter each of €420,000":
     f = Family(
         spouse=MARRIED,
         children=2,
@@ -162,14 +131,16 @@ test "art536.spouse-two-children reserved":
         relative_degree=0,
     )
     e = Estate(relictum=€400_000, debts=€40_000, donations=€60_000)
-    result = reserved(f, e)
-    assert result.spouse == €105_000
-    assert result.each_child == €105_000
-    assert result.ascendants == €0
-    assert result.available == €105_000
+    m = mass(e)
+    assert m == €420_000
+    assert m * spouse_reserve(f) == €105_000
+    assert m * child_reserve(f) == €105_000
+    assert m * ascendants_reserve(f) == €0
+    assert m * available_quota(f) == €105_000
+    assert "542 c. 2" in cites(child_reserve(f))
 
 
-test "art536.spouse-parents reserved":
+test "Art. 544: spouse and parents reserve half and a quarter":
     f = Family(
         spouse=MARRIED,
         children=0,
@@ -181,14 +152,14 @@ test "art536.spouse-parents reserved":
         relative_degree=0,
     )
     e = Estate(relictum=€300_000, debts=€0, donations=€0)
-    result = reserved(f, e)
-    assert result.spouse == €150_000
-    assert result.each_child == €0
-    assert result.ascendants == €75_000
-    assert result.available == €75_000
+    m = mass(e)
+    assert m * spouse_reserve(f) == €150_000
+    assert m * child_reserve(f) == €0
+    assert m * ascendants_reserve(f) == €75_000
+    assert m * available_quota(f) == €75_000
 
 
-test "art536.separated-at-fault reserved":
+test "Art. 548 c. 2: a spouse separated at fault has no reserve":
     f = Family(
         spouse=SEPARATED_AT_FAULT,
         children=1,
@@ -200,14 +171,14 @@ test "art536.separated-at-fault reserved":
         relative_degree=0,
     )
     e = Estate(relictum=€100_000, debts=€10_000, donations=€30_000)
-    result = reserved(f, e)
-    assert result.spouse == €0
-    assert result.each_child == €60_000
-    assert result.ascendants == €0
-    assert result.available == €60_000
+    m = mass(e)
+    assert m * spouse_reserve(f) == €0
+    assert m * child_reserve(f) == €60_000
+    assert m * ascendants_reserve(f) == €0
+    assert m * available_quota(f) == €60_000
 
 
-test "art536.insolvent reserved":
+test "Art. 556: debts above the assets give a negative mass":
     f = Family(
         spouse=NONE,
         children=1,
@@ -219,58 +190,56 @@ test "art536.insolvent reserved":
         relative_degree=0,
     )
     e = Estate(relictum=€10_000, debts=€50_000, donations=€20_000)
-    result = reserved(f, e)
-    assert result.spouse == €0
-    assert result.each_child == -€10_000
-    assert result.ascendants == €0
-    assert result.available == -€10_000
+    m = mass(e)
+    assert m == -€20_000
+    assert m * child_reserve(f) == -€10_000
+    assert m * available_quota(f) == -€10_000
 
 
-test "art536.imputed shortfall":
+test "Art. 564 c. 2: legacies and donations count against the legittima":
     r = Received(as_heir=€50_000, legacies=€10_000, donations=€20_000, dispensed=False)
     assert shortfall(€105_000, r) == €25_000
 
 
-test "art536.dispensed shortfall":
+test "Art. 564 c. 2: a dispensa leaves only the share as heir":
     r = Received(as_heir=€50_000, legacies=€10_000, donations=€20_000, dispensed=True)
     assert shortfall(€105_000, r) == €55_000
 
 
-test "art536.legacy-kept substitute_legacy":
+test "Art. 551 c. 2: a legittimario who keeps the legacy gets no supplement":
     assert substitute_legacy(€60_000, €40_000, False, False) == €40_000
 
 
-test "art536.legacy-supplement substitute_legacy":
+test "Art. 551 c. 2, second sentence: the testator allowed the supplement":
     assert substitute_legacy(€60_000, €40_000, False, True) == €60_000
 
 
-test "art536.legacy-renounced substitute_legacy":
+test "Art. 551 c. 1: the legittimario renounces the legacy and asks the legittima":
     assert substitute_legacy(€60_000, €75_000, True, False) == €60_000
 
 
-test "art1284.y2025 legal_rate":
+test "D.M. 10 dicembre 2024: 2% in 2025":
     assert legal_rate(2025) == 2%
 
 
-test "art1284.y2013 legal_rate":
+test "Art. 1284 c. 1: no decree for 2013, so the 2012 rate stays":
     assert legal_rate(2013) == 2.5%
 
 
-test "art1284.y2027 legal_rate":
+test "Art. 1284 c. 1: no decree yet for 2027, so the 2026 rate stays":
     assert legal_rate(2027) == 1.6%
 
 
-test "art1284.y1996 legal_rate":
+test "Art. 1284 c. 1 in its current text starts in 1997":
     assert fails(legal_rate(1996), "assume")
 
 
-test "art1284.across-years interest":
+test "Legal interest across two years uses the rate of each year":
     c = Claim(
         capital=€10_000,
         start=date(2025, 7, 1),
         end=date(2026, 6, 30),
-        has_agreed_rate=False,
-        agreed_rate=0%,
+        agreed_rate=None,
         in_writing=False,
         judicial_demand=None,
         late_payment_rate=0%,
@@ -278,13 +247,12 @@ test "art1284.across-years interest":
     assert interest(c) == €13_112 / 73
 
 
-test "art1284.demand interest":
+test "Art. 1284 c. 4: the late payment rate runs from the judicial demand":
     c = Claim(
         capital=€50_000,
         start=date(2025, 1, 1),
         end=date(2025, 12, 31),
-        has_agreed_rate=False,
-        agreed_rate=0%,
+        agreed_rate=None,
         in_writing=False,
         judicial_demand=date(2025, 7, 1),
         late_payment_rate=10.15%,
@@ -292,12 +260,11 @@ test "art1284.demand interest":
     assert interest(c) == €222_760 / 73
 
 
-test "art1284.oral-rate interest":
+test "Art. 1284 c. 3: an agreed 6% not in writing gives only the legal rate":
     c = Claim(
         capital=€10_000,
         start=date(2025, 12, 31),
         end=date(2026, 12, 31),
-        has_agreed_rate=True,
         agreed_rate=6%,
         in_writing=False,
         judicial_demand=None,
@@ -306,12 +273,11 @@ test "art1284.oral-rate interest":
     assert interest(c) == €160
 
 
-test "art1284.written-rate interest":
+test "Art. 1284 c. 3: an agreed 6% in writing is due":
     c = Claim(
         capital=€10_000,
         start=date(2025, 12, 31),
         end=date(2026, 12, 31),
-        has_agreed_rate=True,
         agreed_rate=6%,
         in_writing=True,
         judicial_demand=None,
@@ -320,13 +286,12 @@ test "art1284.written-rate interest":
     assert interest(c) == €600
 
 
-test "art1284.demand-2014 interest":
+test "Art. 1284 c. 4 does not apply to a demand before 11 December 2014":
     c = Claim(
         capital=€1_000,
         start=date(2013, 12, 31),
         end=date(2014, 12, 31),
-        has_agreed_rate=False,
-        agreed_rate=0%,
+        agreed_rate=None,
         in_writing=False,
         judicial_demand=date(2014, 6, 1),
         late_payment_rate=8.25%,
@@ -334,7 +299,7 @@ test "art1284.demand-2014 interest":
     assert interest(c) == €10
 
 
-test "art2120.two-years tfr":
+test "Art. 2120: two years of TFR with revaluation and the 0.50% contribution":
     years = [
         ServiceYear(
             year=2024,
@@ -356,7 +321,7 @@ test "art2120.two-years tfr":
     assert tfr(years, €0) == €13_803_559_153 / 3245400
 
 
-test "art2120.cessation tfr":
+test "Art. 2120 c. 5 and 8: cessation after six months, less the advance":
     years = [
         ServiceYear(
             year=2024,
@@ -386,7 +351,7 @@ test "art2120.cessation tfr":
     assert tfr(years, €1_000) == €15_415_150_469_813_579 / 3505032000000
 
 
-test "art2120.deflation tfr":
+test "Art. 2120 c. 4: a falling index lowers the fund":
     years = [
         ServiceYear(
             year=2030,
@@ -408,9 +373,68 @@ test "art2120.deflation tfr":
     assert tfr(years, €0) == €15_014_369 / 2727
 
 
-test "art2120.advance-8y max_advance":
+test "Art. 2120 c. 6: after eight years the advance is up to 70%":
     assert max_advance(€30_000, 96) == €21_000
 
 
-test "art2120.advance-short max_advance":
+test "Art. 2120 c. 6: one month short of eight years, no advance":
     assert max_advance(€30_000, 95) == €0
+
+
+test shares_sum_to_estate(f: Family):
+    """Every intestate estate is divided exactly, the State included."""
+    others = ascendants_part(f) if f.parents == 0 else 0
+    assert (spouse_share(f) + f.children * child_share(f) + f.parents * parent_share(f) + others
+            + f.full_siblings * full_sibling_share(f) + f.half_siblings * half_sibling_share(f)
+            + f.relatives * relative_share(f) + state_part(f)) == 1
+
+
+test no_negative_share(f: Family):
+    assert spouse_share(f) >= 0 and child_share(f) >= 0 and parent_share(f) >= 0 and ascendants_part(f) >= 0
+    assert full_sibling_share(f) >= 0 and half_sibling_share(f) >= 0 and relative_share(f) >= 0
+
+
+test reserve_within_estate(f: Family):
+    """The reserved quotas never exceed the whole, and at least a quarter stays available."""
+    assert spouse_reserve(f) + children_reserve(f) + ascendants_reserve(f) <= 1
+    assert available_quota(f) >= 1 / 4
+
+
+test reserve_never_exceeds_solvent_estate(f: Family, e: Estate):
+    assume e.relictum >= e.debts
+    m = mass(e)
+    assert m * spouse_reserve(f) + f.children * m * child_reserve(f) + m * ascendants_reserve(f) + m * available_quota(f) == m
+    assert m * available_quota(f) >= €0
+
+
+test intestate_share_covers_reserve(f: Family):
+    """Without a will and without donations no legittimario needs the azione di riduzione."""
+    assert spouse_share(f) >= spouse_reserve(f)
+    assert children_part(f) >= children_reserve(f)
+    assert ascendants_part(f) >= ascendants_reserve(f)
+
+
+test legal_rate_in_force_is_bounded(year: Int):
+    """No decree since 1997 set the rate above 5% or below zero."""
+    assume 1997 <= year <= 2030
+    assert 0% <= legal_rate(year) <= 5%
+
+
+test one_year_of_legal_interest(c: Claim, y: Int):
+    """Legal interest for the days of 2026 never exceeds that year's rate on the capital.
+    Only one year: with the year free the solver times out (see ISSUES.md)."""
+    assume c.agreed_rate is None and c.judicial_demand is None
+    assume year(c.start) <= y <= year(c.end) and y == 2026
+    assert interest_in_year(c, y) <= legal_rate(y) * c.capital
+
+
+test quota_is_positive(y: ServiceYear):
+    """The 0.50% contribution never eats the whole quota (1/13.5 is about 7.4%)."""
+    assume y.pay > €0
+    assert quota(y) > €0
+    assert quota(y) <= y.pay / 13.5
+
+
+test fund_grows_when_prices_do_not_fall(fund: Money, y: ServiceYear):
+    assume fund >= €0 and y.index_end >= y.index_start
+    assert step(fund, y) >= fund

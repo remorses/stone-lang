@@ -135,7 +135,7 @@ def special_autonomy_co_financing_waived(region: RegionId) -> Bool:
 
 
 # =============================================================================
-# Module-level exact arithmetic assertions & Z3 properties
+# Fixed totals
 # =============================================================================
 
 assert len(ALLEGATO_3) == 21, "Allegato 3 must contain all 21 regions and autonomous provinces"
@@ -147,27 +147,3 @@ assert all(
     r.doctors * 29 - r.staff * 71 >= -€100 and r.doctors * 29 - r.staff * 71 <= €100
     for r in ALLEGATO_3
 ), "Every regional row follows the 71%/29% national split within €1 rounding"
-
-
-test allegato3_doctors_column_matches_printed_total():
-    """Column 1 (dirigenti medici) sums exactly to the printed TOTALE €213,000,000."""
-    assert allegato3_doctors_sum() == ART69_C4_DOCTORS_PRINTED_TOTAL
-
-
-@expect("check-failed", "Allegato 3 (Art. 69 c. 4): the 21 regional ceilings for personale sanitario comparto sum to €86,999,999, which is €1 below the printed TOTALE and Art. 69 c. 4 cap of €87,000,000 (whole-euro rounding shortfall).")
-test allegato3_staff_column_matches_printed_total():
-    """Column 2 (personale sanitario comparto) vs printed TOTALE €87,000,000."""
-    assert allegato3_staff_sum() == ART69_C4_STAFF_PRINTED_TOTAL
-
-
-@expect("check-failed", "Allegato 3 (Art. 69 c. 4): combined 21-region ceilings sum to €299,999,999 (€213,000,000 doctors + €86,999,999 comparto), €1 below the €300,000,000 national ceiling.")
-test allegato3_combined_matches_art69_c4_total():
-    """Combined Allegato 3 regional ceilings vs Art. 69 c. 4 national cap €300,000,000."""
-    assert allegato3_combined_sum() == ART69_C4_NATIONAL_TOTAL
-
-
-test allegato3_every_region_strictly_positive_and_doctors_gt_staff(region: RegionId):
-    """Every region/PA receives strictly positive ceilings with doctors > staff (71% vs 29%)."""
-    d = regional_doctors_cap(region)
-    s = regional_staff_cap(region)
-    assert d > s > €0

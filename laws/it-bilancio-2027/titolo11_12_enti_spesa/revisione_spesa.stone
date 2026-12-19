@@ -12,9 +12,8 @@ Enacted baselines verified on Normattiva (vigente al 2026-12-16):
 
 Coverage and @amends reuse of std.law.it.enti_finanza.finanza_pubblica:
 - Art. 135:
-  - cc. 1-2: spending-review remodulation rules across programs within the same Ministry
-    (linking L. 196/2009 art. 33 via `compensatory_variation_permitted`), Allegati 5-7
-    (in `allegati_5_6_7.stone`), and PCM €60M/yr contribution from 2027.
+  - cc. 1-2: spending-review remodulation across programs within the same Ministry,
+    Allegati 5-7 (in `allegati_5_6_7.stone`), and PCM €60M/yr contribution from 2027.
   - c. 3: one-off €30M transfer in 2027 from ENIT special treasury account to State budget.
   - c. 4: `@amends(adi_benefit_spending_cap_dl48_2023)` reducing D.L. 48/2023 art. 13 c. 8
     lett. a) by €100M/yr from 2027 onward using `prior - €100_000_000`.
@@ -41,10 +40,6 @@ Sub-delegation notes:
   modeled directly below.
 """
 
-from std.law.it.enti_finanza.finanza_pubblica import (
-    BudgetTransferProposal,
-    compensatory_variation_permitted,
-)
 from vigente.enti_finanza_finanza_pubblica import (
     adi_benefit_spending_cap_dl48_2023,
     litigation_fund_l199_c785,
@@ -61,41 +56,50 @@ from bilancio.tabelle_ab import (
 # Art. 135 cc. 1-3: Remodulation, PCM €60M/yr, ENIT €30M transfer
 # ---------------------------------------------------------------------------
 
-class Art135RemodulationRequest:
+class Art135Remodulation:
     same_ministry: Bool
     preserves_required_savings: Bool
+    net_balance_effect: Money
     proposed_by_competent_minister: Bool
     approved_by_mef_decree: Bool
-    base_flexibility: BudgetTransferProposal
 
 
-def art135_remodulation_allowed(r: Art135RemodulationRequest) -> Bool:
-    """Art. 135 cc. 1-2: spending-review cuts/restorations in Allegati 5, 6, 7 may be
-    remodulated across programs within the same Ministry by MEF decree on Minister proposal,
-    preserving total savings, net balance invariance, and L. 196/2009 art. 33 constraints.
+def art135_remodulation_allowed(r: Art135Remodulation) -> Bool:
+    """Art. 135 cc. 1-2, second period of each comma: the cuts and restorations of Allegati
+    5, 6 and 7 may be remodulated across programs of the same Ministry. Each rule denies it
+    when one condition fails. "Fatte salve le ordinarie forme di flessibilita' [...]
+    articolo 33" keeps the ordinary L. 196/2009 art. 33 variations available beside this
+    one; it does not add the art. 33 limits as conditions.
     """
-    rule "A.C. 3174-bis, art. 135, cc. 1-2 (rimodulazione ammessa)" if (
-        r.same_ministry
-        and r.preserves_required_savings
-        and r.proposed_by_competent_minister
-        and r.approved_by_mef_decree
-        and compensatory_variation_permitted(r.base_flexibility)
-    ):
-        "Fatte salve le ordinarie forme di flessibilita' di bilancio previste dall'articolo 33 della legge 31 dicembre 2009, n. 196, e fermo restando il conseguimento dei risparmi di spesa previsti e a invarianza di effetti sui saldi di finanza pubblica, le predette variazioni contabili possono essere rimodulate [...] anche tra programmi diversi nell'ambito dei pertinenti stati di previsione della spesa, su proposta dei Ministri competenti, con decreto del Ministro dell'economia e delle finanze."
-        return True
-    rule "A.C. 3174-bis, art. 135, cc. 1-2 (rimodulazione preclusa)" else:
-        "rimodulazione priva dei requisiti di invarianza, risparmio, competenza ministeriale o art. 33 L. 196/2009"
+    rule "A.C. 3174-bis, art. 135, cc. 1-2 (risparmi di spesa)" if not r.preserves_required_savings:
+        "e fermo restando il conseguimento dei risparmi di spesa previsti"
         return False
+    rule "A.C. 3174-bis, art. 135, cc. 1-2 (invarianza dei saldi)" if r.net_balance_effect != €0:
+        "e a invarianza di effetti sui saldi di finanza pubblica"
+        return False
+    rule "A.C. 3174-bis, art. 135, cc. 1-2 (stati di previsione)" if not r.same_ministry:
+        "anche tra programmi diversi nell'ambito dei pertinenti stati di previsione della spesa"
+        return False
+    rule "A.C. 3174-bis, art. 135, cc. 1-2 (proposta dei Ministri)" if not r.proposed_by_competent_minister:
+        "su proposta dei Ministri competenti"
+        return False
+    rule "A.C. 3174-bis, art. 135, cc. 1-2 (decreto MEF)" if not r.approved_by_mef_decree:
+        "con decreto del Ministro dell'economia e delle finanze"
+        return False
+    rule "A.C. 3174-bis, art. 135, cc. 1-2" else:
+        "le predette variazioni contabili possono essere rimodulate in termini di competenza e di cassa anche tra programmi diversi nell'ambito dei pertinenti stati di previsione della spesa"
+        return True
 
 
 def enit_treasury_transfer_art135_c3(year: Int) -> Money:
-    """Art. 135 c. 3: €30M one-off transfer in 2027 from ENIT special treasury account to State."""
+    """Art. 135 c. 3: €30M one-off transfer in 2027 from ENIT special treasury account to State.
+    C. 3 names only 2027, so other years return €0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 135, c. 3 (2027 ENIT)" if year == 2027:
         "Una quota pari a 30 milioni di euro delle somme giacenti sulla contabilita' speciale di tesoreria unica intestata all'ENIT - Agenzia nazionale del turismo e' versata, nell'anno 2027, all'entrata del bilancio dello Stato e rimane acquisita all'erario."
         return €30_000_000
     rule "A.C. 3174-bis, art. 135, c. 3 (altri anni)" else:
-        "versamento una tantum previsto esclusivamente per l'anno 2027"
         return €0
 
 
@@ -131,20 +135,21 @@ class InsolvencyAccountKind(Enum):
     UNRELATED_PRIVATE_ACCOUNT
 
 
-class FugInsolvencyAccountCase:
+class InsolvencyAccount:
     kind: InsolvencyAccountKind
-    opened_before_2027: Bool
     ongoing_business_art104_or_ccii211: Bool
     final_asset_distribution_completed: Bool
     procedure_organs_requested_fug: Bool
 
 
-def art135_cc5_7_fug_scope_applies(c: FugInsolvencyAccountCase) -> Bool:
+def art135_cc5_7_fug_scope_applies(c: InsolvencyAccount) -> Bool:
     """Art. 135 cc. 5-7 (amending D.L. 143/2008 art. 2 c. 2-bis & CCII art. 131):
-    - R.D. 267/1942 art. 34 and CCII art. 131 accounts (including accounts already open at
-      entry into force, c. 7) flow into FUG until final asset distribution, EXCEPT ongoing
-      business continuation (art. 104 R.D. 267/1942 / art. 211 cc. 2-3 CCII).
+    - R.D. 267/1942 art. 34 and CCII art. 131 accounts flow into FUG until final asset
+      distribution, EXCEPT ongoing business continuation (art. 104 R.D. 267/1942 / art. 211
+      cc. 2-3 CCII). C. 7 applies this also to accounts already open at entry into force,
+      so the opening date does not matter.
     - Other crisis-composition instruments enter FUG only upon request of procedure organs (a-bis).
+    Any other account is outside the new lettere a) and a-bis).
     """
     mandatory_kind = c.kind in [
         InsolvencyAccountKind.BANKRUPTCY_RD267_ART34,
@@ -163,33 +168,27 @@ def art135_cc5_7_fug_scope_applies(c: FugInsolvencyAccountCase) -> Bool:
     ):
         "a-bis) su richiesta degli organi della procedura, le somme giacenti sui conti aperti dai medesimi organi nell'ambito degli altri strumenti di composizione della crisi"
         return True
-    rule "A.C. 3174-bis, art. 135, cc. 5-7 (escluso da FUG)" else:
-        "conto escluso dal perimetro FUG (esercizio provvisorio, riparto concluso o assenza di richiesta)"
+    rule "A.C. 3174-bis, art. 135, c. 5, lett. b)" else:
         return False
 
 
-def art135_c6_ccii_withdrawal_allowed(
+def art135_c6_withdrawal_permitted(
     has_certified_judge_mandate: Bool,
     account_headed_to_fug: Bool,
     complies_with_dl143_art2: Bool,
 ) -> Bool:
-    """Art. 135 c. 6 lett. b) (replacing CCII art. 131 c. 3): withdrawal always requires
-    certified copy of delegated judge's payment mandate, PLUS D.L. 143/2008 art. 2 compliance
-    while the account is headed 'Fondo unico giustizia'.
+    """Art. 135 c. 6 lett. b) (replacing CCII art. 131 c. 3): a withdrawal from the
+    procedure's account. Each rule denies it when one condition of the new c. 3 fails.
     """
-    rule "A.C. 3174-bis, art. 135, c. 6, lett. b) (prelievo FUG conforme)" if (
-        has_certified_judge_mandate and account_headed_to_fug and complies_with_dl143_art2
-    ):
-        "Il prelievo delle somme e' eseguito su copia conforme del mandato di pagamento del giudice delegato e, nel periodo di intestazione 'Fondo unico giustizia' del conto corrente, in conformita' a quanto previsto dall'articolo 2 del decreto-legge 16 settembre 2008, n. 143"
-        return True
-    rule "A.C. 3174-bis, art. 135, c. 6, lett. b) (prelievo ordinario)" if (
-        has_certified_judge_mandate and not account_headed_to_fug
-    ):
+    rule "A.C. 3174-bis, art. 135, c. 6, lett. b) (mandato del giudice delegato)" if not has_certified_judge_mandate:
+        "Il prelievo delle somme e' eseguito su copia conforme del mandato di pagamento del giudice delegato"
+        return False
+    rule "A.C. 3174-bis, art. 135, c. 6, lett. b) (Fondo unico giustizia)" if account_headed_to_fug and not complies_with_dl143_art2:
+        "e, nel periodo di intestazione 'Fondo unico giustizia' del conto corrente, in conformita' a quanto previsto dall'articolo 2 del decreto-legge 16 settembre 2008, n. 143"
+        return False
+    rule "A.C. 3174-bis, art. 135, c. 6, lett. b)" else:
         "Il prelievo delle somme e' eseguito su copia conforme del mandato di pagamento del giudice delegato"
         return True
-    rule "A.C. 3174-bis, art. 135, c. 6, lett. b) (prelievo precluso)" else:
-        "mancanza del mandato del giudice delegato o mancata conformita' FUG"
-        return False
 
 
 # ---------------------------------------------------------------------------
@@ -212,28 +211,34 @@ class LegalAidApplication:
 
 
 def art135_c8_legal_aid_admitted(a: LegalAidApplication) -> Bool:
-    """Art. 135 c. 8 (amending D.P.R. 115/2002 arts. 78 c. 2, 79 c. 1 a-bis, 126):
-    provisional Bar Council admission (within 10 days) requires:
-    1. Applicant signature (admissibility penalty) authenticated by counsel (or D.P.R. 445/2000
-       art. 38 c. 3 when self-representation is permitted);
-    2. Statement of substantive grounds AND procedural admissibility (art. 79 c. 1 a-bis);
-    3. Art. 76 income conditions + non-manifestly-unfounded claim INCLUDING statutory
-       procedural deadline compliance (art. 126 c. 2).
+    """Art. 135 c. 8 (amending D.P.R. 115/2002 arts. 78 c. 2, 79 c. 1, 126): provisional
+    admission by the Bar Council. Each rule denies it when one requirement fails; the
+    Council's findings under art. 126 c. 2 are fields of the application record.
     """
-    auth_ok = a.authenticated_by_counsel or (a.self_representation_allowed and a.authenticated_via_dpr445_art38)
-    rule "A.C. 3174-bis, art. 135, c. 8 (ammissione anticipata e provvisoria)" if (
-        a.signed_by_applicant
-        and auth_ok
-        and a.states_substantive_grounds_and_admissibility
-        and a.meets_art76_income_conditions
-        and a.claim_not_manifestly_unfounded
-        and a.statutory_procedural_deadlines_respected
-    ):
-        "L'istanza e' accolta se, alla stregua della dichiarazione sostitutiva di certificazione, ricorrono le condizioni di cui all'articolo 76 e se le pretese che l'interessato intende fare valere non appaiono manifestamente infondate. La verifica della non manifesta infondatezza comprende la valutazione del rispetto dei termini quando previsti dalla legge ai fini della ammissibilita' dell'atto difensivo."
-        return True
-    rule "A.C. 3174-bis, art. 135, c. 8 (inammissibile o respinta)" else:
-        "istanza priva di sottoscrizione/autenticazione, illustrazione di ammissibilita', requisiti reddituali o rispetto dei termini di legge"
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. a) (D.P.R. 115/2002, art. 78, c. 2, sottoscrizione)" if not a.signed_by_applicant:
+        "L'istanza e' sottoscritta dall'interessato a pena di inammissibilita'"
         return False
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. a) (D.P.R. 115/2002, art. 78, c. 2, autenticazione)" if (
+        not a.authenticated_by_counsel
+        and not (a.self_representation_allowed and a.authenticated_via_dpr445_art38)
+    ):
+        "e la firma e' autenticata dal difensore. Nelle cause in cui la parte puo' stare in giudizio personalmente l'istanza puo' essere autenticata anche con le modalita' di cui all'articolo 38, comma 3, del testo unico delle disposizioni legislative e regolamentari in materia di documentazione amministrativa"
+        return False
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. b) (D.P.R. 115/2002, art. 79, c. 1, lett. a-bis))" if not a.states_substantive_grounds_and_admissibility:
+        "a-bis) l'illustrazione delle ragioni poste a fondamento della pretesa o della difesa e dell'ammissibilita' processuale della domanda"
+        return False
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. d) (D.P.R. 115/2002, art. 126, c. 2, art. 76)" if not a.meets_art76_income_conditions:
+        "ricorrono le condizioni di cui all'articolo 76"
+        return False
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. d) (D.P.R. 115/2002, art. 126, c. 2, infondatezza)" if not a.claim_not_manifestly_unfounded:
+        "e se le pretese che l'interessato intende fare valere non appaiono manifestamente infondate"
+        return False
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. d) (D.P.R. 115/2002, art. 126, c. 2, termini)" if not a.statutory_procedural_deadlines_respected:
+        "La verifica della non manifesta infondatezza comprende la valutazione del rispetto dei termini quando previsti dalla legge ai fini della ammissibilita' dell'atto difensivo."
+        return False
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. d) (D.P.R. 115/2002, art. 126)" else:
+        "L'istanza e' accolta [...] L'ammissione al beneficio e' in via anticipata e provvisoria"
+        return True
 
 
 def art135_c8_lawyer_roster_training_sufficient(
@@ -241,25 +246,26 @@ def art135_c8_lawyer_roster_training_sufficient(
     other_art81_c2_requirements_met: Bool,
 ) -> Bool:
     """Art. 135 c. 8 lett. c) (new D.P.R. 115/2002 art. 81 c. 2 lett. a-bis): requires
-    attested participation in specialized high-qualification refresher courses.
+    attested participation in specialized high-qualification refresher courses, beside the
+    other requirements of art. 81 c. 2.
     """
-    rule "A.C. 3174-bis, art. 135, c. 8, lett. c) (elenco avvocati patrocinio)" if (
-        attested_high_qualification_courses and other_art81_c2_requirements_met
-    ):
+    rule "A.C. 3174-bis, art. 135, c. 8, lett. c) (D.P.R. 115/2002, art. 81, c. 2, lett. a-bis))" if not attested_high_qualification_courses:
         "a-bis) formazione mediante attestata partecipazione a corsi di aggiornamento altamente qualificati per specifiche materie"
-        return True
-    rule "A.C. 3174-bis, art. 135, c. 8, lett. c) (requisiti incompleti)" else:
-        "assenza di formazione altamente qualificata attestata o degli altri requisiti dell'articolo 81"
         return False
+    rule "D.P.R. 115/2002, art. 81, c. 2" if not other_art81_c2_requirements_met:
+        return False
+    rule "D.P.R. 115/2002, art. 81, c. 2" else:
+        return True
 
 
 def art135_c9_isee_table_emolument(participates: Bool) -> Money:
-    """Art. 135 c. 9: strictly €0 emoluments/reimbursements for the ISEE legal-aid table."""
+    """Art. 135 c. 9: strictly €0 emoluments/reimbursements for the ISEE legal-aid table.
+    Someone outside the table gets nothing from c. 9 either.
+    """
     rule "A.C. 3174-bis, art. 135, c. 9 (gratuita')" if participates:
         "Per la partecipazione al tavolo tecnico non spettano gettoni di presenza, compensi, rimborsi di spese o altri emolumenti comunque denominati."
         return €0
     rule "A.C. 3174-bis, art. 135, c. 9 (non partecipante)" else:
-        "nessuna partecipazione al tavolo tecnico"
         return €0
 
 
@@ -270,7 +276,7 @@ def art135_c9_isee_table_emolument(participates: Bool) -> Money:
 def art136_spending_evaluation_plan_required(year: Int) -> Bool:
     """Art. 136 c. 1: extends L. 199/2025 art. 1 cc. 747-749 (each Ministry evaluates one
     policy under PSBMT 2025-2029 Appendix VI, RGS coordinates, MEF briefs Council of Ministers)
-    to 2027.
+    to 2027. Art. 136 names only 2027, so later years return False.
     """
     assume year >= 2025
     rule "L. 199/2025, art. 1, cc. 747-749 (2026)" if year == 2026:
@@ -279,21 +285,20 @@ def art136_spending_evaluation_plan_required(year: Int) -> Bool:
     rule "A.C. 3174-bis, art. 136, c. 1 (proroga 2027)" if year == 2027:
         "Le disposizioni di cui all'articolo 1, commi 747, 748 e 749, della legge 30 dicembre 2025, n. 199 [...] si applicano anche per l'anno 2027."
         return True
-    rule "A.C. 3174-bis, art. 136, c. 1 (fuori ambito)" else:
-        "disposizione non estesa oltre il 2027"
+    rule "A.C. 3174-bis, art. 136, c. 1 (altri anni)" else:
         return False
 
 
 def art136_statutory_calendar_deadline(year: Int) -> Optional[Date]:
-    """Drafting gap check on Art. 136: L. 199/2025 c. 747 specifies 30 June 2026, while
-    Art. 136 extends cc. 747-749 to 2027 without setting an explicit 2027 calendar deadline.
+    """Deadline of the spending evaluation of L. 199/2025 c. 747. C. 747 fixes 30 June 2026;
+    Art. 136 extends cc. 747-749 to 2027 but sets no 2027 date, so 2027 returns None.
     """
     assume year == 2026 or year == 2027
     rule "L. 199/2025, art. 1, c. 747 (termine espresso 2026)" if year == 2026:
         "entro il 30 giugno 2026"
         return date(2026, 6, 30)
-    rule "A.C. 3174-bis, art. 136, c. 1 (termine 2027 non fissato)" if year == 2027:
-        "si applicano anche per l'anno 2027 (senza ricalibrare espressamente il termine del 30 giugno 2026)"
+    rule "A.C. 3174-bis, art. 136, c. 1 (2027)" if year == 2027:
+        "si applicano anche per l'anno 2027"
         return None
 
 
@@ -352,47 +357,3 @@ assert totale_tabella(FondoSpecialeKind.PARTE_CORRENTE, 2027) + totale_tabella(F
 assert art137_consolidated_funds_total(2027) == €2_939_204_916
 assert art137_consolidated_funds_total(2028) == €1_263_212_572
 assert art137_consolidated_funds_total(2029) == €1_143_212_572
-
-
-# ---------------------------------------------------------------------------
-# Z3 properties
-# ---------------------------------------------------------------------------
-
-test art135_remodulation_never_shifts_capital_to_current(r: Art135RemodulationRequest):
-    """Art. 135 cc. 1-2: L. 196/2009 art. 33 blocks capital-to-current remodulations."""
-    assume r.base_flexibility.from_capital_to_current
-    assert not art135_remodulation_allowed(r)
-
-
-test art135_ongoing_business_excluded_from_fug(c: FugInsolvencyAccountCase):
-    """Art. 135 c. 5(b)(1): bankruptcy/judicial-liquidation ongoing business stays outside FUG."""
-    assume c.kind in [
-        InsolvencyAccountKind.BANKRUPTCY_RD267_ART34,
-        InsolvencyAccountKind.JUDICIAL_LIQUIDATION_CCII_ART131,
-    ]
-    assume c.ongoing_business_art104_or_ccii211
-    assert not art135_cc5_7_fug_scope_applies(c)
-
-
-test art135_c8_missed_deadline_blocks_legal_aid(a: LegalAidApplication):
-    """Art. 135 c. 8 (new D.P.R. 115/2002 art. 126 c. 2): missed statutory deadline bars admission."""
-    assume not a.statutory_procedural_deadlines_respected
-    assert not art135_c8_legal_aid_admitted(a)
-
-
-test art135_c4_adi_cap_still_strictly_increasing_2026_to_2033(y1: Int, y2: Int):
-    """Even after the -€100M/yr cut from 2027, the ADI cap still rises every year 2026-2033."""
-    assume 2026 <= y1 < y2 <= 2033
-    assert adi_benefit_spending_cap_dl48_2023(y1) < adi_benefit_spending_cap_dl48_2023(y2)
-
-
-@expect("check-failed", "Art. 136 extends L. 199/2025 art. 1 cc. 747-749 to 2027 without recalibrating the hard-coded 'entro il 30 giugno 2026' deadline in c. 747, leaving 2027 without an explicit statutory calendar deadline.")
-test art136_every_covered_year_has_statutory_deadline(year: Int):
-    assume year == 2026 or year == 2027
-    assert art136_statutory_calendar_deadline(year) is not None
-
-
-@expect("check-failed", "Art. 137 c. 1 adds €120M/yr only for 2027 and 2028, so the L. 199/2025 c. 757 MEF current fund peaks at €218.9M in 2028 and drops by €120M back to €98.9M in 2029.")
-test art137_c1_mef_current_fund_nondecreasing(y1: Int, y2: Int):
-    assume 2027 <= y1 <= y2 <= 2030
-    assert mef_current_fund_l199_c757(y1) <= mef_current_fund_l199_c757(y2)

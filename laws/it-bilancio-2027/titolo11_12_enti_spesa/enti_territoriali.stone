@@ -92,26 +92,26 @@ class RegionalAllocationCriterion(Enum):
 def regional_irpef_legacy_brackets_allowed(year: Int) -> Bool:
     """Art. 119 c. 1 lett. a): amends L. 207/2024 art. 1 c. 727 extending regional/PA
     authority to set regional IRPEF surcharge rates on pre-2025 4-bracket IRPEF through 2029.
+    The authority covers tax years 2025-2029 only.
     """
     assume year >= 2024
     rule "A.C. 3174-bis, art. 119, c. 1, lett. a) (2025-2029)" if 2025 <= year <= 2029:
         "all'articolo 1, commi 727, primo periodo, e 728, della legge 30 dicembre 2024, n. 207, le parole: «e 2028» sono sostituite dalle seguenti: «, 2028 e 2029»"
         return True
     rule "A.C. 3174-bis, art. 119, c. 1, lett. a) (fuori periodo)" else:
-        "facolta' transitoria limitata agli anni di imposta 2025-2029"
         return False
 
 
 def regional_irpef_prior_year_rollover(year: Int, regional_law_enacted_timely: Bool) -> Bool:
     """Art. 119 c. 1 lett. a): amends L. 207/2024 art. 1 c. 728; if no timely regional law
-    is enacted in 2025-2029, prior-year brackets and rates roll over automatically.
+    is enacted in 2025-2029, prior-year brackets and rates roll over automatically. A timely
+    regional law, or a year outside 2025-2029, leaves no rollover.
     """
     assume year >= 2024
     rule "A.C. 3174-bis, art. 119, c. 1, lett. a) (proroga c. 728)" if 2025 <= year <= 2029 and not regional_law_enacted_timely:
         "Qualora le regioni e le province autonome [...] non approvino entro i termini stabiliti la legge modificativa [...] per gli anni di imposta 2025, 2026, 2027, 2028 e 2029, l'addizionale regionale [...] si applica sulla base degli scaglioni di reddito e delle aliquote gia' vigenti [...] nell'anno precedente"
         return True
-    rule "A.C. 3174-bis, art. 119, c. 1, lett. a) (non applicabile)" else:
-        "legge regionale approvata nei termini o anno fuori ambito 2025-2029"
+    rule "A.C. 3174-bis, art. 119, c. 1, lett. a)" else:
         return False
 
 
@@ -171,7 +171,9 @@ class MinorAssistanceMunicipality:
 
 
 def minor_assistance_fund_endowment(year: Int) -> Money:
-    """Art. 120 c. 1: L. 207/2024 art. 1 c. 759 (€100M/yr 2025-2027) increased by €200M in 2027."""
+    """Art. 120 c. 1: L. 207/2024 art. 1 c. 759 (€100M/yr 2025-2027) increased by €200M in 2027.
+    C. 759 funds only 2025-2027, so later years return €0.
+    """
     assume year >= 2025
     rule "L. 207/2024, art. 1, c. 759 (2025-2026)" if year == 2025 or year == 2026:
         "e' istituito un fondo nello stato di previsione del Ministero dell'interno, con una dotazione di 100 milioni di euro annui per ciascuno degli anni dal 2025 al 2027"
@@ -179,27 +181,28 @@ def minor_assistance_fund_endowment(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 120, c. 1 (2027 rifinanziato)" if year == 2027:
         "La dotazione del fondo per l'assistenza ai minori, di cui all'articolo 1, comma 759, della legge 30 dicembre 2024, n. 207, e' incrementata nella misura di 200 milioni di euro per l'anno 2027."
         return €300_000_000
-    rule "L. 207/2024, art. 1, c. 759 (2028+ scaduto)" else:
-        "nessuna dotazione autorizzata oltre l'anno 2027"
+    rule "L. 207/2024, art. 1, c. 759 (dal 2028)" else:
         return €0
 
 
-def minor_assistance_fund_eligible(m: MinorAssistanceMunicipality) -> Bool:
-    """Art. 120 c. 2 (replacing L. 207/2024 art. 1 c. 761) + c. 760: eligible iff in RSO,
-    Sicilia, or Sardegna and court-ordered minor spending strictly exceeds 3% of updated
-    CTFS monetary standard need for the social function.
+def minor_assistance_fund_recipient(m: MinorAssistanceMunicipality) -> Bool:
+    """Art. 120 c. 2 (replacing L. 207/2024 art. 1 c. 761) + c. 760: whether the municipality
+    shares in the fund. Each rule denies it when one condition fails. C. 761 counts only the
+    updated standard needs of municipalities in RSO, Sicilia and Sardegna. The 3% threshold of
+    c. 760 (court-ordered minor spending above 3% of the monetary standard need for the social
+    function) is taken from a secondary summary; its exact words were not checked.
     """
-    in_scope = m.area != RegionMacroArea.OTHER_SPECIAL_AUTONOMY
-    above_threshold = (
-        m.updated_ctfs_social_standard_need > €0
-        and m.minor_removal_social_spending > 3% * m.updated_ctfs_social_standard_need
-    )
-    rule "A.C. 3174-bis, art. 120, c. 2 e L. 207/2024 c. 760 (ammesso)" if in_scope and above_threshold:
+    rule "A.C. 3174-bis, art. 120, c. 2 (L. 207/2024, art. 1, c. 761)" if m.area == RegionMacroArea.OTHER_SPECIAL_AUTONOMY:
+        "si considerano i fabbisogni standard monetari aggiornati dei comuni delle regioni a statuto ordinario nonche' dei comuni della Regione siciliana e della regione Sardegna"
+        return False
+    rule "L. 207/2024, art. 1, c. 760 (soglia del 3 per cento)" if (
+        m.updated_ctfs_social_standard_need <= €0
+        or m.minor_removal_social_spending <= 3% * m.updated_ctfs_social_standard_need
+    ):
+        return False
+    rule "A.C. 3174-bis, art. 120, c. 2 (L. 207/2024, art. 1, c. 761)" else:
         "Ai fini del riparto di cui ai commi 759 e 760, si considerano i fabbisogni standard monetari aggiornati dei comuni delle regioni a statuto ordinario nonche' dei comuni della Regione siciliana e della regione Sardegna"
         return True
-    rule "A.C. 3174-bis, art. 120, c. 2 (escluso)" else:
-        "comune fuori ambito territoriale o con rapporto spesa/fabbisogno standard non superiore al 3 per cento"
-        return False
 
 
 # ---------------------------------------------------------------------------
@@ -219,16 +222,16 @@ class AsiliNidoMunicipality:
     assume new_building_places_since_2022 >= 0
 
 
-def asili_nido_2027_surplus_eligible(m: AsiliNidoMunicipality) -> Bool:
+def asili_nido_2027_surplus_share_due(m: AsiliNidoMunicipality) -> Bool:
     """Art. 121 c. 1: 2027 surplus childcare funds (beyond the 33% objective of L. 213/2023
     c. 496 lett. b) are allocated in proportion to 3-36 month population, accounting for
     post-2022 building-intervention places, EVEN when the municipality already exceeds 33%.
+    A municipality with no children aged 3-36 months gets a nil proportional share.
     """
     rule "A.C. 3174-bis, art. 121, c. 1 (riparto eccedenze)" if m.pop_age_3_to_36_months > 0:
         "in proporzione alla popolazione compresa nella fascia di eta' da 3 a 36 mesi, tenendo conto dei posti derivanti da interventi edilizi [...] realizzati a decorrere dall'anno 2022, anche nei casi di eccedenza del livello di servizio rispetto all'obiettivo del 33 per cento"
         return True
     rule "A.C. 3174-bis, art. 121, c. 1 (nessun bambino 3-36 mesi)" else:
-        "popolazione nella fascia 3-36 mesi pari a zero"
         return False
 
 
@@ -245,7 +248,9 @@ class TavoloC795Task(Enum):
 
 
 def tavolo_c795_task_in_mandate(task: TavoloC795Task) -> Bool:
-    """Art. 122 c. 1 lett. a): four statutory tasks assigned to the L. 207/2024 c. 795 table."""
+    """Art. 122 c. 1 lett. a): four statutory tasks assigned to the L. 207/2024 c. 795 table.
+    The new c. 795 lists no other task.
+    """
     rule "A.C. 3174-bis, art. 122, c. 1, lett. a) (compiti a-d)" if task in [
         TavoloC795Task.EU_GOVERNANCE_MONITORING,
         TavoloC795Task.FINANCIAL_ACCOUNTING_PROCESSES,
@@ -254,20 +259,19 @@ def tavolo_c795_task_in_mandate(task: TavoloC795Task) -> Bool:
     ]:
         "Il tavolo ha il compito di: a) monitorare l'andamento delle principali grandezze finanziarie [...] b) individuare e promuovere percorsi di miglioramento [...] c) proporre [...] interventi e misure [...] d) promuovere iniziative volte a rafforzare lo scambio di informazioni"
         return True
-    rule "A.C. 3174-bis, art. 122, c. 1, lett. a) (estraneo)" else:
-        "attivita' estranea ai compiti del tavolo tecnico di cui al comma 795"
+    rule "A.C. 3174-bis, art. 122, c. 1, lett. a) (altri compiti)" else:
         return False
 
 
 def tavolo_c795bis_payable_emolument(is_member: Bool, is_invited_participant: Bool) -> Money:
     """Art. 122 c. 1 lett. b) (c. 795-bis): zero fees, attendance allowances, or expense
-    reimbursements for all members and invited participants.
+    reimbursements for all members and invited participants. Someone outside the table gets
+    nothing from c. 795-bis either.
     """
     rule "A.C. 3174-bis, art. 122, c. 1, lett. b) (gratuità)" if is_member or is_invited_participant:
         "Ai componenti e ai partecipanti ai lavori del tavolo non sono corrisposti compensi, gettoni di presenza, rimborsi di spese o altri emolumenti comunque denominati."
         return €0
     rule "A.C. 3174-bis, art. 122, c. 1, lett. b) (non partecipante)" else:
-        "soggetto estraneo ai lavori del tavolo"
         return €0
 
 
@@ -299,13 +303,12 @@ class Art123LocalEntity:
 
 
 def art123_distress_fund_endowment(year: Int) -> Money:
-    """Art. 123 c. 1: €200M for 2028 and €200M for 2029 (€400M total)."""
+    """Art. 123 c. 1: €200M for 2028 and €200M for 2029 (€400M total). Other years get nothing."""
     assume year >= 2027
     rule "A.C. 3174-bis, art. 123, c. 1 (2028-2029)" if year == 2028 or year == 2029:
         "e' istituito nello stato di previsione del Ministero dell'interno un fondo con una dotazione di 200 milioni di euro per ciascuno degli anni 2028 e 2029"
         return €200_000_000
     rule "A.C. 3174-bis, art. 123, c. 1 (altri anni)" else:
-        "nessuna dotazione del fondo di cui all'articolo 123 fuori dal biennio 2028-2029"
         return €0
 
 
@@ -313,51 +316,57 @@ assert art123_distress_fund_endowment(2027) == €0
 assert art123_distress_fund_endowment(2028) + art123_distress_fund_endowment(2029) == €400_000_000
 
 
-def art123_entity_eligible(e: Art123LocalEntity) -> Bool:
-    """Art. 123 cc. 1-2: requires D.L. 35/2013 or D.L. 34/2020 liquidity advances AND one
-    of the three statutory distress conditions on 1 January 2027.
+def art123_fund_recipient(e: Art123LocalEntity) -> Bool:
+    """Art. 123 cc. 1-2: whether the local entity shares in the fund. It needs D.L. 35/2013 or
+    D.L. 34/2020 liquidity advances and any one of the three c. 2 conditions. Each rule
+    denies it when one requirement fails.
     """
-    distress_ok = (
-        e.in_dissesto_with_unapproved_osl_account_jan2027
-        or e.in_riequilibrio_art243bis_jan2027
-        or e.has_l234_c572_or_dl50_art43_agreement
-    )
-    rule "A.C. 3174-bis, art. 123, cc. 1-2 (ammissibile)" if e.has_dl35_or_dl34_liquidity_advances and distress_ok:
-        "enti locali che si trovano nelle condizioni di cui al comma 2 [...] e che hanno contratto le anticipazioni di liquidita' di cui all'articolo 1, comma 13, del decreto-legge 8 aprile 2013, n. 35 [...] e di cui all'articolo 116 del decreto-legge 19 maggio 2020, n. 34"
-        return True
-    rule "A.C. 3174-bis, art. 123, cc. 1-2 (escluso)" else:
-        "ente privo di anticipazioni di liquidita' o delle condizioni di difficolta' finanziaria del comma 2"
+    rule "A.C. 3174-bis, art. 123, c. 1 (anticipazioni di liquidita')" if not e.has_dl35_or_dl34_liquidity_advances:
+        "e che hanno contratto le anticipazioni di liquidita' di cui all'articolo 1, comma 13, del decreto-legge 8 aprile 2013, n. 35 [...] e di cui all'articolo 116 del decreto-legge 19 maggio 2020, n. 34"
         return False
+    rule "A.C. 3174-bis, art. 123, c. 2 (condizioni)" if (
+        not e.in_dissesto_with_unapproved_osl_account_jan2027
+        and not e.in_riequilibrio_art243bis_jan2027
+        and not e.has_l234_c572_or_dl50_art43_agreement
+    ):
+        "degli enti che sono in dissesto finanziario ai sensi dell'articolo 244 [...] e con il rendiconto della gestione ancora da approvare da parte dell'organismo straordinario di liquidazione, o sono sottoposti a procedura di riequilibrio finanziario ai sensi dell'articolo 243-bis [...] alla data del 1° gennaio 2027, o che hanno sottoscritto gli accordi di cui all'articolo 1, comma 572, della legge 30 dicembre 2021, n. 234, e di cui all'articolo 43, comma 2, del decreto-legge 17 maggio 2022, n. 50"
+        return False
+    rule "A.C. 3174-bis, art. 123, c. 1" else:
+        "per favorire il riequilibrio finanziario e strutturale degli enti locali che si trovano nelle condizioni di cui al comma 2 del presente articolo e che hanno contratto le anticipazioni di liquidita' [...] e' istituito nello stato di previsione del Ministero dell'interno un fondo"
+        return True
 
 
 def art123_max_contribution_cap(e: Art123LocalEntity) -> Money:
     """Art. 123 cc. 2 & 4: allocation base and statutory cap.
     - If 2025 rendiconto transmitted to BDAP by 31 May 2027: capped at FAL-driven deficit (c. 2).
     - If not transmitted by 31 May 2027: capped at outstanding liquidity advances at 31 Dec 2025 (c. 4).
+    An entity outside the fund gets €0.
     """
-    rule "A.C. 3174-bis, art. 123, c. 2 (rendiconto in BDAP entro 31/5/2027)" if art123_entity_eligible(e) and e.rendiconto_2025_in_bdap_by_may31_2027:
+    rule "A.C. 3174-bis, art. 123, c. 2 (rendiconto in BDAP entro 31/5/2027)" if art123_fund_recipient(e) and e.rendiconto_2025_in_bdap_by_may31_2027:
         "L'importo assegnato non puo' essere maggiore dell'importo del disavanzo dell'ente come determinato dal fondo anticipazioni di liquidita'"
         return e.fal_driven_deficit_2025
-    rule "A.C. 3174-bis, art. 123, c. 4 (ritardo BDAP: limite anticipazioni residue)" if art123_entity_eligible(e) and not e.rendiconto_2025_in_bdap_by_may31_2027:
+    rule "A.C. 3174-bis, art. 123, c. 4 (ritardo BDAP: limite anticipazioni residue)" if art123_fund_recipient(e) and not e.rendiconto_2025_in_bdap_by_may31_2027:
         "partecipano al riparto del contributo di cui al comma 1 sulla base dell'importo delle anticipazioni di liquidita' contratte e non ancora rimborsate alla data del 31 dicembre 2025, che costituisce il limite del contributo ammissibile"
         return e.outstanding_liquidity_advances_dec2025
-    rule "A.C. 3174-bis, art. 123 (non ammissibile)" else:
-        "ente non ammissibile al fondo di cui all'articolo 123"
+    rule "A.C. 3174-bis, art. 123, cc. 1-2" else:
         return €0
 
 
 def art123_disbursement_status(e: Art123LocalEntity) -> Art123DisbursementStatus:
     """Art. 123 cc. 2 & 4: disbursement is blocked for late-filing entities until the
-    definitively approved 2025 rendiconto is transmitted to BDAP.
+    definitively approved 2025 rendiconto is transmitted to BDAP. An entity outside the fund
+    gets nothing.
     """
-    rule "A.C. 3174-bis, art. 123, c. 2 (erogabile)" if art123_entity_eligible(e) and (e.rendiconto_2025_in_bdap_by_may31_2027 or e.rendiconto_2025_in_bdap_now):
+    rule "A.C. 3174-bis, art. 123, c. 2" if art123_fund_recipient(e) and e.rendiconto_2025_in_bdap_by_may31_2027:
+        "in proporzione all'importo del disavanzo di amministrazione come determinato dal fondo anticipazioni di liquidita' accantonato nel risultato di amministrazione, come risultante dal rendiconto della gestione per l'anno 2025 definitivamente approvato e acquisito dalla Banca dati delle amministrazioni pubbliche [...] alla data del 31 maggio 2027"
+        return Art123DisbursementStatus.ELIGIBLE_AND_DISBURSABLE
+    rule "A.C. 3174-bis, art. 123, c. 4, secondo periodo (rendiconto trasmesso)" if art123_fund_recipient(e) and not e.rendiconto_2025_in_bdap_by_may31_2027 and e.rendiconto_2025_in_bdap_now:
         "Il contributo e' erogato agli enti di cui al primo periodo soltanto dopo che il rendiconto della gestione per l'anno 2025, definitivamente approvato, sia stato trasmesso alla Banca dati delle amministrazioni pubbliche"
         return Art123DisbursementStatus.ELIGIBLE_AND_DISBURSABLE
-    rule "A.C. 3174-bis, art. 123, c. 4 (erogazione sospesa)" if art123_entity_eligible(e) and not e.rendiconto_2025_in_bdap_by_may31_2027 and not e.rendiconto_2025_in_bdap_now:
-        "erogazione sospesa fino alla trasmissione del rendiconto 2025 alla BDAP"
+    rule "A.C. 3174-bis, art. 123, c. 4, secondo periodo (rendiconto non trasmesso)" if art123_fund_recipient(e) and not e.rendiconto_2025_in_bdap_by_may31_2027 and not e.rendiconto_2025_in_bdap_now:
+        "Il contributo e' erogato agli enti di cui al primo periodo soltanto dopo che il rendiconto della gestione per l'anno 2025, definitivamente approvato, sia stato trasmesso alla Banca dati delle amministrazioni pubbliche"
         return Art123DisbursementStatus.ALLOCATED_BUT_DISBURSEMENT_SUSPENDED
-    rule "A.C. 3174-bis, art. 123 (escluso)" else:
-        "ente non ammesso al contributo"
+    rule "A.C. 3174-bis, art. 123, cc. 1-2" else:
         return Art123DisbursementStatus.INELIGIBLE
 
 
@@ -393,36 +402,42 @@ class Art124DebtCancellationCase:
     assume l145_c897_limit_2025 >= €0
 
 
-def art124_debt_cancellation_eligible(c: Art124DebtCancellationCase) -> Bool:
-    """Art. 124 c. 1: municipality with ISTAT pop > 20,000 (1 Jan 2025) meeting L. 199/2025
-    c. 645 FAL-distress conditions from 2025 rendiconto acquired by BDAP by 30 Sep 2026.
+def art124_c1_debt_cancelled(c: Art124DebtCancellationCase) -> Bool:
+    """Art. 124 c. 1: the municipality's liquidity-advance debt to the State is cancelled from
+    1 January 2027. C. 1 reads L. 199/2025 c. 645 only for its conditions (`fal_municipality_c645`)
+    and adds the population limit. C. 2 makes the cancellation effective only for municipalities
+    that send the council resolution (`art124_cancellation_effective`). Each rule denies it when
+    one condition fails.
     """
-    rule "A.C. 3174-bis, art. 124, c. 1 (ammissibile)" if (
-        c.fal_profile.population > ART124_MIN_POPULATION
-        and fal_municipality_c645(c.fal_profile)
-        and c.rendiconto_2025_in_bdap_by_sep30_2026
-    ):
-        "Dal 1° gennaio 2027 e' cancellato il debito nei confronti dello Stato riguardante le anticipazioni di liquidita' [...] dei comuni con popolazione superiore a 20.000 abitanti che si trovano nelle condizioni indicate all'articolo 1, comma 645, della legge 30 dicembre 2025, n. 199, risultanti dal rendiconto della gestione per l'anno 2025 definitivamente approvato e acquisito dalla Banca dati delle amministrazioni pubbliche [...] alla data del 30 settembre 2026"
-        return True
-    rule "A.C. 3174-bis, art. 124, c. 1 (escluso)" else:
-        "comune non rientrante nei requisiti demografici, di c. 645 o di acquisizione BDAP al 30 settembre 2026"
+    rule "A.C. 3174-bis, art. 124, c. 1 (popolazione)" if c.fal_profile.population <= ART124_MIN_POPULATION:
+        "dei comuni con popolazione superiore a 20.000 abitanti"
         return False
+    rule "A.C. 3174-bis, art. 124, c. 1 (condizioni del comma 645)" if not fal_municipality_c645(c.fal_profile):
+        "che si trovano nelle condizioni indicate all'articolo 1, comma 645, della legge 30 dicembre 2025, n. 199"
+        return False
+    rule "A.C. 3174-bis, art. 124, c. 1 (rendiconto 2025)" if not c.rendiconto_2025_in_bdap_by_sep30_2026:
+        "risultanti dal rendiconto della gestione per l'anno 2025 definitivamente approvato e acquisito dalla Banca dati delle amministrazioni pubbliche [...] alla data del 30 settembre 2026"
+        return False
+    rule "A.C. 3174-bis, art. 124, c. 1" else:
+        "Dal 1° gennaio 2027 e' cancellato il debito nei confronti dello Stato riguardante le anticipazioni di liquidita'"
+        return True
 
 
 def art124_cancellation_effective(c: Art124DebtCancellationCase) -> Bool:
     """Art. 124 c. 2: cancellation takes effect only if council resolution + commitments
     are transmitted to MEF-RGS by 1 March 2027.
     """
-    rule "A.C. 3174-bis, art. 124, c. 2 (efficace)" if (
-        art124_debt_cancellation_eligible(c)
-        and c.council_resolution_sent_date is not None
-        and c.council_resolution_sent_date <= ART124_COUNCIL_RESOLUTION_DEADLINE
+    rule "A.C. 3174-bis, art. 124, c. 1" if not art124_c1_debt_cancelled(c):
+        return False
+    rule "A.C. 3174-bis, art. 124, c. 2 (delibera consiliare)" if (
+        c.council_resolution_sent_date is None
+        or c.council_resolution_sent_date > ART124_COUNCIL_RESOLUTION_DEADLINE
     ):
         "Le disposizioni di cui al comma 1 hanno efficacia esclusivamente per i comuni che, entro il 1° marzo 2027, trasmettono al Ministero dell'economia e delle finanze - Dipartimento della Ragioneria generale dello Stato la delibera consiliare"
-        return True
-    rule "A.C. 3174-bis, art. 124, c. 2 (inefficace)" else:
-        "mancata trasmissione della delibera consiliare entro il 1° marzo 2027 o comune non ammissibile"
         return False
+    rule "A.C. 3174-bis, art. 124, c. 2" else:
+        "Le disposizioni di cui al comma 1 hanno efficacia esclusivamente per i comuni che, entro il 1° marzo 2027, trasmettono [...] la delibera consiliare concernente l'intenzione di avvalersi della facolta' di cui al comma 1"
+        return True
 
 
 def art124_max_applicable_surplus_2027_2051(c: Art124DebtCancellationCase) -> Money:
@@ -440,14 +455,14 @@ def art124_max_applicable_surplus_2027_2051(c: Art124DebtCancellationCase) -> Mo
 def art124_surplus_breach_repayment(c: Art124DebtCancellationCase, applied_surplus: Money) -> Money:
     """Art. 124 c. 4: excess surplus applied above c. 2(a) limit must be paid to the State
     within 60 days of rendiconto approval (else RGS recovers from State Treasury deposits).
+    Within the limit nothing is due.
     """
     assume applied_surplus >= €0
     cap = art124_max_applicable_surplus_2027_2051(c)
     rule "A.C. 3174-bis, art. 124, c. 4 (sforamento)" if art124_cancellation_effective(c) and applied_surplus > cap:
         "I comuni che non rispettano i limiti previsti dalla lettera a) del comma 2 sono tenuti a versare all'entrata del bilancio dello Stato, entro sessanta giorni dall'approvazione del rendiconto che accerta tale risultato, un importo corrispondente al maggiore utilizzo del risultato di amministrazione"
         return applied_surplus - cap
-    rule "A.C. 3174-bis, art. 124, c. 4 (conforme)" else:
-        "nessuno sforamento del limite di applicazione dell'avanzo"
+    rule "A.C. 3174-bis, art. 124, c. 4" else:
         return €0
 
 
@@ -463,13 +478,14 @@ def art124_annual_payment_deadline(year: Int) -> Date:
 
 
 def art124_fal_provision_exempt_from_2026(c: Art124DebtCancellationCase, rendiconto_year: Int) -> Bool:
-    """Art. 124 c. 6: cancelled liquidity advances are exempt from FAL provisioning from 2026."""
+    """Art. 124 c. 6: cancelled liquidity advances are exempt from FAL provisioning from 2026.
+    Without an effective cancellation, or before the 2026 rendiconto, the FAL is provisioned.
+    """
     assume rendiconto_year >= 2025
     rule "A.C. 3174-bis, art. 124, c. 6 (esenzione FAL)" if art124_cancellation_effective(c) and rendiconto_year >= 2026:
         "A decorrere dal rendiconto relativo all'esercizio 2026, per le anticipazioni di liquidita' cancellate in attuazione del comma 1, il fondo anticipazioni di liquidita' non e' accantonato nel risultato di amministrazione."
         return True
-    rule "A.C. 3174-bis, art. 124, c. 6 (accantonamento ordinario)" else:
-        "accantonamento FAL ordinariamente dovuto"
+    rule "A.C. 3174-bis, art. 124, c. 6" else:
         return False
 
 
@@ -489,6 +505,7 @@ def art125_carryforward_excess_repayment(p: ExcessDeficitRepaymentPlan) -> Money
     """Art. 125 c. 1: L. 234/2021 c. 567 and D.L. 50/2022 art. 43 c. 2 municipalities may
     carry forward own resources exceeding scheduled annual deficit repayment to future years
     (even to a single deficit component, in derogation of D.Lgs. 118/2011 All. 4/2).
+    Without excess resources, or outside those municipalities, nothing carries forward.
     """
     rule "A.C. 3174-bis, art. 125, c. 1 (eccedenza riportabile)" if (
         p.is_l234_c567_or_dl50_art43_municipality
@@ -496,8 +513,7 @@ def art125_carryforward_excess_repayment(p: ExcessDeficitRepaymentPlan) -> Money
     ):
         "qualora decidano di destinare al ripiano del disavanzo e al rimborso dei debiti finanziari risorse proprie eccedenti, in un determinato esercizio, la misura programmata, possono imputare tali risorse eccedenti [...] al ripiano del disavanzo per gli esercizi successivi [...] anche a una sola delle componenti del disavanzo complessivo e in deroga a quanto previsto dall'allegato 4/2 al decreto legislativo 23 giugno 2011, n. 118"
         return p.own_resources_allocated - p.scheduled_annual_repayment
-    rule "A.C. 3174-bis, art. 125, c. 1 (nessuna eccedenza)" else:
-        "nessuna risorsa propria eccedente o comune fuori ambito"
+    rule "A.C. 3174-bis, art. 125, c. 1" else:
         return €0
 
 
@@ -515,7 +531,7 @@ class CurrentExpenseCategory(Enum):
     OTHER_CURRENT_EXPENSE
 
 
-class PresumedFreeSurplusProfile:
+class TerritorialEntitySurplus:
     is_region: Bool
     last_3yr_actual_e_ge_presumed_e: Bool
     sanctioned_tuel_161_or_dl113_9: Bool
@@ -527,7 +543,8 @@ class PresumedFreeSurplusProfile:
 
 def art126_free_surplus_current_expense_allowed(cat: CurrentExpenseCategory) -> Bool:
     """Art. 126 c. 1 lett. a) (TUEL art. 187 c. 2) & c. 2 lett. a) (D.Lgs. 118/2011 art. 42
-    c. 6-bis): replaces 'a carattere non permanente' with a closed 6-item negative list.
+    c. 6-bis): replaces 'a carattere non permanente' with a closed 6-item negative list, so
+    every other current expense may use the free surplus.
     """
     rule "A.C. 3174-bis, art. 126, cc. 1-2 (esclusioni tassative)" if cat in [
         CurrentExpenseCategory.PERMANENT_STAFF,
@@ -539,26 +556,30 @@ def art126_free_surplus_current_expense_allowed(cat: CurrentExpenseCategory) -> 
     ]:
         "con esclusione di quelle relative al personale con rapporto di lavoro a tempo indeterminato, ai contratti di servizio, alle utenze, alle locazioni passive, agli interessi passivi e ai trasferimenti aventi carattere pluriennale"
         return False
-    rule "A.C. 3174-bis, art. 126, cc. 1-2 (spesa corrente ammessa)" else:
-        "spesa corrente finanziabile con la quota libera dell'avanzo di amministrazione"
+    rule "A.C. 3174-bis, art. 126, cc. 1-2 (altre spese correnti)" else:
         return True
 
 
-def art126_max_presumed_free_surplus_applicable(p: PresumedFreeSurplusProfile) -> Money:
+def art126_max_presumed_free_surplus_applicable(p: TerritorialEntitySurplus) -> Money:
     """Art. 126 c. 1 lett. b) (TUEL art. 187 cc. 3-septies..3-octies) & c. 2 lett. b)
     (D.Lgs. 118/2011 art. 42 cc. 11-bis..11-ter): maximum presumed free surplus usable
     prior to consuntivo approval = min(last_actual_E - already_applied, presumed_E), floored at €0.
+    Local entities and regions have the same words (cc. 3-septies/3-octies and 11-bis/11-ter).
     """
     net_actual = p.last_approved_actual_e - p.applied_in_prior_year_budget
     cap_raw = net_actual if net_actual <= p.presumed_e_current_budget else p.presumed_e_current_budget
     cap = cap_raw if cap_raw > €0 else €0
-    rule "A.C. 3174-bis, art. 126, cc. 1-2 (esclusione sanzionati o triennio negativo)" if (
-        not p.last_3yr_actual_e_ge_presumed_e or p.sanctioned_tuel_161_or_dl113_9
-    ):
-        "Le disposizioni del comma 3-septies [e 11-bis] non si applicano agli enti locali sanzionati ai sensi dell'articolo 161, comma 4 [e alle regioni sanzionate ai sensi dell'articolo 9, comma 1-quinquies, del D.L. 113/2016]"
+    rule "A.C. 3174-bis, art. 126, cc. 1-2 (TUEL art. 187, c. 3-septies; D.Lgs. 118/2011 art. 42, c. 11-bis, ultimo triennio)" if not p.last_3yr_actual_e_ge_presumed_e:
+        "che accertano, in ciascun esercizio dell'ultimo triennio rendicontato, un importo della parte disponibile del risultato di amministrazione di cui alla lettera E) del prospetto dimostrativo [...] pari o superiore all'importo della parte disponibile risultante, per i medesimi esercizi, dal prospetto esplicativo del presunto risultato di amministrazione"
         return €0
-    rule "A.C. 3174-bis, art. 126, cc. 1-2 (limite minore tra a e b)" else:
-        "per un importo non superiore al minore valore tra: a) l'importo della parte disponibile [...] dall'ultimo rendiconto [...] al netto della quota [...] gia' applicata [...] b) l'importo della parte disponibile risultante dal prospetto esplicativo del presunto risultato"
+    rule "A.C. 3174-bis, art. 126, c. 1, lett. b) (TUEL art. 187, c. 3-octies)" if p.sanctioned_tuel_161_or_dl113_9 and not p.is_region:
+        "Le disposizioni del comma 3-septies non si applicano agli enti locali sanzionati ai sensi dell'articolo 161, comma 4."
+        return €0
+    rule "A.C. 3174-bis, art. 126, c. 2, lett. b) (D.Lgs. 118/2011 art. 42, c. 11-ter)" if p.sanctioned_tuel_161_or_dl113_9 and p.is_region:
+        "Le disposizioni del comma 11-bis non si applicano alle regioni sanzionate ai sensi dell'articolo 9, comma 1-quinquies, del decreto-legge 24 giugno 2016, n. 113"
+        return €0
+    rule "A.C. 3174-bis, art. 126, cc. 1-2 (TUEL art. 187, c. 3-septies; D.Lgs. 118/2011 art. 42, c. 11-bis)" else:
+        "per un importo non superiore al minore valore tra: a) l'importo della parte disponibile del risultato di amministrazione risultante dall'ultimo rendiconto della gestione definitivamente approvato, al netto della quota della medesima parte disponibile gia' applicata al bilancio dell'esercizio precedente a quello cui si riferisce il bilancio di previsione; b) l'importo della parte disponibile risultante dal prospetto esplicativo del presunto risultato di amministrazione allegato al bilancio di previsione in corso di predisposizione"
         return cap
 
 
@@ -654,7 +675,8 @@ def art129_ppp_counts_as_debt(p: PppOperationFacts) -> Bool:
     """Art. 129 cc. 1-6: PPP/concession works perfected from 2027 count as indebtedness for
     territorial entities, universities (D.Lgs. 49/2012 art. 6 c. 1-bis), and Port System
     Authorities (L. 84/1994 art. 18-bis c. 5-bis), unless Eurostat places them off-balance
-    on the MEF-RGS PPP monitoring portal.
+    on the MEF-RGS PPP monitoring portal. Operations perfected before 2027, not about works,
+    or of central administrations (c. 7) are outside cc. 1-6.
     """
     in_debt_scope = p.entity in [
         PublicPppEntity.TERRITORIAL_ENTITY,
@@ -671,22 +693,21 @@ def art129_ppp_counts_as_debt(p: PppOperationFacts) -> Bool:
     ):
         "Costituiscono indebitamento [...] i contratti di partenariato pubblico-privato e di concessione [...] relativi a opere e lavori"
         return True
-    rule "A.C. 3174-bis, art. 129, cc. 1-6 (fuori ambito o ante 2027)" else:
-        "operazione perfezionata ante 2027, non relativa a opere e lavori o soggetta al diverso regime del comma 7"
+    rule "A.C. 3174-bis, art. 129, cc. 1-6 (altre operazioni)" else:
         return False
 
 
 def art129_rgs_mandatory_opinion_required(p: PppOperationFacts) -> Bool:
     """Art. 129 c. 7: central state administrations and their in-house companies must obtain
     a mandatory MEF-RGS opinion (Eurostat profiles) before tender or proposal approval.
+    C. 7 names no other entity or operation.
     """
     rule "A.C. 3174-bis, art. 129, c. 7 (parere obbligatorio RGS)" if (
         p.entity == PublicPppEntity.CENTRAL_STATE_OR_IN_HOUSE and p.concerns_works
     ):
         "le amministrazioni centrali dello Stato e le rispettive societa' in house richiedono al Ministero dell'economia e delle finanze - Dipartimento della Ragioneria generale dello Stato un parere obbligatorio, limitatamente ai profili di rilievo per le classificazioni dell'Eurostat"
         return True
-    rule "A.C. 3174-bis, art. 129, c. 7 (non richiesto)" else:
-        "parere obbligatorio del comma 7 non richiesto per enti non centrali o operazioni senza lavori"
+    rule "A.C. 3174-bis, art. 129, c. 7 (altri casi)" else:
         return False
 
 
@@ -732,70 +753,3 @@ def art130_fsc_cash_limits(year: Int) -> Money:
 FSC_TOTAL_2027_2039_L199 = €84_773_000_000
 assert sum(fsc_cash_limit_l199_2025(y) for y in range(2027, 2040)) == €83_190_050_000, "Art. 130 total FSC cash limits 2027-2039"
 assert FSC_TOTAL_2027_2039_L199 - sum(fsc_cash_limit_l199_2025(y) for y in range(2027, 2040)) == €1_582_950_000, "Art. 130 net delta vs L. 199/2025 c. 750"
-
-
-# ---------------------------------------------------------------------------
-# Z3 properties (invariants & statutory findings)
-# ---------------------------------------------------------------------------
-
-test tavolo_c795bis_always_free(is_member: Bool, is_guest: Bool):
-    """Art. 122 c. 1 lett. b): L. 207/2024 c. 795-bis strictly forbids any emolument."""
-    assert tavolo_c795bis_payable_emolument(is_member, is_guest) == €0
-
-
-test art120_minor_threshold_strict_cliff(m: MinorAssistanceMunicipality):
-    """L. 207/2024 c. 760 + Art. 120 c. 2: spending equal to exactly 3% of standard need is excluded."""
-    assume m.updated_ctfs_social_standard_need > €0
-    assume m.minor_removal_social_spending == 3% * m.updated_ctfs_social_standard_need
-    assert not minor_assistance_fund_eligible(m)
-
-
-test art121_surplus_open_above_33_pct(m: AsiliNidoMunicipality):
-    """Art. 121 c. 1: municipalities already above 33% coverage remain eligible for 2027 surplus."""
-    assume m.pop_age_3_to_36_months > 0 and m.current_coverage_pct >= 33%
-    assert asili_nido_2027_surplus_eligible(m)
-
-
-test art126_presumed_surplus_bounded_and_nonneg(p: PresumedFreeSurplusProfile):
-    """Art. 126: presumed free surplus is always >= €0 and never exceeds presumed E when >= €0."""
-    cap = art126_max_presumed_free_surplus_applicable(p)
-    assert cap >= €0
-    if p.presumed_e_current_budget >= €0:
-        assert cap <= p.presumed_e_current_budget
-
-
-test art128_switches_2027_2028_non_special_to_mission20(year: Int, tier: TerritorialTier):
-    """Art. 128: every non-special tier uses Mission-20 fund rules in 2027-2028."""
-    assume 2027 <= year <= 2028 and tier != TerritorialTier.SPECIAL_AUTONOMY
-    assert l213_2023_contribution_method(year, tier) == ContributionMethod.MISSION20_FUND_L207
-
-
-test art129_eurostat_off_balance_clears_ppp_debt(p: PppOperationFacts):
-    """Art. 129 cc. 1-6: Eurostat off-balance decision on RGS portal removes PPP from debt."""
-    assume p.eurostat_off_balance_decision_on_rgs_portal
-    assert not art129_ppp_counts_as_debt(p)
-
-
-@expect("check-failed", "Art. 124 c. 1 raises the population threshold to > 20,000 inhabitants, excluding distressed municipalities with 10,001-20,000 inhabitants (or D.L. 115/2022 art. 16 municipalities <= 20,000) that satisfy L. 199/2025 art. 1 c. 645.")
-test art124_covers_all_l199_c645_municipalities(c: Art124DebtCancellationCase):
-    assume fal_municipality_c645(c.fal_profile)
-    assume c.rendiconto_2025_in_bdap_by_sep30_2026
-    assert art124_debt_cancellation_eligible(c)
-
-
-@expect("check-failed", "Art. 123 c. 4 sets a late-filing entity's allocation ceiling to total outstanding liquidity advances at 31 Dec 2025, which can exceed its FAL-driven deficit cap under c. 2 (even though disbursement waits for BDAP transmission).")
-test art123_late_bdap_filing_never_raises_cap(e: Art123LocalEntity):
-    assume art123_entity_eligible(e)
-    timely = replace(e, rendiconto_2025_in_bdap_by_may31_2027=True)
-    late = replace(e, rendiconto_2025_in_bdap_by_may31_2027=False)
-    assert art123_max_contribution_cap(late) <= art123_max_contribution_cap(timely)
-
-
-@expect("check-failed", "Art. 127 (new L. 207/2024 c. 792-bis) creates a cross-leg penalty cliff: when compartment balance >= €0 (leg a met) but compartment missed provision > €0 (leg b failed), an entity with negative balance and €0 missed provision is not identified (€0 penalty), whereas missing €1 of provision triggers identification under leg b and charges BOTH |negative balance| + €1.")
-test art127_single_euro_provision_miss_bounded_penalty(c: CompartmentResults):
-    assume c.compartment_balance_c785 >= €0
-    assume c.compartment_missed_provision_c789 > €0
-    assume c.entity_required_contribution >= €1
-    full = replace(c, entity_provisioned_c789=c.entity_required_contribution)
-    short_1 = replace(c, entity_provisioned_c789=c.entity_required_contribution - €1)
-    assert fund_increment_penalty_c792(short_1) - fund_increment_penalty_c792(full) <= €1

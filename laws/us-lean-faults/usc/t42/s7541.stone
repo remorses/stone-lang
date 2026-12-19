@@ -29,6 +29,7 @@ class Vehicle:
     kind: Kind
     diesel: Bool
     gvwr: Int                   # gross vehicle weight rating, pounds
+    assume gvwr > 0
 
 
 class UsefulLife:
@@ -49,7 +50,7 @@ def standard_covers(s: Standard, v: Vehicle) -> Bool:
 
 def useful_life(v: Vehicle, s: Standard) -> UsefulLife:
     """(c)(6), for in-use compliance of a diesel vehicle with the NOx standards `s`."""
-    assume v.diesel and v.gvwr > 0
+    assume v.diesel
     assume standard_covers(s, v)
     rule "(c)(6)(A)" if (v.kind == Kind.LIGHT_DUTY_VEHICLE or v.gvwr <= 6_000) and s == Standard.SECTION_7521_G:
         "In the case of diesel-fueled light-duty trucks up to 6,000 lbs. GVWR and light-duty vehicles, the useful life for purposes of determining in-use compliance with the standards under section 7521(g) of this title for NOx shall be a period of 10 years or 100,000 miles [...] except that testing shall not be done for a period beyond 7 years or 75,000 miles"
@@ -62,15 +63,8 @@ def useful_life(v: Vehicle, s: Standard) -> UsefulLife:
 @expect("conflict", "Without the 7521(g) and (h) standards, a 6,000 lb diesel truck is in 7541(c)(6)(A) and (B); the real text has no conflict (false alarm)")
 def useful_life_naive(v: Vehicle) -> UsefulLife:
     """lean-us-law's reading: weight classes only, without the standards each clause is for."""
-    assume v.diesel and v.gvwr > 0
+    assume v.diesel
     rule "(c)(6)(A)" if v.kind == Kind.LIGHT_DUTY_VEHICLE or v.gvwr <= 6_000:
         return UsefulLife(years=10, miles=100_000, test_years=7, test_miles=75_000)
     rule "(c)(6)(B)" if v.kind == Kind.LIGHT_DUTY_TRUCK and v.gvwr >= 6_000:
         return UsefulLife(years=11, miles=120_000, test_years=7, test_miles=90_000)
-
-
-test six_thousand_pound_truck_gets_10_years(v: Vehicle, s: Standard):
-    """At exactly 6,000 lbs. only the section 7521(g) standards apply, so only (A)."""
-    assume v.diesel and v.kind == Kind.LIGHT_DUTY_TRUCK and v.gvwr == 6_000
-    assume standard_covers(s, v)
-    assert useful_life(v, s).years == 10

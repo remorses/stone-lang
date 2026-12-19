@@ -28,12 +28,12 @@ class Hazard(Enum):
 class Dam:
     lives_at_risk: Int          # lives that would be at risk if the dam failed
     damage: Damage              # property damage that could occur if the dam failed
+    assume lives_at_risk >= 0
 
 
 @expect("conflict", "25 U.S.C. 3803(e)(3): six lives are both High (six or more) and Significant (between one and six); the property damage branches overlap too")
 def risk_hazard(d: Dam) -> Hazard:
     """(e)(3), reading "between one and six" as 1 to 6 inclusive."""
-    assume d.lives_at_risk >= 0
     rule "(e)(3)(A)" if d.lives_at_risk >= 6 or d.damage == Damage.EXTENSIVE:
         "Six or more lives would be at risk or extensive property damage could occur if the dam failed."
         return Hazard.HIGH
@@ -49,7 +49,6 @@ def risk_hazard(d: Dam) -> Hazard:
 @expect("gap", "Read as exclusive, 25 U.S.C. 3803(e)(3) gives no class to 1 life at risk with limited damage (lean-us-law contradiction)")
 def risk_hazard_exclusive(d: Dam) -> Hazard:
     """(e)(3), reading "between one and six" as strictly between, 2 to 5."""
-    assume d.lives_at_risk >= 0
     rule "(e)(3)(A)" if d.lives_at_risk >= 6 or d.damage == Damage.EXTENSIVE:
         "Six or more lives would be at risk or extensive property damage could occur if the dam failed."
         return Hazard.HIGH

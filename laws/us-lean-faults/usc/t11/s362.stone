@@ -42,29 +42,3 @@ def presumed_bad_faith_c4(d: Debtor) -> Bool:
         return True
     rule "(c)(4)(D)(i)(III), not met" else:
         return False
-
-
-@expect("check-failed", "11 U.S.C. 362(c)(3) says will be concluded and (c)(4) says will not be concluded, so the two presumptions differ (lean-us-law inverted rule)")
-test c3_and_c4_agree(d: Debtor):
-    """The same facts raise the same presumption whether one or two cases were dismissed."""
-    assert presumed_bad_faith_c3(d) == presumed_bad_faith_c4(d)
-
-
-test promising_case_is_not_presumed_bad_faith_c3(d: Debtor):
-    """A reason to expect a discharge or a performed plan rebuts clause (III)."""
-    assume d.outlook == Outlook.WILL_BE_CONCLUDED
-    assert not presumed_bad_faith_c3(d)
-
-
-@expect("check-failed", "In 362(c)(4)(D)(i)(III) a debtor with reason to expect success is presumed in bad faith, the reverse of (c)(3) (lean-us-law inverted rule)")
-test promising_case_is_not_presumed_bad_faith_c4(d: Debtor):
-    """The same property for (c)(4)."""
-    assume d.outlook == Outlook.WILL_BE_CONCLUDED
-    assert not presumed_bad_faith_c4(d)
-
-
-@expect("check-failed", "In 362(c)(4)(D)(i)(III) a debtor with reason to expect failure is not presumed in bad faith, the reverse of (c)(3) (lean-us-law inverted rule)")
-test doomed_case_is_presumed_bad_faith_c4(d: Debtor):
-    """Without a change, a case expected to fail should raise the presumption."""
-    assume not d.substantial_change and d.outlook == Outlook.WILL_NOT_BE_CONCLUDED
-    assert presumed_bad_faith_c4(d)

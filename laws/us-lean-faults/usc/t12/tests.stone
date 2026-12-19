@@ -1,15 +1,25 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of 12 U.S.C. 635i-3(g)."""
 
-from usc.t12.s635i_3 import between_reports, described_in
+from usc.t12.s635i_3 import described_in
 
 
-test "s635i_3.march-offer described_in":
+def between_reports(offer: Date, report: Date) -> Bool:
+    """(g)(1) "an annual report": the offer falls after the previous annual report and before this one."""
+    return add_months(report, -12) <= offer and offer < report
+
+
+test "(g)(2)(B): an offer of March 2025 is in no report due 15 October 2025":
+    assert between_reports(date(2025, 3, 1), date(2025, 10, 15))
     assert not described_in(date(2025, 3, 1), date(2025, 10, 15))
 
 
-test "s635i_3.march-offer between_reports":
-    assert between_reports(date(2025, 3, 1), date(2025, 10, 15))
-
-
-test "s635i_3.june-offer described_in":
+test "(g)(2)(B): an offer of June 2025 is in the report due 15 October 2025":
     assert described_in(date(2025, 6, 1), date(2025, 10, 15))
+
+
+@expect("check-failed", "12 U.S.C. 635i-3(g) asks for an annual report but (g)(2)(B) covers only the previous 6 months, so some offers are in no report (lean-us-law gap)")
+test every_offer_is_reported(offer: Date, report: Date):
+    """Every offer made since the previous annual report is described in the next one."""
+    assume date(2001, 1, 1) <= report
+    assume between_reports(offer, report)
+    assert described_in(offer, report)

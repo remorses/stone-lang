@@ -114,6 +114,9 @@ This only works because the unknown is one `Bool`, and the code must restate (4)
 
 ## 5. Preconditions must be copied into every caller; records cannot carry invariants
 
+**Resolved:** record invariants (`assume` in a class body, spec section 3). `Shift`, `Landlord`,
+`Jurisdiction`, `Vessel`, `Vehicle` and `Dam` carry them; no check repeats them.
+
 A precondition holds only for the function that states it. Every caller and every `test` must repeat it, or the checker reports a `precondition` finding:
 
 ```python
@@ -213,10 +216,10 @@ Faults that are about words, not logic, are also out of reach: 42 U.S.C. 3154g(a
 | Workaround | Where | Issue |
 | --- | --- | --- |
 | No `test` over a function with a known conflict; runs show the conflict cases | `usc/t25/s3803.stone` | 1, 7 |
-| Literal circular functions kept for the `cycle` finding but not run | `usc/t42/s19502.stone` | 2 |
+| Literal circular functions kept for the `cycle` finding but not run | `.compile-errors/s19502.stone` | 2 |
 | Report date and `add_months(report, -12)` instead of `date(y, m, d)` and `year()` | `usc/t12/s635i_3.stone` | 3 |
 | `eligible_if(l, assumed)` restates (4) to test both readings | `usc/t42/s19502.stone` | 4 |
-| The same `assume` copied into every caller and check | `usc/t5/s5343.stone`, `usc/t42/s19502.stone`, `usc/t42/s12747.stone` | 5 |
+| `between_reports` states the annual period of (g)(1) for the check | `usc/t12/tests.stone` | 3 |
 | Minutes from noon, windows written twice, shifts of at most 12 hours | `usc/t5/s5343.stone` | 6 |
 | Facts as counts (`candidate_properties: Int`), not lists, so the checker stays exact | `usc/t42/s19502.stone` | lists over 3 items are `unknown` (examples/ISSUES.md) |
 | Two copies of the rule group for two readings of "between one and six" | `usc/t25/s3803.stone` | none: a `Bool` parameter would also work |

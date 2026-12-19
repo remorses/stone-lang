@@ -1,102 +1,114 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of 42 U.S.C. 12747(b)(3), 19502(a)(4)-(5) and 7541(c)(6)."""
 
-from usc.t42.s12747 import Jurisdiction, receives_allocation
+from usc.t42.s12747 import AMENDMENT_DAY, FY2026, Jurisdiction, receives_allocation
 from usc.t42.s19502 import Landlord, eligible_if
-from usc.t42.s7541 import Vehicle, useful_life, useful_life_naive
+from usc.t42.s7541 import Standard, Vehicle, standard_covers, useful_life, useful_life_naive
+
+BAND_BEFORE = Jurisdiction(
+    formula_amount=$600_000,
+    participating=True,
+    lapsed_consortium=False,
+    allocated_on=date(2026, 6, 1),
+)
+
+SMALL_LANDLORD = Landlord(
+    individual=True,
+    candidate_properties=4,
+    majority_affordable_units=True,
+    total_units=8,
+    majority_owned=True,
+    agrees_to_b3=True,
+)
+
+TRUCK_6000 = Vehicle(kind=LIGHT_DUTY_TRUCK, diesel=True, gvwr=6000)
 
 
-test "s12747.band-before receives_allocation":
-    j = Jurisdiction(
-        formula_amount=$600_000,
-        participating=True,
-        lapsed_consortium=False,
-        allocated_on=date(2026, 6, 1),
-    )
-    assert not receives_allocation(j)
+# 42 U.S.C. 12747(b)(3)
+
+test "12747(b)(3): $600,000 before July 11, 2026 is in no listed class":
+    assert not receives_allocation(BAND_BEFORE)
+    assert "(b)(3), not listed" in cites(receives_allocation(BAND_BEFORE))
 
 
-test "s12747.small-before receives_allocation":
-    j = Jurisdiction(
-        formula_amount=$400_000,
-        participating=True,
-        lapsed_consortium=False,
-        allocated_on=date(2026, 6, 1),
-    )
+test "12747(b)(3): $400,000 before July 11, 2026 is allocated under the $500,000 limit":
+    assert receives_allocation(replace(BAND_BEFORE, formula_amount=$400_000))
+
+
+test "12747(b)(3): $600,000 on or after July 11, 2026 is allocated under the $750,000 limit":
+    j = replace(BAND_BEFORE, allocated_on=date(2026, 10, 1))
+    assert receives_allocation(j)
+    assert "(b)(3), participating, on or after July 11, 2026" in cites(receives_allocation(j))
+
+
+@expect("check-failed", "42 U.S.C. 12747(b)(3) keeps $500,000 before July 11, 2026: $0 gets an allocation, $500,000 does not (lean-us-law gap)")
+test larger_amount_never_loses_allocation(a: Jurisdiction, b: Jurisdiction):
+    """Two jurisdictions alike except for the amount: the one with more need keeps its allocation."""
+    assume FY2026 <= a.allocated_on
+    assume a.formula_amount <= b.formula_amount
+    assume b.participating == a.participating and b.lapsed_consortium == a.lapsed_consortium and b.allocated_on == a.allocated_on
+    assert not receives_allocation(a) or receives_allocation(b)
+
+
+test participating_always_receives_after_amendment(j: Jurisdiction):
+    """From July 11, 2026 every participating jurisdiction (not a lapsed consortium) is covered."""
+    assume AMENDMENT_DAY <= j.allocated_on
+    assume j.participating and not j.lapsed_consortium
     assert receives_allocation(j)
 
 
-test "s12747.band-after receives_allocation":
-    j = Jurisdiction(
-        formula_amount=$600_000,
-        participating=True,
-        lapsed_consortium=False,
-        allocated_on=date(2026, 10, 1),
-    )
+@expect("check-failed", "Before July 11, 2026 the $750,000 threshold does not apply, so a participating jurisdiction at $500,000 gets nothing (lean-us-law gap)")
+test participating_always_receives_before_amendment(j: Jurisdiction):
+    """The same property before July 11, 2026: it fails between $500,000 and $750,000."""
+    assume FY2026 <= j.allocated_on < AMENDMENT_DAY
+    assume j.participating and not j.lapsed_consortium
     assert receives_allocation(j)
 
 
-test "s19502.small-landlord-assumed-true eligible_if":
-    l = Landlord(
-        individual=True,
-        candidate_properties=4,
-        majority_affordable_units=True,
-        total_units=8,
-        majority_owned=True,
-        agrees_to_b3=True,
-    )
-    assert eligible_if(l, True)
+# 42 U.S.C. 19502(a)(4)-(5)
+
+test "19502(a)(4): a landlord with 4 properties is eligible under either reading":
+    assert eligible_if(SMALL_LANDLORD, True)
+    assert eligible_if(SMALL_LANDLORD, False)
 
 
-test "s19502.small-landlord-assumed-false eligible_if":
-    l = Landlord(
-        individual=True,
-        candidate_properties=4,
-        majority_affordable_units=True,
-        total_units=8,
-        majority_owned=True,
-        agrees_to_b3=True,
-    )
-    assert eligible_if(l, False)
-
-
-test "s19502.twelve-houses-assumed-true eligible_if":
-    l = Landlord(
-        individual=True,
-        candidate_properties=12,
-        majority_affordable_units=True,
-        total_units=12,
-        majority_owned=True,
-        agrees_to_b3=True,
-    )
+test "19502(a)(4): with 12 properties neither reading agrees with itself":
+    l = replace(SMALL_LANDLORD, candidate_properties=12, total_units=12)
     assert not eligible_if(l, True)
-
-
-test "s19502.twelve-houses-assumed-false eligible_if":
-    l = Landlord(
-        individual=True,
-        candidate_properties=12,
-        majority_affordable_units=True,
-        total_units=12,
-        majority_owned=True,
-        agrees_to_b3=True,
-    )
     assert eligible_if(l, False)
 
 
-test "s7541.truck-6000 useful_life":
-    v = Vehicle(kind=LIGHT_DUTY_TRUCK, diesel=True, gvwr=6000)
-    result = useful_life(v, SECTION_7521_G)
+@expect("check-failed", "42 U.S.C. 19502(a)(4) and (5) define each other: with 10 or more properties neither answer is self-consistent (lean-us-law circular fault)")
+test some_reading_is_consistent(l: Landlord):
+    """Eligible or not: at least one answer must agree with itself."""
+    assert eligible_if(l, True) or not eligible_if(l, False)
+
+
+test at_most_one_reading_is_consistent(l: Landlord):
+    """The two answers are never both self-consistent."""
+    assert not (eligible_if(l, True) and not eligible_if(l, False))
+
+
+# 42 U.S.C. 7541(c)(6)
+
+test "7541(c)(6)(A): a 6,000 lb diesel truck under the 7521(g) standards gets 10 years":
+    result = useful_life(TRUCK_6000, SECTION_7521_G)
     assert result.years == 10
     assert result.miles == 100000
     assert result.test_years == 7
     assert result.test_miles == 75000
+    assert "(c)(6)(A)" in cites(useful_life(TRUCK_6000, SECTION_7521_G))
 
 
-test "s7541.truck-6000-h useful_life":
-    v = Vehicle(kind=LIGHT_DUTY_TRUCK, diesel=True, gvwr=6000)
-    assert fails(useful_life(v, SECTION_7521_H), "assume")
+test "7521(h): the standards for trucks over 6,000 lbs. do not cover a 6,000 lb truck":
+    assert fails(useful_life(TRUCK_6000, SECTION_7521_H), "assume")
 
 
-test "s7541.truck-6000-naive useful_life_naive":
-    v = Vehicle(kind=LIGHT_DUTY_TRUCK, diesel=True, gvwr=6000)
-    assert fails(useful_life_naive(v), "conflict")
+test "lean-us-law's reading without the standards puts a 6,000 lb truck in (A) and (B)":
+    assert fails(useful_life_naive(TRUCK_6000), "conflict")
+
+
+test six_thousand_pound_truck_gets_10_years(v: Vehicle, s: Standard):
+    """At exactly 6,000 lbs. only the section 7521(g) standards apply, so only (A)."""
+    assume v.diesel and v.kind == LIGHT_DUTY_TRUCK and v.gvwr == 6_000
+    assume standard_covers(s, v)
+    assert useful_life(v, s).years == 10

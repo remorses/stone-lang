@@ -1,39 +1,49 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of 46 U.S.C. 2101(55)."""
 
 from usc.t46.s2101 import Vessel, uninspected_passenger_vessel
 
-
-test "s2101.charter-yacht uninspected_passenger_vessel":
-    v = Vessel(
-        uninspected=True,
-        regulatory_tons=150,
-        convention_tons=None,
-        passengers=10,
-        passengers_for_hire=10,
-        chartered_with_crew=True,
-    )
-    assert not uninspected_passenger_vessel(v)
+CHARTER_YACHT = Vessel(
+    uninspected=True,
+    regulatory_tons=150,
+    convention_tons=None,
+    passengers=10,
+    passengers_for_hire=10,
+    chartered_with_crew=True,
+)
 
 
-test "s2101.two-tonnages uninspected_passenger_vessel":
-    v = Vessel(
-        uninspected=True,
-        regulatory_tons=120,
-        convention_tons=90,
-        passengers=6,
-        passengers_for_hire=6,
-        chartered_with_crew=False,
-    )
+test "(55)(A) and (B): a 150-ton charter yacht with 10 passengers is not an uninspected passenger vessel":
+    assert not uninspected_passenger_vessel(CHARTER_YACHT)
+
+
+test "(55): a vessel of 120 regulatory and 90 convention tons with 6 passengers is one":
+    v = replace(CHARTER_YACHT, regulatory_tons=120, convention_tons=90, passengers=6, passengers_for_hire=6,
+        chartered_with_crew=False)
     assert uninspected_passenger_vessel(v)
+    assert "(55)" in cites(uninspected_passenger_vessel(v))
 
 
-test "s2101.six-pack uninspected_passenger_vessel":
-    v = Vessel(
-        uninspected=True,
-        regulatory_tons=30,
-        convention_tons=None,
-        passengers=6,
-        passengers_for_hire=6,
-        chartered_with_crew=False,
-    )
+test "(55)(A): a 30-ton six-pack boat is not one, since it is under 100 tons":
+    v = replace(CHARTER_YACHT, regulatory_tons=30, passengers=6, passengers_for_hire=6, chartered_with_crew=False)
     assert not uninspected_passenger_vessel(v)
+
+
+test one_tonnage_never_qualifies(v: Vessel):
+    """A vessel measured only under section 14502 is never an uninspected passenger vessel."""
+    assume v.convention_tons is None
+    assert not uninspected_passenger_vessel(v)
+
+
+test qualifying_vessel_carries_at_most_6(v: Vessel):
+    """Under the literal "and", the 12-passenger limit of (A) never matters."""
+    assume uninspected_passenger_vessel(v)
+    assert v.passengers <= 6
+
+
+@expect("check-failed", "46 U.S.C. 2101(55) joins (A) and (B) with and, so a large charter vessel with 7 to 12 passengers is left out; only two-tonnage vessels qualify")
+test large_charter_with_12_passengers_qualifies(v: Vessel):
+    """What (A) is written for: an uninspected vessel of 100 tons or more chartered with crew, 7 to 12 passengers."""
+    assume v.uninspected and v.chartered_with_crew
+    assume v.regulatory_tons >= 100 and v.convention_tons is None
+    assume 7 <= v.passengers <= 12
+    assert uninspected_passenger_vessel(v)

@@ -1,488 +1,286 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Tests of sections 1, 24, 32 and 63 for taxable year 2025: cases with the expected amount, and
+properties `stone check` proves for every input."""
 
-from usc.t26.s1 import tax
-from usc.t26.s24 import Family, child_tax_credit
-from usc.t26.s32 import Worker, eitc
-from usc.t26.s63 import Filer, standard_deduction
+from usc.t26.s1 import Filing, tax, joint_table, separate_table
+from usc.t26.s24 import Family, credit_amount, child_tax_credit, refundable_child_tax_credit
+from usc.t26.s32 import Worker, eitc, credit_percentage, earned_income_amount
+from usc.t26.s63 import Filer, standard_deduction, basic
+
+SINGLE_FILER = Filer(
+    filing=SINGLE,
+    earned_income=$0,
+    dependent_of_another=False,
+    aged=False,
+    blind=False,
+    spouse_aged=False,
+    spouse_blind=False,
+    spouse_exemption=False,
+    spouse_itemizes=False,
+    nonresident_alien=False,
+)
+
+SINGLE_PARENT = Worker(
+    filing=SINGLE,
+    children=1,
+    earned_income=$10_000,
+    agi=$10_000,
+    disqualified_income=$0,
+    age=30,
+    spouse_age=None,
+    us_abode_half_year=True,
+    dependent_of_another=False,
+    qualifying_child_of_another=False,
+    claims_911=False,
+    nonresident_alien=False,
+    lived_apart_from_spouse=False,
+)
+
+HOH_TWO_CHILDREN = Family(
+    filing=HEAD_OF_HOUSEHOLD,
+    qualifying_children=2,
+    other_dependents=0,
+    magi=$30_000,
+    earned_income=$30_000,
+    social_security_taxes=$2_295,
+    eitc=$5_592.09,
+    tax_limit=$500,
+    claims_911=False,
+)
 
 
-test "s1.single-50k tax":
-    assert tax(SINGLE, $50_000) == $5_914
+# Section 1: Rev. Proc. 2024-40, Tables 1-4.
+
+test "Table 3: $50,000 of taxable income of a single filer, row 3":
+    assert tax(SINGLE, $50_000) == $5_914                    # 5,578.50 + 22% x 1,525
+    assert "Table 3, row 3" in cites(tax(SINGLE, $50_000))
 
 
-test "s1.joint-1m tax":
-    assert tax(JOINT, $1_000_000) == $294_062.5
+test "Table 1: $1,000,000 of a joint return, top row":
+    assert tax(JOINT, $1_000_000) == $294_062.5              # 202,154.50 + 37% x 248,400
 
 
-test "s1.separate-400k tax":
-    assert tax(MARRIED_SEPARATE, $400_000) == $110_031.25
+test "Table 4: $400,000 of a married individual filing separately, top row":
+    assert tax(MARRIED_SEPARATE, $400_000) == $110_031.25    # 101,077.25 + 37% x 24,200
 
 
-test "s1.hoh-edge tax":
+test "Table 2: $17,000 is the last dollar of the first head of household row":
     assert tax(HEAD_OF_HOUSEHOLD, $17_000) == $1_700
+    assert "Table 2, row 1" in cites(tax(HEAD_OF_HOUSEHOLD, $17_000))
 
 
-test "s1.surviving-spouse tax":
+test "1(a): a surviving spouse uses the joint table":
     assert tax(SURVIVING_SPOUSE, $96_950) == $11_157
+    assert "1(a)" in cites(tax(SURVIVING_SPOUSE, $96_950))
 
 
-test "s63.single standard_deduction":
-    f = Filer(
-        filing=SINGLE,
-        earned_income=$0,
-        dependent_of_another=False,
-        aged=False,
-        blind=False,
-        spouse_aged=False,
-        spouse_blind=False,
-        spouse_exemption=False,
-        spouse_itemizes=False,
-        nonresident_alien=False,
-    )
-    assert standard_deduction(f, 2025) == $15_750
+test tax_never_negative(filing: Filing, ti: Money):
+    assume ti >= $0          # Form 1040 line 15: taxable income "If zero or less, enter -0-"
+    assert tax(filing, ti) >= $0
 
 
-test "s63.joint-aged-blind standard_deduction":
-    f = Filer(
-        filing=JOINT,
-        earned_income=$0,
-        dependent_of_another=False,
-        aged=True,
-        blind=False,
-        spouse_aged=True,
-        spouse_blind=True,
-        spouse_exemption=False,
-        spouse_itemizes=False,
-        nonresident_alien=False,
-    )
-    assert standard_deduction(f, 2025) == $36_300
+test marginal_rate_between_10_and_37_percent(filing: Filing, a: Money, b: Money):
+    """Each extra dollar is taxed at 10% to 37%. This also proves every "$X plus" base amount
+    of the Rev. Proc. tables is consistent: a wrong one makes a jump at the bracket edge."""
+    assume $0 <= a <= b
+    assert 10% * (b - a) <= tax(filing, b) - tax(filing, a) <= 37% * (b - a)
 
 
-test "s63.hoh-aged-blind standard_deduction":
-    f = Filer(
-        filing=HEAD_OF_HOUSEHOLD,
-        earned_income=$0,
-        dependent_of_another=False,
-        aged=True,
-        blind=True,
-        spouse_aged=False,
-        spouse_blind=False,
-        spouse_exemption=False,
-        spouse_itemizes=False,
-        nonresident_alien=False,
-    )
-    assert standard_deduction(f, 2025) == $27_625
+test joint_table_is_separate_table_doubled(ti: Money):
+    """Every 2025 joint threshold is twice the separate one (23,850 = 2 x 11,925, ...)."""
+    assume ti >= $0
+    assert joint_table(2 * ti) == 2 * separate_table(ti)
 
 
-test "s63.dependent standard_deduction":
-    f = Filer(
-        filing=SINGLE,
-        earned_income=$3_000,
-        dependent_of_another=True,
-        aged=False,
-        blind=False,
-        spouse_aged=False,
-        spouse_blind=False,
-        spouse_exemption=False,
-        spouse_itemizes=False,
-        nonresident_alien=False,
-    )
+# Section 63: standard deduction, as amended by Pub. L. 119-21 section 70102.
+
+test "70102(b)(2): a single filer deducts $15,750, not the $15,000 of Rev. Proc. 2024-40":
+    assert standard_deduction(SINGLE_FILER, 2025) == $15_750
+    assert "Pub. L. 119-21, 70102(b)(2)" in cites(standard_deduction(SINGLE_FILER, 2025))
+
+
+test "(f)(1)-(2): a joint return with two aged spouses, one blind, adds three times $1,600":
+    f = replace(SINGLE_FILER, filing=JOINT, aged=True, spouse_aged=True, spouse_blind=True)
+    assert standard_deduction(f, 2025) == $36_300            # 31,500 + 3 x 1,600
+
+
+test "(f)(3): an aged and blind head of household adds twice $2,000":
+    f = replace(SINGLE_FILER, filing=HEAD_OF_HOUSEHOLD, aged=True, blind=True)
+    assert standard_deduction(f, 2025) == $27_625            # 23,625 + 2 x 2,000
+
+
+test "(c)(5): a dependent with $3,000 of earned income deducts $450 plus that income":
+    f = replace(SINGLE_FILER, earned_income=$3_000, dependent_of_another=True)
     assert standard_deduction(f, 2025) == $3_450
+    assert "(c)(5)" in cites(standard_deduction(f, 2025))
 
 
-test "s63.separate-spouse-itemizes standard_deduction":
-    f = Filer(
-        filing=MARRIED_SEPARATE,
-        earned_income=$0,
-        dependent_of_another=False,
-        aged=False,
-        blind=False,
-        spouse_aged=False,
-        spouse_blind=False,
-        spouse_exemption=False,
-        spouse_itemizes=True,
-        nonresident_alien=False,
-    )
+test "(c)(6)(A): no standard deduction on a separate return when the spouse itemizes":
+    f = replace(SINGLE_FILER, filing=MARRIED_SEPARATE, spouse_itemizes=True)
     assert standard_deduction(f, 2025) == $0
+    assert "(c)(6)" in cites(standard_deduction(f, 2025))
 
 
-test "s63.year-2024 standard_deduction":
-    f = Filer(
-        filing=SINGLE,
-        earned_income=$0,
-        dependent_of_another=False,
-        aged=False,
-        blind=False,
-        spouse_aged=False,
-        spouse_blind=False,
-        spouse_exemption=False,
-        spouse_itemizes=False,
-        nonresident_alien=False,
-    )
-    assert fails(standard_deduction(f, 2024), "assume")
+test "The model covers taxable year 2025 only":
+    assert fails(standard_deduction(SINGLE_FILER, 2024), "assume")
 
 
-test "s32.phase-in-1-child eitc":
-    w = Worker(
-        filing=SINGLE,
-        children=1,
-        earned_income=$10_000,
-        agi=$10_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
-    assert eitc(w) == $3_400
+test never_below_dependent_floor(f: Filer):
+    """Anyone who may take it gets at least $1,350 (the 2025 (c)(5)(A) floor)."""
+    assume not f.nonresident_alien and not (f.filing == MARRIED_SEPARATE and f.spouse_itemizes)
+    assert standard_deduction(f, 2025) >= $1_350
 
 
-test "s32.plateau-2-children eitc":
-    w = Worker(
-        filing=HEAD_OF_HOUSEHOLD,
-        children=2,
-        earned_income=$20_000,
-        agi=$20_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
+test joint_is_twice_single(f: Filer, g: Filer):
+    """(c)(2)(A): a couple filing jointly gets twice the single basic amount."""
+    assume f.filing == JOINT and g.filing == SINGLE
+    assume not f.dependent_of_another and not g.dependent_of_another
+    assert basic(f, 2025) == 2 * basic(g, 2025)
+
+
+# Section 32: earned income credit.
+
+test "(a)(1) phase-in: 34% of $10,000 for one qualifying child":
+    assert eitc(SINGLE_PARENT) == $3_400
+
+
+test "(a)(1) plateau: 40% of the $17,880 earned income amount for two children":
+    w = replace(SINGLE_PARENT, filing=HEAD_OF_HOUSEHOLD, children=2, earned_income=$20_000, agi=$20_000)
     assert eitc(w) == $7_152
 
 
-test "s32.phaseout-3-children-joint eitc":
-    w = Worker(
-        filing=JOINT,
-        children=3,
-        earned_income=$40_000,
-        agi=$40_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=35,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
-    assert eitc(w) == $6_038.982
+test "(a)(2) phase-out: a joint return with three children and $40,000":
+    w = replace(SINGLE_PARENT, filing=JOINT, children=3, earned_income=$40_000, agi=$40_000, spouse_age=35)
+    assert eitc(w) == $6_038.982                             # 8,046 - 21.06% x (40,000 - 30,470)
 
 
-test "s32.childless-max eitc":
-    w = Worker(
-        filing=SINGLE,
-        children=0,
-        earned_income=$8_490,
-        agi=$8_490,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
+test "(b)(1): 7.65% of $8,490 without a qualifying child":
+    w = replace(SINGLE_PARENT, children=0, earned_income=$8_490, agi=$8_490)
     assert eitc(w) == $649.485
 
 
-test "s32.childless-age-24 eitc":
-    w = Worker(
-        filing=SINGLE,
-        children=0,
-        earned_income=$8_490,
-        agi=$8_490,
-        disqualified_income=$0,
-        age=24,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
+test "(c)(1)(A)(ii)(II): no credit without a child before age 25":
+    w = replace(SINGLE_PARENT, children=0, earned_income=$8_490, agi=$8_490, age=24)
     assert eitc(w) == $0
+    assert "(c)(1)" in cites(eitc(w))
 
 
-test "s32.interest-11950 eitc":
-    w = Worker(
-        filing=HEAD_OF_HOUSEHOLD,
-        children=2,
-        earned_income=$20_000,
-        agi=$31_950,
-        disqualified_income=$11_950,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
-    assert eitc(w) == $5_340.84
+test "(i)(1): $11,950 of interest keeps the credit":
+    w = replace(SINGLE_PARENT, filing=HEAD_OF_HOUSEHOLD, children=2, earned_income=$20_000, agi=$31_950,
+        disqualified_income=$11_950)
+    assert eitc(w) == $5_340.84                              # 7,152 - 21.06% x 8,600
 
 
-test "s32.interest-11951 eitc":
-    w = Worker(
-        filing=HEAD_OF_HOUSEHOLD,
-        children=2,
-        earned_income=$20_000,
-        agi=$31_951,
-        disqualified_income=$11_951,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
+test "(i)(1): one more dollar of interest loses the whole credit":
+    w = replace(SINGLE_PARENT, filing=HEAD_OF_HOUSEHOLD, children=2, earned_income=$20_000, agi=$31_951,
+        disqualified_income=$11_951)
     assert eitc(w) == $0
+    assert "(i)(1)" in cites(eitc(w))
 
 
-test "s32.separate-together eitc":
-    w = Worker(
-        filing=MARRIED_SEPARATE,
-        children=1,
-        earned_income=$15_000,
-        agi=$15_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
+test "(d)(1): no credit on a separate return of a spouse who lives together":
+    w = replace(SINGLE_PARENT, filing=MARRIED_SEPARATE, earned_income=$15_000, agi=$15_000)
     assert eitc(w) == $0
+    assert "(d)(1)" in cites(eitc(w))
 
 
-test "s32.separate-apart eitc":
-    w = Worker(
-        filing=MARRIED_SEPARATE,
-        children=1,
-        earned_income=$15_000,
-        agi=$15_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=True,
-    )
+test "(d)(2)(B): a separated spouse with a child is not treated as married":
+    w = replace(SINGLE_PARENT, filing=MARRIED_SEPARATE, earned_income=$15_000, agi=$15_000,
+        lived_apart_from_spouse=True)
     assert eitc(w) == $4_328.2
 
 
-test "s32.completed-phaseout eitc":
-    w = Worker(
-        filing=SINGLE,
-        children=1,
-        earned_income=$50_434,
-        agi=$50_434,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
+test "Rev. Proc. 2024-40 says no credit at $50,434; the exact formula leaves 17.68 cents":
+    w = replace(SINGLE_PARENT, earned_income=$50_434, agi=$50_434)
     assert eitc(w) == $0.1768
 
 
-test "s32.marriage-a eitc":
-    w = Worker(
-        filing=SINGLE,
-        children=0,
-        earned_income=$25_000,
-        agi=$25_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
-    assert eitc(w) == $0
+test "Two workers lose $3,765.53 of credit when they marry":
+    childless = replace(SINGLE_PARENT, children=0, earned_income=$25_000, agi=$25_000)
+    parent = replace(SINGLE_PARENT, filing=HEAD_OF_HOUSEHOLD, children=2, earned_income=$25_000, agi=$25_000)
+    married = replace(parent, filing=JOINT, earned_income=$50_000, agi=$50_000, spouse_age=30)
+    assert eitc(childless) == $0
+    assert eitc(parent) == $6_804.51
+    assert eitc(married) == $3_038.982
 
 
-test "s32.marriage-b eitc":
-    w = Worker(
-        filing=HEAD_OF_HOUSEHOLD,
-        children=2,
-        earned_income=$25_000,
-        agi=$25_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=None,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
-    assert eitc(w) == $6_804.51
+test eitc_never_above_maximum(w: Worker):
+    assert eitc(w) <= credit_percentage(w.children) * earned_income_amount(w.children)
 
 
-test "s32.marriage-joint eitc":
-    w = Worker(
-        filing=JOINT,
-        children=2,
-        earned_income=$50_000,
-        agi=$50_000,
-        disqualified_income=$0,
-        age=30,
-        spouse_age=30,
-        us_abode_half_year=True,
-        dependent_of_another=False,
-        qualifying_child_of_another=False,
-        claims_911=False,
-        nonresident_alien=False,
-        lived_apart_from_spouse=False,
-    )
-    assert eitc(w) == $3_038.982
+test one_more_dollar_earned_costs_at_most_21_06_cents(w: Worker, d: Money):
+    """Phase-out never takes more than the highest phaseout percentage of a raise."""
+    assume d > $0
+    raised = replace(w, earned_income=w.earned_income + d, agi=w.agi + d)
+    assert eitc(w) - eitc(raised) <= 21.06% * d
 
 
-test "s24.two-children-low-tax child_tax_credit":
-    f = Family(
-        filing=HEAD_OF_HOUSEHOLD,
-        qualifying_children=2,
-        other_dependents=0,
-        magi=$30_000,
-        earned_income=$30_000,
-        social_security_taxes=$2_295,
-        eitc=$5_592.09,
-        tax_limit=$500,
-        claims_911=False,
-    )
-    result = child_tax_credit(f)
-    assert result.nonrefundable == $500
-    assert result.refundable == $3_400
+# Section 24: child tax credit, as amended by Pub. L. 119-21 section 70104.
+
+test "(d)(1): low tax, the refundable part is capped at $1,700 per child":
+    assert child_tax_credit(HOH_TWO_CHILDREN) == $500
+    assert refundable_child_tax_credit(HOH_TWO_CHILDREN) == $3_400
 
 
-test "s24.joint-phaseout child_tax_credit":
-    f = Family(
-        filing=JOINT,
-        qualifying_children=2,
-        other_dependents=0,
-        magi=$410_500,
-        earned_income=$410_500,
-        social_security_taxes=$17_000,
-        eitc=$0,
-        tax_limit=$100_000,
-        claims_911=False,
-    )
-    result = child_tax_credit(f)
-    assert result.nonrefundable == $3_850
-    assert result.refundable == $0
+test "(b)(1): $10,500 over the joint threshold costs 11 steps of $50":
+    f = replace(HOH_TWO_CHILDREN, filing=JOINT, magi=$410_500, earned_income=$410_500, social_security_taxes=$17_000,
+        eitc=$0, tax_limit=$100_000)
+    assert child_tax_credit(f) == $3_850
+    assert refundable_child_tax_credit(f) == $0
 
 
-test "s24.notch-200000 child_tax_credit":
-    f = Family(
-        filing=SINGLE,
-        qualifying_children=1,
-        other_dependents=0,
-        magi=$200_000,
-        earned_income=$200_000,
-        social_security_taxes=$15_300,
-        eitc=$0,
-        tax_limit=$40_000,
-        claims_911=False,
-    )
-    result = child_tax_credit(f)
-    assert result.nonrefundable == $2_200
-    assert result.refundable == $0
+test "(b)(1): at the $200,000 threshold the full credit is allowed":
+    f = replace(HOH_TWO_CHILDREN, filing=SINGLE, qualifying_children=1, magi=$200_000, earned_income=$200_000,
+        social_security_taxes=$15_300, eitc=$0, tax_limit=$40_000)
+    assert child_tax_credit(f) == $2_200
+    assert refundable_child_tax_credit(f) == $0
 
 
-test "s24.notch-200000.01 child_tax_credit":
-    f = Family(
-        filing=SINGLE,
-        qualifying_children=1,
-        other_dependents=0,
-        magi=$200_000.01,
-        earned_income=$200_000.01,
-        social_security_taxes=$15_300,
-        eitc=$0,
-        tax_limit=$40_000,
-        claims_911=False,
-    )
-    result = child_tax_credit(f)
-    assert result.nonrefundable == $2_150
-    assert result.refundable == $0
+test "(b)(1): one cent over the threshold costs $50":
+    f = replace(HOH_TWO_CHILDREN, filing=SINGLE, qualifying_children=1, magi=$200_000.01,
+        earned_income=$200_000.01, social_security_taxes=$15_300, eitc=$0, tax_limit=$40_000)
+    assert child_tax_credit(f) == $2_150
+    assert refundable_child_tax_credit(f) == $0
 
 
-test "s24.three-children-payroll child_tax_credit":
-    f = Family(
-        filing=HEAD_OF_HOUSEHOLD,
-        qualifying_children=3,
-        other_dependents=0,
-        magi=$16_000,
-        earned_income=$4_000,
-        social_security_taxes=$306,
-        eitc=$0,
-        tax_limit=$0,
-        claims_911=False,
-    )
-    result = child_tax_credit(f)
-    assert result.nonrefundable == $0
-    assert result.refundable == $306
+test "(d)(1)(B)(ii): three children, payroll taxes above 15% of earned income over $2,500":
+    f = replace(HOH_TWO_CHILDREN, qualifying_children=3, magi=$16_000, earned_income=$4_000,
+        social_security_taxes=$306, eitc=$0, tax_limit=$0)
+    assert child_tax_credit(f) == $0
+    assert refundable_child_tax_credit(f) == $306
+    assert "(d)(1)(B)(ii)" in cites(refundable_child_tax_credit(f))
 
 
-test "s24.other-dependents child_tax_credit":
-    f = Family(
-        filing=SURVIVING_SPOUSE,
-        qualifying_children=1,
-        other_dependents=1,
-        magi=$60_000,
-        earned_income=$60_000,
-        social_security_taxes=$4_590,
-        eitc=$0,
-        tax_limit=$1_000,
-        claims_911=False,
-    )
-    result = child_tax_credit(f)
-    assert result.nonrefundable == $1_000
-    assert result.refundable == $1_700
+test "(h)(4): $500 for another dependent; a surviving spouse uses the $200,000 threshold":
+    f = replace(HOH_TWO_CHILDREN, filing=SURVIVING_SPOUSE, qualifying_children=1, other_dependents=1, magi=$60_000,
+        earned_income=$60_000, social_security_taxes=$4_590, eitc=$0, tax_limit=$1_000)
+    assert child_tax_credit(f) == $1_000
+    assert refundable_child_tax_credit(f) == $1_700
 
 
-test "s24.foreign-911 child_tax_credit":
-    f = Family(
-        filing=SINGLE,
-        qualifying_children=1,
-        other_dependents=0,
-        magi=$50_000,
-        earned_income=$50_000,
-        social_security_taxes=$0,
-        eitc=$0,
-        tax_limit=$0,
-        claims_911=True,
-    )
-    result = child_tax_credit(f)
-    assert result.nonrefundable == $0
-    assert result.refundable == $0
+test "(d)(3): no refundable part after the section 911 election":
+    f = replace(HOH_TWO_CHILDREN, filing=SINGLE, qualifying_children=1, magi=$50_000, earned_income=$50_000,
+        social_security_taxes=$0, eitc=$0, tax_limit=$0, claims_911=True)
+    assert child_tax_credit(f) == $0
+    assert refundable_child_tax_credit(f) == $0
+    assert "(d)(3)" in cites(refundable_child_tax_credit(f))
+
+
+test child_credit_never_above_the_credit_amount(f: Family):
+    assert $0 <= child_tax_credit(f) + refundable_child_tax_credit(f) <= credit_amount(f)
+
+
+test refund_capped_per_child(f: Family):
+    assert refundable_child_tax_credit(f) <= f.qualifying_children * $1_700
+
+
+test more_income_never_more_child_credit(f: Family, magi: Money):
+    """Only MAGI differs: the phase-out never raises the credit."""
+    assume magi >= f.magi
+    g = replace(f, magi=magi)
+    assert child_tax_credit(g) + refundable_child_tax_credit(g) <= child_tax_credit(f) + refundable_child_tax_credit(f)
+
+
+test low_earners_get_no_refund(f: Family):
+    """Below $2,500 of earned income only the 3-or-more-children rule can refund anything."""
+    assume f.earned_income <= $2_500 and f.qualifying_children < 3
+    assert refundable_child_tax_credit(f) == $0

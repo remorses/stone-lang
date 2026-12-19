@@ -111,7 +111,7 @@ def separate_table(ti: Money) -> Money:
 
 def tax(filing: Filing, ti: Money) -> Money:
     """1(a)-(d) as applied by 1(j)(1)(B): the tax imposed on taxable income `ti`."""
-    rule "1(a)" if filing == JOINT or filing == SURVIVING_SPOUSE:
+    rule "1(a)" if filing in [JOINT, SURVIVING_SPOUSE]:
         "every married individual ... who makes a single return jointly with his spouse ..., and every surviving spouse"
         return joint_table(ti)
     rule "1(b)" if filing == HEAD_OF_HOUSEHOLD:
@@ -124,20 +124,3 @@ def tax(filing: Filing, ti: Money) -> Money:
         "every married individual ... who does not make a single return jointly with his spouse"
         return separate_table(ti)
 
-
-test tax_never_negative(filing: Filing, ti: Money):
-    assume ti >= $0          # Form 1040 line 15: taxable income "If zero or less, enter -0-"
-    assert tax(filing, ti) >= $0
-
-
-test marginal_rate_between_10_and_37_percent(filing: Filing, a: Money, b: Money):
-    """Each extra dollar is taxed at 10% to 37%. This also proves every "$X plus" base amount
-    of the Rev. Proc. tables is consistent: a wrong one makes a jump at the bracket edge."""
-    assume $0 <= a <= b
-    assert 10% * (b - a) <= tax(filing, b) - tax(filing, a) <= 37% * (b - a)
-
-
-test joint_is_separate_doubled(ti: Money):
-    """Every 2025 joint threshold is twice the separate one (23,850 = 2 x 11,925, ...)."""
-    assume ti >= $0
-    assert joint_table(2 * ti) == 2 * separate_table(ti)

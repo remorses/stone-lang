@@ -111,7 +111,7 @@ Other findings checked in this repository:
 - [5 U.S.C. § 5343(f)](laws/us-lean-faults/usc/t5/s5343.stone) (`conflict`): night pay windows from 3 p.m. to midnight (7.5%) and 11 p.m. to 8 a.m. (10%) overlap from 11 p.m. to midnight with no priority rule, with a witness shift from 17:59 to 05:59.
 - [20 U.S.C. § 6335(c)(1)(C)](examples/us/usc/t20/s6335.stone) (`check-failed`): clause (iv) ends at 93,810 children and clause (v) starts at 93,812, leaving child 93,811 in no clause.
 - [42 U.S.C. § 19502(a)](laws/us-lean-faults/.compile-errors/s19502.stone) (`cycle`): "eligible landlord" and "eligible rental property" define each other.
-- [Sample separation release](examples/contracts/employment/manager.stone) (`check-failed`): reusing a 21-day individual form violates the 45-day federal rule under 29 U.S.C. § 626(f)(1)(F)(ii) for a group layoff.
+- [California manager agreement](examples/contracts/employment/README.md) (`check-failed`, `void`): its 21-day individual release cannot waive ADEA claims in a group layoff under 29 U.S.C. § 626(f)(1)(F)(ii) and (H), and California law voids its client and vacation clauses.
 - [Notification queue](examples/systems/notifications/buggy.stone) (`invariant-failed`): a crash between `SEND` and `MARK_SENT` delivers a notification twice, shown as a 5-event trace.
 
 Stone checks the model you wrote. Before calling a finding a drafting error in real law, compare the witness against the full text, including exceptions and amendments.

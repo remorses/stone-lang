@@ -2,7 +2,7 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Check employment policies with `std.law`"
 sidebarTitle: "Standard library"
-description: "Compare federal and California layoff thresholds, check worker classification, and test a severance release against real court decisions."
+description: "Compare federal and California layoff thresholds, check worker classification, and apply federal and California law to a manager agreement."
 icon: "lucide:library"
 prompt: |
   Show the examples in @/examples/policy/ and @/examples/contracts/employment/ and
@@ -32,6 +32,33 @@ stone test policy/layoffs/tests.stone
 
 - **Worker status:** `stone check policy/worker_status` finds a bakery that treats a cake decorator as a contractor without checking whether the work is outside its usual business.
 - **Noncompetes:** `stone check contracts/noncompete` finds a paid one-month restriction that passes the modeled Italian requirements but is void in California.
-- **Severance:** `stone check contracts/employment --at 2026-01-01` finds a 21-day form used where 45 days are required.
 
-Run **`stone test contracts/employment/tests.stone`** for the five case variants. Stone checks the encoded facts, not raw contract prose. Read [how to import a law](../guides/modules.mdx) to use the same rules in your project.
+## A manager agreement and the laws that override it
+
+`examples/contracts/employment/manager.stone` is a California manager agreement: one function per clause, with the clause text as the quote. **`federal.stone`** and **`california.stone`** add the law to the clauses with `@amends` and `beats`, so every caller of a clause gets the clause as the law leaves it, given the facts and findings it passes.
+
+```stone title="contracts/employment/california.stone (excerpt)"
+@amends(client_service_ban, client_solicitation_ban)
+def restraint_void(t: Terms) -> Int:
+    rule "Bus. & Prof. Code §16600(a)" if void(restraint(t)), beats "Manager §4":
+        "every contract by which anyone is restrained from engaging in a lawful profession, trade, or business of any kind is to that extent void"
+        return 0
+```
+
+`stone check contracts/employment --at 2026-01-01` reports:
+
+- **Void clauses:** §3(b) (vacation earned only on the anniversary) and §4 (no work for clients after leaving). The law beats them whenever they apply, and an `@expect("void", reason)` on each clause records why.
+- **A release that fails in a layoff:** the signed form gives 21 days and no group information. In a group termination program, 29 USC §626(f)(1)(F)(ii) and (H) bar the waiver of ADEA claims.
+
+Run **`stone test contracts/employment/tests.stone`** for the court decisions: Helix, Suastez, Edwards, Oubre and Armendariz. Each test changes the disputed terms with `replace()` and checks the effect on the clause, with `cites()` for the provision that decided it:
+
+```stone title="contracts/employment/tests.stone (excerpt)"
+test "Oubre v. Entergy (1998): no ADEA reference, 14 days and no revocation":
+    oubre = replace(OFFER, release=replace(OFFER.release, names_adea=False, consideration_days=14, revocation_days=0,
+                                           effective_after_revocation_period=False))
+    assert not adea_claim_released(oubre, INDIVIDUAL)
+    decided = cites(adea_claim_released(oubre, INDIVIDUAL))
+    assert "29 USC §626(f)(1)(B)" in decided and "29 USC §626(f)(1)(F)(i)" in decided and "29 USC §626(f)(1)(G)" in decided
+```
+
+Stone checks the encoded facts, not raw contract prose. Read [how to import a law](../guides/modules.mdx) to use the same rules in your project.

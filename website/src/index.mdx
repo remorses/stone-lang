@@ -212,7 +212,7 @@ Stone checked nine reports from [lean-us-law](https://github.com/lexifina/lean-u
 **Law and contracts:**
 
 - **Drafting a law or an amendment**: write the change with `@amends` in its own file and check that it does not conflict with the article it changes or leave a gap.
-- **Reviewing a contract before signing**: the [California employment example](./docs/examples/employment.mdx) checks a severance release against the ADEA and keeps Edwards (non-compete), Armendariz (arbitration), and Oubre (release) as regression tests.
+- **Reviewing a contract before signing**: in the [California manager agreement](./docs/examples/standard-library.mdx#a-manager-agreement-and-the-laws-that-override-it), federal and California law override the clauses with `@amends`. `stone check` finds the void clauses and a release that fails in a group layoff, and Edwards, Armendariz and Oubre are tests.
 - **Tax and benefit calculations:** check that every bracket starts where the previous one ends, then run the same rules on a return.
 - **Compliance with deadlines**: a function returns the [duties](./docs/guides/duties.mdx) that apply on a date, with deadlines and fines.
 - **Auditing existing law:** [16 U.S.C. § 5502(6)](https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap75-sec5502.htm) defines how to measure a high seas fishing vessel. Paragraph (A) says “built after July 18, 1982” and (B) says “built before July 18, 1982.” Neither covers a vessel built **on July 18**.
@@ -234,10 +234,15 @@ Stone checked nine reports from [lean-us-law](https://github.com/lexifina/lean-u
 
 Stone ships with selected laws. Run `stone std` to list them or `stone std std.law.us.ca.lab.s515` to read the exact source in your binary. Import them from any project, offline:
 
-```stone title="examples/contracts/employment/manager.stone"
-from std.law.us.ca.bpc.s16600 import Restraint, void
-from std.law.us.ca.cases.armendariz import Arbitration, ArbitrationDefects, arbitration_defects
-from std.law.us.usc.t29.s626 import Release, ReleaseDefects, release_defects, passes_screen
+```stone title="examples/contracts/employment/federal.stone (excerpt)"
+from contracts.employment.manager import Terms, adea_claim_released
+from std.law.us.usc.t29.s626 import Request, waiver_barred
+
+@amends(adea_claim_released)
+def adea_waiver(t: Terms, req: Request) -> Bool:
+    rule "29 USC §626(f)(1)" if waiver_barred(t.release, req), beats "Manager §5":
+        "An individual may not waive any right or claim under this chapter unless the waiver is knowing and voluntary."
+        return False
 ```
 
 - A **contract** is its clauses plus the statutes that override them, checked before anyone signs.

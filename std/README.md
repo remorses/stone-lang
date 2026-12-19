@@ -24,7 +24,7 @@ stone std std.law.us.ca.lab.s515  # print the source in your binary
 - [US Code, title 42](law/us/usc/t42/): Title VII employer coverage, refusal to hire and discrimination damages.
 - [Italian Civil Code](law/it/cc/art2125.stone): post-employment restraints.
 - [Italian income tax](law/it/tuir/), 2025-2026: IRPEF brackets, family, work and expense detractions, the ceiling above €75,000, fringe benefits and the municipal surcharge.
-- [Employment example](../examples/contracts/employment/README.md): one agreement imports both jurisdictions.
+- [Manager agreement example](../examples/contracts/employment/README.md): federal and California law override the clauses of one agreement with `@amends`.
 - [Hourly employment example](../examples/contracts/hourly_employment/README.md): a non-exempt shift agreement importing FLSA overtime, California minimum wage, final pay, vacation and FMLA leave.
 
 Only the modules under `std/` ship in the binary. The [law packs](../laws/) are separate projects. Review the dates and assumptions before applying any rule.

@@ -57,8 +57,8 @@ proved: fee_is_capped
 8 queries: 6 proved, 2 failed, 0 unknown; 2 expected, 0 unexpected
 ```
 
-- **Where:** a `dead-rule` belongs to its rule, so its `@expect` goes on the line above the `rule`. Every other finding belongs to its function, `test`, `@invariant` or constant.
-- **Kinds:** the code in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `precondition`, `invariant`, `check-failed`, `invariant-failed`, `repealed-reference`, `version-gap`, `unknown`, ... (full list in [Diagnostics](/docs/reference/diagnostics)).
+- **Where:** a `dead-rule` or `void` finding belongs to its rule, so its `@expect` goes on the line above the `rule`. Every other finding belongs to its function, `test`, `@invariant` or constant.
+- **Kinds:** the code in brackets: `conflict`, `gap`, `dead-rule`, `void`, `missing-key`, `division`, `precondition`, `invariant`, `check-failed`, `invariant-failed`, `repealed-reference`, `version-gap`, `unknown`, ... (full list in [Diagnostics](/docs/reference/diagnostics)).
 - **Reason:** required. For a law it is the analysis of the text: why the finding is real and accepted.
 - **Unknown:** an `unknown` result is an error unless the item has `@expect("unknown", reason)`.
 - **Unused:** an `@expect` that finds nothing is an error, like an unused `@ts-expect-error`. Only `stone check --at <date>` does not report it: one day has fewer cases than every day. Remove it when the finding is gone:
@@ -208,9 +208,29 @@ An **error**, unless an `@expect("dead-rule", reason)` above the rule accepts it
 
 **How to fix:** Remove unreachable conditions or narrow the beating rule's `if` condition.
 
+### `[void]`: the law overrides a clause in every case
+
+A rule is **void** when the only rules that can beat it come from `@amends`, and they beat it whenever it applies. This is how a contract clause looks when a statute overrides it for every tenancy, worker or customer. Accept it with `@expect("void", reason)` above the rule, or redraft the clause:
+
+```text
+[void] Error: rule "Lease §9(a)" of `return_days` is void: a rule added by `@amends` beats it whenever it applies
+    ╭─[ law.stone:28:5 ]
+    │
+ 28 │     rule "Lease §9(a)":
+    │     ─────────┬─────────
+    │              ╰─────────── rule "Civ. Code §1950.5(h)(1)" beats it whenever it applies
+    │
+ 34 │     rule "Civ. Code §1950.5(h)(1)", beats "Lease §9(a)":
+    │     ──────────────────────────┬─────────────────────────
+    │                               ╰─────────────────────────── beats "Lease §9(a)"
+────╯
+```
+
+A rule beaten only by rules of its own function stays `[dead-rule]`.
+
 <Aside>
 <Info>
-Every finding without an `@expect` is an error and makes `stone check` exit with code `1`: `[conflict]`, `[gap]`, `[dead-rule]`, `[missing-key]`, `[precondition]`, `[invariant]`, `[check-failed]`, `[version-gap]`, `[repealed-reference]`, `[unknown]` and `[cycle]`. Only `[spent-amendment]` is a warning.
+Every finding without an `@expect` is an error and makes `stone check` exit with code `1`: `[conflict]`, `[gap]`, `[dead-rule]`, `[void]`, `[missing-key]`, `[precondition]`, `[invariant]`, `[check-failed]`, `[version-gap]`, `[repealed-reference]`, `[unknown]` and `[cycle]`. Only `[spent-amendment]` is a warning.
 </Info>
 </Aside>
 

@@ -11,7 +11,7 @@ from std.law.it.l207_2024.lavoro_famiglia import (
 
 def bonus_donne_expiry() -> Date:
     """Statutory end date for Bonus donne permanent hiring relief (D.L. 62/2026 art. 1 c. 1)."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "dl62_2026.1.1.expiry":
         "ai datori di lavoro privati che dal 1° gennaio 2026 al 31 dicembre 2026 assumono, con contratto di lavoro a tempo indeterminato, donne di qualsiasi eta'"
         return date(2026, 12, 31)
@@ -43,7 +43,7 @@ def bonus_donne_monthly_cap(
 
 def bonus_giovani_expiry() -> Date:
     """Statutory end date for Bonus giovani under-35 hiring relief (D.L. 62/2026 art. 2 c. 1)."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "dl62_2026.2.1.expiry":
         "ai datori di lavoro privati che dal 1° gennaio 2026 al 31 dicembre 2026 assumono personale non dirigenziale con contratto di lavoro subordinato a tempo indeterminato"
         return date(2026, 12, 31)
@@ -76,7 +76,7 @@ def bonus_giovani_monthly_cap(
 
 def bonus_zes_over35_expiry() -> Date:
     """Statutory end date for Bonus ZES unica over-35 hiring relief (D.L. 62/2026 art. 3 c. 1)."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "dl62_2026.3.1.expiry":
         "ai datori di lavoro privati che dal 1° gennaio 2026 al 31 dicembre 2026 assumono personale non dirigenziale con contratto di lavoro subordinato a tempo indeterminato"
         return date(2026, 12, 31)
@@ -161,7 +161,7 @@ def bonus_madri_monthly_amount(m: MotherWorker) -> Money:
 def l207_2024_c219_exemption_eligible(m: MotherWorker) -> Bool:
     """Enacted L. 207/2024 art. 1 c. 219 partial IVS exemption from 2027 (repealed by A.C. 3174-bis Art. 57 c. 3)."""
     qualifies_kids = (m.children_count == 2 and m.youngest_child_age_years <= 10) or (m.children_count >= 3 and m.youngest_child_age_years <= 18)
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "l207_2024.1.219.eligible" if m.year >= 2027 and qualifies_kids and not m.is_domestic_worker and not m.is_forfettario and m.annual_work_income <= €40_000:
         "e' riconosciuto, a decorrere dall'anno 2027, nel limite di spesa di 300 milioni di euro annui, un parziale esonero contributivo della quota dei contributi previdenziali [...] che non hanno optato per il regime forfetario [...] non sia superiore all'importo di 40.000 euro su base annua"
         return True

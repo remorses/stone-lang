@@ -49,7 +49,7 @@ const BUILTINS: &[&str] = &[
     "min", "max", "abs", "floor", "ceil", "round", "len", "range", "date", "year", "month", "day", "must", "may",
     "must_not", "fulfill", "breach", "excuse", "is_pending", "is_fulfilled", "is_breached", "is_excused", "is_overdue",
     "add_months", "sum", "any", "all", "count", "today", "months_between", "end_of_month", "replace",
-    "fails", "sorted", "next", "reduce", "zip", "enumerate",
+    "fails", "cites", "sorted", "next", "reduce", "zip", "enumerate",
 ];
 
 /// Maximum bounded trace depth accepted by `@invariant(..., depth=k)` and `--depth k`.
@@ -419,12 +419,12 @@ impl<'a> Checker<'a> {
                 self.err("syntax", "the reason of `@expect` cannot be empty: say why the finding is accepted", d.args[1].value.span);
                 continue;
             }
-            if on_rule && !matches!(*kind, "dead-rule" | "unknown") {
-                self.err("syntax", format!("a rule can only expect \"dead-rule\" or \"unknown\"; put `@expect({kind:?}, ...)` on the function"), d.args[0].value.span);
+            if on_rule && !matches!(*kind, "dead-rule" | "void" | "unknown") {
+                self.err("syntax", format!("a rule can only expect \"dead-rule\", \"void\" or \"unknown\"; put `@expect({kind:?}, ...)` on the function"), d.args[0].value.span);
                 continue;
             }
-            if !on_rule && *kind == "dead-rule" {
-                self.err("syntax", "a dead rule belongs to its rule: put `@expect(\"dead-rule\", ...)` on the line above the `rule`", d.args[0].value.span);
+            if !on_rule && matches!(*kind, "dead-rule" | "void") {
+                self.err("syntax", format!("a {kind} finding belongs to its rule: put `@expect({kind:?}, ...)` on the line above the `rule`"), d.args[0].value.span);
                 continue;
             }
             out.push(ir::Expect { kind, reason: reason.to_string(), span: d.span });
@@ -3282,6 +3282,7 @@ impl<'a> Checker<'a> {
             }
             "replace" => self.replace(b, args, span),
             "fails" => self.fails(b, args, span),
+            "cites" => self.cites(b, args, span),
             "sorted" => self.sorted(b, args, span),
             "next" => self.next_expr(b, args, None, span),
             "reduce" => self.reduce(b, args, None, span),
@@ -3341,6 +3342,26 @@ impl<'a> Checker<'a> {
             None
         };
         mk(K::Fails { expr: Box::new(expr), kind }, Type::Bool, span)
+    }
+
+    /// `cites(expr)`: the cites of the rules that decided `expr`, only valid inside a `test` block.
+    fn cites(&mut self, b: &mut Body, args: &'a [ast::Arg], span: Span) -> ir::Expr {
+        let usage = if b.ctx != Ctx::Test {
+            Some("`cites` can only be used inside a `test` block")
+        } else if args.len() != 1 || args[0].name.is_some() {
+            Some("`cites` takes one expression: `cites(expr)`")
+        } else {
+            None
+        };
+        if let Some(msg) = usage {
+            self.err("type", msg, span);
+            for a in args {
+                self.infer(b, &a.value);
+            }
+            return error_expr(span);
+        }
+        let expr = self.infer(b, &args[0].value);
+        mk(K::Cites(Box::new(expr)), Type::List(Box::new(Type::Text)), span)
     }
 
     /// `replace(x, field=value, ...)`: a copy of the record `x` with some fields changed.
@@ -4137,7 +4158,7 @@ fn each_sub(e: &ir::Expr, f: &mut impl FnMut(&ir::Expr)) {
     f(e);
     match &e.kind {
         K::Local(_) | K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } | K::Prior => {}
-        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } => each_sub(x, f),
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } | K::Cites(x) => each_sub(x, f),
         K::Call { args, .. } | K::Builtin { args, .. } | K::List(args) | K::Record { fields: args, .. } => args.iter().for_each(|a| each_sub(a, f)),
         K::Replace { base, fields } => {
             each_sub(base, f);
@@ -4245,7 +4266,7 @@ fn remap_expr(e: &mut ir::Expr, map: &[LocalId]) {
     match &mut e.kind {
         K::Local(l) => *l = map[l.0 as usize],
         K::Lit(_) | K::NoneLit | K::Const(_) | K::Variant { .. } | K::Prior => {}
-        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } => remap_expr(x, map),
+        K::Some(x) | K::IntToNum(x) | K::Unary { expr: x, .. } | K::Field { base: x, .. } | K::Unwrap(x) | K::Fails { expr: x, .. } | K::Cites(x) => remap_expr(x, map),
         K::Replace { base, fields } => {
             remap_expr(base, map);
             fields.iter_mut().for_each(|(_, v)| remap_expr(v, map));
@@ -4582,6 +4603,7 @@ impl Dump<'_> {
             K::Index { base, index } => format!("{}[{}]", self.expr(base), self.expr(index)),
             K::Fails { expr, kind: Some(k) } => format!("fails({}, {k:?})", self.expr(expr)),
             K::Fails { expr, kind: None } => format!("fails({})", self.expr(expr)),
+            K::Cites(expr) => format!("cites({})", self.expr(expr)),
             K::Prior => "prior".into(),
             K::Aggregate { agg, iter, cond, elem } => {
                 let cond = cond.as_ref().map(|c| format!(" if {}", self.expr(c))).unwrap_or_default();

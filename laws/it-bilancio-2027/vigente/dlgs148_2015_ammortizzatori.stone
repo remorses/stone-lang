@@ -66,7 +66,7 @@ def cessation_cigs_extra_months(
 
 def port_agency_max_months_dl243_2016() -> Int:
     """Maximum duration of transhipment port agency (D.L. 243/2016 art. 4 c. 1)."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "dl243_2016.4.1":
         "in via eccezionale e temporanea, per un periodo massimo non superiore a centoquattordici mesi, a decorrere dal 1° gennaio 2017"
         return 114
@@ -74,7 +74,7 @@ def port_agency_max_months_dl243_2016() -> Int:
 
 def port_agency_max_months_sardegna() -> Int:
     """Maximum duration of Sardegna port agency (L. 234/2021 art. 1 c. 997)."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "l234_2021.1.997":
         "La durata dell'Agenzia non puo' superare i cinquantaquattro mesi dalla data di istituzione"
         return 54

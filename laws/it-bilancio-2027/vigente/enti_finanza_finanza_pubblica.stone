@@ -77,7 +77,7 @@ def lep_enforcement_mechanism_l199_c703(year: Int) -> LepEnforcementMode:
     Interior Ministry commissioner procedure of L. 213/2023 art. 1 cc. 498 ff.
     """
     assume year >= 2027
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 199/2025, art. 1, c. 703 (rinvio L. 213/2023 cc. 498 ss.)":
         "Nel caso in cui, a seguito del monitoraggio, risulti, per ciascuno degli anni 2027 e successivi, il mancato raggiungimento degli obiettivi assegnati, si applicano le disposizioni di cui all'articolo 1, commi 498 e seguenti, della legge 30 dicembre 2023, n. 213"
         return LepEnforcementMode.SOSE_AND_INTERIOR_COMMISSIONER_L213
@@ -103,19 +103,19 @@ def fsc_cash_limit_l199_2025(year: Int) -> Money:
     rule "L. 199/2025, art. 1, c. 750 (2026)" if year == 2026:
         "entro l'importo di 7.134 milioni di euro per l'anno 2026"
         return €7_134_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 199/2025, art. 1, c. 750 (2027)" if year == 2027:
         "8.684 milioni di euro per l'anno 2027"
         return €8_684_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 199/2025, art. 1, c. 750 (2028)" if year == 2028:
         "8.954 milioni di euro per l'anno 2028"
         return €8_954_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 199/2025, art. 1, c. 750 (2029-2034)" if 2029 <= year <= 2034:
         "8.500 milioni di euro per ciascuno degli anni dal 2029 al 2034"
         return €8_500_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 199/2025, art. 1, c. 750 (2035)" if year == 2035:
         "8.000 milioni di euro per l'anno 2035"
         return €8_000_000_000
@@ -125,11 +125,11 @@ def fsc_cash_limit_l199_2025(year: Int) -> Money:
     rule "L. 199/2025, art. 1, c. 750 (2037)" if year == 2037:
         "2.300 milioni di euro per l'anno 2037"
         return €2_300_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 199/2025, art. 1, c. 750 (2038)" if year == 2038:
         "1.700 milioni di euro per l'anno 2038"
         return €1_700_000_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "L. 199/2025, art. 1, c. 750 (2039)" if year == 2039:
         "e 835 milioni di euro per l'anno 2039"
         return €835_000_000
@@ -169,31 +169,31 @@ def adi_benefit_spending_cap_dl48_2023(year: Int) -> Money:
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2026)" if year == 2026:
         "5.607,3 milioni di euro per l'anno 2026"
         return €5_607_300_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2027)" if year == 2027:
         "5.775,2 milioni di euro per l'anno 2027"
         return €5_775_200_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2028)" if year == 2028:
         "5.823,8 milioni di euro per l'anno 2028"
         return €5_823_800_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2029)" if year == 2029:
         "5.885,3 milioni di euro per l'anno 2029"
         return €5_885_300_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2030)" if year == 2030:
         "5.939,1 milioni di euro per l'anno 2030"
         return €5_939_100_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2031)" if year == 2031:
         "6.004,3 milioni di euro per l'anno 2031"
         return €6_004_300_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2032)" if year == 2032:
         "6.072,6 milioni di euro per l'anno 2032"
         return €6_072_600_000
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "D.L. 48/2023, art. 13, c. 8, lett. a (2033+)" if year >= 2033:
         "e 6.143,3 milioni di euro annui a decorrere dall'anno 2033"
         return €6_143_300_000

@@ -11,7 +11,7 @@ from std.law.it.l232_2016.ape_sociale import (
 
 def ape_expiry_date() -> Date:
     """Statutory expiration date of experimental APE sociale under L. 199/2025 art. 1 c. 162."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "l199_2025.1.162.expiry":
         "Le disposizioni di cui ai commi da 179 a 186 dell'articolo 1 della legge 11 dicembre 2016, n. 232, si applicano fino al 31 dicembre 2026"
         return date(2026, 12, 31)

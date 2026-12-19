@@ -168,3 +168,21 @@ Because `min(...)` and `max(...)` over a generator fail on an empty sequence, gu
 ## Verified all-in-one examples
 
 Both `demo` and `demo_v02` in `website/snippets/builtins/math_dates.stone` exercise every builtin and aggregate above and are verified by `cargo test --test docs_snippets`.
+
+## Test builtins
+
+These work only inside quoted `test "label":` cases.
+
+### `fails(expr, kind)`
+
+- **Signature:** `fails(expr) -> Bool`, `fails(expr, "gap") -> Bool`.
+- **Behavior:** `True` when `expr` stops with a run-time error, or with the error code `kind` when given.
+
+### `cites(expr)`
+
+- **Signature:** `cites(expr) -> list[Text]`.
+- **Behavior:** Evaluates `expr` and returns the cite of every rule that decided a rule group on the way, nested calls included, callers first, each once. A test names the provision that decided a case:
+
+```stone
+assert "29 USC §626(f)(1)(B)" in cites(released(form))
+```

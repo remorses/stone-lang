@@ -136,7 +136,7 @@ pub struct ConstInfo {
 
 /// Finding kinds `@expect` accepts: the codes `stone check` reports (docs/spec.md section 9).
 pub const EXPECT_KINDS: &[&str] = &[
-    "conflict", "gap", "dead-rule", "missing-key", "division", "assert", "empty", "date", "range", "precondition",
+    "conflict", "gap", "dead-rule", "void", "missing-key", "division", "assert", "empty", "date", "range", "precondition",
     "invariant", "repealed-reference", "constant", "call", "check-failed", "invariant-failed", "version-gap", "unknown",
 ];
 
@@ -340,7 +340,7 @@ pub struct Rule {
     pub body: Block,
     /// Qualified name of the function that wrote this rule (differs from the group's function for amendments).
     pub origin: String,
-    /// `@expect("dead-rule" | "unknown", reason)` above the rule.
+    /// `@expect("dead-rule" | "void" | "unknown", reason)` above the rule.
     pub expects: Vec<Expect>,
     pub span: Span,
 }
@@ -403,6 +403,8 @@ pub enum ExprKind {
     Reduce { acc: LocalId, var: LocalId, iter: Box<Expr>, init: Box<Expr>, body: Box<Expr> },
     /// `fails(expr)` or `fails(expr, "kind")`: only inside `test` blocks.
     Fails { expr: Box<Expr>, kind: Option<String> },
+    /// `cites(expr)`: the cites of the rules that decided `expr` (`list[Text]`), only inside `test` blocks.
+    Cites(Box<Expr>),
     /// Inside an `@amends` function's rule condition or body: the value the target's rule group
     /// would return without this amendment's rules.
     Prior,
@@ -445,7 +447,8 @@ fn expr_uses_prior(e: &Expr) -> bool {
         | ExprKind::Unary { expr: x, .. }
         | ExprKind::Field { base: x, .. }
         | ExprKind::Unwrap(x)
-        | ExprKind::Fails { expr: x, .. } => expr_uses_prior(x),
+        | ExprKind::Fails { expr: x, .. }
+        | ExprKind::Cites(x) => expr_uses_prior(x),
         ExprKind::Call { args, .. } | ExprKind::Builtin { args, .. } | ExprKind::List(args) | ExprKind::Record { fields: args, .. } => {
             args.iter().any(expr_uses_prior)
         }
@@ -486,7 +489,8 @@ pub fn expr_uses_local(e: &Expr, local: LocalId) -> bool {
         | ExprKind::Unary { expr: x, .. }
         | ExprKind::Field { base: x, .. }
         | ExprKind::Unwrap(x)
-        | ExprKind::Fails { expr: x, .. } => expr_uses_local(x, local),
+        | ExprKind::Fails { expr: x, .. }
+        | ExprKind::Cites(x) => expr_uses_local(x, local),
         ExprKind::Call { args, .. } | ExprKind::Builtin { args, .. } | ExprKind::List(args) | ExprKind::Record { fields: args, .. } => {
             args.iter().any(|a| expr_uses_local(a, local))
         }
@@ -894,6 +898,7 @@ fn fmt_expr(program: &Program, locals: &[Local], cur: char, e: &Expr, parent_pre
         }
         ExprKind::Sorted { iter, .. } => format!("sorted({}, ...)", fmt_expr(program, locals, cur, iter, 0)),
         ExprKind::Reduce { iter, .. } => format!("reduce(..., {})", fmt_expr(program, locals, cur, iter, 0)),
+        ExprKind::Cites(expr) => format!("cites({})", fmt_expr(program, locals, cur, expr, 0)),
         ExprKind::Fails { expr, kind } => match kind {
             Some(k) => format!("fails({}, {k:?})", fmt_expr(program, locals, cur, expr, 0)),
             None => format!("fails({})", fmt_expr(program, locals, cur, expr, 0)),

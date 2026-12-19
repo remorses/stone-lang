@@ -14,7 +14,7 @@ from std.law.it.dlgs117_2026.forfetario import (
 def revenue_cap_income_tax(year: Int) -> Money:
     """Art. 232 c. 1 lett. a): prior-year revenue/fee cap for income tax & surtaxes."""
     assume in_scope_2027(year)
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "117/2026, 232.1.a":
         "hanno conseguito ricavi ovvero hanno percepito compensi, ragguagliati ad anno, non superiori a euro 85.000"
         return €85_000
@@ -31,7 +31,7 @@ def employment_income_exclusion_cap(year: Int) -> Money:
 def startup_predecessor_cap(year: Int) -> Money:
     """Art. 235 c. 2 lett. c): revenue cap for continuing another subject's activity at 5%."""
     assume in_scope_2027(year)
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "117/2026, 235.2.c":
         "qualora venga proseguita un'attivita' svolta in precedenza da altro soggetto, l'ammontare dei relativi ricavi e compensi, realizzati nel periodo d'imposta precedente quello di riconoscimento del predetto beneficio, non sia superiore al limite di cui all'articolo 232, comma 1"
         return revenue_cap_vat(year)
@@ -40,7 +40,7 @@ def startup_predecessor_cap(year: Int) -> Money:
 def immediate_exit_cap_income_tax(year: Int) -> Money:
     """Art. 238 c. 1 second period: current-year revenue threshold triggering same-year exit (income tax)."""
     assume in_scope_2027(year)
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "117/2026, 238.1_second_income_tax":
         "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 100.000"
         return €100_000

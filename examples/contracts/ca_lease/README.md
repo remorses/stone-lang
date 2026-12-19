@@ -585,18 +585,18 @@ The current text uses April, else March, and says nothing else. If BLS publishes
 
 `missing-key` in `cost_of_living_change` (6 places, one per dict read, in both versions): the table has no value for a year it needs, a gap in the facts. A witness: `today() = 2020-02-29` with no 2019 or 2020 values. `lease.increase-fresno` shows it in a run.
 
-### Void clauses: dead rules of the lease
+### Void clauses of the lease
 
 ```
-expected dead-rule in `cleaning_fee_kept` (contracts/ca_lease/lease.stone:74): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
+expected void in `cleaning_fee_kept` (contracts/ca_lease/lease.stone:74): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
   why: rule "Civ. Code §1950.5(n)" beats it whenever it applies
-expected dead-rule in `pet_fee_kept` (contracts/ca_lease/lease.stone:81): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
+expected void in `pet_fee_kept` (contracts/ca_lease/lease.stone:81): Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.
   why: rule "Civ. Code §1950.5(n)" beats it whenever it applies
-expected dead-rule in `return_deadline` (contracts/ca_lease/lease.stone:123): Civ. Code §1950.5(h)(1) sets 21 days to return the deposit and beats the lease's 30 days in every case, so the clause is void.
+expected void in `return_deadline` (contracts/ca_lease/lease.stone:123): Civ. Code §1950.5(h)(1) sets 21 days to return the deposit and beats the lease's 30 days in every case, so the clause is void.
   why: rule "Civ. Code §1950.5(h)(1)" beats it whenever it applies
 ```
 
-The non-refundable fees and the 30-day return are void for every possible tenancy, and the finding names the statute that voids them. Lease §4, §5, §6, §8 and §9(b) are not dead: each still applies in some cases (a deposit under the cap, a proven late fee, an exempt building or a day after 2029, the first year, a necessary cleaning).
+The non-refundable fees and the 30-day return are void for every possible tenancy, and the finding names the statute that voids them. Lease §4, §5, §6, §8 and §9(b) are not void: each still applies in some cases (a deposit under the cap, a proven late fee, an exempt building or a day after 2029, the first year, a necessary cleaning).
 
 ### Failed properties
 

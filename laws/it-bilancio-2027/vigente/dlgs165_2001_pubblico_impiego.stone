@@ -96,7 +96,7 @@ def art24_c1_annual_adjustment_covered(cat: NonContractualCategory) -> Bool:
     rule "l448_1998.24.1.core" if cat == NonContractualCategory.DOCENTI_RICERCATORI or cat == NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI:
         "dei docenti e dei ricercatori universitari, del personale dirigente della Polizia di Stato e gradi di qualifiche corrispondenti, dei Corpi di polizia civili e militari, dei colonnelli e generali delle Forze armate"
         return True
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "l448_1998.24.1.prefetti_diplomatici" if cat == NonContractualCategory.PREFETTIZIA or cat == NonContractualCategory.DIPLOMATICA:
         "del personale dirigente della carriera prefettizia, nonche' del personale della carriera diplomatica"
         return True
@@ -107,7 +107,7 @@ def art24_c1_annual_adjustment_covered(cat: NonContractualCategory) -> Bool:
 
 def art24_excludes_arrears_and_weights_by_headcount() -> Bool:
     """Whether L. 448/1998 art. 24 explicitly weights by headcount and nets out arrears (False pre-Art. 67)."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "l448_1998.24.1.unweighted_gross":
         "sono adeguati di diritto annualmente in ragione degli incrementi medi, calcolati dall'ISTAT, conseguiti nell'anno precedente dalle categorie di pubblici dipendenti contrattualizzati sulle voci retributive [...] utilizzate dal medesimo Istituto per l'elaborazione degli indici delle retribuzioni contrattuali"
         return False
@@ -115,7 +115,7 @@ def art24_excludes_arrears_and_weights_by_headcount() -> Bool:
 
 def technical_incentives_irap_included_in_fund() -> Bool:
     """Whether enacted art. 45 c. 3 expressly states IRAP is charged inside the 2% fund (False before Art. 68)."""
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "dlgs36_2023.45.3.charges":
         "Gli importi sono comprensivi anche degli oneri previdenziali e assistenziali a carico dell'amministrazione"
         return False
@@ -131,7 +131,7 @@ def public_lawyer_distributable_fees(
     assume recovered_fees >= €0
     assume employer_social_charges >= €0
     assume irap >= €0
-    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "dl90_2014.9.3.literal":
         "Nelle ipotesi di sentenza favorevole con recupero delle spese legali a carico delle controparti, le somme recuperate sono ripartite tra gli avvocati dipendenti delle amministrazioni di cui al comma 1"
         return recovered_fees

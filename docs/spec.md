@@ -389,6 +389,7 @@ Both `stone run` and `stone check` compile the requested files, their imports, a
    - **conflict**: two rules can both remain after `beats` and return different values. The report shows a witness input.
    - **gap**: no rule applies and there is no `else`.
    - **dead rule**: a rule can never win. If it is always beaten, the finding names its beaters. Rule return values do not determine deadness.
+   - **void**: a rule that rules added by `@amends` (another function) beat whenever it applies: a contract clause the law overrides, or text an amendment displaced in every case. It replaces `dead-rule` when every rule that can beat it comes from an amendment.
 4. Every **missing dict key** and **list index out of range** the solver can reach (a gap in the facts), and every record built in code that can break an **invariant**.
 5. Every property: the solver searches for inputs that pass the `assume`s and break an `assert` or cause a run-time error that no `@expect` accepts (see "Flaws in the law you call" below). A run-time error while evaluating an assumption also fails the check. The command lists each proved check by name.
 6. Every `@invariant` function (section 12): proves state-machine safety by induction (base case + inductive step) or checks bounded traces up to `depth` events (`depth=k` on the decorator or `--depth k` on the CLI).
@@ -401,7 +402,7 @@ Failure diagnostics evaluate the offending expression on the witness model so yo
 - **`assert`, `check-failed`, `invariant-failed`**: the failing comparison or boolean clause (`failed: balance() >= $0 -> -$10 >= $0 is False`), non-literal sub-values and one level of callee locals/sub-values or winning rule cites and quotes (`balance() = -$10 (o = $150, c = $140)`), the failing element for `all(...)`, or callee conflict/gap details.
 - **`conflict`**: surviving rules and their values, the statutory quotes when present, or the beating cycle when every applicable rule is beaten.
 - **`gap`**: the rules that did not apply and why each rule's condition evaluated to `False`.
-- **`dead-rule`**: labels pointing to the beating rules in source when a rule is always beaten.
+- **`dead-rule`, `void`**: labels pointing to the beating rules in source when a rule is always beaten.
 - **`precondition` and `invariant`**: the callee arguments or constructed record fields and why the `assume` condition failed.
 - **`missing-key`, `division`, `empty`, `date`, `range`, `repealed-reference`, `version-gap`**: the missing key (plus available keys for literal dicts) or out-of-range index and list length, dividend and zero divisor, empty-sequence filter count, invalid date or shift, offending range/digits/months value, exact repeal date or in-force window, and both surrounding versions on a version gap.
 
@@ -417,24 +418,24 @@ def length(v: Vessel) -> Number:
 
 # examples/contracts/ca_lease/lease.stone: the statute's rule, added by @amends, beats the clause
 def cleaning_fee_kept(l: Lease) -> Money:
-    @expect("dead-rule", "Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.")
+    @expect("void", "Civ. Code §1950.5(n) bars nonrefundable security and beats this clause in every case, so the clause is void.")
     rule "Lease §4(b)":
         return l.cleaning_fee
 ```
 
 `stone check` tests the model: it exits with 1 unless every finding is expected.
 
-- **Where:** a finding belongs to the narrowest item. A `dead-rule` finding belongs to its rule: write `@expect("dead-rule", reason)` on the line above the `rule` (also inside a rule table loop or an `@amends` function). Every other finding belongs to its function, named property, `@invariant` or constant. A rule accepts only `"dead-rule"` and `"unknown"`; a function or constant accepts every kind except `"dead-rule"`. An `@amends` function takes no function-level `@expect`: its conflicts and gaps belong to the target.
-- **Kinds:** the code `stone check` prints in brackets: `conflict`, `gap`, `dead-rule`, `missing-key`, `division`, `assert`, `empty`, `date`, `range`, `precondition`, `invariant`, `repealed-reference`, `constant`, `call`, `check-failed` (a `test`), `invariant-failed` (an `@invariant`), `version-gap`, `unknown`. Another text is a compile error.
+- **Where:** a finding belongs to the narrowest item. A `dead-rule` or `void` finding belongs to its rule: write `@expect("dead-rule", reason)` or `@expect("void", reason)` on the line above the `rule` (also inside a rule table loop or an `@amends` function). Every other finding belongs to its function, named property, `@invariant` or constant. A rule accepts only `"dead-rule"`, `"void"` and `"unknown"`; a function or constant accepts every kind except those two. An `@amends` function takes no function-level `@expect`: its conflicts and gaps belong to the target.
+- **Kinds:** the code `stone check` prints in brackets: `conflict`, `gap`, `dead-rule`, `void`, `missing-key`, `division`, `assert`, `empty`, `date`, `range`, `precondition`, `invariant`, `repealed-reference`, `constant`, `call`, `check-failed` (a `test`), `invariant-failed` (an `@invariant`), `version-gap`, `unknown`. Another text is a compile error.
 - **Reason:** required, a non-empty string literal. For a law it is the analysis of the text: why the finding is real and accepted. Adjacent strings join, so a long reason can span lines inside the parentheses.
-- **Matching:** one `@expect` accepts every finding of its kind on its item. An item can have several `@expect`s. An accepted finding prints one line with its reason instead of its diagnostic, then its witness indented below (`  witness: year = 2018`; `  trace:` for an `@invariant`, `  unknown: <solver note>` for an unknown, `  why: <beating rule>` for a dead rule). Findings of one item with the same kind share a line (`, 2 findings`) and show the first witness:
+- **Matching:** one `@expect` accepts every finding of its kind on its item. An item can have several `@expect`s. An accepted finding prints one line with its reason instead of its diagnostic, then its witness indented below (`  witness: year = 2018`; `  trace:` for an `@invariant`, `  unknown: <solver note>` for an unknown, `  why: <beating rule>` for a dead or void rule). Findings of one item with the same kind share a line (`, 2 findings`) and show the first witness:
 
   ```
   expected gap in `length` (us/usc/t16/s5502.stone:19): (6)(A) covers vessels built after July 18, 1982 and (6)(B) those built before it: a vessel built on that day has no length.
     witness: v = Vessel(built=1982-07-18, waterline_length=0, stem_to_rudder=0, registered_length=0)
   ```
 
-- **Errors:** a failed or unknown finding without a matching `@expect` is an error, also kinds that used to be warnings (`dead-rule`, `version-gap`, `unknown`). An `@expect` that matches no finding is the error `unused-expect`, like an unused `@ts-expect-error`: remove it when the finding is gone.
+- **Errors:** a failed or unknown finding without a matching `@expect` is an error, also kinds that used to be warnings (`dead-rule`, `void`, `version-gap`, `unknown`). An `@expect` that matches no finding is the error `unused-expect`, like an unused `@ts-expect-error`: remove it when the finding is gone.
 - **One day (`--at`):** a check of one day sees fewer cases than a check of every day, so an `@expect` whose finding exists only on other days is not reported as unused. Findings of that day still need their `@expect`.
 - **Unknown:** an unknown result is never success. It is an error unless its item has `@expect("unknown", reason)`; the reason says why the checker cannot decide (lists longer than 3 items, recursion deeper than 8 calls, nonlinear arithmetic). An unknown from the wall-clock `--timeout` depends on machine load; one from `--rlimit` does not. An unknown never matches the kind of its question: a gap the solver cannot decide needs `"unknown"`, not `"gap"`.
 - **Summary:** the last line counts them: `4 queries: 3 proved, 1 failed, 0 unknown; 1 expected, 0 unexpected`, plus `, N unused @expect` when there are any.
@@ -617,7 +618,7 @@ The header determines which command runs the declaration:
 - **`test "label":`** runs once under `stone test`. A quoted label is separate from the module's function names.
 - **`test name(x: Type):`** declares a property for `stone check`. Parentheses are required even for zero inputs. A property can restrict symbolic inputs with `assume` and check them with `assert`. It has no return type, returns or rules. Stone code cannot call or amend it. Use `@expect` for accepted findings (section 9) and `--at` to fix the symbolic date.
 
-Named properties follow function naming rules. Only quoted cases support `at`, `fails` and direct norm equality. Both forms are type-checked on every compile of their module.
+Named properties follow function naming rules. Only quoted cases support `at`, `fails`, `cites` and direct norm equality. Both forms are type-checked on every compile of their module.
 
 ### Quoted cases
 
@@ -634,6 +635,7 @@ test "two rules apply with no priority":
 - **Date (`at <constant Date expr>`)**: optional; sets `today()` for the entire test. When omitted, the test runs without a clock: timeless code runs deterministically, and reaching `today()` or a dated `@in_force`/`@repeals` law fails with a `no-date` error telling you to add `at date(...)`.
 - **Body**: bindings (`x = ...`), `assert`, `if`, `match`, `pass`, and calls. No parameters, no `return`, no `assume`, no rules.
 - **Norms compare with `==`** inside quoted cases only: two norms are equal when kind, `who`, action, `by`, `else_` and status are equal (`assert duty(l) == must("Tenant", "pay rent", by=date(2026, 1, 5), else_=$50)`). Laws read `n.kind`, `n.action` and `n.by`, so the checker never compares norms.
+- **`cites(expr)`**: builtin available only inside quoted cases. Evaluates `expr` and returns a `list[Text]` with the cite of every rule that decided a rule group during the evaluation, nested calls included, callers first, each cite once. A test can state which provision decided a case: `assert "29 USC §626(f)(1)(B)" in cites(released(form))`. An error in `expr` fails the test.
 - **`fails(expr)` and `fails(expr, "kind")`**: builtin available only inside quoted cases. Evaluates `expr` and returns `True` when it fails with a run-time error (or specifically with error code `"kind"` when given). Valid error codes match `stone run`: `conflict`, `gap`, `missing-key`, `assert`, `assume`, `invariant`, `repealed`, `division`, `recursion`, `empty`, `date`, `range`, `cycle`. An unknown kind is a type error. Missing `at` (`no-date`) is never swallowed by `fails`.
 - **`stone test [files...] [--root dir] [--filter text]`**: compiles the requested files (default: every `.stone` file under `--root`), runs matching tests, prints one `PASS` / `FAIL` line per test with diagnostics on failure (including the assert span, message, and the failing comparison, sub-values, callee breakdown, or `all(...)` failing element — the same format `stone run` and `stone check` print), prints `N passed, M failed`, and exits with code 1 if any test fails.
 - `stone run` and `stone check` type-check quoted cases so tests never rot, but `stone check` does not analyze them symbolically.

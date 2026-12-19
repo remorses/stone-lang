@@ -85,6 +85,7 @@ Stone checks for these problems automatically:
 - `conflict`: after `beats` is applied, surviving rules return different values, or every applicable rule is beaten by another.
 - `gap`: no rule applies and there is no `else` branch.
 - `dead-rule`: a rule can never win, either because its condition is always false or because another rule always beats it.
+- `void`: an `@amends` rule beats a clause whenever it applies, so the law overrides the clause in every case.
 - `cycle`: circular definitions between functions, caught at compile time. Direct recursion is allowed only on an `Int` parameter minus a positive constant, such as `year - 1`.
 - `missing-key` and `precondition`: dictionary lookups that can miss a key, list indexes out of range, or calls that violate a callee's `assume`.
 - `repealed-reference` and `version-gap`: calls that reach a function not in force on `today()`, or dates between versions when no version is in force.

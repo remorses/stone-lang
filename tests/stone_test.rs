@@ -152,6 +152,71 @@ test "bad":
     "###);
 }
 
+/// `cites(expr)` lists the rules that decided `expr`, nested calls included, callers first.
+#[test]
+fn cites_lists_the_rules_that_decided() {
+    let src = r#"
+class Lease:
+    deposit: Money
+    fee: Money
+
+def deposit_due(l: Lease) -> Money:
+    rule "Lease §4":
+        return l.deposit
+
+@amends(deposit_due)
+def deposit_cap(l: Lease) -> Money:
+    rule "§1950.5(c)" if l.deposit > $1_000, beats "Lease §4":
+        return $1_000
+
+def fee_kept(l: Lease) -> Money:
+    rule "Lease §5" if l.fee > $0:
+        return l.fee
+    rule "no fee" else:
+        return $0
+
+def total(l: Lease) -> Money:
+    rule "Lease §3":
+        return deposit_due(l) + fee_kept(l)
+
+test "the cap decides a large deposit":
+    big = Lease(deposit=$3_000, fee=$100)
+    assert deposit_due(big) == $1_000
+    capped = cites(deposit_due(big))
+    assert len(capped) == 1 and capped[0] == "§1950.5(c)"
+    decided = cites(total(big))
+    assert len(decided) == 3 and decided[0] == "Lease §3" and decided[1] == "§1950.5(c)" and decided[2] == "Lease §5"
+    small = cites(total(Lease(deposit=$500, fee=$0)))
+    assert "Lease §4" in small and "no fee" in small and "§1950.5(c)" not in small
+    assert len(cites(1 + 1)) == 0
+"#;
+    let c = compile_sources(&[("law", src)]);
+    assert!(!c.has_errors(), "{}", c.sources.render(&c.diagnostics));
+    for t in &c.program.tests {
+        eval::run_test(&c.program, t).unwrap_or_else(|e| panic!("test {:?} failed: {}", t.name, c.sources.render(std::slice::from_ref(e.diagnostic()))));
+    }
+    let bad = r#"
+def deciding() -> list[Text]:
+    return cites(1)
+
+test "two arguments":
+    assert len(cites(1, 2)) == 0
+"#;
+    let c = compile_sources(&[("law", bad)]);
+    insta::assert_snapshot!(c.sources.render(&c.diagnostics), @"
+    [type] Error: `cites` can only be used inside a `test` block
+       ╭─[ law.stone:3:12 ]
+       │
+     3 │     return cites(1)
+    ───╯
+    [type] Error: `cites` takes one expression: `cites(expr)`
+       ╭─[ law.stone:6:16 ]
+       │
+     6 │     assert len(cites(1, 2)) == 0
+    ───╯
+    ");
+}
+
 #[test]
 fn cli_stone_test_exit_code_and_filter() {
     let dir = std::env::temp_dir().join(format!("stone-test-cli-{}", std::process::id()));

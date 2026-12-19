@@ -9,10 +9,11 @@ credited within two days of the deadline is on time) is not encoded.
 The 30% reduction is excluded for violations "per cui è prevista [...] la sospensione della
 patente di guida". C. 12 replaces the suspension of 142 c. 9-bis with the revocation (revoca)
 for a repeat offender: revocation is not suspension. `discount_excluded` reads the exclusion
-on the violation (9-bis provides a suspension), while
-`literal_discount_excluded` reads it on the sanction actually applied. The statute does not require the two readings to agree.
+on the violation (9-bis provides a suspension). The other reading, on the sanction actually
+applied (`accessory(s)` is a suspension), would give the repeat 9-bis offender the 30%
+reduction; the statute does not say which one holds.
 """
-from it.cds.art142 import Speeding, Band, band, violation, fine, accessory, edictal_accessory
+from it.cds.art142 import Speeding, Band, band, violation, fine
 
 
 def discount_excluded(s: Speeding) -> Bool:
@@ -20,16 +21,6 @@ def discount_excluded(s: Speeding) -> Bool:
     assume violation(s)
     b = band(s)
     return b == Band.C9 or b == Band.C9_BIS or (b == Band.C8 and s.urban and s.second_in_year)
-
-
-def literal_discount_excluded(s: Speeding) -> Bool:
-    """The sanction applied to this offender is a suspension."""
-    assume violation(s)
-    match accessory(s):
-        case None:
-            return False
-        case a:
-            return not a.revocation
 
 
 def amount_due(s: Speeding, days: Int) -> Money:
@@ -44,7 +35,3 @@ def amount_due(s: Speeding, days: Int) -> Money:
         "costituisce titolo esecutivo per una somma pari alla metà del massimo della sanzione amministrativa edittale"
         return fine(s).max / 2
 
-
-test paying_early_never_costs_more(s: Speeding, d: Int, e: Int):
-    assume violation(s) and 0 <= d <= e
-    assert amount_due(s, d) <= amount_due(s, e)

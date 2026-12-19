@@ -1,9 +1,10 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the Codice penale modules (`stone test`, `stone check`)."""
 
-from it.cp.art640 import Fraud, ex_officio, frame
+from it.cp.art640 import Fraud, ex_officio, frame, reiterated
+from it.cp.pene import Balance, power
 
 
-test "art640.simple frame":
+test "Art. 640 c. 1: six months to three years, EUR 51-1.032":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -23,7 +24,7 @@ test "art640.simple frame":
     assert result.max_fine == €1_032
 
 
-test "art640.online-equivalent frame":
+test "Art. 69 c. 3: circumstances judged equivalent leave the ordinary frame":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -43,7 +44,7 @@ test "art640.online-equivalent frame":
     assert result.max_fine == €1_032
 
 
-test "art640.online-aggravating frame":
+test "Art. 63 c. 3: with aggravating prevalent, art. 61 applies on the c. 2 frame":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -63,7 +64,7 @@ test "art640.online-aggravating frame":
     assert result.max_fine == €6_196 / 3
 
 
-test "art640.repaid frame":
+test "Art. 67: four attenuating circumstances stop at a quarter":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -83,7 +84,7 @@ test "art640.repaid frame":
     assert result.max_fine == €1_032
 
 
-test "art640.elderly-state frame":
+test "Art. 63 c. 4: two special circumstances, the c. 3 frame plus up to a third":
     f = Fraud(
         state_victim=True,
         imaginary_danger=False,
@@ -103,7 +104,7 @@ test "art640.elderly-state frame":
     assert result.max_fine == €4_000
 
 
-test "art640.recidivist frame":
+test "Art. 99 c. 4: recidiva reiterata adds one half":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -123,7 +124,7 @@ test "art640.recidivist frame":
     assert result.max_fine == €1_548
 
 
-test "art640.recidivist-online frame":
+test "Art. 63 c. 4 (Corte cost. 2025): simple recidiva next to 2-ter is a second special circumstance":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -143,8 +144,8 @@ test "art640.recidivist-online frame":
     assert result.max_fine == €6_196 / 3
 
 
-test "art640.recidivist-banned frame":
-    f = Fraud(
+test "Art. 69 c. 4: no prevalence of attenuating circumstances for recidiva reiterata":
+    assert fails(Fraud(
         state_victim=False,
         imaginary_danger=False,
         remote=False,
@@ -155,11 +156,10 @@ test "art640.recidivist-banned frame":
         recidivism=REITERATED,
         judgment=MITIGATING_PREVAIL,
         victim_incapable=False,
-    )
-    assert fails(frame(f), "assume")
+    ), "invariant")
 
 
-test "art640.online-equivalent ex_officio":
+test "Art. 640 c. 4: a remote fraud (2-ter) stays on complaint":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -175,7 +175,7 @@ test "art640.online-equivalent ex_officio":
     assert not ex_officio(f)
 
 
-test "art640.elderly-state ex_officio":
+test "Art. 640 c. 4: a fraud against the State is prosecuted ex officio":
     f = Fraud(
         state_victim=True,
         imaginary_danger=False,
@@ -189,9 +189,10 @@ test "art640.elderly-state ex_officio":
         victim_incapable=True,
     )
     assert ex_officio(f)
+    assert "640 c. 4, salvo" in cites(ex_officio(f))
 
 
-test "art640.incapable-victim ex_officio":
+test "Art. 649-bis: a plain fraud against an incapable victim stays on complaint since 2025":
     f = Fraud(
         state_victim=False,
         imaginary_danger=False,
@@ -205,3 +206,45 @@ test "art640.incapable-victim ex_officio":
         victim_incapable=True,
     )
     assert not ex_officio(f)
+
+
+test frame_is_ordered(f: Fraud):
+    assert frame(f).min_months <= frame(f).max_months
+    assert frame(f).min_fine <= frame(f).max_fine
+
+
+test reiterated_recidivist_never_below_the_ordinary_minimum(f: Fraud):
+    """Art. 69 c. 4: at best equivalence, so never under 6 months."""
+    assume reiterated(f)
+    assert frame(f).min_months >= 6
+
+
+test prevalence_of_aggravating_never_lighter(a: Fraud):
+    assume a.judgment == Balance.AGGRAVATING_PREVAIL
+    b = replace(a, judgment=Balance.EQUIVALENT)
+    assert frame(a).max_months >= frame(b).max_months
+    assert frame(a).min_months >= frame(b).min_months
+
+
+test never_below_a_quarter_of_six_months(f: Fraud):
+    """Art. 65 and 67 together: the lowest sentence for fraud is 6 months / 4."""
+    assert frame(f).min_months >= 6 / 4
+
+
+@expect("check-failed", "Since D.L. 48/2025 the cited c. 3 is no longer the querela clause, so by the letter a fraud against an incapable victim stays on complaint.")
+test incapable_victim_ex_officio(f: Fraud):
+    """What art. 649-bis meant in 2022: fails since 12-4-2025."""
+    assume f.victim_incapable
+    assert ex_officio(f)
+
+
+test four_aggravating_reach_the_triple():
+    """Art. 66 binds from the 4th circumstance: (4/3)^3 < 3 < (4/3)^4."""
+    assert power(4 / 3, 3) < 3
+    assert power(4 / 3, 4) > 3
+
+
+test four_mitigating_reach_the_quarter():
+    """Art. 67 binds from the 4th circumstance: (2/3)^3 > 1/4 > (2/3)^4."""
+    assert power(2 / 3, 3) > 1 / 4
+    assert power(2 / 3, 4) < 1 / 4

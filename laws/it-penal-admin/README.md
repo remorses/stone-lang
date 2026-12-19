@@ -38,7 +38,7 @@ All texts read on **2026-12-13** from Normattiva (`!vig=2026-12-08`, plus older 
 
 ## Runs (the judge)
 
-`runs.json` has 59 runs, all passing. Money in euro, months of reclusione. Values are exact: thirds print as fractions (`6196/3` is EUR 2.065,33...; ISSUES.md, issue 2).
+The 59 runs are quoted `test` blocks in the `tests.stone` of each folder, all passing; the named properties sit in the same files. Money in euro, months of reclusione. Values are exact: thirds print as fractions (`6196/3` is EUR 2.065,33...; ISSUES.md, issue 2).
 
 ### Fraud (art. 640)
 
@@ -51,7 +51,7 @@ All texts read on **2026-12-13** from Normattiva (`!vig=2026-12-08`, plus older 
 | `elderly-state` | 24-96, 700-4.000 | c. 2 n. 1 and c. 3: two special circumstances, 63 c. 4: c. 3 frame + 1/3 |
 | `recidivist` | 9-54, 76.5-1.548 | recidiva reiterata 99 c. 4: +1/2 |
 | `recidivist-online` | 12-80, 309-6196/3 | simple recidiva next to 2-ter counts under 63 c. 4 (Corte cost. 2025) |
-| `recidivist-banned` | error `assume` | 69 c. 4: no prevalence of attenuants for recidiva reiterata |
+| `recidivist-banned` | error `invariant` | 69 c. 4: no prevalence of attenuants for recidiva reiterata (a `Fraud` cannot hold that judgment) |
 
 `ex_officio`: `online-equivalent` false (2-ter stays on complaint), `elderly-state` true, `incapable-victim` false (see art. 649-bis below).
 
@@ -74,7 +74,7 @@ paid in 30 days                173                       after 60 days: 694 / 2 
 | `c9bis-repeat` | revocation; pays 845 (no reduction, see below) |
 | `two-in-an-hour`: c. 8 + c. 9 | sum 716 < 543 x 4/3 = 724: separate fines |
 | `three-in-an-hour`: c. 8 + c. 8 + c. 9 | 889 > 724: c. 6-ter, EUR 724-8680/3 |
-| `before-2024-reform` | `assume` error: only the text in force since 14-12-2024 is encoded |
+| `before-2024-reform` | `invariant` error: `Speeding` holds only violations under the text in force since 14-12-2024 |
 | points: c. 8 / c. 7 / new driver 9-bis / anniversary / day after | 3 / 0 / 20 / 20 / 10 |
 | `together`: 6+6+8 / 6+12 with suspension | 15 (c. 1-bis) / 18 |
 
@@ -107,7 +107,7 @@ expected check-failed in `incapable_victim_ex_officio` (it/cp/art649bis.stone:40
 
 A plain fraud against a person incapable by age or illness is now, by the letter, prosecuted only on complaint. Not in DVNS (a renumbering, not a repeal). Before 2025 the same article also made the 2-ter remote fraud ex officio (a special circumstance), against the exception for 2-ter written into art. 640 in 2024.
 
-**2. Art. 202 CdS: revocation is not suspension.** The 30% reduction is excluded for violations "per cui è prevista [...] la sospensione della patente". For a repeat 9-bis offender art. 142 c. 12 gives the revocation instead. The amount can depend on whether the exclusion concerns the sanction applied or the violation. `amount_due` uses the reading on the violation (9-bis provides a suspension).
+**2. Art. 202 CdS: revocation is not suspension.** The 30% reduction is excluded for violations "per cui è prevista [...] la sospensione della patente". For a repeat 9-bis offender art. 142 c. 12 gives the revocation instead. The amount can depend on whether the exclusion concerns the sanction applied or the violation. `amount_due` uses the reading on the violation (9-bis provides a suspension); on the sanction applied, the repeat offender would pay 30% less.
 
 **3. DVNS E00908 is broken since 2001, not 2027.** Art. 24 c. 24 L. 449/1997 refers to the limit of art. 25 c. 2 D.Lgs. 241/1997, which holds "fino all'anno 2000". Witness `year=2001`. The successor (art. 34 L. 388/2000) never amended the reference, and is itself repealed on 1-1-2027 (witness `on=2027-03-01`).
 
@@ -119,7 +119,9 @@ Minor: D.L. 35/2013 art. 9 c. 2 calls the limit of art. 34 L. 388/2000 "516.000 
 
 ### Proved properties
 
-| File | Proved |
+The properties live in the `tests.stone` of each folder.
+
+| Law | Proved |
 | --- | --- |
 | `pene.stone` | art. 66 binds from the 4th aggravating, art. 67 from the 4th attenuant |
 | `art640.stone` | frame ordered; recidiva reiterata never under 6 months (69 c. 4); aggravating prevalence never lighter than equivalence; never under 1.5 months |
@@ -128,14 +130,17 @@ Minor: D.L. 35/2013 art. 9 c. 2 calls the limit of art. 34 L. 388/2000 "516.000 
 | `art126bis.stone` | one violation never takes more than 20 points; no points for c. 7 |
 | `art34.stone` | the limit never fell below the 2001 amount |
 
-### Preconditions
+### Domains and preconditions
 
-| File | Precondition | Why |
+Record domains are class invariants: `stone run` rejects facts that break them, `stone check` assumes them for every value.
+
+| Where | Domain | Why |
 | --- | --- | --- |
-| `art142.stone` | on 14-12-2024 or later, limit 5-150 km/h, speed 0-500 | text version encoded; c. 1: 150 km/h maximum |
-| `art640.stone` | at most 6 common circumstances of each kind; lawful art. 69 judgment | the checker unrolls recursion 8 deep (issue 5) |
-| `art24.stone` | credits from 1998, refund after the year | art. 25 c. 1: the regime starts in 1998 |
-| DVNS targets | sunset and repeal dates | Stone has no in-force dates (issue 1) |
+| `Speeding` | on 14-12-2024 or later, limit 5-150 km/h, speed 0-500, a minute of the day | text version encoded; c. 1: 150 km/h maximum |
+| `Fraud` | at most 6 common circumstances of each kind; a lawful art. 69 judgment | the checker unrolls recursion 8 deep (issue 5); art. 69 c. 4 |
+| `Deduction` | points ≥ 0 | the Tabella only deducts |
+| `art24.stone` (precondition) | credits from 1998, refund after the year | art. 25 c. 1: the regime starts in 1998 |
+| DVNS targets (preconditions) | sunset and repeal dates | issue 1 |
 
 ## Compile-error cases
 

@@ -12,21 +12,16 @@ EARLY_AGE = 744                     # (2): "age 62", in months
 
 class Person:
     birth: Date
-
-
-def realistic(p: Person) -> Bool:
-    return p.birth <= date(2100, 1, 1)
+    assume birth <= date(2100, 1, 1)
 
 
 def attains(p: Person, months: Int) -> Date:
     """20 CFR 404.102: 'You reach a particular age on the day before your birthday.'"""
-    assume realistic(p)
     assume 0 <= months <= 1440
     return add_months(p.birth, months) - 1
 
 
 def year_attaining_62(p: Person) -> Int:
-    assume realistic(p)
     return year(attains(p, EARLY_AGE))
 
 
@@ -54,21 +49,5 @@ def retirement_age_for(y: Int) -> Int:
 
 
 def retirement_age(p: Person) -> Int:
-    assume realistic(p)
     return retirement_age_for(year_attaining_62(p))
 
-
-test retirement_age_between_65_and_67(y: Int):
-    assert 780 <= retirement_age_for(y) <= 804
-
-
-test later_cohort_never_retires_earlier(a: Int, b: Int):
-    assume a <= b
-    assert retirement_age_for(a) <= retirement_age_for(b)
-
-
-test younger_never_retire_earlier(a: Person, b: Person):
-    """Born later, full retirement age never lower."""
-    assume realistic(a) and realistic(b)
-    assume a.birth <= b.birth
-    assert retirement_age(a) <= retirement_age(b)

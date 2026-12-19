@@ -1,7 +1,8 @@
 """Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
 
-from usc.t42.s402 import Claimant, drc_rate, monthly_benefit
+from usc.t42.s402 import AGE_70, Claimant, benefit_for, drc_rate, monthly_benefit
 from usc.t42.s415 import bend_points, pia
+from usc.t42.s416 import EARLY_AGE, retirement_age_for
 from usc.t42.s416 import Person, retirement_age
 from std.law.us.usc.t42.s1981a import Claim, Workforce, Award, damages_allowed, punitive_allowed, cap, passes_screen
 from std.law.us.usc.t42.s2000e import Employer, covered
@@ -64,85 +65,143 @@ test "s1981a.b one cap per party, not per loss":
     assert passes_screen(c, replace(w, weeks_current=19), a) is None
 
 
-test "s415.first-bend-2025 pia":
+test "415(a)(1)(A): AIME at the first 2025 bend point gives 90%":
     assert pia($1_226, 2025) == $1_103.4
 
 
-test "s415.above-second-2025 pia":
-    assert pia($9_000, 2025) == $3_317.5
+test "415(a)(1)(A): AIME above the second 2025 bend point, rounded down to a dime":
+    assert pia($9_000, 2025) == $3_317.5             # 1,103.40 + 32% x 6,165 + 15% x 1,609 = 3,317.55
 
 
-test "s415.cents-2026 pia":
+test "415(e)(2): AIME is rounded down to the dollar before the 2026 formula":
     assert pia($6_000.99, 2026) == $2_665.8
 
 
-test "s415.bends-2025 bend_points":
-    result = bend_points(2025)
-    assert result.first == $1_226
-    assert result.second == $7_391
+test "415(a)(1)(B): the 2025 bend points from the wage index":
+    b = bend_points(2025)
+    assert b.first == $1_226                          # 180 x 66,621.80 / 9,779.44 = 1,226.24
+    assert b.second == $7_391
 
 
-test "s415.bends-2022 bend_points":
+test "No wage index is encoded for the 2022 bend points":
     assert fails(bend_points(2022), "assume")
 
 
-test "s416.born-1960-01-01 retirement_age":
-    p = Person(birth=date(1960, 1, 1))
-    assert retirement_age(p) == 802
+test "416(l): born 1 January 1960, attains 62 in 2021: 66 and 10 months":
+    assert retirement_age(Person(birth=date(1960, 1, 1))) == 802
+    assert "(l)(1)(D)" in cites(retirement_age(Person(birth=date(1960, 1, 1))))
 
 
-test "s416.born-1960-01-02 retirement_age":
-    p = Person(birth=date(1960, 1, 2))
-    assert retirement_age(p) == 804
+test "416(l)(1)(E): born 2 January 1960: 67":
+    assert retirement_age(Person(birth=date(1960, 1, 2))) == 804
 
 
-test "s416.born-1943-01-01 retirement_age":
-    p = Person(birth=date(1943, 1, 1))
-    assert retirement_age(p) == 790
+test "416(l)(1)(B): born 1 January 1943 attains 62 in 2004: 65 and 10 months":
+    assert retirement_age(Person(birth=date(1943, 1, 1))) == 790
 
 
-test "s402.fra-2025 monthly_benefit":
+test "402(a): claimed at retirement age, the benefit is the PIA":
     c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$6_000, first_month=60)
     assert monthly_benefit(c) == $2_631
+    assert "402(a)" in cites(monthly_benefit(c))
 
 
-test "s402.early-2025 monthly_benefit":
+test "402(q): 59 months early, reduced by 29.58% rounded up to a dime":
     c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$6_000, first_month=1)
     assert monthly_benefit(c) == $1_852
+    assert "(q)(1)" in cites(monthly_benefit(c))
 
 
-test "s402.at-70-2025 monthly_benefit":
+test "402(w): claimed at 70, 36 increment months at 2/3 of 1 percent":
     c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$6_000, first_month=96)
     assert monthly_benefit(c) == $3_262
+    assert "(w)(1)" in cites(monthly_benefit(c))
 
 
-test "s402.high-earner-69 monthly_benefit":
+test "402(w): a high earner who claims at 69":
     c = Claimant(person=Person(birth=date(1963, 5, 20)), aime=$9_000, first_month=84)
     assert monthly_benefit(c) == $3_848
 
 
-test "s402.born-jan-1 monthly_benefit":
+test "Born 1 January 1963, the worker attains 62 in 2024 and uses its bend points":
     c = Claimant(person=Person(birth=date(1963, 1, 1)), aime=$6_000, first_month=60)
     assert monthly_benefit(c) == $2_600
+    assert monthly_benefit(replace(c, person=Person(birth=date(1963, 1, 2)))) == $2_631
 
 
-test "s402.born-jan-2 monthly_benefit":
-    c = Claimant(person=Person(birth=date(1963, 1, 2)), aime=$6_000, first_month=60)
-    assert monthly_benefit(c) == $2_631
-
-
-test "s402.no-bend-points monthly_benefit":
+test "No bend points are encoded for a worker who attains 62 in 2022":
     c = Claimant(person=Person(birth=date(1960, 6, 15)), aime=$6_000, first_month=60)
     assert fails(monthly_benefit(c), "assume")
 
 
-test "s402.drc-2004 drc_rate":
+test "402(w)(6)(C): 1/24 of 1 percent added each odd year up to 2004":
     assert drc_rate(2004) == 0.625%
-
-
-test "s402.drc-1988 drc_rate":
     assert drc_rate(1988) == 7% / 24
 
 
-test "s402.drc-2025 drc_rate":
+test "402(w)(6)(D): 2/3 of 1 percent after 2004":
     assert drc_rate(2025) == 2% / 3
+
+
+test bend_points_are_the_published_amounts(year: Int):
+    """The 415(a)(1)(B) formula gives the bend points SSA published for 2023-2026."""
+    assume 2023 <= year <= 2026
+    b = bend_points(year)
+    assert b.first == ($1_115 if year == 2023 else $1_174 if year == 2024 else $1_226 if year == 2025 else $1_286)
+    assert b.second == ($6_721 if year == 2023 else $7_078 if year == 2024 else $7_391 if year == 2025 else $7_749)
+
+
+test pia_monotone_in_aime(a: Money, b: Money, year: Int):
+    """More earnings never give a smaller PIA."""
+    assume 2023 <= year <= 2026
+    assume $0 <= a <= b
+    assert pia(a, year) <= pia(b, year)
+
+
+test pia_never_above_aime(aime: Money, year: Int):
+    assume 2023 <= year <= 2026
+    assume aime >= $0
+    assert pia(aime, year) <= aime
+
+
+test retirement_age_between_65_and_67(y: Int):
+    assert 780 <= retirement_age_for(y) <= 804
+
+
+test later_cohort_never_retires_earlier(a: Int, b: Int):
+    assume a <= b
+    assert retirement_age_for(a) <= retirement_age_for(b)
+
+
+test younger_never_retire_earlier(a: Person, b: Person):
+    """Born later, full retirement age never lower."""
+    assume a.birth <= b.birth
+    assert retirement_age(a) <= retirement_age(b)
+
+
+test benefit_at_70_at_least_at_62(p: Money, y: Int):
+    """For any PIA. Cohorts from 2005: for 1987-2004 the solver would have to unroll (w)(6)(C)
+    up to 18 times and stops at 8 (ISSUES.md)."""
+    assume p >= $0 and y >= 2005
+    assert benefit_for(p, y, AGE_70 - EARLY_AGE) >= benefit_for(p, y, 0)
+
+
+test waiting_never_lowers_the_benefit(p: Money, y: Int, a: Int, b: Int):
+    """Claiming later never pays less. Split at retirement age (60 months after 62 for workers
+    born in 1960 or later): as one query the solver needs 4-5 seconds, too close to the timeout."""
+    assume p >= $0 and y >= 2022
+    assume 0 <= a <= b <= 60
+    assert benefit_for(p, y, a) <= benefit_for(p, y, b)
+
+
+test waiting_past_retirement_age_never_lowers_the_benefit(p: Money, y: Int, a: Int, b: Int):
+    assume p >= $0 and y >= 2022
+    assume 60 <= a <= b
+    assert benefit_for(p, y, a) <= benefit_for(p, y, b)
+
+
+test reduction_at_most_30_percent(p: Money, y: Int):
+    """Retirement age is at most 67, so 60 months of reduction at most: 36 x 5/9 + 24 x 5/12 =
+    30 percent. Rounding costs at most $1.10."""
+    assume p >= $0 and y >= 1900
+    assert benefit_for(p, y, 0) + $1.10 >= 70% * p

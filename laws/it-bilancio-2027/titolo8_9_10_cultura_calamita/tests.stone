@@ -10,6 +10,7 @@ from std.law.it.energia_impresa.fondi import (
     ArtBonusDonorType,
     BuonoScuolaApplicant,
     ParitariaSchoolLevel,
+    art_bonus_donor_cap,
 )
 from vigente.energia_impresa_fondi import (
     art_bonus_annual_quota,
@@ -28,6 +29,7 @@ from titolo8_9_10_cultura_calamita.calamita_emergenze import (
     ChurchImplementingAuthority,
     EcclesiasticalBuilding2009,
     IschiaSecondedStaff,
+    IschiaSupportBody,
     OriginAdminKind,
     PncSupportPart,
     Sisma2009C1Recipient,
@@ -38,7 +40,6 @@ from titolo8_9_10_cultura_calamita.calamita_emergenze import (
     ancona_umbertide_imu_relief_cap,
     ancona_umbertide_overall_cap,
     ancona_umbertide_public_reallocation_allowed,
-    antimafia_crater_screening_operational,
     antimafia_structure_operating_fund,
     art115_effective_in_ac3174bis,
     art115_stralcio_disposition,
@@ -49,11 +50,11 @@ from titolo8_9_10_cultura_calamita.calamita_emergenze import (
     ischia_2027_cap,
     ischia_c24_remaining_staff_earmark_2027,
     ischia_commissioner_active,
-    ischia_fintecna_convention_allowed,
-    ischia_non_general_executive_valid,
+    ischia_contingent_placement_without_origin_assent,
+    ischia_non_general_executive_selection,
     ischia_secondment_commissioner_charge,
     ischia_secondment_origin_admin_charge,
-    ischia_secondment_requires_origin_consent,
+    ischia_support_convention_permitted,
     pnc_2009_2016_support_cap,
     pnrr_pnc_crater_2009_2016_term_active,
     seismic_mitigation_fund_amended,
@@ -64,7 +65,7 @@ from titolo8_9_10_cultura_calamita.calamita_emergenze import (
     sisma2009_dl113_art3_c2_sixth_fund,
     sisma2009_dl113_art3_c2_tenth_grant,
     sisma2009_dl148_c38_grant,
-    sisma2009_micro_historic_uplift_eligible,
+    sisma2009_restoration_uplift_permitted,
     sisma2016_art48_c16_imu_exempt,
     sisma2016_art48_c16_irpef_ires_excluded,
     sisma2016_art6_c5_second_home_grant,
@@ -85,17 +86,19 @@ from titolo8_9_10_cultura_calamita.cultura import (
     ART_BONUS_DECREE_DEADLINE,
     PrivateHeritageArtBonusCase,
     SportsReorgEntityCategory,
-    VoluntaryConservationCase,
+    StateConservationContribution,
+    VoluntaryConservationWork,
     art109_c3_fiscal_cost,
-    art_bonus_c1bis_lett_a_qualifies,
-    art_bonus_c5bis_beneficiary_compliant,
+    art_bonus_c1bis_a_credit_due,
+    art_bonus_c5bis_monthly_reporting_duty,
+    art_bonus_c5bis_separate_accounting_duty,
     art_bonus_c5ter_beneficiary_recovery,
     editoria_special_account_1778_transfer,
     journalist_early_retirement_extra_cap,
     newsprint_credit_spending_cap,
     newsprint_theoretical_credit,
     sports_reorg_fixed_tax_total,
-    voluntary_conservation_contribution_awarded,
+    voluntary_conservation_contribution_permitted,
 )
 from titolo8_9_10_cultura_calamita.istruzione_universita import (
     AFAM_DECREE_DEADLINE,
@@ -123,7 +126,7 @@ from titolo8_9_10_cultura_calamita.istruzione_universita import (
     poverta_educativa_credit_rate,
     poverta_educativa_foundation_credit,
     poverta_educativa_spending_cap,
-    programma_talenti_eligible,
+    programma_talenti_financed,
     programma_talenti_fund,
     programma_talenti_host_cofinancing,
     programma_talenti_state_postdoc_share,
@@ -199,18 +202,20 @@ test "Art. 107 Dipartimenti di eccellenza repeal/redirect & Programma talenti":
         host_approved_project=False,
         postdoc_gross_cost=€46_000,
     )
-    assert programma_talenti_eligible(cand_it)
+    assert programma_talenti_financed(cand_it)
     assert programma_talenti_host_cofinancing(cand_it) == €23_000
     assert programma_talenti_state_postdoc_share(cand_it) == €23_000
-    # 2nd-year PhD ineligible; abroad track up to 12 months with host approval eligible
-    assert not programma_talenti_eligible(replace(cand_it, phd_enrollment_year=2))
+    # c. 4: only third-year PhD students; abroad track up to 12 months with host approval
+    second_year = replace(cand_it, phd_enrollment_year=2)
+    assert not programma_talenti_financed(second_year)
+    assert "A.C. 3174-bis, art. 107, c. 4 (terzo anno di dottorato)" in cites(programma_talenti_financed(second_year))
     cand_abroad = replace(
         cand_it,
         track=TalentTrack.FOREIGN_RESEARCH_STAY,
         duration_months=9,
         host_approved_project=True,
     )
-    assert programma_talenti_eligible(cand_abroad)
+    assert programma_talenti_financed(cand_abroad)
     assert programma_talenti_host_cofinancing(cand_abroad) == €0
 
 
@@ -268,6 +273,62 @@ test "Art. 108 FFO consolidation, D.Lgs. 49/2012 80% indicator, & AFAM tesoreria
     assert AFAM_DECREE_DEADLINE == date(2027, 4, 1)
 
 
+test art104_buono_scuola_2026_2027_parity_and_2028_expiry(
+    isee: Money,
+    lvl: ParitariaSchoolLevel,
+):
+    """Art. 104 makes 2027 Buono scuola rules identical to 2026, while 2028+ remains unfunded."""
+    assume isee >= €0
+    a26 = BuonoScuolaApplicant(year=2026, isee=isee, school_level=lvl)
+    a27 = BuonoScuolaApplicant(year=2027, isee=isee, school_level=lvl)
+    a28 = BuonoScuolaApplicant(year=2028, isee=isee, school_level=lvl)
+    assert buono_scuola_max_contribution(a26) == buono_scuola_max_contribution(a27)
+    assert buono_scuola_max_contribution(a28) == €0
+    assert buono_scuola_authorized_fund(2028) == €0
+
+
+test art106_credit_respects_75pct_and_annual_cap(
+    year: Int,
+    donation: Money,
+    rem: Money,
+):
+    """Art. 106 tax credit never exceeds 75% of donation nor the statutory annual cap."""
+    assume 2024 <= year <= 2029
+    assume donation >= €0
+    assume rem >= €0
+    c = poverta_educativa_foundation_credit(year, donation, rem)
+    assert €0 <= c <= 75% * donation
+    assert c <= poverta_educativa_spending_cap(year)
+
+
+test art107_postdoc_split_equals_gross_and_requires_third_year(c: TalentCandidate):
+    """Art. 107: the host and Programma shares of an Italian post-doc add up to its gross
+    cost, and the Programma finances no one before 2029 or outside the third PhD year.
+    """
+    if c.year < 2029 or c.phd_enrollment_year != 3:
+        assert not programma_talenti_financed(c)
+    if programma_talenti_financed(c) and c.track == TalentTrack.ITALIAN_POSTDOC_ART22BIS:
+        assert programma_talenti_host_cofinancing(c) + programma_talenti_state_postdoc_share(c) == c.postdoc_gross_cost
+        assert programma_talenti_host_cofinancing(c) == 50% * c.postdoc_gross_cost
+
+
+@expect("check-failed", "Art. 107 cc. 1 & 3 self-repealing reference: c. 3 repeals L. 232/2016 art. 1 commi da 314 a 337 (including comma 314 itself, authorizing €271M/yr) on 1 January 2028, the exact date c. 1 redirects 'le risorse di cui all'articolo 1, comma 314' to FFO strategic university projects")
+test art107_redirected_c314_source_still_in_force(year: Int):
+    """Art. 107 c. 1 redirects L. 232/2016 art. 1 c. 314 resources from 2028, yet c. 3 repeals c. 314 on 2028-01-01."""
+    assume 2027 <= year <= 2030
+    if art107_strategic_ffo_resources(year) > €0:
+        assert not dipartimenti_eccellenza_repealed(date(year, 1, 1))
+
+
+test art108_rss_grants_never_worsen_80pct_compliance(f: UniversityPersonnelFacts):
+    """Art. 108 c. 2 lett. a): stable RSS grants enter only the c. 1 denominator, so from 2027
+    they never push a university above the 80% limit.
+    """
+    assume f.year >= 2027
+    f_no_rss = replace(f, special_region_stable_grants=€0)
+    if dlgs49_art5_within_80pct_cap(f_no_rss):
+        assert dlgs49_art5_within_80pct_cap(f)
+
 # ---------------------------------------------------------------------------
 # Titolo IX — Arts. 109-112
 # ---------------------------------------------------------------------------
@@ -293,7 +354,7 @@ test "Art. 109 Art Bonus expansion (6 new categories from 2027, 125% misuse reco
     assert art_bonus_total_credit(don) == €19_500
     assert art_bonus_annual_quota(don) == €6_500
     assert art_bonus_total_credit(replace(don, year=2026)) == €0
-    # Comma 1-bis lett. a) gatekeeper (5-year tenure & ancillary exclusion)
+    # Comma 1-bis lett. a): five years in the field, no ancillary artifacts
     case_a = PrivateHeritageArtBonusCase(
         year=2027,
         has_legal_personality=True,
@@ -304,12 +365,18 @@ test "Art. 109 Art Bonus expansion (6 new categories from 2027, 125% misuse reco
         ensures_min_public_access=True,
         is_ancillary_or_instrumental_artifact=False,
     )
-    assert art_bonus_c1bis_lett_a_qualifies(case_a)
-    assert not art_bonus_c1bis_lett_a_qualifies(replace(case_a, years_active_in_field=4))
-    assert not art_bonus_c1bis_lett_a_qualifies(replace(case_a, is_ancillary_or_instrumental_artifact=True))
-    # Comma 5-bis & 5-ter (125% recovery from beneficiary): 125% * €19,500 = €24,375
-    assert art_bonus_c5bis_beneficiary_compliant(True, True)
-    assert not art_bonus_c5bis_beneficiary_compliant(True, False)
+    assert art_bonus_c1bis_a_credit_due(case_a)
+    four_years = replace(case_a, years_active_in_field=4)
+    assert not art_bonus_c1bis_a_credit_due(four_years)
+    assert "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (cinque anni)" in cites(art_bonus_c1bis_a_credit_due(four_years))
+    assert not art_bonus_c1bis_a_credit_due(replace(case_a, is_ancillary_or_instrumental_artifact=True))
+    assert not art_bonus_c1bis_a_credit_due(replace(case_a, year=2026))
+    # Comma 5-bis duties bind only c. 1-bis beneficiaries
+    assert art_bonus_c5bis_separate_accounting_duty(ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA) == must("beneficiario delle erogazioni liberali di cui al comma 1-bis", "adottare un sistema di contabilita' separata per la gestione delle somme ricevute e impiegate")
+    assert art_bonus_c5bis_monthly_reporting_duty(ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE) == must("beneficiario delle erogazioni liberali di cui al comma 1-bis", "rendere ogni mese le comunicazioni previste dal comma 5, primo periodo")
+    assert art_bonus_c5bis_separate_accounting_duty(ArtBonusBeneficiary.PUBLIC_CULTURAL_HERITAGE) is None
+    assert art_bonus_c5bis_monthly_reporting_duty(ArtBonusBeneficiary.PUBLIC_CULTURAL_HERITAGE) is None
+    # Comma 5-ter: 125% recovery from the beneficiary, 125% * €19,500 = €24,375
     assert art_bonus_c5ter_beneficiary_recovery(€19_500, True) == €24_375
     assert art_bonus_c5ter_beneficiary_recovery(€19_500, False) == €0
     assert ART_BONUS_DECREE_DEADLINE == date(2027, 7, 1)
@@ -335,18 +402,28 @@ test "Art. 110 Editoria: 30% newsprint credit, journalists pension, & exact Acco
 
 
 test "Art. 111 voluntary conservation grants & Art. 112 CONI/CIP sports reorg fixed €600":
-    # Art. 111: pre-2027 needed pronouncement at authorization; 2027+ decouples timing but requires ministerial program & budget
-    c_post = VoluntaryConservationCase(
+    # Art. 111: before 2027 the finding came "In sede di autorizzazione"; from 2027 the timing
+    # goes, but the grant needs the ministerial program and the yearly resources
+    w = VoluntaryConservationWork(
         year=2027,
-        work_authorized_by_superintendent=True,
-        superintendent_certified_contribution_eligibility=True,
-        pronouncement_at_authorization_time=False,
-        approved_in_ministerial_program=True,
-        within_annual_budget_resources=True,
+        contribution=StateConservationContribution.ART35_SPENDING_SHARE,
+        authorized_under_art21=True,
+        soprintendente_found_admissible=True,
+        finding_made_at_authorization=False,
+        in_ministerial_program_determinations=True,
+        within_annual_resources=True,
     )
-    assert voluntary_conservation_contribution_awarded(c_post)
-    assert not voluntary_conservation_contribution_awarded(replace(c_post, within_annual_budget_resources=False))
-    assert not voluntary_conservation_contribution_awarded(replace(c_post, year=2026))
+    assert voluntary_conservation_contribution_permitted(w)
+    no_resources = replace(w, within_annual_resources=False)
+    assert not voluntary_conservation_contribution_permitted(no_resources)
+    assert "A.C. 3174-bis, art. 111, c. 1, lett. b) (risorse annuali)" in cites(voluntary_conservation_contribution_permitted(no_resources))
+    late_finding_2026 = replace(w, year=2026)
+    assert not voluntary_conservation_contribution_permitted(late_finding_2026)
+    assert "D.Lgs. 42/2004, art. 31, c. 2, primo periodo (testo previgente)" in cites(voluntary_conservation_contribution_permitted(late_finding_2026))
+    # c. 2-bis already tied art. 37 admission to the yearly resources before 2027
+    art37_2026 = replace(w, year=2026, finding_made_at_authorization=True, contribution=StateConservationContribution.ART37_INTEREST_SUBSIDY)
+    assert voluntary_conservation_contribution_permitted(art37_2026)
+    assert not voluntary_conservation_contribution_permitted(replace(art37_2026, within_annual_resources=False))
     # Art. 112 (@amends reorg_taxed_at_fixed_measure)
     assert not reorg_taxed_at_fixed_measure(EntityReorgKind.SportsEntityConiCip, 2026)
     assert reorg_taxed_at_fixed_measure(EntityReorgKind.SportsEntityConiCip, 2027)
@@ -355,6 +432,65 @@ test "Art. 111 voluntary conservation grants & Art. 112 CONI/CIP sports reorg fi
     assert sports_reorg_fixed_tax_total(2027, SportsReorgEntityCategory.CIP_PARALYMPIC_PROMOTION_BODY, True) == €600
     assert sports_reorg_fixed_tax_total(2027, SportsReorgEntityCategory.UNRECOGNIZED_SPORTS_BODY, True) is None
 
+
+test art109_expanded_beneficiaries_active_only_from_2027_and_capped(d: ArtBonusDonation):
+    """Art. 109 c. 1-bis beneficiaries get no credit before 2027; from 2027 the credit keeps
+    the 65% rate, the donor cap and 3 equal annual installments.
+    """
+    assume d.beneficiary in [
+        ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION,
+        ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA,
+        ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL,
+        ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534,
+        ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420,
+        ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE,
+    ]
+    if d.year < 2027:
+        assert art_bonus_credit_rate(d.year, d.beneficiary) == 0%
+        assert art_bonus_total_credit(d) == €0
+    else:
+        assert art_bonus_credit_rate(d.year, d.beneficiary) == 65%
+        c = art_bonus_total_credit(d)
+        assert €0 <= c <= 65% * d.donation
+        assert c <= art_bonus_donor_cap(d.donor_type, d.taxable_income_or_revenue)
+        assert art_bonus_annual_quota(d) * 3 == c
+
+
+test art109_c5ter_diversion_recovery_is_exact_125pct(credit: Money):
+    """Misuse recovery under Art. 109 c. 5-ter is always exactly 125% of claimed credit."""
+    assume credit >= €0
+    assert art_bonus_c5ter_beneficiary_recovery(credit, True) == 125% * credit
+    assert art_bonus_c5ter_beneficiary_recovery(credit, False) == €0
+
+
+test art110_funding_exact_balance_every_year(year: Int):
+    """Art. 110 c. 4 transfers from special account n. 1778 match cc. 2 + 3 euro-for-euro in every year."""
+    assume year >= 2027
+    assert editoria_special_account_1778_transfer(year) == (
+        newsprint_credit_spending_cap(year) + journalist_early_retirement_extra_cap(year)
+    )
+
+
+test art111_contribution_needs_program_and_resources_from_2027(w: VoluntaryConservationWork):
+    """From 2027, Art. 111 lets the Ministry grant a voluntary conservation contribution only
+    within the ministerial program's final determinations and the yearly resources.
+    """
+    assume w.year >= 2027
+    if not w.in_ministerial_program_determinations or not w.within_annual_resources:
+        assert not voluntary_conservation_contribution_permitted(w)
+
+
+test art112_sports_reorg_fixed_taxes_from_2027_only(
+    year: Int,
+    cat: SportsReorgEntityCategory,
+):
+    """Art. 112 applies €600 fixed indirect taxes to recognized CONI/CIP sports entities only from 2027."""
+    assume year >= 2025
+    res = sports_reorg_fixed_tax_total(year, cat, True)
+    if year >= 2027 and cat != SportsReorgEntityCategory.UNRECOGNIZED_SPORTS_BODY:
+        assert res == €600
+    else:
+        assert res is None
 
 # ---------------------------------------------------------------------------
 # Titolo X — Arts. 113-118
@@ -411,9 +547,11 @@ test "Art. 113 cc. 17-29: Ancona/Umbertide, Ischia secondment split, Sisma 2018,
     assert ischia_commissioner_active(date(2027, 12, 31))
     assert not ischia_commissioner_active(date(2028, 1, 1))
     assert ischia_2027_cap(2027) == €14_000_000
-    assert ischia_fintecna_convention_allowed(True)
-    assert not ischia_secondment_requires_origin_consent()
-    assert ischia_non_general_executive_valid(True, True)
+    assert ischia_support_convention_permitted(IschiaSupportBody.INVITALIA)
+    assert ischia_support_convention_permitted(IschiaSupportBody.FINTECNA_WHOLLY_OWNED_SUBSIDIARY)
+    assert not ischia_support_convention_permitted(IschiaSupportBody.OTHER_BODY)
+    assert ischia_contingent_placement_without_origin_assent() == may("Commissario straordinario", "ottenere il collocamento fuori ruolo, in comando o in distacco del personale del contingente senza il previo assenso dell'amministrazione di provenienza")
+    assert ischia_non_general_executive_selection() == must("Commissario straordinario", "scegliere l'unita' dirigenziale di livello non generale ai sensi dell'articolo 19, comma 6, del D.Lgs. 165/2001 tra il personale del contingente di cui all'articolo 31, comma 2, secondo periodo")
     assert ischia_c24_remaining_staff_earmark_2027() == €3_125_000
     # State employee seconded: salary €40k, origin allowance €3k, PCM allowance €8k, other accessory €5k
     # -> State pays €43k; Commissioner pays (€8k - €3k) + €5k = €10k
@@ -439,7 +577,7 @@ test "Art. 113 cc. 17-29: Ancona/Umbertide, Ischia secondment split, Sisma 2018,
     assert not sisma2018_fixed_term_derogation_active(date(2028, 1, 1))
     assert alluvioni_2023_2024_fund(2027) == €12_792_000
     assert alluvioni_2023_2024_fund(2028) == €4_317_000
-    # c. 28: razor-sharp cliffs at 149/150 pop, 29,999/30,000 sqm, 2/3 ambits
+    # c. 28: strict limits, 149/150 inhabitants, 29,999/30,000 sqm, 2/3 ambits
     micro = Sisma2009MicroHistoricRequest(
         in_2009_crater_decrees_3_and_11=True,
         usrc_soprintendenza_agreement=True,
@@ -449,10 +587,11 @@ test "Art. 113 cc. 17-29: Ancona/Umbertide, Ischia secondment split, Sisma 2018,
         plan_area_sqm=29_999,
         plan_ambits_count=2,
     )
-    assert sisma2009_micro_historic_uplift_eligible(micro)
-    assert not sisma2009_micro_historic_uplift_eligible(replace(micro, population=150))
-    assert not sisma2009_micro_historic_uplift_eligible(replace(micro, plan_area_sqm=30_000))
-    assert not sisma2009_micro_historic_uplift_eligible(replace(micro, plan_ambits_count=3))
+    assert sisma2009_restoration_uplift_permitted(micro)
+    assert not sisma2009_restoration_uplift_permitted(replace(micro, population=150))
+    assert "A.C. 3174-bis, art. 113, c. 28, secondo periodo (popolazione)" in cites(sisma2009_restoration_uplift_permitted(replace(micro, population=150)))
+    assert not sisma2009_restoration_uplift_permitted(replace(micro, plan_area_sqm=30_000))
+    assert not sisma2009_restoration_uplift_permitted(replace(micro, plan_ambits_count=3))
     # c. 29: 2009 damaged church <= EU works threshold (€5,404,000 for 2026-2027)
     church = EcclesiasticalBuilding2009(
         damaged_by_2009_earthquake=True,
@@ -489,12 +628,12 @@ test "Arts. 114-118: GEDISI, Art. 115 stralcio, seismic mitigation reprofiling, 
     assert seismic_mitigation_fund_amended(2027) == €30_000_000
     assert seismic_mitigation_fund_amended(2030) == €30_000_000
     assert ART116_DECREE_UPDATE_DEADLINE == date(2027, 3, 31)
-    # Art. 117 Struttura antimafia (€572,212) + enacted zero-threshold registry check
+    # Art. 117 funds the Struttura antimafia (€572,212) in 2027; the enacted Anagrafe duty
+    # of D.L. 189/2016 art. 30 still has no value threshold
     assert antimafia_structure_operating_fund(2027) == €572_212
     assert antimafia_structure_operating_fund(2028) == €0
     assert anagrafe_antimafia_duty(True, €1) is not None
-    assert antimafia_crater_screening_operational(2027, True, €1)
-    assert not antimafia_crater_screening_operational(2028, True, €1)
+    assert anagrafe_antimafia_duty(False, €1) is None
     # Art. 118 FEN residuals cap
     assert fen_prior_residuals_cap(2027) == €50_000_000
     assert fen_prior_residuals_cap(2028) == €100_000_000
@@ -521,3 +660,60 @@ test "Art. 113 cc. 7 & 29: 2027-2029 fixed-term derogation window and church fun
     assert sisma2009_church_implementing_authority(church29) == ChurchImplementingAuthority.TERRITORIAL_MUNICIPALITY
     assert sisma2009_church_implementing_authority(replace(church29, already_funded=True)) == ChurchImplementingAuthority.ORDINARY_REGIME_ABOVE_THRESHOLD_OR_OUTSIDE
     assert sisma2009_church_implementing_authority(replace(church29, used_for_art16a_worship=False)) == ChurchImplementingAuthority.ORDINARY_REGIME_ABOVE_THRESHOLD_OR_OUTSIDE
+
+test art113_c8_cdp_deferral_linear_2018_to_2027_and_zero_from_2028(y: Int):
+    """After Art. 113 c. 8, every CDP installment from 2018 to 2027 is deferred by exactly
+    (y - 2017) years (1st..10th year), while 2028+ remains undeferred (0).
+    """
+    assume y >= 2018
+    if y <= 2027:
+        assert seismic_cdp_loan_deferral_offset_years(y) == y - 2017
+    else:
+        assert seismic_cdp_loan_deferral_offset_years(y) == 0
+
+
+@expect("check-failed", "Statutory asymmetry in Art. 113 c. 11 (amending D.L. 189/2016 art. 48 c. 16): lett. a) extends the IRPEF/IRES exclusion only through tax year 2026, while lett. b) extends the IMU/TASI exemption through 31 December 2027, leaving destroyed/unusable crater buildings IMU-exempt yet no longer IRPEF/IRES-excluded in 2027")
+test art113_c11_irpef_and_imu_exemptions_always_aligned(
+    year: Int,
+    evacuated: Bool,
+    usable: Bool,
+):
+    """Art. 113 c. 11 extends the two exemptions of art. 48 c. 16 to different end years, so
+    they part in 2027.
+    """
+    assume 2016 <= year <= 2028
+    assert sisma2016_art48_c16_irpef_ires_excluded(year, evacuated, usable) == sisma2016_art48_c16_imu_exempt(year, evacuated, usable)
+
+
+test art113_c23b_seconded_staff_cost_conservation(s: IschiaSecondedStaff):
+    """Art. 113 c. 23 lett. b): total remuneration borne by Commissioner + sending admin equals
+    fundamental + max(origin, PCM) allowance + other accessory pay for State admins, and
+    fundamental + origin allowance + other accessory pay for non-State public admins.
+    """
+    total_borne = ischia_secondment_commissioner_charge(s) + ischia_secondment_origin_admin_charge(s)
+    if s.origin_kind == OriginAdminKind.STATE_OR_TAX_AGENCY_OR_UNIVERSITY:
+        assert total_borne == s.fundamental_salary + max(s.origin_admin_allowance, s.pcm_admin_allowance) + s.other_accessory_pay
+    else:
+        assert total_borne == s.fundamental_salary + s.origin_admin_allowance + s.other_accessory_pay
+
+
+test art113_c28_micro_historic_strict_upper_bounds(r: Sisma2009MicroHistoricRequest):
+    """Art. 113 c. 28 strictly excludes any municipality at or above 150 inhabitants,
+    30,000 sqm plan area, or 3 plan ambits.
+    """
+    if r.population >= 150 or r.plan_area_sqm >= 30_000 or r.plan_ambits_count >= 3:
+        assert not sisma2009_restoration_uplift_permitted(r)
+
+
+test art118_fen_capacity_respects_annual_residual_cap(
+    year: Int,
+    comp: Money,
+    res: Money,
+):
+    """Art. 118: usable FEN capacity never exceeds competence appropriation + statutory residual cap."""
+    assume year >= 2027
+    assume comp >= €0
+    assume res >= €0
+    cap = fen_usable_spending_capacity(year, comp, res)
+    assert comp <= cap <= comp + fen_prior_residuals_cap(year)
+    assert cap <= comp + res

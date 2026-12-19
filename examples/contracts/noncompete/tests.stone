@@ -1,19 +1,40 @@
-from contracts.noncompete.clause import DRAFT, compare
+from contracts.noncompete.clause import Agreement, SIGNED, restraint_months
 
 
-test "Four years after departure: shorten for ordinary staff, not for a dirigente":
-    result = compare(DRAFT)
-    assert result.italy_months == 36 and result.california_void
-    executive = compare(replace(DRAFT, dirigente=True))
-    assert executive.italy_months == 48 and executive.california_void
-    assert compare(replace(DRAFT, dirigente=True, months=61)).italy_months == 60
+test "Art. 2125 c.c.: four years shrink to three for ordinary staff, not for a dirigente":
+    assert restraint_months(SIGNED) == 36
+    assert "art. 2125 c.c." in cites(restraint_months(SIGNED))
+    executive = replace(SIGNED, pact=replace(SIGNED.pact, dirigente=True))
+    assert restraint_months(executive) == 48
+    assert "art. 2125 c.c." not in cites(restraint_months(executive))
+    assert restraint_months(replace(executive, pact=replace(executive.pact, months=61))) == 60
 
 
-test "A shorter ban cannot cure a missing term":
-    short = replace(DRAFT, months=12)
-    assert compare(short).italy_months == 12 and compare(short).california_void
-    assert compare(replace(short, written=False)).italy_months == 0
-    assert compare(replace(short, compensation_agreed=False)).italy_months == 0
-    assert compare(replace(short, activity_limited=False)).italy_months == 0
-    assert compare(replace(short, area_limited=False)).italy_months == 0
-    assert compare(replace(short, months=None)).italy_months == 0
+test "Art. 2125 c.c.: a shorter ban cannot cure a missing term":
+    short = replace(SIGNED, pact=replace(SIGNED.pact, months=12))
+    assert restraint_months(short) == 12
+    assert restraint_months(replace(short, pact=replace(short.pact, written=False))) == 0
+    assert restraint_months(replace(short, pact=replace(short.pact, compensation_agreed=False))) == 0
+    assert restraint_months(replace(short, pact=replace(short.pact, activity_limited=False))) == 0
+    assert restraint_months(replace(short, pact=replace(short.pact, area_limited=False))) == 0
+    assert restraint_months(replace(short, pact=replace(short.pact, months=None))) == 0
+
+
+test "Bus. & Prof. Code §16600: the same clause is void in California, however narrow":
+    california = replace(SIGNED, workplace=CALIFORNIA)
+    assert restraint_months(california) == 0
+    assert "Bus. & Prof. Code §16600(a), (b)(1)" in cites(restraint_months(california))
+    assert restraint_months(replace(california, pact=replace(california.pact, months=1))) == 0
+
+
+@expect("check-failed", "A paid, limited ban can pass art. 2125 unchanged and still be void in California.")
+test california_voids_only_bans_art_2125_voids(months: Int, compensation_agreed: Bool, area_limited: Bool):
+    assume 1 <= months <= 36
+    italy = replace(SIGNED, pact=replace(SIGNED.pact, months=months, compensation_agreed=compensation_agreed, area_limited=area_limited))
+    assert (restraint_months(italy) == 0) == (restraint_months(replace(italy, workplace=CALIFORNIA)) == 0)
+
+
+test shortening_cannot_cure_missing_compensation(a: Agreement, months: Int):
+    assume a.workplace == ITALY and not a.pact.compensation_agreed
+    assume a.pact.months is not None and 0 < months < a.pact.months
+    assert restraint_months(replace(a, pact=replace(a.pact, months=months))) == 0

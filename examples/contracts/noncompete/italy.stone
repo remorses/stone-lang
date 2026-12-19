@@ -1,0 +1,11 @@
+"""Italian law applied to the noncompete of an employee who works in Italy: art. 2125 c.c."""
+
+from contracts.noncompete.clause import Agreement, restraint_months
+from std.law.it.cc.art2125 import duration
+
+
+@amends(restraint_months)
+def art_2125(a: Agreement) -> Optional[Int]:
+    rule "art. 2125 c.c." if a.workplace == ITALY and duration(a.pact) != prior, beats "Noncompete §1":
+        "Il patto [...] e' nullo se non risulta da atto scritto, se non e' pattuito un corrispettivo a favore del prestatore di lavoro e se il vincolo non e' contenuto entro determinati limiti di oggetto, di tempo e di luogo. [...] Se e' pattuita una durata maggiore, essa si riduce nella misura indicata dal comma precedente."
+        return duration(a.pact)

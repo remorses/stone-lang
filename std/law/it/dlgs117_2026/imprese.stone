@@ -1,15 +1,13 @@
 """D.Lgs. 19 giugno 2026, n. 117 (Testo unico delle imposte sui redditi),
-in force from 1 January 2027: corporate & business tax baselines — IRES rate
-and financial-sector surcharge (arts. 76, 82, 86, 120, 124, 126, 307),
-new-hire super-deduction (art. 104 cc. 10-18), financial-sector interest and
-advertising deductions (arts. 105 cc. 13 & 16, 118), non-commercial entity
-dividends (art. 153), commercial agent vehicle deductions (art. 168),
-agricultural company option & land income baseline (arts. 34, 287), DTA
-deferrals (art. 362 cc. 12-15), and hyper-depreciation / facilitated
-assignment baseline (art. 364).
+applying from tax year 2027 (art. 377): business taxation. IRES rate and
+financial-sector surcharge (arts. 86, 124, 126), new-hire super-deduction
+(art. 104 cc. 10-18), financial-sector interest and advertising deductions
+(arts. 105 cc. 13 & 16, 118), non-commercial entity dividends (art. 153),
+commercial agent vehicle deductions (art. 168), agricultural company option
+(art. 287), DTA deferrals (art. 362 cc. 12-15), and hyper-depreciation
+(art. 364).
 
-Official enacted text read on Normattiva (`vig=2027-01-01`), strictly BEFORE
-draft A.C. 3174-bis (2027 Budget Bill):
+Official enacted text read on Normattiva (`vig=2027-01-01`):
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art86
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art104
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art105
@@ -17,17 +15,14 @@ https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art153
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art168
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art287
-https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art307
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art362
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art364
 
-Notes on enacted 2027 baseline:
+Notes on statutory text:
 - Art. 86: IRES 24% (c. 1); +3.5% surcharge on financial intermediaries (incl.
   electronic money institutions, IMEL art. 114-quater TUB) and Bank of Italy,
   excluding SGR/SIM (c. 2); insurance companies (art. 120) have 0% surcharge.
-- Art. 307 governs individual portfolio management (`risparmio gestito`). No
-  non-business exit tax exists in enacted D.Lgs. 117/2026 (`non_business_exit_tax`
-  returns €0 as the amendable baseline before A.C. 3174-bis art. 307-bis).
+  The article grants no detraction against the surcharge.
 - Art. 104 cc. 10-18: for 2025-2027 (c. 17), incremental permanent-hire labor
   cost receives +20% deduction (120% total), raised to +30% (130% total) for
   Allegato G disadvantaged categories (cc. 14-15). Expires from 2028.
@@ -40,24 +35,22 @@ Notes on enacted 2027 baseline:
   non-commercial entities (excluding tax-haven dividends).
 - Art. 168 c. 1 lett. b): commercial agents/representatives deduct 80% up to
   €25,822.84 acquisition cap and €5,164.57 rental cap regardless of powertrain.
-- Art. 287 & art. 34: agricultural companies (D.Lgs. 99/2004) may opt for
-  cadastral taxation under art. 34. For individual CD/IAP farmers, no 2027
-  IRPEF bracket exemption is enacted in D.Lgs. 117/2026 (100% taxable).
+- Art. 287: agricultural companies (D.Lgs. 99/2004) may opt for cadastral
+  taxation under art. 34.
 - Art. 362 cc. 12-15: 2027 DTA deferrals are 3.80% (credit write-downs),
   12.36% (goodwill/intangibles), 9.50% (IFRS 9), with a 42% cap on loss/ACE
   offset against the resulting higher 2027 taxable income.
 - Art. 364: hyper-depreciation (from L. 199/2025 cc. 427-436) for 2026-2028
-  investments (+180% <= €2.5M, +100% €2.5M-€10M, +50% €10M-€20M). Facilitated
-  asset assignment to shareholders (`assegnazione agevolata`) is NOT open in
-  2027 under enacted D.Lgs. 117/2026 (`facilitated_assignment_open` = False).
+  investments (+180% <= €2.5M, +100% €2.5M-€10M, +50% €10M-€20M).
+- The enacted text has no exit tax for non-business taxpayers, no income relief
+  for individual farmers, and no facilitated assignment of assets to
+  shareholders for 2027, so this module has no such functions.
 """
 
-
-def in_scope_2027(year: Int) -> Bool:
-    return year >= 2027
+from std.law.it.dlgs117_2026.irpef import dlgs117_2026_applies
 
 
-# --- Arts. 76, 82, 86, 120, 124, 126, 307: IRES, surcharge, and exit tax baseline ---
+# --- Arts. 86, 124, 126: IRES and financial-sector surcharge ---
 
 
 class EntityKind(Enum):
@@ -71,7 +64,7 @@ class EntityKind(Enum):
 
 def ires_base_rate(year: Int) -> Percent:
     """Art. 86 c. 1: standard IRES rate."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 86.1":
         "L'imposta e' commisurata al reddito complessivo netto con l'aliquota del 24 per cento"
         return 24%
@@ -79,7 +72,7 @@ def ires_base_rate(year: Int) -> Percent:
 
 def ires_surcharge_rate(year: Int, entity: EntityKind) -> Percent:
     """Art. 86 c. 2: 3.5% IRES surcharge on financial intermediaries (excl. SGR/SIM)."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     is_surcharged = (
         entity == EntityKind.FinancialIntermediary
         or entity == EntityKind.ElectronicMoneyInstitution
@@ -92,30 +85,23 @@ def ires_surcharge_rate(year: Int, entity: EntityKind) -> Percent:
         return 0%
 
 
-def ires_surcharge_detraction(year: Int, entity: EntityKind) -> Money:
-    """Art. 86 baseline: no lump-sum detraction against the financial IRES surcharge."""
-    assume in_scope_2027(year)
-    rule "117/2026, 86_no_detraction":
-        "l'aliquota di cui al comma 1, e' applicata con una addizionale di 3,5 punti percentuali"
-        return €0
-
-
 def ires_total_rate(year: Int, entity: EntityKind) -> Percent:
     """Art. 86 cc. 1-2: combined IRES rate including any sector surcharge."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     return ires_base_rate(year) + ires_surcharge_rate(year, entity)
 
 
 def ires_tax(year: Int, entity: EntityKind, taxable_income: Money) -> Money:
     """Art. 86: IRES due on net taxable income."""
-    assume in_scope_2027(year)
-    base = max(taxable_income, €0)
-    gross = ires_total_rate(year, entity) * base
-    return max(gross - ires_surcharge_detraction(year, entity), €0)
+    assume dlgs117_2026_applies(year)
+    return ires_total_rate(year, entity) * max(taxable_income, €0)
 
 
-def surcharge_autonomous_in_group_or_transparency(entity: EntityKind) -> Bool:
-    """Art. 86 c. 3 (referencing arts. 124 and 126): surcharged entities pay autonomously."""
+def surcharge_paid_autonomously(entity: EntityKind) -> Bool:
+    """Art. 86 c. 3: an entity in group taxation (art. 126) or, as participated
+    company, in tax transparency (art. 124) pays the c. 2 surcharge on its own
+    taxable income. Only surcharged entities owe it, so others return False.
+    """
     is_surcharged = (
         entity == EntityKind.FinancialIntermediary
         or entity == EntityKind.ElectronicMoneyInstitution
@@ -123,24 +109,8 @@ def surcharge_autonomous_in_group_or_transparency(entity: EntityKind) -> Bool:
     rule "117/2026, 86.3" if is_surcharged:
         "I soggetti che hanno esercitato l'opzione per la tassazione di gruppo di cui all'articolo 126 e i soggetti che hanno esercitato, in qualita' di partecipati, l'opzione per la trasparenza fiscale di cui all'articolo 124 assoggettano autonomamente il proprio reddito imponibile all'addizionale prevista dal comma 2"
         return True
-    rule "117/2026, 86.3_other" else:
-        "senza tener conto del reddito imputato dalla societa' partecipata"
+    rule "117/2026, 86.2" else:
         return False
-
-
-def non_business_exit_tax(
-    year: Int,
-    fair_value: Money,
-    latent_gain: Money,
-    resident_years_in_last_10: Int,
-    loses_italian_taxing_right: Bool,
-) -> Money:
-    """Arts. 76, 82, 307 baseline: no exit tax on non-business individuals/non-commercial entities."""
-    assume in_scope_2027(year)
-    assume fair_value >= €0 and latent_gain >= €0 and 0 <= resident_years_in_last_10 <= 10
-    rule "117/2026, 307_no_non_business_exit_tax":
-        "I soggetti che hanno conferito a un soggetto abilitato [...] l'incarico di gestire masse patrimoniali costituite da somme di denaro o beni non relativi all'impresa, possono optare, con riferimento ai redditi di capitale e diversi di cui agli articoli 46 e 76 comma 1, lettere da d) a i)"
-        return €0
 
 
 # --- Art. 104 cc. 10-18: new-hire labor cost super-deduction (120% / 130%) ---
@@ -149,13 +119,11 @@ def non_business_exit_tax(
 class HireCategory(Enum):
     Standard
     DisadvantagedAllegatoG
-    WorkingMother
-    YouthUnder36
 
 
 def hiring_extra_deduction_rate(year: Int, category: HireCategory) -> Percent:
     """Art. 104 cc. 10, 14, 15, 17: extra deduction rate (+20% standard, +30% Allegato G) through 2027."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 104.14_15" if year == 2027 and category == HireCategory.DisadvantagedAllegatoG:
         "il costo di cui al comma 12 riferibile a ciascun nuovo assunto [...] e' moltiplicato per coefficienti di maggiorazione laddove il nuovo assunto rientra in una delle categorie di lavoratori meritevoli di maggiore tutela di cui all'Allegato G [...] in modo da garantire che la complessiva maggiorazione non ecceda il 10 per cento"
         return 30%
@@ -175,7 +143,7 @@ def hiring_total_deductible_cost(
     net_headcount_increased: Bool,
 ) -> Money:
     """Art. 104 cc. 10-13: deductible labor cost on the lesser of actual new-hire cost and total payroll increase."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume new_hires_actual_cost >= €0 and total_payroll_increase >= €0
     eligible_cost = min(new_hires_actual_cost, total_payroll_increase)
     rule "117/2026, 104.12_eligible" if net_headcount_increased:
@@ -191,7 +159,7 @@ def hiring_total_deductible_cost(
 
 def financial_interest_deductibility_rate(year: Int, entity: EntityKind) -> Percent:
     """Art. 105 cc. 13 and 16: interest expense deductibility cap for banks, insurers, SGR/SIM."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     is_bank_or_fin = (
         entity == EntityKind.FinancialIntermediary
         or entity == EntityKind.ElectronicMoneyInstitution
@@ -222,33 +190,24 @@ def financial_interest_deductibility_rate(year: Int, entity: EntityKind) -> Perc
 
 def deductible_financial_interest(year: Int, entity: EntityKind, interest_expense: Money) -> Money:
     """Art. 105 cc. 13 and 16: deductible amount of financial-sector interest expense."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume interest_expense >= €0
     return financial_interest_deductibility_rate(year, entity) * interest_expense
 
 
-def advertising_deduction_years(
-    year: Int,
-    is_financial_non_imel: Bool,
-    is_energy_sector: Bool,
-) -> Int:
-    """Art. 118 c. 1 baseline: ordinary advertising expenses are deducted in 1 year (accrual year)."""
-    assume in_scope_2027(year)
+def advertising_deduction_years(year: Int) -> Int:
+    """Art. 118 c. 1: ordinary advertising expenses are deducted in 1 year (accrual year)."""
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 118.1":
         "I ricavi, le spese e gli altri componenti positivi e negativi, per i quali le precedenti norme della presente Sezione non dispongono diversamente, concorrono a formare il reddito nell'esercizio di competenza"
         return 1
 
 
-def advertising_first_year_deduction(
-    year: Int,
-    expense: Money,
-    is_financial_non_imel: Bool,
-    is_energy_sector: Bool,
-) -> Money:
+def advertising_first_year_deduction(year: Int, expense: Money) -> Money:
     """Art. 118: portion of advertising expense deductible in the year incurred."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume expense >= €0
-    return expense / advertising_deduction_years(year, is_financial_non_imel, is_energy_sector)
+    return expense / advertising_deduction_years(year)
 
 
 def pharma_congress_advertising_deduction(expense: Money, authorized: Bool) -> Money:
@@ -271,7 +230,7 @@ def non_commercial_dividend_exempt_rate(
     tax_haven_source: Bool,
 ) -> Percent:
     """Art. 153 c. 2: 50% dividend exclusion for qualifying general-interest non-commercial entities."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 153.2" if qualifying_general_interest and not tax_haven_source:
         "Gli utili percepiti dagli enti non commerciali [...] che esercitano, senza scopo di lucro, in via esclusiva o principale, una o piu' attivita' di interesse generale [...] non concorrono alla formazione del reddito imponibile nella misura del 50 per cento a decorrere dall'esercizio in corso al 1° gennaio 2021"
         return 50%
@@ -287,7 +246,7 @@ def non_commercial_taxable_dividends(
     tax_haven_source: Bool,
 ) -> Money:
     """Art. 153 c. 2: taxable share of dividends received by a non-commercial entity."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume dividends >= €0
     exempt = non_commercial_dividend_exempt_rate(year, qualifying_general_interest, tax_haven_source)
     return (100% - exempt) * dividends
@@ -303,13 +262,9 @@ class VehicleUser(Enum):
     GeneralBusiness
 
 
-def vehicle_deduction_rate(
-    year: Int,
-    user: VehicleUser,
-    is_electric_or_hybrid: Bool,
-) -> Percent:
-    """Art. 168 c. 1: deduction percentage by vehicle use (`is_electric_or_hybrid` supports green amendments)."""
-    assume in_scope_2027(year)
+def vehicle_deduction_rate(year: Int, user: VehicleUser) -> Percent:
+    """Art. 168 c. 1: deduction percentage by vehicle use."""
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 168.1.a" if user == VehicleUser.InstrumentalOrPublic:
         "per l'intero ammontare relativamente [...] ai veicoli destinati a essere utilizzati esclusivamente come beni strumentali nell'attivita' propria dell'impresa; 2) ai veicoli adibiti a uso pubblico"
         return 100%
@@ -324,13 +279,9 @@ def vehicle_deduction_rate(
         return 20%
 
 
-def vehicle_acquisition_cap(
-    year: Int,
-    user: VehicleUser,
-    is_electric_or_hybrid: Bool,
-) -> Money:
+def vehicle_acquisition_cap(year: Int, user: VehicleUser) -> Money:
     """Art. 168 c. 1 lett. b): recognized acquisition cost ceiling for passenger cars."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 168.1.b_cap_agent" if user == VehicleUser.CommercialAgent:
         "I predetti limiti di euro 18.075,99 e di euro 3.615,20 sono elevati rispettivamente a euro 25.822,84 e a euro 5.164,57 per gli autoveicoli utilizzati da agenti o rappresentanti di commercio"
         return €25_822.84
@@ -341,7 +292,7 @@ def vehicle_acquisition_cap(
 
 def vehicle_rental_cap(year: Int, user: VehicleUser) -> Money:
     """Art. 168 c. 1 lett. b): annual rental/lease ceiling for passenger cars."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 168.1.b_rent_agent" if user == VehicleUser.CommercialAgent:
         "I predetti limiti di euro 18.075,99 e di euro 3.615,20 sono elevati rispettivamente a euro 25.822,84 e a euro 5.164,57 per gli autoveicoli utilizzati da agenti o rappresentanti di commercio"
         return €5_164.57
@@ -350,52 +301,38 @@ def vehicle_rental_cap(year: Int, user: VehicleUser) -> Money:
         return €3_615.20
 
 
-def deductible_vehicle_acquisition_cost(
-    year: Int,
-    user: VehicleUser,
-    is_electric_or_hybrid: Bool,
-    acquisition_cost: Money,
-) -> Money:
+def deductible_vehicle_acquisition_cost(year: Int, user: VehicleUser, acquisition_cost: Money) -> Money:
     """Art. 168 c. 1: total tax-deductible cost for a passenger car."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume acquisition_cost >= €0
-    rate = vehicle_deduction_rate(year, user, is_electric_or_hybrid)
+    rate = vehicle_deduction_rate(year, user)
     rule "117/2026, 168.1_uncapped" if user == VehicleUser.InstrumentalOrPublic or user == VehicleUser.EmployeeMixedUse:
         "per l'intero ammontare [...] nella misura del 70 per cento per i veicoli dati in uso promiscuo ai dipendenti"
         return rate * acquisition_cost
     rule "117/2026, 168.1.b_capped" else:
         "Non si tiene conto: della parte del costo di acquisizione che eccede euro 18.075,99"
-        return rate * min(acquisition_cost, vehicle_acquisition_cap(year, user, is_electric_or_hybrid))
+        return rate * min(acquisition_cost, vehicle_acquisition_cap(year, user))
 
 
-# --- Arts. 34 and 287: agricultural companies and land/agrarian income baseline ---
+# --- Art. 287: agricultural companies ---
 
 
-def art287_cadastral_option_eligible(
-    is_societa_agricola_dlgs99: Bool,
+def may_opt_for_cadastral_income(
     is_partnership_srl_or_coop: Bool,
+    is_societa_agricola_dlgs99: Bool,
 ) -> Bool:
-    """Art. 287 c. 1: partnerships, SRLs, and cooperatives qualifying as societa' agricola may opt for art. 34."""
-    rule "117/2026, 287.1" if is_societa_agricola_dlgs99 and is_partnership_srl_or_coop:
-        "Le societa' di persone, le societa' a responsabilita' limitata e le societa' cooperative, che rivestono la qualifica di societa' agricola ai sensi dell'articolo 2 del decreto legislativo 29 marzo 2004, n. 99, possono optare per l'imposizione dei redditi ai sensi dell'articolo 34"
-        return True
-    rule "117/2026, 287.1_ineligible" else:
+    """Art. 287 c. 1: a partnership, SRL or cooperative that is a societa' agricola
+    may opt to be taxed on cadastral income under art. 34. Both requirements must hold.
+    """
+    rule "117/2026, 287.1" if not is_partnership_srl_or_coop:
+        "Le societa' di persone, le societa' a responsabilita' limitata e le societa' cooperative"
+        return False
+    rule "117/2026, 287.1" if not is_societa_agricola_dlgs99:
         "che rivestono la qualifica di societa' agricola ai sensi dell'articolo 2 del decreto legislativo 29 marzo 2004, n. 99"
         return False
-
-
-def farmer_land_income_taxable(
-    year: Int,
-    combined_land_income: Money,
-    is_cd_or_iap_enrolled: Bool,
-    opted_art287_company: Bool,
-) -> Money:
-    """Arts. 34 & 287 baseline: full inclusion of dominical + agrarian income in 2027+ before temporary relief."""
-    assume in_scope_2027(year)
-    assume combined_land_income >= €0
-    rule "117/2026, 34_ordinary":
-        "Il reddito agrario e' costituito dalla parte del reddito medio ordinario dei terreni imputabile al capitale d'esercizio e al lavoro di organizzazione impiegati nell'esercizio delle attivita' agricole"
-        return combined_land_income
+    rule "117/2026, 287.1" else:
+        "Le societa' di persone, le societa' a responsabilita' limitata e le societa' cooperative, che rivestono la qualifica di societa' agricola ai sensi dell'articolo 2 del decreto legislativo 29 marzo 2004, n. 99, possono optare per l'imposizione dei redditi ai sensi dell'articolo 34"
+        return True
 
 
 # --- Art. 362 cc. 12-15: 2027 DTA deferrals and loss/ACE offset cap ---
@@ -408,8 +345,10 @@ class DtaDeferredComponent(Enum):
 
 
 def dta_deferred_share(year: Int, component: DtaDeferredComponent) -> Percent:
-    """Art. 362 cc. 12-14: share of negative DTA components deferred from 2027 to 2028-2029."""
-    assume in_scope_2027(year)
+    """Art. 362 cc. 12-14: share of negative DTA components deferred from 2027 to 2028-2029.
+    The deferral covers only the 2027 tax period, so later years defer 0%.
+    """
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 362.12" if year == 2027 and component == DtaDeferredComponent.CreditWriteDowns:
         "La deduzione di una quota pari al 3,80 per cento, per il periodo d'imposta in corso al 31 dicembre 2027, dell'ammontare dei componenti negativi, prevista, ai fini dell'imposta sul reddito delle societa' e dell'imposta regionale sulle attivita' produttive, sulla base dei commi 2 e 4, e' differita, in quote costanti, al periodo d'imposta in corso al 31 dicembre 2028 e a quello successivo"
         return 3.80%
@@ -419,28 +358,29 @@ def dta_deferred_share(year: Int, component: DtaDeferredComponent) -> Percent:
     rule "117/2026, 362.14" if year == 2027 and component == DtaDeferredComponent.Ifrs9FirstAdoption:
         "La deduzione di una quota pari al 9,50 per cento, per il periodo d'imposta in corso al 31 dicembre 2027, dell'ammontare dei componenti negativi, prevista [...] dai commi 1 e 2 dell'articolo 285, e' differita, in quote costanti, al periodo d'imposta in corso al 31 dicembre 2028 e a quello successivo"
         return 9.50%
-    rule "117/2026, 362_post_2027" if year >= 2028:
-        "per il periodo d'imposta in corso al 31 dicembre 2027"
+    rule "117/2026, 362" else:
         return 0%
 
 
 def dta_loss_offset_cap_rate(year: Int) -> Percent:
-    """Art. 362 c. 15 lett. b): cap on prior losses / ACE offsetting the higher 2027 DTA taxable income."""
-    assume in_scope_2027(year)
+    """Art. 362 c. 15 lett. b): cap on prior losses / ACE offsetting the higher 2027 DTA
+    taxable income. From 2028 the ordinary art. 93 c. 1 loss cap applies.
+    """
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 362.15.b" if year == 2027:
         "del periodo d'imposta in corso al 31 dicembre 2027 e' effettuato limitatamente al maggior reddito imponibile del medesimo periodo d'imposta determinato per effetto delle disposizioni di cui ai commi da 12 a 14 in misura non superiore al 42 per cento dello stesso maggior reddito imponibile"
         return 42%
-    rule "117/2026, 362.15_ordinary" if year >= 2028:
-        "Il computo delle perdite, ai sensi dell'articolo 93"
+    rule "117/2026, 93.1" if year >= 2028:
+        "La perdita di un periodo d'imposta [...] puo' essere computata in diminuzione del reddito dei periodi d'imposta successivi in misura non superiore all'80 per cento del reddito imponibile di ciascuno di essi"
         return 80%
 
 
-# --- Art. 364: hyper-depreciation (2026-2028) & facilitated assignment baseline ---
+# --- Art. 364: hyper-depreciation (2026-2028) ---
 
 
 def hyper_depreciation_extra_cost(year: Int, investment: Money) -> Money:
     """Art. 364 c. 1: extra depreciable cost (+180% <= €2.5M, +100% €2.5M-€10M, +50% €10M-€20M) for 2026-2028."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume investment >= €0
     band_1 = min(investment, €2_500_000)
     band_2 = max(min(investment, €10_000_000) - €2_500_000, €0)
@@ -451,83 +391,3 @@ def hyper_depreciation_extra_cost(year: Int, investment: Money) -> Money:
     rule "117/2026, 364.1_expired" if year >= 2029:
         "effettuati dal 1° gennaio 2026 al 30 settembre 2028"
         return €0
-
-
-def facilitated_assignment_open(year: Int) -> Bool:
-    """Baseline before art. 364-bis: no 2027 window for facilitated asset assignment to shareholders."""
-    assume in_scope_2027(year)
-    rule "117/2026, 364_no_facilitated_assignment":
-        "Maggiorazione dell'ammortamento per gli investimenti in beni strumentali"
-        return False
-
-
-# --- Z3 formal checks ---
-
-
-test ires_bank_higher_than_ordinary(year: Int, income: Money):
-    assume in_scope_2027(year) and income > €0
-    assert ires_tax(year, EntityKind.FinancialIntermediary, income) > ires_tax(year, EntityKind.OrdinaryCompany, income)
-    assert ires_tax(year, EntityKind.InsuranceCompany, income) == ires_tax(year, EntityKind.OrdinaryCompany, income)
-
-
-test bank_interest_deductibility_monotone_in_year(y1: Int, y2: Int):
-    """Art. 105 c. 16 phase-in: bank interest deductibility never decreases over time (97% -> 98% -> 99% -> 100%)."""
-    assume 2027 <= y1 <= y2
-    assert financial_interest_deductibility_rate(y1, EntityKind.FinancialIntermediary) <= financial_interest_deductibility_rate(y2, EntityKind.FinancialIntermediary)
-
-
-test agent_vehicle_deduction_capped(year: Int, ev: Bool, cost: Money):
-    """Art. 168 c. 1 lett. b): commercial agent passenger car deduction never exceeds 80% * €25,822.84."""
-    assume in_scope_2027(year) and cost >= €0
-    ded = deductible_vehicle_acquisition_cost(year, VehicleUser.CommercialAgent, ev, cost)
-    assert €0 <= ded <= 80% * €25_822.84
-
-
-test hyper_depreciation_monotone_and_capped(year: Int, x: Money, y: Money):
-    """Art. 364 c. 1: extra depreciable cost is monotone and capped at €17,000,000 (180%*2.5M + 100%*7.5M + 50%*10M)."""
-    assume in_scope_2027(year) and €0 <= x <= y
-    assert hyper_depreciation_extra_cost(year, x) <= hyper_depreciation_extra_cost(year, y)
-    assert hyper_depreciation_extra_cost(year, y) <= €17_000_000
-
-
-# --- Hand-verified unit tests ---
-
-
-test "Art. 86 IRES and financial surcharge":
-    assert ires_total_rate(2027, EntityKind.OrdinaryCompany) == 24%
-    assert ires_total_rate(2027, EntityKind.FinancialIntermediary) == 27.5%
-    assert ires_total_rate(2027, EntityKind.ElectronicMoneyInstitution) == 27.5%
-    assert ires_total_rate(2027, EntityKind.SgrOrSim) == 24%
-    assert ires_total_rate(2027, EntityKind.InsuranceCompany) == 24%
-    assert ires_tax(2027, EntityKind.FinancialIntermediary, €1_000_000) == €275_000
-    assert surcharge_autonomous_in_group_or_transparency(EntityKind.FinancialIntermediary)
-    assert non_business_exit_tax(2027, €2_000_000, €500_000, 10, True) == €0
-
-
-test "Arts. 104, 105, 118, 153 business deductions and exclusions":
-    assert hiring_total_deductible_cost(2027, HireCategory.Standard, €40_000, €50_000, True) == €48_000
-    assert hiring_total_deductible_cost(2027, HireCategory.DisadvantagedAllegatoG, €40_000, €50_000, True) == €52_000
-    assert hiring_total_deductible_cost(2027, HireCategory.Standard, €40_000, €30_000, True) == €36_000
-    assert hiring_total_deductible_cost(2028, HireCategory.Standard, €40_000, €50_000, True) == €40_000
-    assert deductible_financial_interest(2027, EntityKind.FinancialIntermediary, €1_000_000) == €970_000
-    assert deductible_financial_interest(2028, EntityKind.FinancialIntermediary, €1_000_000) == €980_000
-    assert deductible_financial_interest(2027, EntityKind.InsuranceCompany, €1_000_000) == €960_000
-    assert advertising_first_year_deduction(2027, €300_000, True, False) == €300_000
-    assert pharma_congress_advertising_deduction(€10_000, True) == €2_000
-    assert non_commercial_taxable_dividends(2027, €100_000, True, False) == €50_000
-    assert non_commercial_taxable_dividends(2027, €100_000, True, True) == €100_000
-
-
-test "Arts. 168, 287, 362, 364 vehicles, farming, DTA, hyper-depreciation":
-    assert deductible_vehicle_acquisition_cost(2027, VehicleUser.CommercialAgent, True, €40_000) == 80% * €25_822.84
-    assert deductible_vehicle_acquisition_cost(2027, VehicleUser.GeneralBusiness, False, €30_000) == 20% * €18_075.99
-    assert vehicle_rental_cap(2027, VehicleUser.CommercialAgent) == €5_164.57
-    assert art287_cadastral_option_eligible(True, True)
-    assert farmer_land_income_taxable(2027, €12_000, True, False) == €12_000
-    assert dta_deferred_share(2027, DtaDeferredComponent.CreditWriteDowns) == 3.80%
-    assert dta_deferred_share(2027, DtaDeferredComponent.GoodwillIntangibles) == 12.36%
-    assert dta_deferred_share(2027, DtaDeferredComponent.Ifrs9FirstAdoption) == 9.50%
-    assert dta_loss_offset_cap_rate(2027) == 42%
-    assert hyper_depreciation_extra_cost(2027, €2_500_000) == €4_500_000
-    assert hyper_depreciation_extra_cost(2027, €20_000_000) == €17_000_000
-    assert not facilitated_assignment_open(2027)

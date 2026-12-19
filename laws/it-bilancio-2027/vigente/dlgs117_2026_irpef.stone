@@ -1,6 +1,6 @@
-"""Draft-pack overlay of `std.law.it.dlgs117_2026.irpef` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+"""Local copy of `std.law.it.dlgs117_2026.irpef` (enacted law, vigente al 2026-12-16)
+for the functions that A.C. 3174-bis amends, so its `@amends(...)` rules apply only
+inside `laws/it-bilancio-2027/` and never change `std/`.
 Types, constants, and unamended functions are reused directly from `std.law.it.*`.
 """
 
@@ -8,19 +8,32 @@ from std.law.it.dlgs117_2026.irpef import (
     FRINGE_2027_ENHANCED_LIMIT,
     FRINGE_2027_GENERAL_LIMIT,
     FRINGE_BASE_LIMIT,
-    FringeBenefits,
     POLITICAL_DONATION_MAX,
     POLITICAL_DONATION_MIN,
     bracket_a_top,
-    in_scope_2027,
+    dlgs117_2026_applies,
     rate_a,
     rate_b,
     rate_c,
 )
 
+
+# Art. 53 c. 4 facts as in `std.law.it.dlgs117_2026.irpef.FringeBenefits`, plus
+# `employee_age`, which A.C. 3174-bis art. 45 c. 1 reads (under-31 limit).
+class FringeBenefits:
+    year: Int
+    goods: Money            # value of goods and services provided by the employer
+    reimbursements: Money   # utility bills, main-home rent, or main-home mortgage interest
+    has_dependent_children: Bool  # art. 12 c. 2 dependent children
+    employee_age: Int       # completed years of age
+    assume year >= 2027
+    assume goods >= €0 and reimbursements >= €0
+    assume employee_age >= 15
+
+
 def bracket_b_top(year: Int) -> Money:
     """Art. 11 c. 1 lett. b): upper threshold of the second IRPEF bracket."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 11.1.b_top":
         "oltre euro 28.000 e fino a euro 50.000, 33 per cento"
         return €50_000
@@ -28,7 +41,7 @@ def bracket_b_top(year: Int) -> Money:
 
 def gross_tax(year: Int, income: Money) -> Money:
     """Art. 11 c. 1: imposta lorda on reddito complessivo net of art. 10 deductions."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     top_a = bracket_a_top(year)
     top_b = bracket_b_top(year)
     base = max(income, €0)
@@ -40,7 +53,7 @@ def gross_tax(year: Int, income: Money) -> Money:
 
 def political_donation_irpef_rate(year: Int) -> Percent:
     """Art. 15 c. 1: IRPEF detraction rate for cash donations to registered political parties."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "117/2026, 15.1":
         "A decorrere dall'anno 2014, dall'imposta lorda si detrae il 26 per cento delle erogazioni liberali in denaro effettuate dalle persone fisiche in favore dei partiti politici iscritti nella prima sezione del registro"
@@ -54,7 +67,7 @@ def political_donation_irpef_detraction(
     registered_party: Bool,
 ) -> Money:
     """Art. 15 cc. 1 and 3: IRPEF detraction on donations between €30 and €30,000."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume donation >= €0
     eligible = traceable_payment and registered_party and donation >= POLITICAL_DONATION_MIN
     rule "117/2026, 15.1_amount" if eligible:
@@ -67,7 +80,7 @@ def political_donation_irpef_detraction(
 
 def political_donation_ires_rate(year: Int) -> Percent:
     """Art. 109 c. 5: IRES detraction rate for cash donations to registered political parties."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
     rule "117/2026, 109.5":
         "A decorrere dall'anno 2014, ai fini dell'imposta sul reddito delle societa', si detrae, fino a concorrenza dell'ammontare dell'imposta lorda, un importo pari al 26 per cento dell'onere per le erogazioni liberali in denaro effettuate in favore dei partiti politici"
@@ -83,7 +96,7 @@ def political_donation_ires_detraction(
     registered_party: Bool,
 ) -> Money:
     """Art. 109 c. 5: IRES detraction capped at gross IRES and €30,000 eligible donation."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume donation >= €0 and gross_ires >= €0
     eligible = (
         eligible_entity

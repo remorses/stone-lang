@@ -1,27 +1,31 @@
-"""D.Lgs. 19 giugno 2026, n. 117 (Testo unico delle imposte sui redditi),
-in force from 1 January 2027: IRPEF brackets and no-tax clauses (art. 11),
-political party donation detractions (arts. 15 and 109 c. 5), separate taxation
-of collective-agreement arrears (art. 19 c. 1 lett. b), employment income
-definition (art. 51), and fringe benefits (art. 53 c. 4).
+"""D.Lgs. 19 giugno 2026, n. 117 (Testo unico delle imposte sui redditi):
+when the testo unico applies (art. 377), IRPEF brackets and no-tax clauses
+(art. 11), political party donation detractions (arts. 15 and 109 c. 5),
+separate taxation of employment arrears (art. 19 c. 1 lett. b), employment
+income (art. 51), and fringe benefits (art. 53 c. 4).
 
-Official enacted text read on Normattiva (`vig=2027-01-01`), strictly BEFORE
-draft A.C. 3174-bis (2027 Budget Bill):
+Official enacted text read on Normattiva (`vig=2027-01-01`):
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art11
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art15
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art19
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art51
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art53
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art109
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-06-19;117!vig=2027-01-01~art377
 
 Notes on statutory text:
-- Art. 11 c. 1 incorporates the 23% / 33% / 43% brackets (€28,000 and €50,000
-  thresholds) into the 2027 Testo unico. Both bracket thresholds and rates are
-  exposed as rule-bearing functions so amending laws (e.g. changing €50,000)
-  can cleanly `@amends` them.
+- Art. 377 c. 1: the testo unico applies from 1 January 2027. The decree
+  entered into force on 4 July 2026, but tax years before 2027 stay under
+  D.P.R. 917/1986 (repealed by art. 376 only from the art. 377 date). Every
+  `dlgs117_2026` module assumes `dlgs117_2026_applies(year)`.
+- Art. 11 c. 1 sets the 23% / 33% / 43% brackets with €28,000 and €50,000
+  thresholds.
 - Art. 15 c. 1 and art. 109 c. 5 grant a 26% detraction on traceable donations
   to registered political parties between €30 and €30,000 per year. Following
   settled Agenzia delle Entrate practice, donations below €30 give €0 while
   donations above €30,000 are capped at €30,000 of eligible base.
+- Art. 51 lists what is employment income. `EmploymentIncomeKind` holds those
+  categories only, so a value of that type is employment income by definition.
 - Art. 53 c. 4 incorporates L. 207/2024 art. 1 c. 390 for 2025-2027 (€1,000
   general, €2,000 with art. 12 c. 2 dependent children, including utility/rent/
   mortgage reimbursements) and reverts to €258.23 for goods/services only from
@@ -32,9 +36,20 @@ Notes on statutory text:
 """
 
 
-def in_scope_2027(year: Int) -> Bool:
-    """Tax years governed by D.Lgs. 117/2026 (in force from 1 January 2027)."""
-    return year >= 2027
+# --- Art. 377: when the testo unico applies ---
+
+
+def dlgs117_2026_applies(year: Int) -> Bool:
+    """Art. 377 c. 1: the testo unico governs tax years from 2027.
+
+    Earlier years return False: the article sets no earlier start, and art. 376
+    repeals D.P.R. 917/1986 only from the art. 377 date.
+    """
+    rule "117/2026, 377.1" if year >= 2027:
+        "Le disposizioni del presente testo unico si applicano a decorrere dal 1° gennaio 2027."
+        return True
+    rule "117/2026, 377.1" else:
+        return False
 
 
 # --- Art. 11: IRPEF brackets, no-tax clauses, net tax, and credits ---
@@ -42,7 +57,7 @@ def in_scope_2027(year: Int) -> Bool:
 
 def bracket_a_top(year: Int) -> Money:
     """Art. 11 c. 1 lett. a): upper threshold of the first IRPEF bracket."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 11.1.a_top":
         "fino a euro 28.000, 23 per cento"
         return €28_000
@@ -50,7 +65,7 @@ def bracket_a_top(year: Int) -> Money:
 
 def bracket_b_top(year: Int) -> Money:
     """Art. 11 c. 1 lett. b): upper threshold of the second IRPEF bracket."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 11.1.b_top":
         "oltre euro 28.000 e fino a euro 50.000, 33 per cento"
         return €50_000
@@ -58,7 +73,7 @@ def bracket_b_top(year: Int) -> Money:
 
 def rate_a(year: Int) -> Percent:
     """Art. 11 c. 1 lett. a): first IRPEF bracket rate."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 11.1.a":
         "fino a euro 28.000, 23 per cento"
         return 23%
@@ -66,7 +81,7 @@ def rate_a(year: Int) -> Percent:
 
 def rate_b(year: Int) -> Percent:
     """Art. 11 c. 1 lett. b): second IRPEF bracket rate."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 11.1.b":
         "oltre euro 28.000 e fino a euro 50.000, 33 per cento"
         return 33%
@@ -74,7 +89,7 @@ def rate_b(year: Int) -> Percent:
 
 def rate_c(year: Int) -> Percent:
     """Art. 11 c. 1 lett. c): top IRPEF bracket rate."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 11.1.c":
         "oltre euro 50.000, 43 per cento"
         return 43%
@@ -82,7 +97,7 @@ def rate_c(year: Int) -> Percent:
 
 def gross_tax(year: Int, income: Money) -> Money:
     """Art. 11 c. 1: imposta lorda on reddito complessivo net of art. 10 deductions."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     top_a = bracket_a_top(year)
     top_b = bracket_b_top(year)
     base = max(income, €0)
@@ -97,14 +112,18 @@ class NoTaxFacts:
     pension_income: Money
     pension_full_year: Bool
     land_income: Money
-    other_real_estate_income: Money
+    other_real_estate_income: Money  # buildings other than the main home and its pertinenze
     has_other_income: Bool
     assume year >= 2027
     assume pension_income >= €0 and land_income >= €0 and other_real_estate_income >= €0
 
 
-def irpef_no_tax_exempt(f: NoTaxFacts) -> Bool:
-    """Art. 11 cc. 2-3: statutory IRPEF exemption for small pensions or land/building income."""
+def irpef_not_due(f: NoTaxFacts) -> Bool:
+    """Art. 11 cc. 2-3: cases where IRPEF is not due.
+
+    Outside cc. 2-3 the tax is due as determined under c. 1, so the `else` rule
+    returns False.
+    """
     only_pension_and_land = (
         not f.has_other_income
         and f.other_real_estate_income == €0
@@ -120,24 +139,29 @@ def irpef_no_tax_exempt(f: NoTaxFacts) -> Bool:
     rule "117/2026, 11.2" if only_pension_and_land:
         "Se alla formazione del reddito complessivo concorrono soltanto redditi di pensione non superiori a euro 7.500, goduti per l'intero anno, redditi di terreni per un importo non superiore a euro 185,92 e il reddito dell'unita' immobiliare adibita ad abitazione principale e delle relative pertinenze, l'imposta non e' dovuta"
         return True
-    rule "117/2026, 11.3" if only_real_estate, beats "117/2026, 11.2":
+    rule "117/2026, 11.3" if only_real_estate:
         "Se alla formazione del reddito complessivo concorrono soltanto redditi fondiari di cui all'articolo 27 di importo complessivo non superiore a euro 500, l'imposta non e' dovuta"
         return True
-    rule "117/2026, 11.1_taxable" else:
-        "L'imposta lorda e' determinata applicando al reddito complessivo, al netto degli oneri deducibili indicati nell'articolo 10, le seguenti aliquote per scaglioni di reddito"
+    rule "117/2026, 11.1" else:
         return False
 
 
 def net_tax(gross: Money, detractions: Money) -> Money:
     """Art. 11 c. 4: detractions reduce gross tax up to its amount."""
     assume gross >= €0 and detractions >= €0
-    return max(gross - detractions, €0)
+    rule "117/2026, 11.4":
+        "L'imposta netta e' determinata operando sull'imposta lorda, fino alla concorrenza del suo ammontare, le detrazioni previste negli articoli 12, 13, 14, 15, 16 e 17 nonche' in altre disposizioni di legge"
+        return max(gross - detractions, €0)
 
 
 def tax_after_credits(net: Money, credits: Money) -> Money:
-    """Art. 11 c. 5: excess tax credits may be carried forward or refunded (negative result)."""
+    """Art. 11 c. 5: net tax minus tax credits; a negative result is the excess the
+    taxpayer carries forward or claims as a refund.
+    """
     assume net >= €0 and credits >= €0
-    return net - credits
+    rule "117/2026, 11.5":
+        "Dall'imposta netta si detrae l'ammontare dei crediti d'imposta spettanti al contribuente a norma dell'articolo 185. Se l'ammontare dei crediti d'imposta e' superiore a quello dell'imposta netta il contribuente ha diritto, a sua scelta, di computare l'eccedenza in diminuzione dell'imposta relativa al periodo d'imposta successivo o di chiederne il rimborso"
+        return net - credits
 
 
 # --- Arts. 15 c. 1 and 109 c. 5: political party donation detractions ---
@@ -148,7 +172,7 @@ POLITICAL_DONATION_MAX = €30_000
 
 def political_donation_irpef_rate(year: Int) -> Percent:
     """Art. 15 c. 1: IRPEF detraction rate for cash donations to registered political parties."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 15.1":
         "A decorrere dall'anno 2014, dall'imposta lorda si detrae il 26 per cento delle erogazioni liberali in denaro effettuate dalle persone fisiche in favore dei partiti politici iscritti nella prima sezione del registro"
         return 26%
@@ -161,7 +185,7 @@ def political_donation_irpef_detraction(
     registered_party: Bool,
 ) -> Money:
     """Art. 15 cc. 1 and 3: IRPEF detraction on donations between €30 and €30,000."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume donation >= €0
     eligible = traceable_payment and registered_party and donation >= POLITICAL_DONATION_MIN
     rule "117/2026, 15.1_amount" if eligible:
@@ -174,7 +198,7 @@ def political_donation_irpef_detraction(
 
 def political_donation_ires_rate(year: Int) -> Percent:
     """Art. 109 c. 5: IRES detraction rate for cash donations to registered political parties."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     rule "117/2026, 109.5":
         "A decorrere dall'anno 2014, ai fini dell'imposta sul reddito delle societa', si detrae, fino a concorrenza dell'ammontare dell'imposta lorda, un importo pari al 26 per cento dell'onere per le erogazioni liberali in denaro effettuate in favore dei partiti politici"
         return 26%
@@ -189,7 +213,7 @@ def political_donation_ires_detraction(
     registered_party: Bool,
 ) -> Money:
     """Art. 109 c. 5: IRES detraction capped at gross IRES and €30,000 eligible donation."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume donation >= €0 and gross_ires >= €0
     eligible = (
         eligible_entity
@@ -211,49 +235,37 @@ def political_donation_ires_detraction(
 # --- Art. 19 c. 1 lett. b): separate taxation of employment arrears ---
 
 
-def is_separate_taxation_arrears(
+def arrears_taxed_separately(
     year: Int,
     prior_year_accrual: Bool,
     external_cause_or_collective_agreement: Bool,
 ) -> Bool:
-    """Art. 19 c. 1 lett. b): employment arrears for prior years under subsequent CCNL/laws."""
-    assume in_scope_2027(year)
-    rule "117/2026, 19.1.b" if prior_year_accrual and external_cause_or_collective_agreement:
-        "emolumenti arretrati per prestazioni di lavoro dipendente riferibili ad anni precedenti, percepiti per effetto di leggi, di contratti collettivi, di sentenze o di atti amministrativi sopravvenuti o per altre cause non dipendenti dalla volonta' delle parti"
-        return True
-    rule "117/2026, 19.1.b_ordinary" else:
-        "L'imposta si applica separatamente sui seguenti redditi"
+    """Art. 19 c. 1 lett. b): employment arrears for prior years, paid because of a
+    later law, collective agreement, judgment or administrative act or another cause
+    beyond the parties' will, are taxed separately. Both requirements must hold.
+    """
+    assume dlgs117_2026_applies(year)
+    rule "117/2026, 19.1.b" if not prior_year_accrual:
+        "emolumenti arretrati per prestazioni di lavoro dipendente riferibili ad anni precedenti"
         return False
+    rule "117/2026, 19.1.b" if not external_cause_or_collective_agreement:
+        "percepiti per effetto di leggi, di contratti collettivi, di sentenze o di atti amministrativi sopravvenuti o per altre cause non dipendenti dalla volonta' delle parti"
+        return False
+    rule "117/2026, 19.1.b" else:
+        "L'imposta si applica separatamente sui seguenti redditi: [...] b) emolumenti arretrati per prestazioni di lavoro dipendente riferibili ad anni precedenti, percepiti per effetto di leggi, di contratti collettivi, di sentenze o di atti amministrativi sopravvenuti o per altre cause non dipendenti dalla volonta' delle parti"
+        return True
 
 
-# --- Art. 51: employment income definition ---
+# --- Art. 51: employment income ---
 
 
 class EmploymentIncomeKind(Enum):
-    SubordinateWork
-    Pension
-    LaborJudgmentSum
+    SubordinateWork   # c. 1: "Sono redditi di lavoro dipendente quelli che derivano da rapporti aventi per oggetto la prestazione di lavoro [...] alle dipendenze e sotto la direzione di altri"
+    Pension           # c. 2 lett. a): "le pensioni di ogni genere e gli assegni a esse equiparati"
+    LaborJudgmentSum  # c. 2 lett. b): "le somme di cui all'articolo 429, ultimo comma, del codice di procedura civile"
 
 
-def is_employment_income(kind: EmploymentIncomeKind) -> Bool:
-    """Art. 51 cc. 1-2: categories constituting redditi di lavoro dipendente."""
-    rule "117/2026, 51.1" if kind == EmploymentIncomeKind.SubordinateWork:
-        "Sono redditi di lavoro dipendente quelli che derivano da rapporti aventi per oggetto la prestazione di lavoro, con qualsiasi qualifica, alle dipendenze e sotto la direzione di altri"
-        return True
-    rule "117/2026, 51.2.a" if kind == EmploymentIncomeKind.Pension:
-        "Costituiscono, altresi', redditi di lavoro dipendente: a) le pensioni di ogni genere e gli assegni a esse equiparati"
-        return True
-    rule "117/2026, 51.2.b" if kind == EmploymentIncomeKind.LaborJudgmentSum:
-        "b) le somme di cui all'articolo 429, ultimo comma, del codice di procedura civile"
-        return True
-
-
-def is_non_pension_employment_income(kind: EmploymentIncomeKind) -> Bool:
-    """Art. 51 excluding c. 2 lett. a) pensions (as referenced by special wage regimes)."""
-    return is_employment_income(kind) and kind != EmploymentIncomeKind.Pension
-
-
-# --- Art. 53 c. 4: fringe benefits (baseline €258.23; 2027 L. 207/2024 €1,000 / €2,000) ---
+# --- Art. 53 c. 4: fringe benefits (€1,000 / €2,000 in 2027, €258.23 from 2028) ---
 
 FRINGE_BASE_LIMIT = €258.23
 FRINGE_2027_GENERAL_LIMIT = €1_000
@@ -265,10 +277,8 @@ class FringeBenefits:
     goods: Money            # value of goods and services provided by the employer
     reimbursements: Money   # utility bills, main-home rent, or main-home mortgage interest
     has_dependent_children: Bool  # art. 12 c. 2 dependent children
-    employee_age: Int       # completed years of age (available for age-based amendments)
     assume year >= 2027
     assume goods >= €0 and reimbursements >= €0
-    assume employee_age >= 15
 
 
 def fringe_limit(f: FringeBenefits) -> Money:
@@ -300,98 +310,3 @@ def fringe_taxable(f: FringeBenefits) -> Money:
     rule "117/2026, 53.4.base_cliff" if f.year >= 2028 and f.goods > cap:
         "se il predetto valore e' superiore al citato limite, lo stesso concorre interamente a formare il reddito"
         return total
-
-
-# --- Z3 formal checks ---
-
-
-test irpef_progressive_and_bounded(year: Int, x: Money, y: Money):
-    """Gross IRPEF is monotone, non-negative, and marginal rate never exceeds 43%."""
-    assume in_scope_2027(year)
-    assume €0 <= x <= y
-    assert gross_tax(year, x) <= gross_tax(year, y)
-    assert gross_tax(year, y) - gross_tax(year, x) <= 43% * (y - x)
-    assert gross_tax(year, x) <= 43% * x
-
-
-test political_donation_irpef_capped(year: Int, d: Money, tr: Bool, reg: Bool):
-    """Political party IRPEF detraction never exceeds 26% of €30,000 (€7,800)."""
-    assume in_scope_2027(year)
-    assume d >= €0
-    det = political_donation_irpef_detraction(year, d, tr, reg)
-    assert €0 <= det <= €7_800
-
-
-@expect("check-failed", "Art. 15 c. 1 grants 0% below €30 and 26% on the full amount from €30 upward, creating a €7.80 jump between €29.99 and €30.00.")
-test political_donation_no_threshold_jump(year: Int, a: Money, b: Money):
-    assume in_scope_2027(year)
-    assume €0 <= a <= b <= a + €1
-    det_a = political_donation_irpef_detraction(year, a, True, True)
-    det_b = political_donation_irpef_detraction(year, b, True, True)
-    assert det_b <= det_a + €1
-
-
-@expect("check-failed", "Art. 53 c. 4 taxes the entire fringe benefit amount once it exceeds the annual threshold (€1,000 / €2,000 in 2027; €258.23 from 2028), creating a full cliff.")
-test fringe_no_cliff(a: FringeBenefits, b: FringeBenefits):
-    assume a.year == b.year and a.has_dependent_children == b.has_dependent_children
-    assume a.employee_age == b.employee_age and a.reimbursements == b.reimbursements
-    assume a.goods <= b.goods <= a.goods + €1
-    assert fringe_taxable(b) <= fringe_taxable(a) + €1
-
-
-# --- Hand-verified unit tests ---
-
-
-test "Art. 11 IRPEF 2027 brackets":
-    assert gross_tax(2027, €0) == €0
-    assert gross_tax(2027, €28_000) == €6_440
-    assert gross_tax(2027, €50_000) == €13_700
-    assert gross_tax(2027, €60_000) == €18_000
-    assert net_tax(€13_700, €2_000) == €11_700
-    assert net_tax(€1_000, €2_000) == €0
-    assert tax_after_credits(€1_000, €1_500) == -€500
-
-
-test "Art. 11 no-tax clauses":
-    assert irpef_no_tax_exempt(NoTaxFacts(
-        year=2027, pension_income=€7_500, pension_full_year=True,
-        land_income=€185.92, other_real_estate_income=€0, has_other_income=False,
-    ))
-    assert not irpef_no_tax_exempt(NoTaxFacts(
-        year=2027, pension_income=€7_501, pension_full_year=True,
-        land_income=€0, other_real_estate_income=€0, has_other_income=False,
-    ))
-    assert irpef_no_tax_exempt(NoTaxFacts(
-        year=2027, pension_income=€0, pension_full_year=False,
-        land_income=€200, other_real_estate_income=€300, has_other_income=False,
-    ))
-
-
-test "Arts. 15 and 109 political party donations at 26%":
-    assert political_donation_irpef_detraction(2027, €29, True, True) == €0
-    assert political_donation_irpef_detraction(2027, €30, True, True) == €7.80
-    assert political_donation_irpef_detraction(2027, €1_000, True, True) == €260
-    assert political_donation_irpef_detraction(2027, €40_000, True, True) == €7_800
-    assert political_donation_ires_detraction(2027, €10_000, €2_000, True, True, True) == €2_000
-    assert political_donation_ires_detraction(2027, €10_000, €5_000, True, True, True) == €2_600
-
-
-test "Art. 19 arrears and art. 51 employment income":
-    assert is_separate_taxation_arrears(2027, True, True)
-    assert not is_separate_taxation_arrears(2027, False, True)
-    assert is_non_pension_employment_income(EmploymentIncomeKind.SubordinateWork)
-    assert not is_non_pension_employment_income(EmploymentIncomeKind.Pension)
-
-
-test "Art. 53 c. 4 fringe benefits 2027 and 2028":
-    f_ok = FringeBenefits(year=2027, goods=€600, reimbursements=€400, has_dependent_children=False, employee_age=28)
-    assert fringe_limit(f_ok) == €1_000
-    assert fringe_taxable(f_ok) == €0
-    f_over = FringeBenefits(year=2027, goods=€601, reimbursements=€400, has_dependent_children=False, employee_age=28)
-    assert fringe_taxable(f_over) == €1_001
-    f_child = FringeBenefits(year=2027, goods=€1_200, reimbursements=€800, has_dependent_children=True, employee_age=40)
-    assert fringe_limit(f_child) == €2_000
-    assert fringe_taxable(f_child) == €0
-    f_2028 = FringeBenefits(year=2028, goods=€258.23, reimbursements=€300, has_dependent_children=True, employee_age=40)
-    assert fringe_limit(f_2028) == €258.23
-    assert fringe_taxable(f_2028) == €300

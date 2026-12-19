@@ -1,0 +1,396 @@
+from std.law.it.dlgs117_2026.irpef import (
+    FringeBenefits,
+    NoTaxFacts,
+    arrears_taxed_separately,
+    dlgs117_2026_applies,
+    fringe_limit,
+    fringe_taxable,
+    gross_tax,
+    irpef_not_due,
+    net_tax,
+    political_donation_ires_detraction,
+    political_donation_irpef_detraction,
+    tax_after_credits,
+)
+from std.law.it.dlgs117_2026.imprese import (
+    DtaDeferredComponent,
+    EntityKind,
+    HireCategory,
+    VehicleUser,
+    advertising_first_year_deduction,
+    deductible_financial_interest,
+    deductible_vehicle_acquisition_cost,
+    dta_deferred_share,
+    dta_loss_offset_cap_rate,
+    financial_interest_deductibility_rate,
+    hiring_total_deductible_cost,
+    hyper_depreciation_extra_cost,
+    ires_tax,
+    ires_total_rate,
+    may_opt_for_cadastral_income,
+    non_commercial_taxable_dividends,
+    pharma_congress_advertising_deduction,
+    surcharge_paid_autonomously,
+    vehicle_rental_cap,
+)
+from std.law.it.dlgs117_2026.forfetario import (
+    ForfetarioAccessFacts,
+    forfetario_ceases_same_year,
+    forfetario_substitute_tax,
+    forfetario_taxable_income,
+    immediate_exit_cap,
+    regime_forfetario_applies,
+    revenue_cap,
+)
+from std.law.it.dlgs117_2026.cedolare_sostitutive import (
+    LeaseKind,
+    cedolare_rate,
+    cedolare_tax,
+    impatriati_taxable_income,
+    may_opt_for_cedolare_secca,
+    nurse_overtime_substitute_tax,
+    police_military_spending_cap,
+    police_military_tax_reduction_granted,
+    productivity_bonus_tax,
+    short_term_rental_regime_applies,
+    tips_substitute_tax,
+)
+from std.law.it.dlgs117_2026.detrazioni_edilizie import (
+    BuildingBonusKind,
+    EcobonusCategory,
+    building_bonus_annual_installment,
+    building_bonus_expense_cap,
+    building_bonus_rate,
+    building_bonus_total_detraction,
+    ecobonus_max_detraction_cap,
+)
+
+
+# --- Art. 377 and IRPEF (arts. 11, 15, 19, 53) ---
+
+
+test "Art. 377: the testo unico applies from tax year 2027":
+    assert dlgs117_2026_applies(2027)
+    assert not dlgs117_2026_applies(2026)
+    assert "117/2026, 377.1" in cites(dlgs117_2026_applies(2026))
+
+
+test irpef_progressive_and_bounded(year: Int, x: Money, y: Money):
+    """Gross IRPEF is monotone, non-negative, and marginal rate never exceeds 43%."""
+    assume dlgs117_2026_applies(year)
+    assume €0 <= x <= y
+    assert gross_tax(year, x) <= gross_tax(year, y)
+    assert gross_tax(year, y) - gross_tax(year, x) <= 43% * (y - x)
+    assert gross_tax(year, x) <= 43% * x
+
+
+test political_donation_irpef_capped(year: Int, d: Money, tr: Bool, reg: Bool):
+    """Political party IRPEF detraction never exceeds 26% of €30,000 (€7,800)."""
+    assume dlgs117_2026_applies(year)
+    assume d >= €0
+    det = political_donation_irpef_detraction(year, d, tr, reg)
+    assert €0 <= det <= €7_800
+
+
+test "Art. 11 IRPEF 2027 brackets":
+    assert gross_tax(2027, €0) == €0
+    assert gross_tax(2027, €28_000) == €6_440
+    assert gross_tax(2027, €50_000) == €13_700
+    assert gross_tax(2027, €60_000) == €18_000
+    assert net_tax(€13_700, €2_000) == €11_700
+    assert net_tax(€1_000, €2_000) == €0
+    assert tax_after_credits(€1_000, €1_500) == -€500
+
+
+test "Art. 11 cc. 2-3: IRPEF not due on small pensions and land income":
+    pensioner = NoTaxFacts(
+        year=2027, pension_income=€7_500, pension_full_year=True,
+        land_income=€185.92, other_real_estate_income=€0, has_other_income=False,
+    )
+    assert irpef_not_due(pensioner)
+    assert "117/2026, 11.2" in cites(irpef_not_due(pensioner))
+    assert not irpef_not_due(replace(pensioner, pension_income=€7_501, land_income=€0))
+    landlord = replace(pensioner, pension_income=€0, pension_full_year=False, land_income=€200, other_real_estate_income=€300)
+    assert irpef_not_due(landlord)
+    assert "117/2026, 11.3" in cites(irpef_not_due(landlord))
+
+
+test "Arts. 15 and 109 political party donations at 26%":
+    assert political_donation_irpef_detraction(2027, €29, True, True) == €0
+    assert political_donation_irpef_detraction(2027, €30, True, True) == €7.80
+    assert political_donation_irpef_detraction(2027, €1_000, True, True) == €260
+    assert political_donation_irpef_detraction(2027, €40_000, True, True) == €7_800
+    assert political_donation_ires_detraction(2027, €10_000, €2_000, True, True, True) == €2_000
+    assert political_donation_ires_detraction(2027, €10_000, €5_000, True, True, True) == €2_600
+
+
+test "Art. 19 c. 1 lett. b): arrears taxed separately":
+    assert arrears_taxed_separately(2027, True, True)
+    assert not arrears_taxed_separately(2027, False, True)
+    assert not arrears_taxed_separately(2027, True, False)
+
+
+test "Art. 53 c. 4 fringe benefits 2027 and 2028":
+    f_ok = FringeBenefits(year=2027, goods=€600, reimbursements=€400, has_dependent_children=False)
+    assert fringe_limit(f_ok) == €1_000
+    assert fringe_taxable(f_ok) == €0
+    f_over = FringeBenefits(year=2027, goods=€601, reimbursements=€400, has_dependent_children=False)
+    assert fringe_taxable(f_over) == €1_001
+    f_child = FringeBenefits(year=2027, goods=€1_200, reimbursements=€800, has_dependent_children=True)
+    assert fringe_limit(f_child) == €2_000
+    assert fringe_taxable(f_child) == €0
+    f_2028 = FringeBenefits(year=2028, goods=€258.23, reimbursements=€300, has_dependent_children=True)
+    assert fringe_limit(f_2028) == €258.23
+    assert fringe_taxable(f_2028) == €300
+
+
+# --- Business income (arts. 86, 104, 105, 118, 153, 168, 287, 362, 364) ---
+
+
+test ires_bank_higher_than_ordinary(year: Int, income: Money):
+    assume dlgs117_2026_applies(year) and income > €0
+    assert ires_tax(year, EntityKind.FinancialIntermediary, income) > ires_tax(year, EntityKind.OrdinaryCompany, income)
+    assert ires_tax(year, EntityKind.InsuranceCompany, income) == ires_tax(year, EntityKind.OrdinaryCompany, income)
+
+
+test bank_interest_deductibility_monotone_in_year(y1: Int, y2: Int):
+    """Art. 105 c. 16 phase-in: bank interest deductibility never decreases over time (97% -> 98% -> 99% -> 100%)."""
+    assume 2027 <= y1 <= y2
+    assert financial_interest_deductibility_rate(y1, EntityKind.FinancialIntermediary) <= financial_interest_deductibility_rate(y2, EntityKind.FinancialIntermediary)
+
+
+test agent_vehicle_deduction_capped(year: Int, cost: Money):
+    """Art. 168 c. 1 lett. b): commercial agent passenger car deduction never exceeds 80% * €25,822.84."""
+    assume dlgs117_2026_applies(year) and cost >= €0
+    ded = deductible_vehicle_acquisition_cost(year, VehicleUser.CommercialAgent, cost)
+    assert €0 <= ded <= 80% * €25_822.84
+
+
+test hyper_depreciation_monotone_and_capped(year: Int, x: Money, y: Money):
+    """Art. 364 c. 1: extra depreciable cost is monotone and capped at €17,000,000 (180%*2.5M + 100%*7.5M + 50%*10M)."""
+    assume dlgs117_2026_applies(year) and €0 <= x <= y
+    assert hyper_depreciation_extra_cost(year, x) <= hyper_depreciation_extra_cost(year, y)
+    assert hyper_depreciation_extra_cost(year, y) <= €17_000_000
+
+
+test "Art. 86 IRES and financial surcharge":
+    assert ires_total_rate(2027, EntityKind.OrdinaryCompany) == 24%
+    assert ires_total_rate(2027, EntityKind.FinancialIntermediary) == 27.5%
+    assert ires_total_rate(2027, EntityKind.ElectronicMoneyInstitution) == 27.5%
+    assert ires_total_rate(2027, EntityKind.SgrOrSim) == 24%
+    assert ires_total_rate(2027, EntityKind.InsuranceCompany) == 24%
+    assert ires_tax(2027, EntityKind.FinancialIntermediary, €1_000_000) == €275_000
+    assert surcharge_paid_autonomously(EntityKind.FinancialIntermediary)
+    assert not surcharge_paid_autonomously(EntityKind.SgrOrSim)
+
+
+test "Arts. 104, 105, 118, 153 business deductions and exclusions":
+    assert hiring_total_deductible_cost(2027, HireCategory.Standard, €40_000, €50_000, True) == €48_000
+    assert hiring_total_deductible_cost(2027, HireCategory.DisadvantagedAllegatoG, €40_000, €50_000, True) == €52_000
+    assert hiring_total_deductible_cost(2027, HireCategory.Standard, €40_000, €30_000, True) == €36_000
+    assert hiring_total_deductible_cost(2028, HireCategory.Standard, €40_000, €50_000, True) == €40_000
+    assert deductible_financial_interest(2027, EntityKind.FinancialIntermediary, €1_000_000) == €970_000
+    assert deductible_financial_interest(2028, EntityKind.FinancialIntermediary, €1_000_000) == €980_000
+    assert deductible_financial_interest(2027, EntityKind.InsuranceCompany, €1_000_000) == €960_000
+    assert advertising_first_year_deduction(2027, €300_000) == €300_000
+    assert pharma_congress_advertising_deduction(€10_000, True) == €2_000
+    assert non_commercial_taxable_dividends(2027, €100_000, True, False) == €50_000
+    assert non_commercial_taxable_dividends(2027, €100_000, True, True) == €100_000
+
+
+test "Arts. 168, 287, 362, 364 vehicles, farming companies, DTA, hyper-depreciation":
+    assert deductible_vehicle_acquisition_cost(2027, VehicleUser.CommercialAgent, €40_000) == 80% * €25_822.84
+    assert deductible_vehicle_acquisition_cost(2027, VehicleUser.GeneralBusiness, €30_000) == 20% * €18_075.99
+    assert vehicle_rental_cap(2027, VehicleUser.CommercialAgent) == €5_164.57
+    assert may_opt_for_cadastral_income(True, True)
+    assert not may_opt_for_cadastral_income(False, True)
+    assert not may_opt_for_cadastral_income(True, False)
+    assert dta_deferred_share(2027, DtaDeferredComponent.CreditWriteDowns) == 3.80%
+    assert dta_deferred_share(2027, DtaDeferredComponent.GoodwillIntangibles) == 12.36%
+    assert dta_deferred_share(2027, DtaDeferredComponent.Ifrs9FirstAdoption) == 9.50%
+    assert dta_loss_offset_cap_rate(2027) == 42%
+    assert hyper_depreciation_extra_cost(2027, €2_500_000) == €4_500_000
+    assert hyper_depreciation_extra_cost(2027, €20_000_000) == €17_000_000
+
+
+# --- Regime forfetario (arts. 232, 233, 235, 238) ---
+
+
+test thresholds_ordered(year: Int):
+    """Art. 232 c. 1 access cap is below the art. 238 c. 1 same-year exit cap."""
+    assume dlgs117_2026_applies(year)
+    assert revenue_cap(year) < immediate_exit_cap(year)
+
+
+test ceased_employment_never_triggers_233_f(f: ForfetarioAccessFacts):
+    """Art. 233 c. 1 lett. f): ceasing the employment relationship neutralizes any prior-year salary."""
+    assume f.employment_ceased
+    assume f.prior_year_revenue <= revenue_cap(f.year)
+    assume f.prior_year_staff_expenses <= €20_000
+    assume not f.uses_special_vat_regime
+    assume f.italian_resident
+    assume not f.prevalent_real_estate_or_new_vehicles
+    assume not f.has_conflicting_partnership_or_srl
+    assume not f.prevalent_former_employer_client
+    assert regime_forfetario_applies(f)
+
+
+test startup_rate_never_exceeds_ordinary(
+    year: Int,
+    income: Money,
+    activity_year: Int,
+    no_prior: Bool,
+    not_cont: Bool,
+    pred_rev: Money,
+):
+    assume dlgs117_2026_applies(year)
+    assume income >= €0 and activity_year >= 1 and pred_rev >= €0
+    tax = forfetario_substitute_tax(year, income, activity_year, no_prior, not_cont, pred_rev)
+    assert €0 <= tax <= 15% * income
+
+
+test "Arts. 232-233: access to the regime forfetario in 2027":
+    base = ForfetarioAccessFacts(
+        year=2027,
+        prior_year_revenue=€85_000,
+        prior_year_staff_expenses=€20_000,
+        prior_year_employment_income=€30_000,
+        employment_ceased=False,
+        uses_special_vat_regime=False,
+        italian_resident=True,
+        eu_eea_with_75pct_italian_income=False,
+        prevalent_real_estate_or_new_vehicles=False,
+        has_conflicting_partnership_or_srl=False,
+        prevalent_former_employer_client=False,
+        post_mandatory_apprenticeship=False,
+    )
+    assert regime_forfetario_applies(base)
+    assert not regime_forfetario_applies(replace(base, prior_year_revenue=€85_001))
+    assert not regime_forfetario_applies(replace(base, prior_year_employment_income=€30_001))
+    assert regime_forfetario_applies(replace(base, prior_year_employment_income=€50_000, employment_ceased=True))
+    both = replace(base, prior_year_revenue=€90_000, uses_special_vat_regime=True)
+    assert not regime_forfetario_applies(both)
+    assert "117/2026, 233.1.a" in cites(regime_forfetario_applies(both))
+    assert "117/2026, 232.1" not in cites(regime_forfetario_applies(both))
+
+
+test "Art. 235 substitute tax and art. 238 same-year exit":
+    inc = forfetario_taxable_income(€60_000, 78%, €6_800, €0)
+    assert inc == €40_000
+    assert forfetario_substitute_tax(2027, inc, 1, True, True, €0) == €2_000
+    assert forfetario_substitute_tax(2027, inc, 5, True, True, €85_000) == €2_000
+    assert forfetario_substitute_tax(2027, inc, 6, True, True, €0) == €6_000
+    assert forfetario_substitute_tax(2027, inc, 2, True, True, €90_000) == €6_000
+    assert not forfetario_ceases_same_year(2027, €100_000)
+    assert forfetario_ceases_same_year(2027, €100_001)
+
+
+# --- Cedolare secca and substitute taxes on employment income ---
+
+
+test cedolare_rates_ordered(year: Int):
+    assume dlgs117_2026_applies(year)
+    assert cedolare_rate(year, LeaseKind.ResidentialAgreedRent) < cedolare_rate(year, LeaseKind.ResidentialOrdinary)
+    assert cedolare_rate(year, LeaseKind.ShortTermDesignatedUnit) < cedolare_rate(year, LeaseKind.ShortTermAdditionalUnit)
+
+
+test impatriati_minor_child_never_higher_taxable(year: Int, income: Money):
+    assume dlgs117_2026_applies(year) and income >= €0
+    assert impatriati_taxable_income(year, income, True) <= impatriati_taxable_income(year, income, False)
+    assert impatriati_taxable_income(year, income, False) <= income
+
+
+test productivity_bonus_tax_bounded(
+    year: Int,
+    bonus: Money,
+    prior_inc: Money,
+    priv: Bool,
+    ccnl: Bool,
+    opt_out: Bool,
+):
+    assume dlgs117_2026_applies(year) and bonus >= €0 and prior_inc >= €0
+    t = productivity_bonus_tax(year, bonus, prior_inc, priv, ccnl, opt_out)
+    assert €0 <= t <= €300
+    if year == 2027:
+        assert t <= €50
+
+
+test "Arts. 203-207 cedolare secca rates and short-term rentals":
+    assert cedolare_tax(2027, LeaseKind.ResidentialOrdinary, €10_000) == €2_100
+    assert cedolare_tax(2027, LeaseKind.ResidentialAgreedRent, €10_000) == €1_000
+    assert cedolare_tax(2027, LeaseKind.ShortTermDesignatedUnit, €10_000) == €2_100
+    assert cedolare_tax(2027, LeaseKind.ShortTermAdditionalUnit, €10_000) == €2_600
+    assert may_opt_for_cedolare_secca(False)
+    assert not may_opt_for_cedolare_secca(True)
+    assert short_term_rental_regime_applies(2027, 30, 2, False)
+    assert "117/2026, 207.4" in cites(short_term_rental_regime_applies(2027, 30, 3, False))
+    assert "117/2026, 207.1" in cites(short_term_rental_regime_applies(2027, 31, 1, False))
+    assert not short_term_rental_regime_applies(2027, 10, 1, True)
+
+
+test "Arts. 214, 225, 227, 228, 229 employment regimes":
+    assert police_military_tax_reduction_granted(2027, €28_000)
+    assert not police_military_tax_reduction_granted(2027, €28_001)
+    assert police_military_spending_cap(2027) == €36_250_000
+    assert impatriati_taxable_income(2027, €700_000, False) == €400_000
+    assert impatriati_taxable_income(2027, €700_000, True) == €340_000
+    assert tips_substitute_tax(2027, €10_000, €20_000, True, False) == €300
+    assert tips_substitute_tax(2027, €10_000, €80_000, True, False) == €0
+    assert tips_substitute_tax(2027, €10_000, €20_000, True, True) == €0
+    assert productivity_bonus_tax(2027, €6_000, €75_000, True, True, False) == €50
+    assert productivity_bonus_tax(2028, €6_000, €75_000, True, True, False) == €300
+    assert "117/2026, 228.7" in cites(productivity_bonus_tax(2027, €6_000, €75_000, True, False, False))
+    assert nurse_overtime_substitute_tax(2027, €4_000, True, False) == €200
+    assert nurse_overtime_substitute_tax(2027, €4_000, False, True) == €200
+
+
+# --- Building bonuses (arts. 17, 371, 372, 373) ---
+
+
+test main_home_rate_at_least_other_home(year: Int, kind: BuildingBonusKind, boiler: Bool):
+    assume dlgs117_2026_applies(year)
+    assert building_bonus_rate(year, kind, True, boiler) >= building_bonus_rate(year, kind, False, boiler)
+
+
+test fossil_boiler_gets_zero_in_2027(main_home: Bool):
+    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, main_home, True) == 0%
+    assert building_bonus_rate(2027, BuildingBonusKind.Ecobonus, main_home, True) == 0%
+
+
+test renovation_2027_step_down_and_2028_cap_drop(main_home: Bool):
+    """Enacted 2027 renovation is at most 36% up to €96,000; in 2028 cap halves to €48,000."""
+    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, main_home, False) <= 36%
+    assert building_bonus_expense_cap(2028, BuildingBonusKind.Renovation, False, 1) == €48_000
+
+
+test annual_installment_is_tenth(
+    year: Int,
+    kind: BuildingBonusKind,
+    expense: Money,
+    main_home: Bool,
+    boiler: Bool,
+    condo: Bool,
+    units: Int,
+):
+    assume dlgs117_2026_applies(year) and expense >= €0 and units >= 1
+    total = building_bonus_total_detraction(year, kind, expense, main_home, boiler, condo, units)
+    inst = building_bonus_annual_installment(year, kind, expense, main_home, boiler, condo, units)
+    assert 10 * inst == total
+
+
+test "Art. 373 and Art. 17 building renovation 2027 vs 2028 vs 2034":
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €34_560
+    assert building_bonus_annual_installment(2027, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €3_456
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €100_000, False, False, False, 1) == €28_800
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, €20_000, True, True, False, 1) == €0
+    assert building_bonus_total_detraction(2028, BuildingBonusKind.Renovation, €100_000, True, False, False, 1) == €14_400
+    assert building_bonus_total_detraction(2034, BuildingBonusKind.Renovation, €100_000, False, False, False, 1) == €17_280
+
+
+test "Arts. 371 and 372 sismabonus and ecobonus in 2027":
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Sismabonus, €200_000, False, False, True, 3) == €60_000
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Sismabonus, €100_000, True, False, False, 1) == €34_560
+    assert building_bonus_total_detraction(2028, BuildingBonusKind.Sismabonus, €100_000, True, False, False, 1) == €0
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Ecobonus, €150_000, False, False, True, 3) == €36_000
+    assert building_bonus_total_detraction(2027, BuildingBonusKind.Ecobonus, €50_000, True, False, False, 1) == €18_000
+    assert ecobonus_max_detraction_cap(EcobonusCategory.EnvelopeOrSolarPanels) == €60_000

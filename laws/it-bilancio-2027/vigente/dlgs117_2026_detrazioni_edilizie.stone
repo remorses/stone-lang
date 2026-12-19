@@ -1,14 +1,23 @@
-"""Draft-pack overlay of `std.law.it.dlgs117_2026.detrazioni_edilizie` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+"""Local copy of `std.law.it.dlgs117_2026.detrazioni_edilizie` (enacted law, vigente
+al 2026-12-16) for the functions that A.C. 3174-bis amends, so its `@amends(...)` rules
+apply only inside `laws/it-bilancio-2027/` and never change `std/`.
 Types, constants, and unamended functions are reused directly from `std.law.it.*`.
 """
 
-from std.law.it.dlgs117_2026.detrazioni_edilizie import (
-    BuildingBonusKind,
-    building_bonus_installments,
-    in_scope_2027,
-)
+from std.law.it.dlgs117_2026.detrazioni_edilizie import building_bonus_installments
+from std.law.it.dlgs117_2026.irpef import dlgs117_2026_applies
+
+
+# `std.law.it.dlgs117_2026.detrazioni_edilizie.BuildingBonusKind` plus
+# `FurnitureBonus`, which A.C. 3174-bis art. 4 (art. 360-quater c. 2) reads. The
+# enacted testo unico has no furniture bonus for 2027, so the rules for it below
+# have no quote and return 0% and €0.
+class BuildingBonusKind(Enum):
+    Renovation
+    Sismabonus
+    Ecobonus
+    FurnitureBonus
+
 
 def building_bonus_rate(
     year: Int,
@@ -17,7 +26,7 @@ def building_bonus_rate(
     is_fossil_boiler: Bool,
 ) -> Percent:
     """Arts. 17, 371, 372, 373: enacted detraction rate for 2027 and subsequent years."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     boiler_excluded = is_fossil_boiler and (
         kind == BuildingBonusKind.Renovation or kind == BuildingBonusKind.Ecobonus
     )
@@ -60,8 +69,7 @@ def building_bonus_rate(
     rule "117/2026, 372.18_expired" if year >= 2028 and kind == BuildingBonusKind.Ecobonus:
         "spetta anche per le spese documentate sostenute negli anni 2025, 2026 e 2027"
         return 0%
-    rule "117/2026, bonus_mobili_expired" if kind == BuildingBonusKind.FurnitureBonus:
-        "Bonus mobili non previsto nel D.Lgs. 117/2026 per l'anno 2027 (proroga previgente scaduta al 31 dicembre 2026)"
+    rule "117/2026" if kind == BuildingBonusKind.FurnitureBonus:
         return 0%
 
 
@@ -71,8 +79,12 @@ def building_bonus_expense_cap(
     is_condo_common_parts: Bool,
     unit_count: Int,
 ) -> Money:
-    """Arts. 17, 371, 372, 373: eligible expenditure ceiling per unit or condominium building."""
-    assume in_scope_2027(year)
+    """Arts. 17, 371, 372, 373: eligible expenditure ceiling per unit or condominium building.
+    For one ecobonus unit, art. 372 cc. 1-4 cap the detraction by category, not the
+    expense. This function reads the highest cap (€100,000, c. 1) as an expense cap;
+    `ecobonus_max_detraction_cap` gives the caps by category.
+    """
+    assume dlgs117_2026_applies(year)
     assume unit_count >= 1
     rule "117/2026, 373.1_cap_2027" if year == 2027 and kind == BuildingBonusKind.Renovation:
         "fino a un ammontare complessivo delle stesse non superiore a euro 96.000 per unita' immobiliare"
@@ -93,14 +105,13 @@ def building_bonus_expense_cap(
         "Le detrazioni di cui al presente comma sono calcolate su un ammontare complessivo delle spese non superiore a euro 40.000 moltiplicato per il numero delle unita' immobiliari che compongono l'edificio"
         return unit_count * €40_000
     @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
-    rule "117/2026, 372_cap_unit_reference" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_condo_common_parts:
-        "La detrazione di cui ai commi da 7 a 18 spetta anche per le spese documentate sostenute negli anni 2025, 2026 e 2027"
+    rule "117/2026, 372.1" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_condo_common_parts:
+        "fino a un valore massimo della detrazione di euro 100.000"
         return €100_000
     rule "117/2026, 372_cap_expired" if year >= 2028 and kind == BuildingBonusKind.Ecobonus:
         "spetta anche per le spese documentate sostenute negli anni 2025, 2026 e 2027"
         return €0
-    rule "117/2026, bonus_mobili_cap_expired" if kind == BuildingBonusKind.FurnitureBonus:
-        "Bonus mobili non previsto nel D.Lgs. 117/2026 per l'anno 2027"
+    rule "117/2026" if kind == BuildingBonusKind.FurnitureBonus:
         return €0
 
 
@@ -114,7 +125,7 @@ def building_bonus_total_detraction(
     unit_count: Int,
 ) -> Money:
     """Arts. 17, 371, 372, 373: total 10-year detraction on eligible capped expenditure."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume expense >= €0 and unit_count >= 1
     cap = building_bonus_expense_cap(year, kind, is_condo_common_parts, unit_count)
     rate = building_bonus_rate(year, kind, is_main_home_owner, is_fossil_boiler)
@@ -131,9 +142,9 @@ def building_bonus_annual_installment(
     unit_count: Int,
 ) -> Money:
     """Annual installment (1/10 of total detraction)."""
-    assume in_scope_2027(year)
+    assume dlgs117_2026_applies(year)
     assume expense >= €0 and unit_count >= 1
     total = building_bonus_total_detraction(
         year, kind, expense, is_main_home_owner, is_fossil_boiler, is_condo_common_parts, unit_count
     )
-    return total / building_bonus_installments(year, kind)
+    return total / building_bonus_installments()

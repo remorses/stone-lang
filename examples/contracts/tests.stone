@@ -1,195 +1,153 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the Italian lease (`lease.stone`, `italy.stone`) and the escrow sale
+(`escrow.stone`)."""
 
-from contracts.escrow import Escrow, Event, final_state
-from contracts.lease import Lease, Payment, amount_owed, deposit_lawful, duties, withdrawal_date
-
-
-test "lease.march20 amount_owed":
-    l = Lease(
-        landlord="Maria Rossi",
-        tenant="Luca Bianchi",
-        start=date(2026, 1, 1),
-        term_months=48,
-        monthly_rent=€900,
-        first_due=date(2026, 1, 5),
-        grace_days=3,
-        late_fee_per_day=€10,
-        late_fee_cap=€150,
-        deposit=€2_700,
-        payments=[
-            Payment(installment=0, paid_on=date(2026, 1, 4)),
-            Payment(installment=1, paid_on=date(2026, 2, 12)),
-        ],
-    )
-    assert amount_owed(l, date(2026, 3, 20)) == €1_060
+from contracts.lease import Lease, Payment, LUCA_LEASE, amount_owed, deposit_due, deposit_return, duties, early_termination, late_fee, rent_duty
+from contracts.italy import sublet_ban, withdrawal_date
+from contracts.escrow import ALICE_BOB_SALE, Escrow, EscrowState, Event, final_state, init, replay, step
 
 
-test "lease.march30 amount_owed":
-    l = Lease(
-        landlord="Maria Rossi",
-        tenant="Luca Bianchi",
-        start=date(2026, 1, 1),
-        term_months=48,
-        monthly_rent=€900,
-        first_due=date(2026, 1, 5),
-        grace_days=3,
-        late_fee_per_day=€10,
-        late_fee_cap=€150,
-        deposit=€2_700,
-        payments=[
-            Payment(installment=0, paid_on=date(2026, 1, 4)),
-            Payment(installment=1, paid_on=date(2026, 2, 12)),
-        ],
-    )
-    assert amount_owed(l, date(2026, 3, 30)) == €1_090
+# Luca paid January early and February 7 days late; March (due 5 March) is unpaid.
+PAYMENTS = [
+    Payment(installment=0, paid_on=date(2026, 1, 4)),
+    Payment(installment=1, paid_on=date(2026, 2, 12)),
+]
 
 
-test "lease.march30 duties":
-    l = Lease(
-        landlord="Maria Rossi",
-        tenant="Luca Bianchi",
-        start=date(2026, 1, 1),
-        term_months=48,
-        monthly_rent=€900,
-        first_due=date(2026, 1, 5),
-        grace_days=3,
-        late_fee_per_day=€10,
-        late_fee_cap=€150,
-        deposit=€2_700,
-        payments=[
-            Payment(installment=0, paid_on=date(2026, 1, 4)),
-            Payment(installment=1, paid_on=date(2026, 2, 12)),
-        ],
-    )
-    result = duties(l, date(2026, 3, 30))
-    assert len(result) == 6
-    assert result[0] == must(
-        "Luca Bianchi",
-        "pay the next monthly rent",
-        by=date(2026, 4, 5),
-        else_=€150,
-    )
-    assert result[1] == must(
-        "Luca Bianchi",
-        "pay the arrears and late fees",
-        by=date(2026, 3, 30),
-        else_=€1_090,
-    )
-    assert result[2] == must_not(
-        "Luca Bianchi",
-        "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)",
-        else_="termination for breach (art. 1453 c.c.)",
-    )
-    assert result[3] == may(
-        "Luca Bianchi",
-        "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)",
-    )
-    assert result[4] == may(
-        "Maria Rossi",
-        "ask the court to terminate the lease for non-payment",
-    )
-    assert result[5] == must(
-        "Maria Rossi",
-        "return the deposit with legal interest (Contract §6)",
-        by=date(2030, 1, 31),
-    )
+test "Contract §3, §4: on 20 March Luca owes the March rent and two late charges":
+    # 900 + February (7 - 3) x 10 = 40 + March (15 - 3) x 10 = 120
+    assert amount_owed(LUCA_LEASE, PAYMENTS, date(2026, 3, 20)) == €1_060
 
 
-test "lease.withdraw withdrawal_date":
-    l = Lease(
-        landlord="Maria Rossi",
-        tenant="Luca Bianchi",
-        start=date(2026, 1, 1),
-        term_months=48,
-        monthly_rent=€900,
-        first_due=date(2026, 1, 5),
-        grace_days=3,
-        late_fee_per_day=€10,
-        late_fee_cap=€150,
-        deposit=€2_700,
-        payments=[
-            Payment(installment=0, paid_on=date(2026, 1, 4)),
-            Payment(installment=1, paid_on=date(2026, 2, 12)),
-        ],
-    )
-    assert withdrawal_date(l, date(2026, 8, 31)) == date(2027, 2, 28)
+test "Contract §4: the late charge of one installment stops at €150":
+    # 900 + 40 + min((25 - 3) x 10, 150)
+    assert amount_owed(LUCA_LEASE, PAYMENTS, date(2026, 3, 30)) == €1_090
+    assert late_fee(LUCA_LEASE, 3) == €0
 
 
-test "lease.deposit deposit_lawful":
-    l = Lease(
-        landlord="Maria Rossi",
-        tenant="Luca Bianchi",
-        start=date(2026, 1, 1),
-        term_months=48,
-        monthly_rent=€900,
-        first_due=date(2026, 1, 5),
-        grace_days=3,
-        late_fee_per_day=€10,
-        late_fee_cap=€150,
-        deposit=€2_700,
-        payments=[
-            Payment(installment=0, paid_on=date(2026, 1, 4)),
-            Payment(installment=1, paid_on=date(2026, 2, 12)),
-        ],
-    )
-    assert deposit_lawful(l)
+test "Contract §2: within twenty days of a missed installment the landlord cannot end the lease":
+    position = early_termination(LUCA_LEASE, PAYMENTS, date(2026, 3, 20))
+    assert position == must_not("Maria Rossi", "end the lease before the end of the term", else_="damages to the tenant")
+    assert "art. 5 L. 392/1978, art. 1453 c.c." not in cites(early_termination(LUCA_LEASE, PAYMENTS, date(2026, 3, 20)))
 
 
-test "escrow.happy final_state":
-    e = Escrow(
-        buyer="Alice",
-        seller="Bob",
-        price=€1_200,
-        pay_by=date(2026, 5, 10),
-        deliver_by=date(2026, 5, 31),
-    )
-    events = [
+test "art. 5 L. 392/1978: rent unpaid for more than twenty days lets the landlord ask for termination":
+    position = early_termination(LUCA_LEASE, PAYMENTS, date(2026, 3, 30))
+    assert position == may("Maria Rossi", "ask the court to terminate the lease for non-payment")
+    assert "art. 5 L. 392/1978, art. 1453 c.c." in cites(early_termination(LUCA_LEASE, PAYMENTS, date(2026, 3, 30)))
+
+
+test "Contract §3, §6: Luca's next rent and the deposit return on 30 March":
+    assert rent_duty(LUCA_LEASE, date(2026, 3, 30)) == must("Luca Bianchi", "pay the next monthly rent", by=date(2026, 4, 5), else_=€150)
+    # 48 months from 1 January 2026, then 30 days
+    assert deposit_return(LUCA_LEASE) == must("Maria Rossi", "return the deposit with legal interest", by=date(2030, 1, 31))
+    assert len(duties(LUCA_LEASE, PAYMENTS, date(2026, 3, 30))) == 3
+
+
+test "art. 11 L. 392/1978: a deposit of three months' rent stands, four months are cut to three":
+    assert deposit_due(LUCA_LEASE) == €2_700
+    assert "art. 11 L. 392/1978" not in cites(deposit_due(LUCA_LEASE))
+    four_months = replace(LUCA_LEASE, deposit=€3_600)
+    assert deposit_due(four_months) == €2_700
+    assert "art. 11 L. 392/1978" in cites(deposit_due(four_months))
+
+
+test "art. 3 c. 6 L. 431/1998: notice sent on 31 August takes effect on 28 February (art. 2963 c.c.)":
+    assert withdrawal_date(date(2026, 8, 31)) == date(2027, 2, 28)
+
+
+test "art. 2 L. 392/1978: Luca may not sublet the whole flat without consent":
+    assert sublet_ban(LUCA_LEASE) == must_not("Luca Bianchi", "sublet the whole flat or assign the lease without the landlord's consent", else_="termination for breach")
+
+
+test late_fee_within_cap(l: Lease, days_late: Int):
+    """The late charge of one installment never exceeds the cap of Contract §4."""
+    assert late_fee(l, days_late) <= l.late_fee_cap
+
+
+test on_time_costs_nothing(l: Lease):
+    """Paying on the due date never costs a late charge."""
+    assert late_fee(l, 0) == €0
+
+
+test "§1, §2: Alice pays on time and confirms delivery, so Bob is paid":
+    s = replay(ALICE_BOB_SALE, [
         Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_200),
         Event(kind=CONFIRM_DELIVERY, on=date(2026, 5, 20), amount=€0),
-    ]
-    assert final_state(e, events) == COMPLETE
+    ])
+    assert s.status == COMPLETE
+    assert s.paid_to_seller == €1_200 and s.paid_to_buyer == €0
+    assert is_fulfilled(s.payment) and is_fulfilled(s.delivery)
 
 
-test "escrow.refund final_state":
-    e = Escrow(
-        buyer="Alice",
-        seller="Bob",
-        price=€1_200,
-        pay_by=date(2026, 5, 10),
-        deliver_by=date(2026, 5, 31),
-    )
+test "§3: a refund asked after the delivery deadline returns the price":
     events = [
         Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_200),
         Event(kind=REFUND_REQUEST, on=date(2026, 6, 2), amount=€0),
     ]
-    assert final_state(e, events) == REFUNDED
+    assert final_state(ALICE_BOB_SALE, events) == REFUNDED
 
 
-test "escrow.early-refund final_state":
-    e = Escrow(
-        buyer="Alice",
-        seller="Bob",
-        price=€1_200,
-        pay_by=date(2026, 5, 10),
-        deliver_by=date(2026, 5, 31),
-    )
+test "§4: a refund asked before the delivery deadline has no effect":
     events = [
         Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_200),
         Event(kind=REFUND_REQUEST, on=date(2026, 5, 20), amount=€0),
     ]
-    assert final_state(e, events) == AWAITING_DELIVERY
+    assert final_state(ALICE_BOB_SALE, events) == AWAITING_DELIVERY
 
 
-test "escrow.wrong-amount final_state":
-    e = Escrow(
-        buyer="Alice",
-        seller="Bob",
-        price=€1_200,
-        pay_by=date(2026, 5, 10),
-        deliver_by=date(2026, 5, 31),
-    )
+test "§1, §6: a deposit of the wrong amount does not count, so the escrow expires":
     events = [
         Event(kind=DEPOSIT, on=date(2026, 5, 8), amount=€1_000),
         Event(kind=CONFIRM_DELIVERY, on=date(2026, 5, 20), amount=€0),
     ]
-    assert final_state(e, events) == EXPIRED
+    assert final_state(ALICE_BOB_SALE, events) == EXPIRED
+
+
+test "§6: a missed payment deadline breaches payment and excuses delivery":
+    s = replay(ALICE_BOB_SALE, [Event(kind=TICK, on=date(2026, 5, 11), amount=€0)])
+    assert s.status == EXPIRED
+    assert is_breached(s.payment) and is_excused(s.delivery)
+    assert not is_overdue(s.payment, date(2026, 5, 11))
+
+
+@invariant(init=init, step=step)
+def never_both_released_and_refunded(e: Escrow, s: EscrowState):
+    """Money is never paid to both parties, and payouts only happen when entering COMPLETE or REFUNDED."""
+    assert s.paid_to_seller == €0 or s.paid_to_buyer == €0
+    assert s.status == COMPLETE or s.paid_to_seller == €0
+    assert s.status == REFUNDED or s.paid_to_buyer == €0
+    assert s.status != COMPLETE or s.paid_to_seller == e.price
+    assert s.status != REFUNDED or s.paid_to_buyer == e.price
+
+
+@invariant(init=init, step=step)
+def duties_resolved_by_deadline(e: Escrow, s: EscrowState):
+    """Every duty is fulfilled, breached, or excused once time passes its `by` deadline."""
+    assert s.payment.by == e.pay_by and s.delivery.by == e.deliver_by
+    assert s.status == AWAITING_PAYMENT or not is_pending(s.payment)
+    assert s.status in [AWAITING_PAYMENT, AWAITING_DELIVERY] or not is_pending(s.delivery)
+    if s.last_on is not None:
+        assert not is_overdue(s.payment, s.last_on), "payment duty cannot stay pending past pay_by"
+        assert not is_overdue(s.delivery, s.last_on), "delivery duty cannot stay pending past deliver_by"
+
+
+@invariant(init=init, step=step)
+def no_refund_before_deadline(e: Escrow, s: EscrowState):
+    """The seller keeps the chance to deliver until the delivery deadline."""
+    if s.last_on is None or s.last_on <= e.deliver_by:
+        assert s.status != REFUNDED
+        assert s.paid_to_buyer == €0
+
+
+test complete_stays_complete(e: Escrow, s: EscrowState, ev: Event):
+    assume s.status == COMPLETE
+    after = step(e, s, ev)
+    assert after.status == COMPLETE
+    assert after.paid_to_buyer == s.paid_to_buyer
+
+
+test refunded_stays_refunded(e: Escrow, s: EscrowState, ev: Event):
+    assume s.status == REFUNDED
+    after = step(e, s, ev)
+    assert after.status == REFUNDED
+    assert after.paid_to_seller == s.paid_to_seller

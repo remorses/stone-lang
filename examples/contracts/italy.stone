@@ -1,0 +1,58 @@
+"""Italian statutes that govern the residential lease of `lease.stone`.
+
+Each `@amends` rule cites and quotes the statute and beats the clause it overrides, so
+`stone run contracts/lease.stone` gives the result a court would reach. The other functions are
+duties and rights the statutes give with no clause of the lease behind them.
+
+Sources: L. 27 luglio 1978, n. 392 (equo canone), arts. 2, 5 and 11, which L. 431/1998 art. 14
+c. 4 left in force for residential leases; L. 9 dicembre 1998, n. 431, art. 3 c. 6; Codice
+civile art. 1453. Texts read on Normattiva and Brocardi on 2026-12-19.
+
+Readings:
+- art. 11: the deposit above three months' rent is read as void and replaced by the cap (art.
+  1419 c. 2 c.c.). Art. 79 L. 392/1978, which voided such terms, no longer applies to
+  residential leases (art. 14 c. 4 L. 431/1998). The yearly legal interest is not modeled.
+- art. 5: "decorsi venti giorni" is read as an installment still unpaid more than 20 days after
+  its due date. Unpaid accessory charges (oneri accessori) are not modeled.
+"""
+
+from contracts.lease import Lease, Payment, deposit_due, early_termination, due_date, installments_due, paid_by
+
+DEPOSIT_MONTHS = 3                  # art. 11 L. 392/1978
+DEFAULT_DAYS = 20                   # art. 5 L. 392/1978
+WITHDRAWAL_NOTICE_MONTHS = 6        # art. 3 c. 6 L. 431/1998
+
+
+@amends(deposit_due)
+def deposit_cap(l: Lease) -> Money:
+    rule "art. 11 L. 392/1978" if prior > DEPOSIT_MONTHS * l.monthly_rent, beats "Contract §5":
+        "Il deposito cauzionale non può essere superiore a tre mensilità del canone."
+        return DEPOSIT_MONTHS * l.monthly_rent
+
+
+@expect("unknown", "The range over installments can be 360 items long, and the checker cannot prove its bounds and the due_date precondition: lists longer than 3 items (examples/ISSUES.md issue 1).")
+def rent_default(l: Lease, payments: list[Payment], on: Date) -> Bool:
+    """Whether an installment fallen due by `on` is still unpaid more than 20 days later."""
+    rule "art. 5 L. 392/1978":
+        "il mancato pagamento del canone decorsi venti giorni dalla scadenza prevista [...] costituisce motivo di risoluzione, ai sensi dell'articolo 1455 del codice civile"
+        return any(not paid_by(payments, k, on) and on - due_date(l, k) > DEFAULT_DAYS for k in range(0, installments_due(l, on)))
+
+
+@amends(early_termination)
+def termination_for_default(l: Lease, payments: list[Payment], on: Date) -> Norm:
+    rule "art. 5 L. 392/1978, art. 1453 c.c." if rent_default(l, payments, on), beats "Contract §2":
+        "Nei contratti con prestazioni corrispettive, quando uno dei contraenti non adempie le sue obbligazioni, l'altro può a sua scelta chiedere l'adempimento o la risoluzione del contratto, salvo, in ogni caso, il risarcimento del danno."
+        return may(l.landlord, "ask the court to terminate the lease for non-payment")
+
+
+def sublet_ban(l: Lease) -> Norm:
+    rule "art. 2 L. 392/1978":
+        "Il conduttore non può sublocare totalmente l'immobile, né può cedere ad altri il contratto senza il consenso del locatore."
+        return must_not(l.tenant, "sublet the whole flat or assign the lease without the landlord's consent", else_="termination for breach")
+
+
+def withdrawal_date(notice_sent: Date) -> Date:
+    """The day the tenant's withdrawal for serious reasons takes effect."""
+    rule "art. 3 c. 6 L. 431/1998":
+        "Il conduttore, qualora ricorrano gravi motivi, può recedere in qualsiasi momento dal contratto, dando comunicazione al locatore con preavviso di sei mesi."
+        return add_months(notice_sent, WITHDRAWAL_NOTICE_MONTHS)

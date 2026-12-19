@@ -1,56 +1,74 @@
-"""WARN §3(d), US Code 2024 and 20 CFR as of April 1, 2025.
+"""WARN §3(a), (d), 29 USC §2102: notice before a mass layoff, and losses aggregated over 90 days.
+US Code 2024 and 20 CFR as of April 1, 2025:
 https://www.govinfo.gov/content/pkg/USCODE-2024-title29/html/USCODE-2024-title29-chap23-sec2101.htm
 https://www.govinfo.gov/content/pkg/USCODE-2024-title29/html/USCODE-2024-title29-chap23-sec2102.htm
 https://www.govinfo.gov/content/pkg/CFR-2025-title20-vol3/xml/CFR-2025-title20-vol3-sec639-5.xml
 
-Two groups of qualifying losses, neither sufficient alone. Same facts as
-s2101, with a representative pre-loss snapshot of 100 to 150 at one site.
-Thus 50 always satisfies the 33% test. Elapsed days, not inclusive day
-numbers. The defense requires proof of both distinct actions and causes
-and no evasion. Compare coverage triggers, not damages or notice exceptions.
+Same facts as s2101. Not modeled: the shorter notice of (b), the extension of (c), plant
+closings. For (d), two groups at one site with a representative pre-loss snapshot of 100 to
+150 (20 CFR §639.5(a)(2)), so 50 losses always meet the 33% test. Elapsed days, not inclusive
+day numbers. The employer's defense needs proof of both separate causes and no evasion.
+
+(d) aggregates groups that "exceed" the minimum; 20 CFR §639.5(a)(1)(ii) groups that "reach"
+it. Both rules are in `aggregated_mass_layoff`, so exactly 50 losses are a conflict.
 """
 
 from std.law.us.usc.t29.s2101 import federal_mass_layoff
 
 
-class Triggers:
-    statute: Bool
-    regulation: Bool
-
-
-def two_groups(site: Int, first: Int, second: Int, days_apart: Int, distinct: Bool, no_evasion: Bool) -> Triggers:
+class TwoGroups:
+    site: Int                       # employees at the site before the losses
+    first: Int                      # employment losses of each group
+    second: Int
+    days_apart: Int                 # elapsed days between the two groups
+    separate_causes: Bool           # the employer proves separate and distinct actions and causes
+    no_evasion: Bool                # the employer proves the losses are no attempt to evade WARN
     assume 100 <= site <= 150
-    assume 1 <= first < 50 and 1 <= second < 50
+    assume 1 <= first < 50 and 1 <= second < 50, "each group is below the minimum of §2101(a)(3)"
     assume days_apart >= 0
-    total = first + second
-    ordinary = days_apart < 30 and federal_mass_layoff(site, site, total)
-    aggregate = days_apart < 90 and not (distinct and no_evasion)
-    rule "29 USC §2102(d) / 20 CFR §639.5(a)(1)(ii)":
-        "in the aggregate exceed that minimum number [...] within any 90-day period / in the aggregate for any 90-day period, reach the minimum numbers"
-        return Triggers(statute=ordinary or (aggregate and total > 50), regulation=ordinary or (aggregate and total >= 50))
 
 
-@expect("check-failed", "§2102(d) says exceed. Under §639.5(a)(1)(ii) employers should check whether losses reach the minimum. Exactly 50 over 31 to 90 days separates these readings.")
-test same_trigger(first: Int, second: Int, days_apart: Int):
-    assume 1 <= first < 50 and 1 <= second < 50
-    assume days_apart >= 0
-    result = two_groups(100, first, second, days_apart, False, True)
-    assert result.statute == result.regulation
+def warn_notice(employer: Text, enterprise: Int, site: Int, losses: Int) -> Optional[Norm]:
+    """The notice duty for the employment losses of one 30-day period at one site."""
+    assume 0 <= losses <= site <= enterprise
+    rule "29 USC §2102(a)" if federal_mass_layoff(enterprise, site, losses):
+        "An employer shall not order a plant closing or mass layoff until the end of a 60-day period after the employer serves written notice of such an order"
+        return must(employer, "serve written notice of the mass layoff 60 days before ordering it, to each representative of the affected employees (or, if there is none, to each affected employee), the State rapid response unit and the chief elected local official")
+    rule "29 USC §2102(a)" else:
+        return None
+
+
+@expect("conflict", "§2102(d) aggregates groups that exceed the minimum of 50; 20 CFR §639.5(a)(1)(ii) groups that reach it. Exactly 50 losses over 30 to 89 days are a mass layoff only under the regulation.")
+def aggregated_mass_layoff(g: TwoGroups) -> Bool:
+    """Are the two groups one mass layoff?"""
+    rule "29 USC §2101(a)(3)" if g.days_apart < 30 and federal_mass_layoff(g.site, g.site, g.first + g.second), beats "29 USC §2102(d), unless":
+        "employment loss at the single site of employment during any 30-day period"
+        return True
+    rule "29 USC §2102(d)" if g.days_apart < 90 and g.first + g.second > 50:
+        "employment losses for 2 or more groups at a single site of employment, each of which is less than the minimum number of employees specified in section 2101(a)(2) or (3) of this title but which in the aggregate exceed that minimum number, and which occur within any 90-day period shall be considered to be a plant closing or mass layoff"
+        return True
+    rule "29 USC §2102(d)" if not (g.days_apart < 30 and federal_mass_layoff(g.site, g.site, g.first + g.second)) and not (g.days_apart < 90 and g.first + g.second > 50):
+        "but which in the aggregate exceed that minimum number, and which occur within any 90-day period"
+        return False
+    rule "20 CFR §639.5(a)(1)(ii)" if g.days_apart < 90 and g.first + g.second >= 50:
+        "Look ahead 90 days and behind 90 days to determine whether employment actions both taken and planned each of which separately is not of sufficient size to trigger WARN coverage will, in the aggregate for any 90-day period, reach the minimum numbers for a plant closing or a mass layoff and thus trigger the notice requirement."
+        return True
+    rule "29 USC §2102(d), unless" if g.days_apart < 90 and g.first + g.second >= 50 and g.separate_causes and g.no_evasion, beats "29 USC §2102(d)", "20 CFR §639.5(a)(1)(ii)":
+        "unless the employer demonstrates that the employment losses are the result of separate and distinct actions and causes and are not an attempt by the employer to evade the requirements of this chapter"
+        return False
 
 
 test "ordinary 30 days, then aggregation through day 90 inclusive":
-    ordinary = two_groups(100, 25, 25, 29, True, True)
-    assert ordinary.statute and ordinary.regulation
-    disputed = two_groups(100, 25, 25, 30, False, True)
-    assert not disputed.statute and disputed.regulation
-    last = two_groups(100, 25, 26, 89, False, True)
-    assert last.statute and last.regulation
-    outside = two_groups(100, 25, 26, 90, False, True)
-    assert not outside.statute and not outside.regulation
+    ordinary = TwoGroups(site=100, first=25, second=25, days_apart=29, separate_causes=True, no_evasion=True)
+    assert aggregated_mass_layoff(ordinary)
+    assert "29 USC §2101(a)(3)" in cites(aggregated_mass_layoff(ordinary))
+    assert fails(aggregated_mass_layoff(replace(ordinary, days_apart=30, separate_causes=False)), "conflict")
+    last = replace(ordinary, second=26, days_apart=89, separate_causes=False)
+    assert aggregated_mass_layoff(last)
+    assert not aggregated_mass_layoff(replace(last, days_apart=90))
 
 
 test "distinct causes without proof of non-evasion do not suffice":
-    incomplete = two_groups(150, 25, 26, 60, True, False)
-    assert incomplete.statute and incomplete.regulation
-    defense = two_groups(150, 25, 26, 60, True, True)
-    assert not defense.statute and not defense.regulation
+    incomplete = TwoGroups(site=150, first=25, second=26, days_apart=60, separate_causes=True, no_evasion=False)
+    assert aggregated_mass_layoff(incomplete)
+    assert not aggregated_mass_layoff(replace(incomplete, no_evasion=True))

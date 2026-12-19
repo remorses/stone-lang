@@ -8,7 +8,7 @@ the law winning: §4(c) forfeits unused PTO (Lab. Code §227.3) and §8 is a non
 
 from std.law.us.ca.lab.s201 import Leaving, MAX_PENALTY_DAYS, final_wages_due, waiting_time_penalty
 from std.law.us.ca.lab.s227_3 import vacation_payout
-from std.law.us.ca.lab.s515 import ca_wage_year_in_scope, exempt_salary_floor
+from std.law.us.ca.lab.s515 import CA_WAGE_YEARS, exempt_salary_floor
 from std.law.us.ca.lab.s2922 import at_will
 from std.law.us.ca.bpc.s16600 import Restraint, void, employer_duty
 from us.contracts.stock_grant import Grant, Termination, months_elapsed, vested_at_termination
@@ -63,7 +63,7 @@ def hourly_rate(o: Offer) -> Money:
 
 
 def exempt(o: Offer, on: Date) -> Bool:
-    assume ca_wage_year_in_scope(year(on))
+    assume year(on) in CA_WAGE_YEARS
     rule "Offer §2":
         "Your annual base salary will be paid semi-monthly. This is an exempt position; you will not be eligible for overtime pay."
         return True
@@ -193,5 +193,5 @@ test pto_never_above_cap(o: Offer, before: Number, used: Number):
 
 
 test exempt_only_above_floor(o: Offer, on: Date):
-    assume ca_wage_year_in_scope(year(on))
+    assume year(on) in CA_WAGE_YEARS
     assert not exempt(o, on) or o.salary >= exempt_salary_floor(year(on))

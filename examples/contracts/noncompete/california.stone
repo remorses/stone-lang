@@ -1,0 +1,18 @@
+"""California law applied to the noncompete of an employee who works in California:
+Bus. & Prof. Code §16600. See also Edwards v. Arthur Andersen (2008):
+https://scocal.stanford.edu/opinion/edwards-v-arthur-andersen-33130
+"""
+
+from contracts.noncompete.clause import Agreement, restraint_months
+from std.law.us.ca.bpc.s16600 import Restraint, void
+
+# Noncompete §1 bars lawful work after employment; the employee sells no business (§16601).
+EMPLOYEE_NONCOMPETE = Restraint(restrains_trade=True, sale_of_business=False,
+                                within_area_of_business=False, buyer_carries_on=False)
+
+
+@amends(restraint_months)
+def section_16600(a: Agreement) -> Optional[Int]:
+    rule "Bus. & Prof. Code §16600(a), (b)(1)" if a.workplace == CALIFORNIA and void(EMPLOYEE_NONCOMPETE), beats "Noncompete §1":
+        "This section shall be read broadly [...] to void the application of any noncompete agreement in an employment context, or any noncompete clause in an employment contract, no matter how narrowly tailored, that does not satisfy an exception in this chapter."
+        return 0

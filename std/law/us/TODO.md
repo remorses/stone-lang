@@ -54,7 +54,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 - [x] White-collar salary tests, 29 CFR §§541.600-602. `std/law/us/cfr/t29/p541.stone`
 - [x] FMLA coverage, service breaks and remaining weeks, §§2611-2612 and 29 CFR §825.110(b). `std/law/us/usc/t29/s2611.stone`, `std/law/us/usc/t29/s2612.stone`, `std/law/us/cfr/t29/p825.stone`
 - [x] ADEA severance waivers, §626(f), including *Oubre*. `std/law/us/usc/t29/s626.stone`, `examples/contracts/employment/separation.stone`
-- [x] WARN §2101(a), one site and one 30-day mass layoff, compared with California. `std/law/us/usc/t29/s2101.stone`, `examples/policy/layoffs/compare.stone`
+- [x] WARN §2101(a), one site and one 30-day mass layoff, compared with California. `std/law/us/usc/t29/s2101.stone`, `std/law/us/usc/t29/s2102.stone` (`warn_notice`), `examples/policy/layoffs/tests.stone`
 - [x] §2102(d) and 20 CFR §639.5(a). Two subthreshold layoffs at one site of 100 to 150 workers, 30 and 90 days, separate-causes defense. `std/law/us/usc/t29/s2102.stone`
 - [ ] M §2101(a)(1)-(2), (6), (8) and 20 CFR §639.3. Add plant closings and the alternative employer hours test. Check which part-time workers count toward each threshold.
 - [ ] M §§2102(a)-(b), 2103 and 20 CFR §639.9. Compute notice for a closing. Test which exceptions shorten notice and which remove coverage.
@@ -87,7 +87,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 
 - [x] Labor Code §§201-203, 227.3, 2922, final pay, vacation and at-will employment. `std/law/us/ca/lab/s201.stone`, `std/law/us/ca/lab/s227_3.stone`, `std/law/us/ca/lab/s2922.stone`
 - [x] Executive salary floor, §515, and mass layoff threshold, §1400.5. `std/law/us/ca/lab/s515.stone`, `std/law/us/ca/lab/s1400.stone`
-- [x] ABC test and lawyer exception, §§2775, 2783(c). `std/law/us/ca/lab/s2775.stone`, `examples/policy/worker_status/policy.stone`
+- [x] ABC test and lawyer exception, §§2775, 2783(c). `std/law/us/ca/lab/s2775.stone`, `examples/policy/worker_status/tests.stone`
 - [x] Business and Professions Code §§16600-16601 and mandatory arbitration under *Armendariz*. `std/law/us/ca/bpc/s16600.stone`, `std/law/us/ca/cases/armendariz.stone`, `examples/contracts/noncompete/clause.stone`
 - [x] Offer, vesting and manager scenarios. `laws/contracts-work/us/contracts/offer_letter.stone`, `laws/contracts-work/us/contracts/stock_grant.stone`, `examples/contracts/employment/manager.stone`
 - [x] Civil Code §§1671, 1946.2, 1947.12, 1950.5 and waterbed exception. `examples/us/ca/civ/s1671.stone`, `examples/us/ca/civ/s1946_2.stone`, `examples/us/ca/civ/s1947_12.stone`, `examples/us/ca/civ/s1950_5.stone`

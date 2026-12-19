@@ -11,6 +11,9 @@ read here as 1 April 2020 (DOL's reading of Pub. L. 116-127, div. C, sec. 3106),
 """
 
 
+FMLA_ENACTED = date(1993, 2, 5)     # Pub. L. 103-3
+
+
 class Reason(Enum):
     BIRTH                           # (a)(1)(A)
     PLACEMENT                       # (a)(1)(B): adoption or foster care
@@ -32,16 +35,11 @@ class Request:
     spouse_same_employer: Bool
     employer_limits_spouses: Bool   # (f) "may be limited": the employer's choice
     spouse_used_f1: Number          # the spouse's workweeks for (f)(1) reasons in the same period
-
-
-def plausible(r: Request) -> Bool:
-    """Weeks used are never negative; the request is from 1993 (the Act) on."""
-    return (r.used_a1 >= 0 and r.used_a3 >= 0 and r.spouse_used_f1 >= 0
-            and date(1993, 2, 5) <= r.starts)
+    assume used_a1 >= 0 and used_a3 >= 0 and spouse_used_f1 >= 0
+    assume starts >= FMLA_ENACTED, "the Act is from 5 February 1993"
 
 
 def in_caregiver_period(r: Request) -> Bool:
-    assume plausible(r)
     match r.caregiver_period_start:
         case None:
             return r.reason == SERVICEMEMBER_CARE         # this request starts the period
@@ -51,7 +49,6 @@ def in_caregiver_period(r: Request) -> Bool:
 
 def child_entitlement_expired(r: Request) -> Bool:
     """(a)(2). A birth or placement request without the date of the arrival cannot be judged."""
-    assume plausible(r)
     match r.child_arrived:
         case None:
             return False
@@ -60,7 +57,6 @@ def child_entitlement_expired(r: Request) -> Bool:
 
 
 def combined_left(r: Request) -> Number:
-    assume plausible(r)
     rule "(a)(4)" if in_caregiver_period(r):
         "during the single 12-month period described in paragraph (3), an eligible employee shall be entitled to a combined total of 26 workweeks of leave under paragraphs (1) and (3)"
         return 26 - r.used_a1 - r.used_a3
@@ -78,7 +74,6 @@ def spouse_left(r: Request) -> Number:
 
 
 def weeks_available(r: Request) -> Number:
-    assume plausible(r)
     rule "(a)(1)" if r.reason != SERVICEMEMBER_CARE and r.reason != PUBLIC_HEALTH_EMERGENCY:
         "an eligible employee shall be entitled to a total of 12 workweeks of leave during any 12-month period"
         return max(min(12 - r.used_a1, combined_left(r), spouse_left(r)), 0)
@@ -99,18 +94,15 @@ def weeks_available(r: Request) -> Number:
 
 
 test never_more_than_26_weeks(r: Request):
-    assume plausible(r)
     assert 0 <= weeks_available(r) <= 26
 
 
 test ordinary_leave_never_more_than_12(r: Request):
-    assume plausible(r)
     assume r.reason != SERVICEMEMBER_CARE
     assert weeks_available(r) <= 12
 
 
 test fresh_caregiver_gets_26(r: Request):
-    assume plausible(r)
     assume r.reason == SERVICEMEMBER_CARE and r.caregiver_period_start == None
     assume r.used_a1 == 0 and r.used_a3 == 0
     assert weeks_available(r) == 26

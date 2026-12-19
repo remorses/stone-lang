@@ -6,7 +6,7 @@ from contracts.employment.manager import OFFER, Party, overtime_exempt, vacation
 from contracts.employment.federal import white_collar
 from contracts.employment.separation import Separation, duties
 from std.law.us.ca.cases.armendariz import Arbitration
-from std.law.us.ca.lab.s515 import ca_wage_year_in_scope
+from std.law.us.ca.lab.s515 import CA_WAGE_YEARS
 from std.law.us.cfr.t29.p541 import HCE_ANNUAL_THRESHOLD, STANDARD_WEEKLY_SALARY
 from std.law.us.usc.t29.s626 import Release, Request, earliest_effective_date, waiver_barred
 
@@ -83,7 +83,7 @@ test "Early signature starts the revocation period, not the wage deadline":
 
 
 test manager_is_exempt():
-    assume ca_wage_year_in_scope(year(today()))
+    assume year(today()) in CA_WAGE_YEARS
     assert overtime_exempt(OFFER)
 
 

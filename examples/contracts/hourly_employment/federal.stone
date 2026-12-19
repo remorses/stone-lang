@@ -1,0 +1,34 @@
+"""Federal law applied to the hourly employment agreement: each statute rule that overrides a clause.
+
+`agreement.stone` never mentions these rules. Each `@amends` below adds one statute rule to the
+rule group of one clause and `beats` it when the statute gives the employee more.
+"""
+
+from contracts.hourly_employment.agreement import family_leave_weeks, weekly_pay
+from std.law.us.ca.lab.s515 import CA_WAGE_YEARS, minimum_wage
+from std.law.us.usc.t29.s206 import standard_rate
+from std.law.us.usc.t29.s207 import Workweek, nonexempt_wages_due
+from std.law.us.usc.t29.s2611 import Employer, Worker, eligible
+from std.law.us.usc.t29.s2612 import Request, weeks_available
+
+
+def hourly_floor(on: Date) -> Money:
+    """The hourly minimum wage in California on `on`: the federal rate or the higher state rate."""
+    assume year(on) in CA_WAGE_YEARS, "only the 2025 to 2027 California minimum wages are encoded"
+    rule "29 USC §218(a)":
+        "No provision of this chapter or of any order thereunder shall excuse noncompliance with any Federal or State law or municipal ordinance establishing a minimum wage higher than the minimum wage established under this chapter"
+        return max(standard_rate(on), minimum_wage(year(on)))
+
+
+@amends(weekly_pay)
+def flsa_overtime(w: Workweek) -> Money:
+    rule "29 USC §§207(a)(1), (e), 218(a)" if nonexempt_wages_due(w, hourly_floor(w.starts)) > prior, beats "Shift §2":
+        "The regular hourly rate of pay of an employee is determined by dividing his total remuneration for employment (except statutory exclusions) in any workweek by the total number of hours actually worked [...] may in no event be less than the statutory minimum."
+        return nonexempt_wages_due(w, hourly_floor(w.starts))
+
+
+@amends(family_leave_weeks)
+def fmla_leave(e: Employer, worker: Worker, req: Request) -> Number:
+    rule "29 USC §§2611(2), 2612(a), 2652(a)" if eligible(e, worker) and weeks_available(req) > prior, beats "Handbook §4":
+        "an eligible employee shall be entitled to a total of 12 workweeks of leave during any 12-month period"
+        return weeks_available(req)

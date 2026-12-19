@@ -1,22 +1,41 @@
-from policy.layoffs.compare import compare
+"""One California business with one site and stable headcount for the prior year. All staff
+work full time and have a year of service. Permanent layoffs for lack of work fall in one
+30-day period, with no transfers, closure, relocation or exceptions.
+"""
+
+from std.law.us.usc.t29.s2102 import warn_notice
+from std.law.us.ca.lab.s1400 import cal_warn_notice
 
 
-test "50 losses cross California's threshold before the federal employer qualifies":
-    assert not compare(74, 50).california
-    assert not compare(75, 49).california
-    small = compare(75, 50)
-    assert small.california and not small.federal
-    assert not compare(99, 50).federal
-    assert not compare(100, 49).federal
-    assert compare(100, 50).federal
+EMPLOYER = "Acme Payroll Inc."
 
 
-test "33 percent is inclusive and less than one third":
-    below = compare(200, 65)
-    assert below.california and not below.federal
-    assert compare(200, 66).federal
+test "50 layoffs need Cal-WARN notice before the federal employer qualifies":
+    assert cal_warn_notice(EMPLOYER, 74, 50) is None
+    assert cal_warn_notice(EMPLOYER, 75, 49) is None
+    assert cal_warn_notice(EMPLOYER, 75, 50) is not None and warn_notice(EMPLOYER, 75, 75, 50) is None
+    assert "Cal. Lab. Code §1401(a)" in cites(cal_warn_notice(EMPLOYER, 75, 50))
+    assert warn_notice(EMPLOYER, 99, 99, 50) is None
+    assert warn_notice(EMPLOYER, 100, 100, 49) is None
+    assert warn_notice(EMPLOYER, 100, 100, 50) is not None
 
 
-test "500 losses bypass the federal percentage test":
-    assert not compare(2000, 499).federal
-    assert compare(2000, 500).federal
+test "Federal WARN: 33 percent is inclusive and less than one third":
+    assert cal_warn_notice(EMPLOYER, 200, 65) is not None and warn_notice(EMPLOYER, 200, 200, 65) is None
+    assert warn_notice(EMPLOYER, 200, 200, 66) is not None
+
+
+test "Federal WARN: 500 losses need notice whatever the percentage":
+    assert warn_notice(EMPLOYER, 2000, 2000, 499) is None
+    assert warn_notice(EMPLOYER, 2000, 2000, 500) is not None
+
+
+@expect("check-failed", "At a 200-person site, Cal-WARN counts 50 layoffs but federal WARN needs 66 (33%).")
+test federal_notice_whenever_cal_warn_requires_it(losses: Int):
+    assume 0 <= losses <= 200
+    assert cal_warn_notice(EMPLOYER, 200, losses) is None or warn_notice(EMPLOYER, 200, 200, losses) is not None
+
+
+test cal_warn_notice_whenever_federal_warn_requires_it(staff: Int, losses: Int):
+    assume 0 <= losses <= staff
+    assert warn_notice(EMPLOYER, staff, staff, losses) is None or cal_warn_notice(EMPLOYER, staff, losses) is not None

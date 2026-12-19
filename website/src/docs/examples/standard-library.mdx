@@ -13,14 +13,14 @@ Start with [federal minimum wage and overtime](../guides/writing-a-law.mdx). The
 
 ## Compare layoff thresholds
 
-**Fifty layoffs at one 200-person site** meet California's mass-layoff threshold. Federal WARN needs 66 in this scenario. A federal-only screen misses the case.
+**Fifty layoffs at one 200-person site** need Cal-WARN notice. Federal WARN needs 66 in this scenario. Federal notice alone misses the case.
 
-```stone title="policy/layoffs/compare.stone (excerpt)"
-from std.law.us.usc.t29.s2101 import federal_mass_layoff
-from std.law.us.ca.lab.s1400 import california_mass_layoff
+```stone title="policy/layoffs/tests.stone (excerpt)"
+from std.law.us.usc.t29.s2102 import warn_notice
+from std.law.us.ca.lab.s1400 import cal_warn_notice
 ```
 
-Assume **one site**, a stable full-time workforce with a year of service, and one round of permanent job losses. The example compares coverage, not the contents or timing of a notice.
+Assume **one site**, a stable full-time workforce with a year of service, and one round of permanent job losses. The example compares who must give notice, not the contents or timing of a notice.
 
 ```bash
 cd examples

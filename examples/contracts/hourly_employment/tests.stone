@@ -1,78 +1,94 @@
-"""Concrete runs of the hourly employment agreement (`stone test`)."""
+"""Runs of the hourly employment agreement under federal and California law (`stone test`)."""
 
-from contracts.hourly_employment.agreement import (
-    contract_weekly_pay,
-    exit_settlement,
-    family_leave_weeks,
-    hourly_floor,
-    weekly_pay,
-)
+from contracts.hourly_employment.agreement import HANDBOOK_LEAVE_WEEKS, family_leave_weeks, weekly_pay
+from contracts.hourly_employment.federal import hourly_floor
+from std.law.us.ca.lab.s201 import final_wages_due, waiting_time_penalty
+from std.law.us.ca.lab.s227_3 import vacation_payout
 from std.law.us.cfr.t29.p825 import Service
-from std.law.us.usc.t29.s207 import Workweek
-from std.law.us.usc.t29.s2611 import Employer, Worker
-from std.law.us.usc.t29.s2612 import Request
+from std.law.us.usc.t29.s207 import Workweek, nonexempt_wages_due
+from std.law.us.usc.t29.s2611 import Employer, Worker, eligible
+from std.law.us.usc.t29.s2612 import Request, weeks_available
 
 
-test "Attendance bonus raises the FLSA regular rate above the base hourly rate":
+EMPLOYER = Employer(public_agency=False, weeks_with_50_current=30, weeks_with_50_preceding=52)
+WORKER = Worker(
+    federal_title_5=False,
+    service=Service(current_weeks=104, earlier=None, employer_counts_old_service=False),
+    hours_last_12_months=1_800,
+    employees_at_worksite=80,
+    employees_within_75_miles=80,
+)
+OWN_HEALTH_LEAVE = Request(
+    reason=OWN_HEALTH,
+    starts=date(2026, 7, 1),
+    child_arrived=None,
+    used_a1=2,
+    used_a3=0,
+    caregiver_period_start=None,
+    spouse_same_employer=False,
+    employer_limits_spouses=False,
+    spouse_used_f1=0,
+)
+
+
+test "29 USC §207(e): an attendance bonus raises the regular rate above the base hourly rate":
     w = Workweek(starts=date(2026, 6, 1), hours=46, hourly_rate=$20, bonus=$46)
     assert hourly_floor(w.starts) == $16.90
     # Shift §2: $20 * 46 + $46 + 50% * $20 * 6 = $1,026
-    assert contract_weekly_pay(w) == $1_026
     # FLSA regular rate: $966 / 46 = $21; overtime premium 50% * $21 * 6 = $63 -> $1,029
     assert weekly_pay(w) == $1_029
+    assert "29 USC §§207(a)(1), (e), 218(a)" in cites(weekly_pay(w))
 
 
-test "2026 California minimum wage overrides a 2025 contract rate":
+test "29 USC §218(a): the 2026 California minimum wage overrides a 2025 contract rate":
     w = Workweek(starts=date(2026, 1, 5), hours=44, hourly_rate=$16.50, bonus=$0)
     # Shift §2: $16.50 * 44 + 50% * $16.50 * 4 = $759
-    assert contract_weekly_pay(w) == $759
     # Floor $16.90: $16.90 * 44 + 50% * $16.90 * 4 = $743.60 + $33.80 = $777.40
     assert weekly_pay(w) == $777.40
+    assert "29 USC §§207(a)(1), (e), 218(a)" in cites(weekly_pay(w))
 
 
-test "Above-floor workweek with no bonus uses Shift §2 unchanged":
+test "Shift §2 decides an above-floor workweek with no bonus":
     w = Workweek(starts=date(2026, 6, 1), hours=40, hourly_rate=$22, bonus=$0)
     assert weekly_pay(w) == $880
-    assert contract_weekly_pay(w) == $880
+    assert "29 USC §§207(a)(1), (e), 218(a)" not in cites(weekly_pay(w))
 
 
-test "FMLA overrides the 6-week handbook cap only when statutory leave is longer":
-    employer = Employer(public_agency=False, weeks_with_50_current=30, weeks_with_50_preceding=52)
-    worker = Worker(
-        federal_title_5=False,
-        service=Service(current_weeks=104, earlier=None, employer_counts_old_service=False),
-        hours_last_12_months=1_800,
-        employees_at_worksite=80,
-        employees_within_75_miles=80,
-    )
-    own_health = Request(
-        reason=OWN_HEALTH,
-        starts=date(2026, 7, 1),
-        child_arrived=None,
-        used_a1=2,
-        used_a3=0,
-        caregiver_period_start=None,
-        spouse_same_employer=False,
-        employer_limits_spouses=False,
-        spouse_used_f1=0,
-    )
-    assert family_leave_weeks(employer, worker, own_health) == 10
+test "FMLA overrides the 6-week Handbook §4 only when statutory leave is longer":
+    assert family_leave_weeks(EMPLOYER, WORKER, OWN_HEALTH_LEAVE) == 10
+    assert "29 USC §§2611(2), 2612(a), 2652(a)" in cites(family_leave_weeks(EMPLOYER, WORKER, OWN_HEALTH_LEAVE))
     # When only 4 FMLA weeks remain, the 6-week handbook policy stays more generous.
-    assert family_leave_weeks(employer, worker, replace(own_health, used_a1=8)) == 6
+    assert family_leave_weeks(EMPLOYER, WORKER, replace(OWN_HEALTH_LEAVE, used_a1=8)) == 6
     # Servicemember care grants up to 26 weeks.
-    caregiver = replace(own_health, reason=SERVICEMEMBER_CARE, used_a1=0)
-    assert family_leave_weeks(employer, worker, caregiver) == 26
+    caregiver = replace(OWN_HEALTH_LEAVE, reason=SERVICEMEMBER_CARE, used_a1=0)
+    assert family_leave_weeks(EMPLOYER, WORKER, caregiver) == 26
     # Small worksite (<50 within 75 miles): ineligible for FMLA, keeps Handbook §4's 6 weeks.
-    small_site = replace(worker, employees_at_worksite=10, employees_within_75_miles=10)
-    assert family_leave_weeks(employer, small_site, own_health) == 6
+    small_site = replace(WORKER, employees_at_worksite=10, employees_within_75_miles=10)
+    assert family_leave_weeks(EMPLOYER, small_site, OWN_HEALTH_LEAVE) == 6
 
 
-test "Final pay, vested vacation payout and §203 waiting-time penalty":
-    fired_late = exit_settlement(DISCHARGE, date(2026, 6, 15), 0, date(2026, 6, 20), $20, 32.5, True)
-    assert fired_late.wages_due_by == date(2026, 6, 15)
-    assert fired_late.vacation_due == $650
-    assert fired_late.late_penalty == $800
-    quit_on_time = exit_settlement(QUIT, date(2026, 6, 15), 24, date(2026, 6, 18), $20, 10, True)
-    assert quit_on_time.wages_due_by == date(2026, 6, 18)
-    assert quit_on_time.vacation_due == $200
-    assert quit_on_time.late_penalty == $0
+test "Lab. Code §§201-203, 227.3: final pay, vested vacation and the waiting time penalty":
+    # Discharged on 15 June 2026, paid five days late: $20 an hour, 32.5 vested vacation hours.
+    due = final_wages_due(DISCHARGE, date(2026, 6, 15), 0)
+    assert due == date(2026, 6, 15)
+    assert vacation_payout(32.5, $20) == $650
+    assert waiting_time_penalty($20 * 8, due, date(2026, 6, 20), True) == $800
+    # Quit with 24 hours' notice, paid on the third day: on time.
+    quit = final_wages_due(QUIT, date(2026, 6, 15), 24)
+    assert quit == date(2026, 6, 18)
+    assert vacation_payout(10, $20) == $200
+    assert waiting_time_penalty($20 * 8, quit, date(2026, 6, 18), True) == $0
+
+
+test weekly_pay_never_below_the_flsa_minimum(w: Workweek):
+    assume date(2025, 1, 1) <= w.starts <= date(2027, 12, 31) and w.hours > 0
+    assert weekly_pay(w) >= nonexempt_wages_due(w, hourly_floor(w.starts))
+
+
+test eligible_worker_gets_at_least_fmla_leave(e: Employer, worker: Worker, req: Request):
+    assume eligible(e, worker)
+    assert family_leave_weeks(e, worker, req) >= weeks_available(req)
+
+
+test handbook_leave_never_reduced(e: Employer, worker: Worker, req: Request):
+    assert family_leave_weeks(e, worker, req) >= HANDBOOK_LEAVE_WEEKS

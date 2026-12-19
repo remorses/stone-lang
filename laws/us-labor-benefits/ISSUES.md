@@ -106,7 +106,7 @@ Workaround: an `if`/`elif` chain in `wage_index(year)` with a precondition listi
 
 ## 6. Nonlinear queries time out where each part alone is proved
 
-`one_more_hour_never_pays_less` in `usc/t29/s207.stone` (more hours, same rate and bonus, never less pay) stays `unknown` even with `--timeout 60000`. The same formula with a fixed minimum wage is proved in 0.01 s, and with a date-dependent minimum wage in 1.3 s; only the full combination (regular rate = pay / hours, 778.107 rule group, five-rule `exempt`, two calls of `wages_due`) times out. Proposal: say "nonlinear arithmetic" in the note when the query has a product of two symbolic values, and share common subterms between the two calls instead of encoding `wages_due` twice. I also had to split `waiting_never_lowers_the_benefit` at retirement age: as one query it took 4-5 s, which is fragile under the 10 s default when tests run in parallel.
+`one_more_hour_never_pays_less` (now in `std/law/us/usc/t29/tests.stone`) (more hours, same rate and bonus, never less pay) stays `unknown` even with `--timeout 60000`. The same formula with a fixed minimum wage is proved in 0.01 s, and with a date-dependent minimum wage in 1.3 s; only the full combination (regular rate = pay / hours, 778.107 rule group, five-rule `exempt`, two calls of `wages_due`) times out. Proposal: say "nonlinear arithmetic" in the note when the query has a product of two symbolic values, and share common subterms between the two calls instead of encoding `wages_due` twice. I also had to split `waiting_never_lowers_the_benefit` at retirement age: as one query it took 4-5 s, which is fragile under the 10 s default when tests run in parallel.
 
 ## 7. `assume` inside a `match` case, and no narrowing of `Optional` in expressions
 

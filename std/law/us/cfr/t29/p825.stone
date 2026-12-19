@@ -61,8 +61,3 @@ def employed_12_months(s: Service) -> Bool:
     rule "825.110(b)(3)":
         "For purposes of determining whether intermittent/occasional/casual employment qualifies as at least 12 months, 52 weeks is deemed to be equal to 12 months."
         return counted_weeks(s) >= WEEKS_IN_12_MONTHS
-
-
-test short_break_always_counts(s: Service, e: EarlierService):
-    assume e.returned < add_months(e.left, SEVEN_YEARS)
-    assert earlier_counts(s, e)

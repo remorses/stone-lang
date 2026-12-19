@@ -1,0 +1,8 @@
+"""Tests of std.law.us.ca.bpc: §§16600-16601, contracts in restraint of trade."""
+from std.law.us.ca.bpc.s16600 import Restraint, void
+
+
+test employee_noncompete_always_void(r: Restraint):
+    """§16600(b)(1): void "no matter how narrowly tailored", unless an exception applies."""
+    assume r.restrains_trade and not r.sale_of_business
+    assert void(r)

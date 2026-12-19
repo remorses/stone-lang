@@ -34,13 +34,6 @@ def wage_subject(on: Date, paragraph: Int) -> Subject:
         return Subject.SEAMEN if paragraph == 3 else Subject.AGRICULTURE
 
 
-@expect("check-failed", "§206(b) still excludes employees under (a)(5). Agriculture moved to (a)(4); both rates have tracked (a)(1) since 1978.")
-test extended_coverage_exclusion(on: Date):
-    """§206(b): "other than an employee to whom subsection (a)(5) applies"."""
-    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
-    assert wage_subject(on, 5) == Subject.AGRICULTURE
-
-
 def small_farm_exception(age: Int, peak_quarter_days: Int, consent: Bool) -> Bool:
     """§213(c)(1)(A)(ii) only. Nonparent employer, nonhazardous work outside
     school hours. One employer, all employees in agriculture. Count that
@@ -53,13 +46,6 @@ def small_farm_exception(age: Int, peak_quarter_days: Int, consent: Bool) -> Boo
         return age < 12 and consent and peak_quarter_days <= 500
 
 
-@expect("check-failed", "§213(c)(1)(A)(ii) tests a farm wage under §206(a)(5), now absent.")
-test small_farm_wage_reference(age: Int, peak_quarter_days: Int):
-    assume 10 <= age <= 13 and 500 <= peak_quarter_days <= 501
-    if small_farm_exception(age, peak_quarter_days, True):
-        assert wage_subject(date(2024, 1, 1), 5) == Subject.AGRICULTURE
-
-
 def certified_student_floor(on: Date) -> Money:
     """Full-time student with valid agricultural certificate. Exact statutory
     formula before rounding or additional certificate terms. No youth rate.
@@ -68,47 +54,3 @@ def certified_student_floor(on: Date) -> Money:
     rule "§214(b)(2), following agriculture to §206(a)(4)":
         "not less than 85 per centum of the wage rate in effect under section 206(a)(5) of this title or not less than $1.30 an hour, whichever is the higher"
         return max(85% * standard_rate(on), $1.30)
-
-
-@expect("check-failed", "§214(b)(2) still cites §206(a)(5), redesignated (a)(4). 29 CFR §519.6(b) uses 85% of the applicable §6 minimum.")
-test certificate_base_exists(on: Date):
-    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
-    if certified_student_floor(on) > $1.30:
-        assert wage_subject(on, 5) != Subject.ABSENT
-
-
-@expect("check-failed", "Both §213(e) references now point to seamen. Congress removed the American Samoa committee mechanism, not just its number.")
-test overtime_delegation(on: Date):
-    """§213(e): "authorized to establish minimum wage rates as provided in
-    section 206(a)(3)" and "the factors set forth in section 206(a)(3)".
-    Check the subject only, not whether the old text listed those factors.
-    """
-    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
-    assert wage_subject(on, 3) == Subject.SAMOA
-
-
-@expect("check-failed", "§216(d)(3) names a historical rate-setting regime. Today's §206(a)(3) names no possession. This does not establish a defense for any work.")
-test historical_possession(lookup: Date):
-    """§216(d)(3): "work performed in a possession named in section 206(a)(3)
-    [...] prior to the establishment by the Secretary, as provided therein,
-    of a minimum wage rate applicable to such work". No work date inferred.
-    """
-    assume date(2006, 1, 1) <= lookup <= date(2024, 12, 31)
-    assert wage_subject(lookup, 3) == wage_subject(date(2006, 1, 1), 3)
-
-
-test "the same amendment removes one target and silently repurposes another":
-    before = date(2007, 7, 23)
-    after = date(2007, 7, 24)
-    assert wage_subject(before, 3) == Subject.SAMOA
-    assert wage_subject(after, 3) == Subject.SEAMEN
-    assert wage_subject(before, 5) == wage_subject(after, 4)
-    assert wage_subject(after, 5) == Subject.ABSENT
-
-
-test "farm screens with the agricultural rate followed across the renumbering":
-    assert small_farm_exception(11, 500, True)
-    assert not small_farm_exception(11, 501, True)
-    assert not small_farm_exception(11, 500, False)
-    assert not small_farm_exception(12, 500, True)
-    assert 400 * certified_student_floor(date(2024, 1, 1)) == $2465

@@ -32,9 +32,3 @@ def employer_duty(employer: Text, r: Restraint) -> Optional[Norm]:
         return must_not(employer, "include or attempt to enforce the noncompete clause, wherever the contract was signed", else_="civil violation: injunction, actual damages, attorney's fees and costs (§16600.5(d), (e))")
     rule "§16600(a)" else:
         return None
-
-
-test employee_noncompete_always_void(r: Restraint):
-    """§16600(b)(1): void "no matter how narrowly tailored", unless an exception applies."""
-    assume r.restrains_trade and not r.sale_of_business
-    assert void(r)

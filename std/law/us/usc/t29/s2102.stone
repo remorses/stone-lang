@@ -56,19 +56,3 @@ def aggregated_mass_layoff(g: TwoGroups) -> Bool:
     rule "29 USC §2102(d), unless" if g.days_apart < 90 and g.first + g.second >= 50 and g.separate_causes and g.no_evasion, beats "29 USC §2102(d)", "20 CFR §639.5(a)(1)(ii)":
         "unless the employer demonstrates that the employment losses are the result of separate and distinct actions and causes and are not an attempt by the employer to evade the requirements of this chapter"
         return False
-
-
-test "ordinary 30 days, then aggregation through day 90 inclusive":
-    ordinary = TwoGroups(site=100, first=25, second=25, days_apart=29, separate_causes=True, no_evasion=True)
-    assert aggregated_mass_layoff(ordinary)
-    assert "29 USC §2101(a)(3)" in cites(aggregated_mass_layoff(ordinary))
-    assert fails(aggregated_mass_layoff(replace(ordinary, days_apart=30, separate_causes=False)), "conflict")
-    last = replace(ordinary, second=26, days_apart=89, separate_causes=False)
-    assert aggregated_mass_layoff(last)
-    assert not aggregated_mass_layoff(replace(last, days_apart=90))
-
-
-test "distinct causes without proof of non-evasion do not suffice":
-    incomplete = TwoGroups(site=150, first=25, second=26, days_apart=60, separate_causes=True, no_evasion=False)
-    assert aggregated_mass_layoff(incomplete)
-    assert not aggregated_mass_layoff(replace(incomplete, no_evasion=True))

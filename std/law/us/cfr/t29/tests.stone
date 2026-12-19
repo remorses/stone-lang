@@ -1,0 +1,29 @@
+"""Tests of std.law.us.cfr.t29: salary tests of part 541 and service after a break in 825.110(b)."""
+from std.law.us.cfr.t29.p541 import TERRITORY_WEEKLY_SALARY, Location, Duties, WhiteCollar, exempt
+from std.law.us.cfr.t29.p825 import SEVEN_YEARS, Service, EarlierService, earlier_counts
+
+
+# 541.600-541.602: salary tests of the white-collar exemption
+
+test low_salary_never_exempt_by_salary(w: WhiteCollar):
+    """Below $455 a week (the lowest level outside American Samoa) and with no bonus, an employee
+    with ordinary exempt duties is never exempt."""
+    assume w.duties == EXEMPT
+    assume w.location != AMERICAN_SAMOA
+    assume w.weekly_bonus <= $0
+    assume w.weekly_salary < TERRITORY_WEEKLY_SALARY
+    assert not exempt(w)
+
+
+test no_duties_no_exemption(w: WhiteCollar):
+    """However high the pay, without exempt duties there is no exemption (541.2: "A job title
+    alone is insufficient")."""
+    assume w.duties == NONE
+    assert not exempt(w)
+
+
+# 825.110(b): FMLA service after a break in employment
+
+test short_break_always_counts(s: Service, e: EarlierService):
+    assume e.returned < add_months(e.left, SEVEN_YEARS)
+    assert earlier_counts(s, e)

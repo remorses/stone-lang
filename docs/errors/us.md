@@ -14,7 +14,7 @@ stone check std/law/us
 
 ## Tax references after amendments
 
-`std/law/us/usc/t26/tax_references.stone` checks 10 references in the [2024 Internal Revenue Code](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26.htm) against the [House Code through Pub. L. 119-154](https://uscode.house.gov/download.html). **Seven current citation defects**, two historical defects and one expired election. Unless otherwise noted, the amending sections below refer to [Pub. L. 115-97](https://www.govinfo.gov/content/pkg/PLAW-115publ97/html/PLAW-115publ97.htm).
+`std/law/us/usc/t26/tax_references.stone` transcribes 10 references in the [2024 Internal Revenue Code](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26.htm), and `std/law/us/usc/t26/tests.stone` checks them against the [House Code through Pub. L. 119-154](https://uscode.house.gov/download.html). **Seven current citation defects**, two historical defects and one expired election. Unless otherwise noted, the amending sections below refer to [Pub. L. 115-97](https://www.govinfo.gov/content/pkg/PLAW-115publ97/html/PLAW-115publ97.htm).
 
 ### The construction-period reference points to wine
 
@@ -78,7 +78,7 @@ Section 13102(b)(1) moved the simplified procedures from [§263A(i)(2)](https://
 
 ## Five references affected by one wage amendment
 
-Compare [§206(a) in 2006](https://www.govinfo.gov/content/pkg/USCODE-2006-title29/html/USCODE-2006-title29-chap8-sec206.htm) and [in 2024](https://www.govinfo.gov/content/pkg/USCODE-2024-title29/html/USCODE-2024-title29-chap8-sec206.htm). [Pub. L. 110-28 §8103(c)(1)–(2)](https://www.govinfo.gov/content/pkg/PLAW-110publ28/html/PLAW-110publ28.htm) struck FLSA §§5 and 8, deleted American Samoa's paragraph (3) and moved seamen and agriculture up one place on July 24, 2007. `std/law/us/usc/t29/wage_references.stone` checks five provisions, not five individual citations: §213(e) cites the same paragraph twice.
+Compare [§206(a) in 2006](https://www.govinfo.gov/content/pkg/USCODE-2006-title29/html/USCODE-2006-title29-chap8-sec206.htm) and [in 2024](https://www.govinfo.gov/content/pkg/USCODE-2024-title29/html/USCODE-2024-title29-chap8-sec206.htm). [Pub. L. 110-28 §8103(c)(1)–(2)](https://www.govinfo.gov/content/pkg/PLAW-110publ28/html/PLAW-110publ28.htm) struck FLSA §§5 and 8, deleted American Samoa's paragraph (3) and moved seamen and agriculture up one place on July 24, 2007. `std/law/us/usc/t29/wage_references.stone` and its tests in `std/law/us/usc/t29/tests.stone` check five provisions, not five individual citations: §213(e) cites the same paragraph twice.
 
 All five remain in the House Code through **Pub. L. 119-154 (December 2, 2026)**: [§206](https://uscode.house.gov/us/usc/t29/s206/), [§213](https://uscode.house.gov/us/usc/t29/s213/index.html), [§214](https://uscode.house.gov/us/usc/t29/s214/) and [§216](https://uscode.house.gov/us/usc/t29/s216/). The editors flag all five under *References in Text*.
 
@@ -114,7 +114,7 @@ This savings clause concerns work in a “possession named in section 206(a)(3)�
 
 ## Health insurance: four different reference errors
 
-`std/law/us/usc/t42/s18031.stone` checks four citations already in [Pub. L. 111-148 §§1302, 1311 and 1401](https://www.govinfo.gov/content/pkg/PLAW-111publ148/html/PLAW-111publ148.htm). Compare the 2024 [§36B](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapA-partIV-subpartC-sec36B.htm) and [§18031](https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap157-subchapIII-partB-sec18031.htm). Neither [reconciliation in 2010](https://www.govinfo.gov/content/pkg/PLAW-111publ152/html/PLAW-111publ152.htm) nor [Pub. L. 119-21 §§71301–71305](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) fixed the two tax references.
+`std/law/us/usc/t42/s18031.stone` and its tests in `std/law/us/usc/t42/tests.stone` check four citations already in [Pub. L. 111-148 §§1302, 1311 and 1401](https://www.govinfo.gov/content/pkg/PLAW-111publ148/html/PLAW-111publ148.htm). Compare the 2024 [§36B](https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapA-partIV-subpartC-sec36B.htm) and [§18031](https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap157-subchapIII-partB-sec18031.htm). Neither [reconciliation in 2010](https://www.govinfo.gov/content/pkg/PLAW-111publ152/html/PLAW-111publ152.htm) nor [Pub. L. 119-21 §§71301–71305](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) fixed the two tax references.
 
 All four remain in the House Code through **Pub. L. 119-154 (December 2, 2026)**: [§36B](https://uscode.house.gov/us/usc/t26/s36B/), [§18022](https://uscode.house.gov/us/usc/t42/s18022/) and [§18031](https://uscode.house.gov/us/usc/t42/s18031/). The editors suggest all four corrections.
 

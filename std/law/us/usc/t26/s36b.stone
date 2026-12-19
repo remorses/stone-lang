@@ -66,23 +66,3 @@ def net_premium_tax_credit(year: Int, income: Int, advance: Money) -> Money:
     rule "§36B(f)(1)":
         "The amount of the credit allowed under this section for any taxable year shall be reduced (but not below zero) by the amount of any advance payment of such credit"
         return max($0, premium_tax_credit(year, income) - advance)
-
-
-test full_reconciliation_2026(income: Int, advance: Money):
-    assume 62444 <= income <= 62756
-    assume $0 <= advance <= $9600
-    paid = advance + net_premium_tax_credit(2026, income, advance) - excess_advance_payments(2026, income, advance)
-    assert paid == premium_tax_credit(2026, income)
-
-
-test "2025: the repayment limit ends at 400%, not the credit":
-    assert premium_tax_credit(2025, 60239) == $4492 and excess_advance_payments(2025, 60239, $7200) == $1625
-    assert premium_tax_credit(2025, 60240) == $4480 and excess_advance_payments(2025, 60240, $7200) == $2720
-    assert net_premium_tax_credit(2025, 60241, $4200) == $280 and excess_advance_payments(2025, 60241, $4200) == $0
-
-
-test "2026: no repayment limit below 400%, no credit above it":
-    assert premium_tax_credit(2026, 62599) == $3365 and excess_advance_payments(2026, 62599, $7200) == $3835
-    assert premium_tax_credit(2026, 62600) == $3365 and excess_advance_payments(2026, 62600, $7200) == $3835
-    assert premium_tax_credit(2026, 62601) == $0 and excess_advance_payments(2026, 62601, $7200) == $7200
-    assert "§36B(c)(1)(A)" in cites(premium_tax_credit(2026, 62601))

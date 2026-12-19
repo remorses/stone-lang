@@ -5,7 +5,7 @@ Federal minimum wage and overtime (FLSA), FMLA eligibility and leave, and the So
 ```bash
 cd laws/us-labor-benefits
 stone run usc/t29/tests.stone std.law.us.usc.t29.s207.wages_due --input usc/t29/s207.cfr-778-110b.json --trace   # the judge
-stone check ../../std/law/us/usc/t29/s2611.stone --root ../..
+stone check ../../std/law/us/usc/t29 --root ../..
 ```
 
 Title 29 and the Title 42 civil rights modules ship in [the standard library](../../std/README.md). Their tests and example facts live here with the Social Security pack.
@@ -95,7 +95,7 @@ Cases in `usc/t42/tests.stone`, named for the provision they show.
 
 ## Checking (the drafter)
 
-`stone check .` proves all 65 queries in this pack (the named tests of `usc/t42/tests.stone`). The six Title 29 modules listed above are checked separately from the repository root (139 queries proved).
+`stone check .` proves all 65 queries in this pack (the named tests of `usc/t42/tests.stone`). The Title 29 modules are checked separately from the repository root: their properties live in `std/law/us/usc/t29/tests.stone` and `std/law/us/cfr/t29/tests.stone`, and `stone check std/law/us/usc/t29 std/law/us/cfr/t29` answers 189 queries (183 proved, 6 expected reference defects).
 
 | File | Proved |
 | --- | --- |

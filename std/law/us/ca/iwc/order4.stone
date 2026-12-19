@@ -25,13 +25,6 @@ def definition(letter: Text) -> Definition:
         return Definition.EMERGENCY
 
 
-@expect("check-failed", "§3(L) points to Division in §2(D), not Emergency in §2(E).")
-test refusal_exception_resolves(requested_hours: Int):
-    assume 0 <= requested_hours <= 168
-    if requested_hours > 72:
-        assert definition("D") == Definition.EMERGENCY
-
-
 def refusal_protected(requested_hours: Int, unpredictable_or_unavoidable: Bool, unscheduled: Bool, immediate_action: Bool) -> Bool:
     """Read the named term in §2(E) instead of the printed letter."""
     assume 0 <= requested_hours <= 168
@@ -59,16 +52,3 @@ def room_cap_2022(employees: Int) -> Money:
     rule "MW-2022, room occupied alone, right" if employees <= 25:
         "25 or Fewer Employees"
         return $65.83
-
-
-test "hour 73: the named emergency requires immediate action, not just a surprise":
-    assert not refusal_protected(72, False, False, False)
-    assert refusal_protected(73, True, True, False)
-    assert not refusal_protected(73, True, True, True)
-
-
-test "the contemporaneous minimum wage order resolves the 26-worker overlap":
-    assert printed_room_cap_2022(25) == room_cap_2022(25)
-    assert fails(printed_room_cap_2022(26), "conflict")
-    assert room_cap_2022(26) == $70.53
-    assert printed_room_cap_2022(27) == room_cap_2022(27)

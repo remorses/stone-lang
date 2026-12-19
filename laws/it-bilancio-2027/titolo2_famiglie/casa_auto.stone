@@ -56,7 +56,7 @@ from std.law.it.dpr131_1986.registro_auto import (
 )
 from vigente.dpr131_1986_registro_auto import (
     dl162_2026_bollo_exempt,
-    prima_casa_credit_after_purchase_allowed,
+    prima_casa_credit_on_later_sale,
     prima_casa_credit_repurchase_months,
     prima_casa_repurchase_deadline_months,
     prima_casa_repurchase_tax_credit,
@@ -465,10 +465,10 @@ def art41_credit_repurchase_24m(d: Date) -> Int:
         return 24
 
 
-@amends(prima_casa_credit_after_purchase_allowed)
+@amends(prima_casa_credit_on_later_sale)
 def art41_credit_after_purchase(d: Date) -> Bool:
     """Art. 41 c. 1 lett. c) n. 2: codifies tax credit when prior home is sold after new purchase."""
-    rule "A.C. 3174-bis, art. 41 c. 1 lett. c) n. 2" if d >= ART41_EFFECTIVE_DATE, beats "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7 (alienazione successiva non codificata)":
+    rule "A.C. 3174-bis, art. 41 c. 1 lett. c) n. 2" if d >= ART41_EFFECTIVE_DATE, beats "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7":
         "Il credito d'imposta spetta anche quando l'alienazione dell'immobile precedentemente posseduto avviene dopo l'acquisto della nuova abitazione, entro il termine previsto dal comma 5."
         return True
 
@@ -617,7 +617,7 @@ test art41_all_prima_casa_deadlines_harmonized_to_24_months(
     assert prima_casa_repurchase_deadline_months(d) == 24
     assert prima_casa_prior_sale_deadline_months() == 24
     assert prima_casa_credit_repurchase_months(d) == 24
-    assert prima_casa_credit_after_purchase_allowed(d)
+    assert prima_casa_credit_on_later_sale(d)
     assert (
         prima_casa_repurchase_tax_credit(prior_paid, new_due, months, False, d)
         == prima_casa_repurchase_tax_credit(prior_paid, new_due, months, True, d)

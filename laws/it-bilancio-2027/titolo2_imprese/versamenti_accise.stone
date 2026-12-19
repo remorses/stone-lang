@@ -51,7 +51,7 @@ from vigente.dlgs33_2025_versamenti import (
     b2b_withholding_due,
     b2b_withholding_rate,
     commercial_diesel_credit_compensable,
-    f24_compensation_blocked_by_roles,
+    compensation_excluded_for_overdue_roles,
     overdue_tax_roles_ban_threshold,
     superbonus_2023_credit_installments,
 )
@@ -108,7 +108,7 @@ def art36_f24_usable_credit(
     assume year >= 2025
     assume available_credit >= €0
     assume overdue_roles >= €0
-    blocked = f24_compensation_blocked_by_roles(
+    blocked = compensation_excluded_for_overdue_roles(
         year,
         overdue_roles,
         suspended_or_active_installment,
@@ -287,11 +287,11 @@ test art36_overdue_roles_no_discontinuous_cliff(credit: Money, r1: Money, r2: Mo
 test art36_2026_vs_2027_newly_blocked_band(roles: Money):
     """Art. 36: overdue roles in (€30,000, €50,000] transition from allowed in 2026 to blocked in 2027."""
     assume €30_000 < roles <= €50_000
-    assert not f24_compensation_blocked_by_roles(2026, roles, False, False)
-    assert f24_compensation_blocked_by_roles(2027, roles, False, False)
+    assert not compensation_excluded_for_overdue_roles(2026, roles, False, False)
+    assert compensation_excluded_for_overdue_roles(2027, roles, False, False)
     # Active installment/suspension or INPS/INAIL credits remain unblocked
-    assert not f24_compensation_blocked_by_roles(2027, roles, True, False)
-    assert not f24_compensation_blocked_by_roles(2027, roles, False, True)
+    assert not compensation_excluded_for_overdue_roles(2027, roles, True, False)
+    assert not compensation_excluded_for_overdue_roles(2027, roles, False, True)
 
 
 @expect(

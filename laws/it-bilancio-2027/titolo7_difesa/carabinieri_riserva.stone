@@ -69,19 +69,19 @@ Legal & drafting anomalies surfaced by Z3 checks (annotated with `@expect`):
 
 from std.law.it.dlgs66_2010.ordinamento_militare import (
     CarabinieriApplicant,
-    ConvalescenceCase,
     EducationLevel,
     PoliceBody,
-    TemporaryServiceCategory,
     initial_career_vfp_reserve_share,
 )
 from vigente.dlgs66_2010_ordinamento_militare import (
+    ConvalescenceCase,
+    TemporaryServiceCategory,
     carabinieri_auxiliary_reserve_subquota,
     carabinieri_initial_ferma_years,
     convalescence_pay_ratio,
     max_convalescence_months,
     ordinary_leave_days,
-    temporary_service_category_recognized,
+    temporary_service_category_listed,
     temporary_service_pay_ratio,
 )
 
@@ -90,7 +90,7 @@ from vigente.dlgs66_2010_ordinamento_militare import (
 # 1. @amends of enacted COM (std.law.it.dlgs66_2010.ordinamento_militare)
 # ---------------------------------------------------------------------------
 
-@amends(temporary_service_category_recognized)
+@amends(temporary_service_category_listed)
 def art93_c1_lett_i_categories(year: Int, cat: TemporaryServiceCategory) -> Bool:
     rule "A.C. 3174-bis, art. 93, c. 1, lett. i (COM 878 b-bis, l-bis)" if year >= 2027 and cat in [
         TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
@@ -103,7 +103,7 @@ def art93_c1_lett_i_categories(year: Int, cat: TemporaryServiceCategory) -> Bool
 
 @amends(carabinieri_auxiliary_reserve_subquota)
 def art93_c1_lett_ce_subquota(year: Int) -> Percent:
-    rule "A.C. 3174-bis, art. 93, c. 1, lett. c, e (COM 709-sexies c. 1)" if year >= 2027, beats "COM, art. 703, c. 1 (vigente senza 709-sexies)":
+    rule "A.C. 3174-bis, art. 93, c. 1, lett. c, e (COM 709-sexies c. 1)" if year >= 2027, beats "COM, art. 703, c. 1":
         "le riserve di posti per i carabinieri ausiliari della riserva volontaria [...] sono determinate nel limite massimo del 30 per cento dei posti disponibili, da computare nel limite del 70 per cento dei posti di cui all'articolo 703, comma 1, lettera a)"
         return 30%
 

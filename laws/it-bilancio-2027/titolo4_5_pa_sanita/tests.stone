@@ -8,9 +8,9 @@ from vigente.dlgs165_2001_pubblico_impiego import (
     turnover_rate,
     school_docenti_reduction,
     school_ata_reduction,
-    pending_dpcm_age_retirement_replacement_allowed,
-    art24_c1_annual_adjustment_covered,
-    art24_excludes_arrears_and_weights_by_headcount,
+    replacement_pending_dpcm_permitted,
+    annual_pay_adjustment_due,
+    pay_adjustment_weighted_net_of_arrears,
     technical_incentives_irap_included_in_fund,
     public_lawyer_distributable_fees,
 )
@@ -218,8 +218,8 @@ test "Art. 66 cc. 6-13: c. 6 entities, compensation, D.Lgs. 165 art. 35 c. 4 and
     assert art66_c9_treasury_remittance_deadline(2027) == date(2027, 4, 30)
 
     # c. 10 pending-DPCM age-retirement replacement
-    assert not pending_dpcm_age_retirement_replacement_allowed(2026)
-    assert pending_dpcm_age_retirement_replacement_allowed(2027)
+    assert not replacement_pending_dpcm_permitted(2026)
+    assert replacement_pending_dpcm_permitted(2027)
     ministry_rep = AgeRetirementReplacementCase(
         year=2027,
         is_police_or_fire_brigade=False,
@@ -245,12 +245,12 @@ test "Art. 66 cc. 6-13: c. 6 entities, compensation, D.Lgs. 165 art. 35 c. 4 and
 
 
 test "Art. 67: L. 448/1998 art. 24 scope removal, headcount weighting and net of arrears":
-    assert art24_c1_annual_adjustment_covered(NonContractualCategory.DOCENTI_RICERCATORI)
-    assert art24_c1_annual_adjustment_covered(NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI)
-    assert not art24_c1_annual_adjustment_covered(NonContractualCategory.PREFETTIZIA)
-    assert not art24_c1_annual_adjustment_covered(NonContractualCategory.DIPLOMATICA)
-    assert not art24_c1_annual_adjustment_covered(NonContractualCategory.MAGISTRATI_AVVOCATURA)
-    assert art24_excludes_arrears_and_weights_by_headcount()
+    assert annual_pay_adjustment_due(NonContractualCategory.DOCENTI_RICERCATORI)
+    assert annual_pay_adjustment_due(NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI)
+    assert not annual_pay_adjustment_due(NonContractualCategory.PREFETTIZIA)
+    assert not annual_pay_adjustment_due(NonContractualCategory.DIPLOMATICA)
+    assert not annual_pay_adjustment_due(NonContractualCategory.MAGISTRATI_AVVOCATURA)
+    assert pay_adjustment_weighted_net_of_arrears()
     assert art67_effective_on_publication_day()
 
     # Triennial judicial adjustment pool excludes c. 1 recipients (docenti, police/military managers)

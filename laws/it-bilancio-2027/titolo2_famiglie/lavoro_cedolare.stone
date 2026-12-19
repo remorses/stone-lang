@@ -49,7 +49,7 @@ from vigente.dlgs117_2026_cedolare_sostitutive import (
     worker_bonus_dividend_exempt_amount,
     worker_bonus_dividend_exempt_share,
 )
-from std.law.it.dlgs117_2026.irpef import is_separate_taxation_arrears
+from std.law.it.dlgs117_2026.irpef import arrears_taxed_separately
 
 
 # =============================================================================
@@ -173,7 +173,7 @@ def art6_ccnl_renewal_substitute_tax(f: CcnlRenewalIncrementFacts) -> Optional[M
     (decorrenza 2025–2027, signed 2024–2027, private sector, 2026 income <= €33,000).
     Returns None when ordinary IRPEF or art. 19 c. 1 lett. b) separate taxation applies.
     """
-    arrear_excluded = is_separate_taxation_arrears(
+    arrear_excluded = arrears_taxed_separately(
         f.payment_year, f.is_prior_year_ccnl_arrear, True
     )
     eligible = (
@@ -328,7 +328,7 @@ DIVIDEND_ORDINARY_WITHHOLDING_RATE = 26%
 @amends(worker_bonus_dividend_exempt_share)
 def art10_worker_dividend_exempt_share_2027(year: Int) -> Percent:
     """Art. 10 c. 1 lett. a) n. 2 (art. 228 c. 10-bis): 50% exemption in 2027."""
-    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis, quota esente 50%)" if year == 2027, beats "117/2026, 228_dividends_ordinary":
+    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis, quota esente 50%)" if year == 2027, beats "117/2026, 228":
         "per gli anni 2025, 2026 e 2027 i dividendi corrisposti ai lavoratori e derivanti dalle azioni attribuite in sostituzione di premi di risultato [...] per un importo non superiore a euro 1.500 annui, sono esenti dalle imposte sui redditi per il 50 per cento del loro ammontare"
         return ART10_EXEMPT_SHARE
 
@@ -336,7 +336,7 @@ def art10_worker_dividend_exempt_share_2027(year: Int) -> Percent:
 @amends(worker_bonus_dividend_cap)
 def art10_worker_dividend_cap_2027(year: Int) -> Money:
     """Art. 10 c. 1 lett. a) n. 2 (art. 228 c. 10-bis): €1,500 annual dividend cap in 2027."""
-    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis, limite 1.500 euro)" if year == 2027, beats "117/2026, 228_dividends_cap":
+    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis, limite 1.500 euro)" if year == 2027, beats "117/2026, 228":
         "per un importo non superiore a euro 1.500 annui, sono esenti dalle imposte sui redditi per il 50 per cento del loro ammontare"
         return ART10_ANNUAL_DIVIDEND_CAP
 

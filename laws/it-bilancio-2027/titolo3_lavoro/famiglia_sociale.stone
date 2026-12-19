@@ -50,18 +50,15 @@ Legal reading and drafting findings:
 
 from std.law.it.l207_2024.lavoro_famiglia import MotherWorker
 from vigente.l207_2024_lavoro_famiglia import (
-    art76_vehicle_grant_eligible,
+    art76_vehicle_purchase_contribution,
     bonus_madri_monthly_amount,
-    l207_2024_c219_exemption_eligible,
+    l207_2024_c219_partial_exemption,
     third_sector_fund_sec2_increment,
     violence_survivor_hiring_exemption_cap,
 )
-from std.law.it.dlgs151_2001.congedo_parentale import ParentalLeaveClaim
 from vigente.dlgs151_2001_congedo_parentale import (
     extra_months_at_80pct,
     max_months_at_80pct,
-    paid_months_at_80pct,
-    total_indemnity_months_equivalent,
 )
 
 
@@ -89,10 +86,10 @@ def art57_c1_bonus_madri_2027(m: MotherWorker) -> Money:
         return ART57_BONUS_MADRI_MONTHLY
 
 
-@amends(l207_2024_c219_exemption_eligible)
+@amends(l207_2024_c219_partial_exemption)
 def art57_c3_repeal_l207_c219(m: MotherWorker) -> Bool:
     """Art. 57 c. 3: repeals L. 207/2024 art. 1 cc. 219–220 partial IVS exemption."""
-    rule "ac3174bis.57.3.repealed" if m.year >= 2027, beats "l207_2024.1.219.eligible":
+    rule "ac3174bis.57.3.repealed" if m.year >= 2027, beats "l207_2024.1.219.two_children", "l207_2024.1.219.three_children":
         "I commi 219 e 220 dell'articolo 1 della legge 30 dicembre 2024, n. 207, sono abrogati"
         return False
 
@@ -344,7 +341,7 @@ assert ART63_NET_GRANTS_2027 == €4_500_000
 assert ART63_NET_GRANTS_2028_PLUS == €8_820_000
 
 
-@amends(art76_vehicle_grant_eligible)
+@amends(art76_vehicle_purchase_contribution)
 def art63_c1a_ets_disability_vehicle_eligible(
     is_odv: Bool,
     is_ets_runts: Bool,
@@ -463,7 +460,7 @@ test art57_bonus_madri_2027_no_40k_cliff(m1: MotherWorker, m2: MotherWorker):
 
 test art57_repeals_l207_c219_for_all_2027_plus(m: MotherWorker):
     assume m.year >= 2027
-    assert not l207_2024_c219_exemption_eligible(m)
+    assert not l207_2024_c219_partial_exemption(m)
 
 
 test art58_voluntary_detraction_bounded_at_190(

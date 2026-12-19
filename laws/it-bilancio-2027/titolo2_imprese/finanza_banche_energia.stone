@@ -49,12 +49,11 @@ Key statutory findings, cliffs, and drafting anomalies (verified with Z3):
    (c) Asymmetric "somma delle differenze positive" (c. 3): unrealized losses on
        losing assets cannot offset unrealized gains on winning assets — even a
        net-zero-gain portfolio pays positive exit tax!
-3. Art. 18 c. 1 vs stdlib `ires_tax` note & kink: the €200,000 detraction is
-   capped "fino a concorrenza" of the +3 pp increment (`art18_ires_tax_exact`),
-   shielding the first €6,666,666.67 of taxable income. (Note: `std`'s helper
-   `ires_surcharge_detraction` has no `taxable_income` parameter, so `std.ires_tax`
-   subtracts the nominal €200,000 uncapped; always use `art18_ires_tax_exact`
-   for exact capped IRES!) IMELs are excluded from the +3 pp hike (stay 27.5%).
+3. Art. 18 c. 1 kink: the €200,000 detraction is capped "fino a concorrenza" of
+   the +3 pp increment (`art18_ires_tax_exact`), shielding the first
+   €6,666,666.67 of taxable income. `ires_surcharge_detraction` has no
+   `taxable_income` parameter, so the cap is applied in `art18_ires_tax_exact`.
+   IMELs are excluded from the +3 pp hike (stay 27.5%).
 4. Art. 18 c. 2 retroactive 2026 hike: raises life-reserve credit ceiling from
    1.25% to 1.285% starting from FY 2026 even though the law enters into force
    on 1 Jan 2027.
@@ -183,7 +182,7 @@ def art17_non_business_exit_tax_2027(
     resident_years_in_last_10: Int,
     loses_italian_taxing_right: Bool,
 ) -> Money:
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis cc. 1-3)" if loses_italian_taxing_right and resident_years_in_last_10 >= EXIT_TAX_MIN_RESIDENT_YEARS and fair_value >= EXIT_TAX_FAIR_VALUE_THRESHOLD, beats "117/2026, 307_no_non_business_exit_tax":
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis cc. 1-3)" if loses_italian_taxing_right and resident_years_in_last_10 >= EXIT_TAX_MIN_RESIDENT_YEARS and fair_value >= EXIT_TAX_FAIR_VALUE_THRESHOLD, beats "117/2026":
         "I redditi di cui all'articolo 76, comma 1, lettere da d) a i), posseduti dalle persone fisiche che trasferiscono la residenza fiscale fuori dal territorio dello Stato e che sono state ivi residenti per almeno sei degli ultimi dieci periodi d'imposta antecedenti il trasferimento, sono assoggettati a imposizione [...] solo se il trasferimento comporta la perdita della potesta' impositiva dello Stato e a condizione che il valore normale complessivo dei relativi beni e diritti sia almeno pari a 800.000 euro"
         return EXIT_TAX_STANDARD_RATE * latent_gain
 
@@ -349,7 +348,7 @@ def art18_ires_surcharge_2027_2028(year: Int, entity: EntityKind) -> Percent:
 
 @amends(ires_surcharge_detraction)
 def art18_ires_surcharge_detraction_cap_2027_2028(year: Int, entity: EntityKind) -> Money:
-    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 5)" if 2027 <= year <= 2028 and entity in [EntityKind.FinancialIntermediary, EntityKind.InsuranceCompany], beats "117/2026, 86_no_detraction":
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 5)" if 2027 <= year <= 2028 and entity in [EntityKind.FinancialIntermediary, EntityKind.InsuranceCompany], beats "117/2026, 86":
         "Fino a concorrenza della differenza tra l'imposta derivante dall'applicazione delle disposizioni di cui al comma 1 e quella che si sarebbe determinata non applicando le disposizioni di cui al medesimo comma 1, per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026 e per quello successivo spetta una detrazione pari a 200.000 euro. Fino a concorrenza dell'addizionale di cui al comma 2 spetta una detrazione pari a 200.000 euro"
         return ART18_DETRACTION_CAP
 

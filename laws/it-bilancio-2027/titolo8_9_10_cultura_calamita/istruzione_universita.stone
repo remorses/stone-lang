@@ -13,7 +13,7 @@ Enacted prior statutes verified on Normattiva (vigente al 2026-12-16):
 - L. 29 ottobre 1984, n. 720, Tabella A (Tesoreria unica AFAM)
 
 Coverage & legal notes:
-- Art. 104: `@amends` enacted `buono_scuola_authorized_fund` and `buono_scuola_eligible` to
+- Art. 104: `@amends` enacted `buono_scuola_authorized_fund` and `buono_scuola_max_contribution` to
   extend the €20M/year Buono scuola (ISEE <= €30,000, max €1,500/student) from 2026 to 2027.
 - Art. 105: Explicitly modeled as STRALCIATO on 4 November 2026 into separate bill A.C.
   3174-quater ("Versione digitale stampabile dei libri di testo scolastici e universitari");
@@ -57,7 +57,6 @@ from std.law.it.energia_impresa.fondi import (
 )
 from vigente.energia_impresa_fondi import (
     buono_scuola_authorized_fund,
-    buono_scuola_eligible,
     buono_scuola_max_contribution,
 )
 
@@ -74,10 +73,10 @@ def art104_c1_b_buono_scuola_fund(year: Int) -> Money:
         return €20_000_000
 
 
-@amends(buono_scuola_eligible)
-def art104_c1_a_buono_scuola_eligible(a: BuonoScuolaApplicant) -> Bool:
-    """Art. 104, c. 1, lett. a): extends Buono scuola eligibility (ISEE <= €30,000, paritaria
-    middle school or first biennium of paritaria high school) to FY 2027.
+@amends(buono_scuola_max_contribution)
+def art104_c1_a_buono_scuola_contribution(a: BuonoScuolaApplicant) -> Money:
+    """Art. 104, c. 1, lett. a): extends the Buono scuola contribution (ISEE <= €30,000,
+    paritaria middle school or first biennium of paritaria high school) to FY 2027.
     """
     rule "A.C. 3174-bis, art. 104, c. 1, lett. a) (ammissibile 2027)" if (
         a.year == 2027
@@ -88,7 +87,7 @@ def art104_c1_a_buono_scuola_eligible(a: BuonoScuolaApplicant) -> Bool:
         ]
     ):
         "al primo periodo, le parole: «Per l'anno 2026» sono sostituite dalle seguenti: «Per gli anni 2026 e 2027»"
-        return True
+        return BUONO_SCUOLA_MAX_VOUCHER
 
 
 def buono_scuola_total_2026_2027_fund() -> Money:
@@ -544,9 +543,8 @@ test art104_buono_scuola_2026_2027_parity_and_2028_expiry(
     a26 = BuonoScuolaApplicant(year=2026, isee=isee, school_level=lvl)
     a27 = BuonoScuolaApplicant(year=2027, isee=isee, school_level=lvl)
     a28 = BuonoScuolaApplicant(year=2028, isee=isee, school_level=lvl)
-    assert buono_scuola_eligible(a26) == buono_scuola_eligible(a27)
     assert buono_scuola_max_contribution(a26) == buono_scuola_max_contribution(a27)
-    assert not buono_scuola_eligible(a28)
+    assert buono_scuola_max_contribution(a28) == €0
     assert buono_scuola_authorized_fund(2028) == €0
 
 

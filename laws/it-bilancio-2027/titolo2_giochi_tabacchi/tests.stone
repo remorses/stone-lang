@@ -15,11 +15,9 @@ from vigente.tulps_giochi import (
     bingo_relocation_min_distance_m,
     small_parcel_customs_contribution,
 )
-from std.law.it.dlgs174_2024.tributi_minori import (
+from vigente.dlgs174_2024_tributi_minori import (
     AmusementDeviceKind,
     amusement_isi_rate,
-)
-from vigente.dlgs174_2024_tributi_minori import (
     amusement_flat_taxable_base,
     amusement_annual_isi_due,
 )
@@ -33,8 +31,8 @@ from vigente.dlgs504_1995_tabacchi import (
     cigarette_excise_per_1000,
     heated_tobacco_equivalence_rate,
     eliquid_equivalence_rate,
-    eliquid_deposit_and_retail_cumulative_allowed,
-    eu_fiscal_rep_allowed_for_nicotine_and_solid_heated,
+    eliquid_deposit_cumulable_with_retail,
+    eu_fiscal_representative_permitted,
 )
 from vigente.dpr131_1986_registro_auto import personalized_plate_statutory_fee
 from titolo2_giochi_tabacchi.giochi import (
@@ -190,7 +188,7 @@ test "Art. 25: LAN halls (c-quater), biennial fees, ISI €15k/€25k @ 8% and t
     assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7CQuaterStandard, 2026) == None
     assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7CQuaterStandard, 2027) == €15_000
     assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7CQuaterLargeSimulator, 2027) == €25_000
-    assert amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard, 2027) == 8%
+    assert amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard) == 8%
     assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterStandard, 2027) == €1_200
     assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterLargeSimulator, 2027) == €2_000
     # 20 standard stations + 2 large simulators: 20*1200 + 2*2000 = €28,000
@@ -378,10 +376,10 @@ test "Art. 33: 1 July 2027 tobacco step-up, premium-pack crossover, distance fin
 
 test "Art. 34: non-cumulation, EU fiscal rep repeal, volume expanders & disciplinary sanctions":
     # Amended stdlib functions: 2026 allowed, 2027 prohibited
-    assert eliquid_deposit_and_retail_cumulative_allowed(date(2026, 12, 31))
-    assert not eliquid_deposit_and_retail_cumulative_allowed(date(2027, 1, 1))
-    assert eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(date(2026, 12, 31))
-    assert not eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(date(2027, 1, 1))
+    assert eliquid_deposit_cumulable_with_retail(date(2026, 12, 31))
+    assert not eliquid_deposit_cumulable_with_retail(date(2027, 1, 1))
+    assert eu_fiscal_representative_permitted(date(2026, 12, 31))
+    assert not eu_fiscal_representative_permitted(date(2027, 1, 1))
 
     # Same authorized Italian depot, direct dispatch from Sweden vs Switzerland.
     assert art34_pouch_direct_receipt(PouchDispatch.OtherEU, True)

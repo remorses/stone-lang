@@ -8,20 +8,20 @@
 """
 
 from std.law.it.dlgs66_2010.ordinamento_militare import (
-    ConvalescenceCase,
     EducationLevel,
     PoliceBody,
     StradeSicureDeployment,
-    TemporaryServiceCategory,
     initial_career_vfp_reserve_share,
 )
 from vigente.dlgs66_2010_ordinamento_militare import (
+    ConvalescenceCase,
+    TemporaryServiceCategory,
     carabinieri_auxiliary_reserve_subquota,
     carabinieri_initial_ferma_years,
     convalescence_pay_ratio,
     max_convalescence_months,
     ordinary_leave_days,
-    temporary_service_category_recognized,
+    temporary_service_category_listed,
     temporary_service_pay_ratio,
 )
 from titolo7_difesa.carabinieri_riserva import (
@@ -210,10 +210,10 @@ test "art100 Strade Sicure Milan Q1 2027 extension":
 
 test "art93 @amends to std COM categories, ferma, subquota, leave, convalescence, and pay":
     # COM art. 878 c. 1 (before vs from 2027)
-    assert not temporary_service_category_recognized(2026, TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
-    assert temporary_service_category_recognized(2027, TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
-    assert temporary_service_category_recognized(2027, TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA)
-    assert temporary_service_category_recognized(2027, TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA)
+    assert not temporary_service_category_listed(2026, TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
+    assert temporary_service_category_listed(2027, TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
+    assert temporary_service_category_listed(2027, TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA)
+    assert temporary_service_category_listed(2027, TemporaryServiceCategory.ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA)
 
     # COM art. 703 / 709-sexies sub-quota (0% in 2026 -> 30% from 2027 inside 70% VFP pool)
     assert carabinieri_auxiliary_reserve_subquota(2026) == 0%

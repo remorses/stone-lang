@@ -3,7 +3,7 @@ Titolo IX (Arts. 109-112), and Titolo X (Arts. 113-118).
 """
 
 from std.law.it.dpr131_1986.registro_auto import EntityReorgKind
-from vigente.dpr131_1986_registro_auto import reorg_fixed_taxes_applicable
+from vigente.dpr131_1986_registro_auto import reorg_taxed_at_fixed_measure
 from std.law.it.energia_impresa.fondi import (
     ArtBonusBeneficiary,
     ArtBonusDonation,
@@ -13,13 +13,12 @@ from std.law.it.energia_impresa.fondi import (
 )
 from vigente.energia_impresa_fondi import (
     art_bonus_annual_quota,
-    art_bonus_beneficiary_eligible,
+    art_bonus_credit_rate,
     art_bonus_total_credit,
     buono_scuola_authorized_fund,
-    buono_scuola_eligible,
     buono_scuola_max_contribution,
 )
-from std.law.it.enti_finanza.finanza_pubblica import seismic_antimafia_registry_required
+from std.law.it.enti_finanza.finanza_pubblica import anagrafe_antimafia_duty
 from vigente.enti_finanza_finanza_pubblica import seismic_cdp_loan_deferral_offset_years
 from titolo8_9_10_cultura_calamita.calamita_emergenze import (
     ANCONA_UMBERTIDE_IMU_DECREE_DEADLINE,
@@ -145,15 +144,13 @@ test "Art. 104 Buono scuola extended to 2027 (€20M/yr, ISEE <= €30,000)":
         isee=€30_000,
         school_level=ParitariaSchoolLevel.SECONDARY_SECOND_GRADE_FIRST_BIENNIUM,
     )
-    assert buono_scuola_eligible(ok_2027)
     assert buono_scuola_max_contribution(ok_2027) == €1_500
     # ISEE cliff at €30,001
     over_isee = replace(ok_2027, isee=€30_001)
-    assert not buono_scuola_eligible(over_isee)
     assert buono_scuola_max_contribution(over_isee) == €0
     # 2028 not yet funded
     yr2028 = replace(ok_2027, year=2028)
-    assert not buono_scuola_eligible(yr2028)
+    assert buono_scuola_max_contribution(yr2028) == €0
 
 
 test "Art. 105 stralcio into A.C. 3174-quater":
@@ -277,13 +274,13 @@ test "Art. 108 FFO consolidation, D.Lgs. 49/2012 80% indicator, & AFAM tesoreria
 
 test "Art. 109 Art Bonus expansion (6 new categories from 2027, 125% misuse recovery)":
     # Pre-2027 ineligible, 2027+ eligible via @amends
-    assert not art_bonus_beneficiary_eligible(2026, ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION)
-    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION)
-    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA)
-    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL)
-    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534)
-    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420)
-    assert art_bonus_beneficiary_eligible(2027, ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE)
+    assert art_bonus_credit_rate(2026, ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION) == 0%
+    assert art_bonus_credit_rate(2027, ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION) == 65%
+    assert art_bonus_credit_rate(2027, ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA) == 65%
+    assert art_bonus_credit_rate(2027, ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL) == 65%
+    assert art_bonus_credit_rate(2027, ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534) == 65%
+    assert art_bonus_credit_rate(2027, ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420) == 65%
+    assert art_bonus_credit_rate(2027, ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE) == 65%
     # Business with €6M revenue donates €30,000 to private SMN museum in 2027:
     # 65% * €30,000 = €19,500; cap = 0.5% * €6,000,000 = €30,000 -> €19,500 total, €6,500/yr
     don = ArtBonusDonation(
@@ -350,9 +347,9 @@ test "Art. 111 voluntary conservation grants & Art. 112 CONI/CIP sports reorg fi
     assert voluntary_conservation_contribution_awarded(c_post)
     assert not voluntary_conservation_contribution_awarded(replace(c_post, within_annual_budget_resources=False))
     assert not voluntary_conservation_contribution_awarded(replace(c_post, year=2026))
-    # Art. 112 (@amends reorg_fixed_taxes_applicable)
-    assert not reorg_fixed_taxes_applicable(EntityReorgKind.SportsEntityConiCip, 2026)
-    assert reorg_fixed_taxes_applicable(EntityReorgKind.SportsEntityConiCip, 2027)
+    # Art. 112 (@amends reorg_taxed_at_fixed_measure)
+    assert not reorg_taxed_at_fixed_measure(EntityReorgKind.SportsEntityConiCip, 2026)
+    assert reorg_taxed_at_fixed_measure(EntityReorgKind.SportsEntityConiCip, 2027)
     assert sports_reorg_fixed_tax_total(2026, SportsReorgEntityCategory.CONI_FEDERATION_DLGS242_ART15_C2, True) is None
     assert sports_reorg_fixed_tax_total(2027, SportsReorgEntityCategory.CONI_FEDERATION_DLGS242_ART15_C2, True) == €600
     assert sports_reorg_fixed_tax_total(2027, SportsReorgEntityCategory.CIP_PARALYMPIC_PROMOTION_BODY, True) == €600
@@ -495,7 +492,7 @@ test "Arts. 114-118: GEDISI, Art. 115 stralcio, seismic mitigation reprofiling, 
     # Art. 117 Struttura antimafia (€572,212) + enacted zero-threshold registry check
     assert antimafia_structure_operating_fund(2027) == €572_212
     assert antimafia_structure_operating_fund(2028) == €0
-    assert seismic_antimafia_registry_required(True, €1)
+    assert anagrafe_antimafia_duty(True, €1) is not None
     assert antimafia_crater_screening_operational(2027, True, €1)
     assert not antimafia_crater_screening_operational(2028, True, €1)
     # Art. 118 FEN residuals cap

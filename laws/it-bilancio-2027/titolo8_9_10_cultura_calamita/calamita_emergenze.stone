@@ -57,12 +57,12 @@ Coverage & legal findings:
   €60M/yr (2027-2028) to €30M/yr (2027-2030) — exact €285M budget-neutral multi-year shift;
   decree update deadline 31 March 2027.
 - Art. 117: Authorizes €572,212 in 2027 for Struttura prevenzione antimafia (D.L. 189/2016 art. 30 /
-  D.L. 144/2026 art. 18 c. 9-bis), reusing enacted `seismic_antimafia_registry_required`.
+  D.L. 144/2026 art. 18 c. 9-bis), reusing enacted `anagrafe_antimafia_duty`.
 - Art. 118: Caps use of prior-year residuals in Fondo per le emergenze nazionali (D.Lgs. 1/2018
   art. 44) at €50M (2027), €100M (2028), €150M (2029) in addition to competence appropriations.
 """
 
-from std.law.it.enti_finanza.finanza_pubblica import seismic_antimafia_registry_required
+from std.law.it.enti_finanza.finanza_pubblica import anagrafe_antimafia_duty
 from vigente.enti_finanza_finanza_pubblica import seismic_cdp_loan_deferral_offset_years
 
 
@@ -844,7 +844,7 @@ def antimafia_crater_screening_operational(
     """
     assume year >= 2027
     assume contract_value >= €0
-    rule "A.C. 3174-bis, art. 117 / D.L. 189/2016 art. 30 (vigente e finanziata 2027)" if antimafia_structure_operating_fund(year) > €0 and seismic_antimafia_registry_required(in_crater_municipality, contract_value):
+    rule "A.C. 3174-bis, art. 117 / D.L. 189/2016 art. 30 (vigente e finanziata 2027)" if antimafia_structure_operating_fund(year) > €0 and anagrafe_antimafia_duty(in_crater_municipality, contract_value) is not None:
         "funzionamento della Struttura di missione per la prevenzione antimafia di cui all'articolo 30 del decreto-legge 17 ottobre 2016, n. 189"
         return True
     rule "A.C. 3174-bis, art. 117 (fuori ambito o non finanziata)" else:

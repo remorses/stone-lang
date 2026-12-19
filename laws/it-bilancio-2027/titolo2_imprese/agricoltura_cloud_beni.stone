@@ -126,7 +126,7 @@ def art11_farmer_land_income_2027_amendment(
     is_cd_or_iap_enrolled: Bool,
     opted_art287_company: Bool,
 ) -> Money:
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (TUIR art. 363-bis c. 1)" if year == 2027 and is_cd_or_iap_enrolled and not opted_art287_company, beats "117/2026, 34_ordinary":
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (TUIR art. 363-bis c. 1)" if year == 2027 and is_cd_or_iap_enrolled and not opted_art287_company, beats "117/2026, 34":
         "Per gli anni 2024, 2025, 2026 e 2027, i redditi dominicali e agrari dei coltivatori diretti e degli imprenditori agricoli professionali [...] diversi dalle societa' che hanno esercitato l'opzione di cui all'articolo 287, concorrono, considerati congiuntamente, alla formazione del reddito complessivo nelle seguenti percentuali: a) fino a 10.000 euro, 0 per cento; b) oltre 10.000 euro e fino a 15.000 euro, 50 per cento; c) oltre 15.000 euro, 100 per cento"
         return (
             50% * max(min(combined_land_income, FARMER_HALF_BRACKET_TOP) - FARMER_ZERO_BRACKET_TOP, €0)
@@ -309,7 +309,7 @@ class FacilitatedAssignmentCase:
 
 @amends(facilitated_assignment_open)
 def art13_facilitated_assignment_open_2027(year: Int) -> Bool:
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if year == 2027, beats "117/2026, 364_no_facilitated_assignment":
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if year == 2027, beats "117/2026":
         "Le societa' in nome collettivo, in accomandita semplice, a responsabilita' limitata, per azioni e in accomandita per azioni che, entro il 30 settembre 2027, assegnano o cedono ai soci beni immobili [...] possono applicare le disposizioni del presente articolo"
         return True
 

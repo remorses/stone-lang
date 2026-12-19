@@ -38,18 +38,18 @@ Notable statutory findings, cliffs, and structural asymmetries:
 
 from std.law.it.dlgs117_2026.forfetario import (
     ForfetarioAccessFacts,
-    exits_vat_same_year,
+    forfetario_ceases_same_year,
     forfetario_taxable_income,
-    immediate_exit_cap_vat,
-    revenue_cap_vat,
+    immediate_exit_cap,
+    revenue_cap,
 )
 from vigente.dlgs117_2026_forfetario import (
-    eligible_income_tax,
-    eligible_vat_exemption,
     employment_income_exclusion_cap,
-    exits_income_tax_same_year,
+    forfetario_ceases_same_year_income_tax,
     forfetario_substitute_tax,
     immediate_exit_cap_income_tax,
+    regime_forfetario_applies,
+    regime_forfetario_applies_income_tax,
     revenue_cap_income_tax,
     startup_predecessor_cap,
     substitute_tax_rate,
@@ -121,7 +121,7 @@ def art9_forfetario_exit_cap_115k(year: Int) -> Money:
     """Art. 9 c. 2 lett. c) (art. 238 c. 1): raises immediate same-year exit threshold
     for income tax & surtaxes to €115,000 (while VAT immediate exit stays €100,000).
     """
-    rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (238 c. 1, uscita 115k)" if year >= 2027, beats "117/2026, 238.1_second_income_tax":
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (238 c. 1, uscita 115k)" if year >= 2027, beats "117/2026, 238.1":
         "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 115.000, ai fini delle imposte sui redditi e delle relative addizionali, e a euro 100.000, ai fini dell'imposta sul valore aggiunto."
         return €115_000
 
@@ -146,8 +146,8 @@ def art9_forfetario_access_status(f: ForfetarioAccessFacts) -> ForfetarioRegimeS
     """Art. 9 cc. 2–3: classifies taxpayer into full forfetario, hybrid split
     (forfetario income tax + ordinary VAT), or excluded.
     """
-    inc_ok = eligible_income_tax(f)
-    vat_ok = eligible_vat_exemption(f)
+    inc_ok = regime_forfetario_applies_income_tax(f)
+    vat_ok = regime_forfetario_applies(f)
     rule "A.C. 3174-bis, art. 9 c. 2 (forfetario pieno imposte e IVA)" if inc_ok and vat_ok:
         "non superiori a euro 85.000"
         return ForfetarioRegimeStatus.FullForfetario
@@ -172,7 +172,7 @@ def art9_income_tax_at_115k_boundary(
     assume year >= 2027 and revenue >= €0 and social_contributions >= €0
     assume 0% <= profitability_coeff <= 100%
     taxable = forfetario_taxable_income(revenue, profitability_coeff, social_contributions, €0)
-    rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (uscita immediata IRPEF ordinaria)" if exits_income_tax_same_year(year, revenue):
+    rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (uscita immediata IRPEF ordinaria)" if forfetario_ceases_same_year_income_tax(year, revenue):
         "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a euro 115.000, ai fini delle imposte sui redditi e delle relative addizionali"
         return gross_tax(year, taxable)
     rule "A.C. 3174-bis, art. 9 c. 2 lett. c) (permanenza sostitutiva 15%)" else:
@@ -234,10 +234,10 @@ test art9_forfetario_permanent_split_and_2027_emp_cap(year: Int):
     """
     assume year >= 2027
     assert revenue_cap_income_tax(year) == €100_000
-    assert revenue_cap_vat(year) == €85_000
+    assert revenue_cap(year) == €85_000
     assert startup_predecessor_cap(year) == €100_000
     assert immediate_exit_cap_income_tax(year) == €115_000
-    assert immediate_exit_cap_vat(year) == €100_000
+    assert immediate_exit_cap(year) == €100_000
     if year == 2027:
         assert employment_income_exclusion_cap(year) == €35_000
     if year >= 2028:
@@ -246,13 +246,13 @@ test art9_forfetario_permanent_split_and_2027_emp_cap(year: Int):
 
 @expect("check-failed", "Art. 9 c. 2 lett. a) breaks alignment between income-tax (€100,000) and VAT (€85,000) caps: taxpayers with prior-year revenue in (€85,000, €100,000] enter a hybrid regime (forfetario income tax + ordinary VAT).")
 test art9_forfetario_income_and_vat_eligibility_still_coincide(f: ForfetarioAccessFacts):
-    assert eligible_income_tax(f) == eligible_vat_exemption(f)
+    assert regime_forfetario_applies_income_tax(f) == regime_forfetario_applies(f)
 
 
 @expect("check-failed", "Art. 9 c. 2 lett. c) decouples same-year exit thresholds: between €100,000.01 and €115,000, the taxpayer exits VAT exemption immediately while remaining in the income-tax substitute regime.")
 test art9_forfetario_same_year_exits_coincide(year: Int, rev: Money):
     assume year >= 2027 and rev >= €0
-    assert exits_income_tax_same_year(year, rev) == exits_vat_same_year(year, rev)
+    assert forfetario_ceases_same_year_income_tax(year, rev) == forfetario_ceases_same_year(year, rev)
 
 
 @expect("check-failed", "Art. 9 c. 2 lett. c) creates a massive retroactive income-tax cliff at €115,000: earning €115,001 instead of €115,000 switches the entire year's taxable income from 15% substitute tax to ordinary IRPEF (up to 43%), adding > €15,000 of tax for €1 of revenue.")
@@ -267,7 +267,7 @@ test art9_no_115k_retroactive_exit_cliff(rev_a: Money, rev_b: Money):
 test art9_employment_cap_stable_from_2027_to_2028(f: ForfetarioAccessFacts):
     assume f.year == 2027
     f_2028 = replace(f, year=2028)
-    assert eligible_income_tax(f) == eligible_income_tax(f_2028)
+    assert regime_forfetario_applies_income_tax(f) == regime_forfetario_applies_income_tax(f_2028)
 
 
 test art39_political_donations_cut_to_19_percent_irpef_and_ires(

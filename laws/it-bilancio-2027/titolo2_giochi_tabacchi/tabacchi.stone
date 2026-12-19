@@ -82,8 +82,8 @@ from vigente.dlgs504_1995_tabacchi import (
     cigarette_excise_per_1000,
     heated_tobacco_equivalence_rate,
     eliquid_equivalence_rate,
-    eliquid_deposit_and_retail_cumulative_allowed,
-    eu_fiscal_rep_allowed_for_nicotine_and_solid_heated,
+    eliquid_deposit_cumulable_with_retail,
+    eu_fiscal_representative_permitted,
 )
 
 ENTRY_INTO_FORCE_2027 = date(2027, 1, 1)
@@ -308,18 +308,18 @@ def rolling_paper_authorization_action(
 # ART. 34 — Reorganization of tobacco, e-liquid & nicotine distribution
 # =============================================================================
 
-@amends(eliquid_deposit_and_retail_cumulative_allowed)
+@amends(eliquid_deposit_cumulable_with_retail)
 def art34_c1_a1_ban_eliquid_deposit_retail_cumulation(d: Date) -> Bool:
     """Art. 34, c. 1, lett. a), n. 1 (TUA art. 62-quater c. 2): bars holding both an e-liquid
     deposit authorization (c. 2) and a tobacconist (c. 5) or retail (c. 5-bis) authorization
     from 1 Jan 2027 (existing dual c. 2 + c. 5-bis holders get a 1-year grace period under c. 7).
     """
-    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 1 (divieto cumulo deposito/vendita)" if d >= ENTRY_INTO_FORCE_2027, beats "D.Lgs. 504/1995, art. 62-quater, c. 2 (regime previgente)":
+    rule "A.C. 3174-bis, art. 34, c. 1, lett. a), n. 1 (divieto cumulo deposito/vendita)" if d >= ENTRY_INTO_FORCE_2027, beats "D.Lgs. 504/1995, art. 62-quater, c. 2":
         "L'autorizzazione di cui al presente comma non è cumulabile, nei riguardi del medesimo soggetto, con la titolarità delle rivendite di cui al comma 5 e con l'autorizzazione di cui al comma 5-bis"
         return False
 
 
-@amends(eu_fiscal_rep_allowed_for_nicotine_and_solid_heated)
+@amends(eu_fiscal_representative_permitted)
 def art34_c1_bc_repeal_eu_fiscal_rep(d: Date) -> Bool:
     """Art. 34, c. 1, lett. b) n. 3 & lett. c) n. 3: repeals TUA arts. 62-quater.1 c. 4 and
     62-quater.2 c. 4 from 1 Jan 2027, requiring foreign suppliers to use an ADM-authorized
@@ -616,8 +616,8 @@ test art34_bans_cumulative_deposit_retail_and_eu_fiscal_rep_from_2027(d: Date):
     and abolishes EU fiscal representatives for nicotine pouches and solid heated products.
     """
     assume d >= date(2027, 1, 1)
-    assert not eliquid_deposit_and_retail_cumulative_allowed(d)
-    assert not eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(d)
+    assert not eliquid_deposit_cumulable_with_retail(d)
+    assert not eu_fiscal_representative_permitted(d)
 
 
 @expect("check-failed", "Art. 34 c. 1 lett. b) n. 9 requires even a third-country supplier to use a c. 4-bis operator. Under art. 62-quater.1 c. 9-bis that operator can receive only EU dispatches. This rules out direct receipt under that authorization, not the separate importer route in cc. 2(b) and 8.")

@@ -22,7 +22,7 @@ Coverage and @amends reuse of std.law.it.enti_finanza.finanza_pubblica:
   BDAP 31 May 2027 allocation/disbursement split and re-approval rule.
 - Art. 124: cancellation of D.L. 35/2013 & D.L. 34/2020 liquidity-advance State debt from 2027
   for municipalities with pop > 20,000 meeting L. 199/2025 c. 645 (reusing
-  `meets_fal_distress_criteria_l199_c645`); 2027-2051 surplus caps and repayment schedule.
+  `fal_municipality_c645`); 2027-2051 surplus caps and repayment schedule.
 - Art. 125: carry-forward of excess own resources devoted to deficit repayment under
   L. 234/2021 c. 567 and D.L. 50/2022 art. 43 c. 2 in derogation of D.Lgs. 118/2011 All. 4/2.
 - Art. 126: free surplus (avanzo libero) negative list of 6 excluded current expenses and
@@ -46,12 +46,12 @@ Sub-delegation notes:
 """
 
 from std.law.it.enti_finanza.finanza_pubblica import (
-    CompartmentComplianceCheck,
+    CompartmentResults,
     ContributionMethod,
     DebtInstrument,
     MunicipalityFalProfile,
     TerritorialTier,
-    meets_fal_distress_criteria_l199_c645,
+    fal_municipality_c645,
 )
 from vigente.enti_finanza_finanza_pubblica import (
     compartment_objective_missed_c792,
@@ -399,7 +399,7 @@ def art124_debt_cancellation_eligible(c: Art124DebtCancellationCase) -> Bool:
     """
     rule "A.C. 3174-bis, art. 124, c. 1 (ammissibile)" if (
         c.fal_profile.population > ART124_MIN_POPULATION
-        and meets_fal_distress_criteria_l199_c645(c.fal_profile)
+        and fal_municipality_c645(c.fal_profile)
         and c.rendiconto_2025_in_bdap_by_sep30_2026
     ):
         "Dal 1° gennaio 2027 e' cancellato il debito nei confronti dello Stato riguardante le anticipazioni di liquidita' [...] dei comuni con popolazione superiore a 20.000 abitanti che si trovano nelle condizioni indicate all'articolo 1, comma 645, della legge 30 dicembre 2025, n. 199, risultanti dal rendiconto della gestione per l'anno 2025 definitivamente approvato e acquisito dalla Banca dati delle amministrazioni pubbliche [...] alla data del 30 settembre 2026"
@@ -567,7 +567,7 @@ def art126_max_presumed_free_surplus_applicable(p: PresumedFreeSurplusProfile) -
 # ---------------------------------------------------------------------------
 
 @amends(compartment_objective_missed_c792)
-def art127_split_compartment_objectives(c: CompartmentComplianceCheck) -> Bool:
+def art127_split_compartment_objectives(c: CompartmentResults) -> Bool:
     """Art. 127 c. 1 lett. a): abolishes algebraic netting between c. 785 balance and c. 789
     provisions; compartment misses its objectives whenever balance < €0 OR missed provision > €0.
     """
@@ -580,7 +580,7 @@ def art127_split_compartment_objectives(c: CompartmentComplianceCheck) -> Bool:
 
 
 @amends(fund_increment_penalty_c792)
-def art127_targeted_entity_penalty(c: CompartmentComplianceCheck) -> Money:
+def art127_targeted_entity_penalty(c: CompartmentResults) -> Money:
     """Art. 127 c. 1 lett. a)-b) (new c. 792-bis): only entities identified under a failed
     compartment leg (a: compartment balance < 0 and entity balance < 0; b: compartment
     missed provision > 0 and entity missed provision > 0) incur the fund increment; once
@@ -778,7 +778,7 @@ test art129_eurostat_off_balance_clears_ppp_debt(p: PppOperationFacts):
 
 @expect("check-failed", "Art. 124 c. 1 raises the population threshold to > 20,000 inhabitants, excluding distressed municipalities with 10,001-20,000 inhabitants (or D.L. 115/2022 art. 16 municipalities <= 20,000) that satisfy L. 199/2025 art. 1 c. 645.")
 test art124_covers_all_l199_c645_municipalities(c: Art124DebtCancellationCase):
-    assume meets_fal_distress_criteria_l199_c645(c.fal_profile)
+    assume fal_municipality_c645(c.fal_profile)
     assume c.rendiconto_2025_in_bdap_by_sep30_2026
     assert art124_debt_cancellation_eligible(c)
 
@@ -792,7 +792,7 @@ test art123_late_bdap_filing_never_raises_cap(e: Art123LocalEntity):
 
 
 @expect("check-failed", "Art. 127 (new L. 207/2024 c. 792-bis) creates a cross-leg penalty cliff: when compartment balance >= €0 (leg a met) but compartment missed provision > €0 (leg b failed), an entity with negative balance and €0 missed provision is not identified (€0 penalty), whereas missing €1 of provision triggers identification under leg b and charges BOTH |negative balance| + €1.")
-test art127_single_euro_provision_miss_bounded_penalty(c: CompartmentComplianceCheck):
+test art127_single_euro_provision_miss_bounded_penalty(c: CompartmentResults):
     assume c.compartment_balance_c785 >= €0
     assume c.compartment_missed_provision_c789 > €0
     assume c.entity_required_contribution >= €1

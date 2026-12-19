@@ -59,7 +59,7 @@ from std.law.it.l448_1998.pensioni_tfs import (
     early_retirement_months_required,
 )
 from vigente.l448_1998_pensioni_tfs import (
-    bonus_maroni_eligible,
+    bonus_maroni_option,
     perequazione_increase,
     prestazione_universale_assegno_mensile,
     prestazione_universale_isee_cap,
@@ -73,9 +73,7 @@ from std.law.it.l232_2016.ape_sociale import (
 )
 from vigente.l232_2016_ape_sociale import (
     ape_annual_amount,
-    ape_eligible,
     ape_expiry_date,
-    ape_income_compatible,
     ape_min_age_months,
     ape_monthly_amount,
 )
@@ -254,16 +252,12 @@ def art51_c1_ape_min_age_2027(claim_date: Date) -> Int:
         return 762
 
 
-@amends(ape_income_compatible)
-def art51_c2_ape_income_compatible_2027(a: ApeApplicant) -> Bool:
+@amends(ape_monthly_amount)
+def art51_c2_ape_income_cumulation_2027(a: ApeApplicant) -> Money:
     """Art. 51 c. 2: strict non-cumulation in 2027 except occasional self-employment <= €5,000 gross/yr."""
-    rule "ac3174bis.51.2.strict_2027" if a.claim_date >= date(2027, 1, 1), beats "l199_2025.1.163.strict":
+    rule "ac3174bis.51.2.strict_2027" if a.claim_date >= date(2027, 1, 1) and (a.employment_income > €0 or a.regular_self_employment_income > €0 or a.occasional_self_employment_income > €5_000), beats "l232_2016.1.179-181", "l199_2025.1.163.strict":
         "Il beneficio di cui al comma 1 non è cumulabile con i redditi di lavoro dipendente o autonomo, a eccezione di quelli derivanti da lavoro autonomo occasionale nel limite di 5.000 euro lordi annui"
-        return (
-            a.employment_income == €0
-            and a.regular_self_employment_income == €0
-            and a.occasional_self_employment_income <= €5_000
-        )
+        return €0
 
 
 def art51_ape_2027_authorization(year: Int) -> Money:
@@ -406,13 +400,13 @@ def art53_c3_pu_spending_cap(year: Int) -> Money:
 # Art. 54 — Bonus Maroni 2027 (L. 197/2022 art. 1 c. 286)
 # =============================================================================
 
-@amends(bonus_maroni_eligible)
+@amends(bonus_maroni_option)
 def art54_c1_bonus_maroni_2027(
     is_employee: Bool,
     contribution_months: Int,
     is_woman: Bool,
     requirement_met_date: Date,
-) -> Bool:
+) -> Optional[Norm]:
     """Art. 54 c. 1: extends employee IVS contribution opt-out to requirements matured by 31 Dec 2027."""
     rule "ac3174bis.54.1.2027" if (
         is_employee
@@ -420,7 +414,7 @@ def art54_c1_bonus_maroni_2027(
         and date(2027, 1, 1) <= requirement_met_date <= date(2027, 12, 31)
     ):
         "Le disposizioni dell'articolo 1, comma 286, della legge 29 dicembre 2022, n. 197, si applicano anche con riferimento ai lavoratori dipendenti che abbiano maturato, entro il 31 dicembre 2027, i requisiti minimi previsti dall'articolo 24, comma 10, del decreto-legge 6 dicembre 2011, n. 201"
-        return True
+        return may("lavoratore dipendente", "rinunciare all'accredito contributivo della quota IVS a proprio carico e riceverla in retribuzione")
 
 
 # =============================================================================
@@ -608,8 +602,8 @@ test art53_prestazione_universale_2027_no_isee_cliff(isee1: Money, isee2: Money)
 test art54_bonus_maroni_extended_through_2027(is_woman: Bool, d: Date):
     assume date(2027, 1, 1) <= d <= date(2027, 12, 31)
     req = early_retirement_months_required(is_woman)
-    assert bonus_maroni_eligible(True, req, is_woman, d)
-    assert not bonus_maroni_eligible(True, req, is_woman, date(2028, 1, 1))
+    assert bonus_maroni_option(True, req, is_woman, d) is not None
+    assert bonus_maroni_option(True, req, is_woman, date(2028, 1, 1)) is None
 
 
 test art55_2027_total_pension_monotone_and_le_l160(p1: Money, p2: Money):

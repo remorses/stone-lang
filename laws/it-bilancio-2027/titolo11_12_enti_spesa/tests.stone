@@ -4,7 +4,7 @@ Titolo XII (Arts. 135-137), and Allegati 5, 6, and 7.
 
 from std.law.it.enti_finanza.finanza_pubblica import (
     BudgetTransferProposal,
-    CompartmentComplianceCheck,
+    CompartmentResults,
     ContributionMethod,
     DebtInstrument,
     LepEnforcementMode,
@@ -240,7 +240,7 @@ test "Arts. 126-130: avanzo libero, c. 792 split, L. 213 method, PPP debt, and F
     # Art. 127: compartment balance = +€50M, compartment missed provision = €5M -> leg b triggers!
     # Entity with -€2M balance and FULL provision -> NOT identified under leg a or b -> €0 penalty.
     # Identical entity short by €1 -> identified under leg b -> €2,000,001 penalty (cross-leg cliff!).
-    chk_full = CompartmentComplianceCheck(
+    chk_full = CompartmentResults(
         compartment_balance_c785=€50_000_000,
         compartment_missed_provision_c789=€5_000_000,
         entity_balance_c785=-€2_000_000,

@@ -10,8 +10,8 @@ from vigente.dlgs117_2026_cedolare_sostitutive import (
     worker_bonus_dividend_exempt_amount,
     worker_bonus_dividend_exempt_share,
 )
-from std.law.it.dlgs117_2026.detrazioni_edilizie import BuildingBonusKind
 from vigente.dlgs117_2026_detrazioni_edilizie import (
+    BuildingBonusKind,
     building_bonus_annual_installment,
     building_bonus_expense_cap,
     building_bonus_rate,
@@ -19,16 +19,16 @@ from vigente.dlgs117_2026_detrazioni_edilizie import (
 )
 from std.law.it.dlgs117_2026.forfetario import (
     ForfetarioAccessFacts,
-    exits_vat_same_year,
-    immediate_exit_cap_vat,
-    revenue_cap_vat,
+    forfetario_ceases_same_year,
+    immediate_exit_cap,
+    revenue_cap,
 )
 from vigente.dlgs117_2026_forfetario import (
-    eligible_income_tax,
-    eligible_vat_exemption,
     employment_income_exclusion_cap,
-    exits_income_tax_same_year,
+    forfetario_ceases_same_year_income_tax,
     immediate_exit_cap_income_tax,
+    regime_forfetario_applies,
+    regime_forfetario_applies_income_tax,
     revenue_cap_income_tax,
     startup_predecessor_cap,
     substitute_tax_rate,
@@ -50,7 +50,7 @@ from std.law.it.dpr131_1986.registro_auto import (
 )
 from vigente.dpr131_1986_registro_auto import (
     dl162_2026_bollo_exempt,
-    prima_casa_credit_after_purchase_allowed,
+    prima_casa_credit_on_later_sale,
     prima_casa_credit_repurchase_months,
     prima_casa_repurchase_deadline_months,
     prima_casa_repurchase_tax_credit,
@@ -350,10 +350,10 @@ test "Arts. 9 and 39 IRPEF €55k bracket, split forfetario, and 19% political d
 
     # Art. 9 cc. 2-3: split forfetario thresholds (€100k/€115k income vs €85k/€100k VAT, €35k emp in 2027)
     assert revenue_cap_income_tax(2027) == €100_000
-    assert revenue_cap_vat(2027) == €85_000
+    assert revenue_cap(2027) == €85_000
     assert startup_predecessor_cap(2027) == €100_000
     assert immediate_exit_cap_income_tax(2027) == €115_000
-    assert immediate_exit_cap_vat(2027) == €100_000
+    assert immediate_exit_cap(2027) == €100_000
     assert employment_income_exclusion_cap(2027) == €35_000
     assert employment_income_exclusion_cap(2028) == €30_000
 
@@ -365,8 +365,8 @@ test "Arts. 9 and 39 IRPEF €55k bracket, split forfetario, and 19% political d
         has_conflicting_partnership_or_srl=False, prevalent_former_employer_client=False,
         post_mandatory_apprenticeship=False,
     )
-    assert eligible_income_tax(f)
-    assert not eligible_vat_exemption(f)
+    assert regime_forfetario_applies_income_tax(f)
+    assert not regime_forfetario_applies(f)
     assert art9_forfetario_access_status(f) == ForfetarioRegimeStatus.IncomeTaxOnlyVatOrdinary
     assert art9_forfetario_access_status(replace(f, prior_year_revenue=€85_000)) == ForfetarioRegimeStatus.FullForfetario
     assert art9_forfetario_access_status(replace(f, year=2028)) == ForfetarioRegimeStatus.Excluded
@@ -376,9 +376,9 @@ test "Arts. 9 and 39 IRPEF €55k bracket, split forfetario, and 19% political d
     assert substitute_tax_rate(2027, 2, True, True, €100_001) == 15%
 
     # Same-year split exit and €115,000 cliff
-    assert exits_vat_same_year(2027, €110_000)
-    assert not exits_income_tax_same_year(2027, €110_000)
-    assert exits_income_tax_same_year(2027, €115_001)
+    assert forfetario_ceases_same_year(2027, €110_000)
+    assert not forfetario_ceases_same_year_income_tax(2027, €110_000)
+    assert forfetario_ceases_same_year_income_tax(2027, €115_001)
     assert art9_income_tax_at_115k_boundary(2027, €115_000, 78%, €0) == €13_455
     assert art9_income_tax_at_115k_boundary(2027, €115_100, 78%, €0) == €30_304.54
 
@@ -399,7 +399,7 @@ test "Art. 41 prima casa 24-month harmonization and c. 2 transitional rule":
     assert prima_casa_residence_deadline_months(d26) == 18
     assert prima_casa_repurchase_deadline_months(d26) == 12
     assert prima_casa_credit_repurchase_months(d26) == 12
-    assert not prima_casa_credit_after_purchase_allowed(d26)
+    assert not prima_casa_credit_on_later_sale(d26)
     assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, False, d26) == €0
     assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, True, d26) == €0
 
@@ -409,7 +409,7 @@ test "Art. 41 prima casa 24-month harmonization and c. 2 transitional rule":
     assert prima_casa_repurchase_deadline_months(d27) == 24
     assert prima_casa_prior_sale_deadline_months() == 24
     assert prima_casa_credit_repurchase_months(d27) == 24
-    assert prima_casa_credit_after_purchase_allowed(d27)
+    assert prima_casa_credit_on_later_sale(d27)
     assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, False, d27) == €3_500
     assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 20, True, d27) == €3_500
     assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 25, True, d27) == €0

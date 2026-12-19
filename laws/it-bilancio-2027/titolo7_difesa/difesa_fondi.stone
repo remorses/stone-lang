@@ -31,8 +31,8 @@ Sub-delegations not formalizable beyond statutory parameters:
 from std.law.it.dlgs66_2010.ordinamento_militare import (
     STRADE_SICURE_EMERGENCY_ADDON_CAP,
     StradeSicureDeployment,
-    strade_sicure_has_judicial_police_powers,
-    strade_sicure_has_public_security_powers,
+    strade_sicure_judicial_police_functions,
+    strade_sicure_public_security_functions,
 )
 from titolo7_difesa.carabinieri_riserva import art93_spending
 
@@ -308,12 +308,12 @@ def art100_accessory_derogates_caps(d: Date, dep: StradeSicureDeployment) -> Boo
 
 def art100_personnel_has_ps_powers(d: Date, dep: StradeSicureDeployment) -> Bool:
     """Art. 100 c. 2 -> D.L. 92/2008 art. 7-bis c. 3: public-security agent powers during extension."""
-    return art100_contingent_authorized(d, dep.contingent_size) and strade_sicure_has_public_security_powers(dep)
+    return art100_contingent_authorized(d, dep.contingent_size) and strade_sicure_public_security_functions(dep)
 
 
 def art100_personnel_has_pg_powers(d: Date, dep: StradeSicureDeployment) -> Bool:
     """Art. 100 c. 2 -> D.L. 92/2008 art. 7-bis c. 3: judicial police powers excluded for non-Carabinieri."""
-    return art100_contingent_authorized(d, dep.contingent_size) and strade_sicure_has_judicial_police_powers(dep)
+    return art100_contingent_authorized(d, dep.contingent_size) and strade_sicure_judicial_police_functions(dep)
 
 
 # ---------------------------------------------------------------------------

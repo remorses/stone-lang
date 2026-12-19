@@ -13,7 +13,7 @@ Enacted prior statutes verified on Normattiva (vigente al 2026-12-16):
 
 Coverage & legal notes:
 - Art. 109:
-  - `@amends` enacted `art_bonus_beneficiary_eligible` (D.L. 83/2014 art. 1) adding the 6
+  - `@amends` enacted `art_bonus_credit_rate` (D.L. 83/2014 art. 1) adding the 6
     new comma 1-bis private/ecclesiastical/festival/institute/committee/SMN beneficiary
     categories from tax period in progress at 31 Dec 2027 (i.e. 2027+), while preserving
     the 65% rate, donor caps (15% taxable income / 0.5% business revenue), and 3-year split.
@@ -41,7 +41,7 @@ Coverage & legal notes:
     from the conservation authorization moment and conditions subsequent grant awards on the
     final determinations of the ministerial program and available annual budget resources.
 - Art. 112:
-  - `@amends` enacted `reorg_fixed_taxes_applicable` (D.Lgs. 123/2025) to extend fixed €200
+  - `@amends` `reorg_taxed_at_fixed_measure` (D.Lgs. 123/2025) to extend fixed €200
     registration, mortgage, and cadastral taxes (€600 combined) from 2027 to mergers,
     demergers, and conversions of CONI- and CIP-recognized sports entities.
 """
@@ -49,18 +49,18 @@ Coverage & legal notes:
 from std.law.it.dpr131_1986.registro_auto import (
     EntityReorgKind,
     fixed_indirect_tax,
-    reorg_total_fixed_taxes,
 )
-from vigente.dpr131_1986_registro_auto import reorg_fixed_taxes_applicable
+from vigente.dpr131_1986_registro_auto import reorg_taxed_at_fixed_measure
 from std.law.it.energia_impresa.fondi import (
     ArtBonusBeneficiary,
     ArtBonusDonation,
     ArtBonusDonorType,
+    ART_BONUS_RATE,
     art_bonus_donor_cap,
 )
 from vigente.energia_impresa_fondi import (
     art_bonus_annual_quota,
-    art_bonus_beneficiary_eligible,
+    art_bonus_credit_rate,
     art_bonus_total_credit,
 )
 
@@ -69,29 +69,29 @@ from vigente.energia_impresa_fondi import (
 # Art. 109 — Ampliamento Art Bonus (amends D.L. 83/2014, art. 1)
 # ---------------------------------------------------------------------------
 
-@amends(art_bonus_beneficiary_eligible)
-def art109_c1_a_art_bonus_expansion(year: Int, beneficiary: ArtBonusBeneficiary) -> Bool:
+@amends(art_bonus_credit_rate)
+def art109_c1_a_art_bonus_expansion(year: Int, beneficiary: ArtBonusBeneficiary) -> Percent:
     """Art. 109, c. 1, lett. a): inserts comma 1-bis in D.L. 83/2014 art. 1, extending the
     65% Art Bonus from tax period 2027 to six new private/ecclesiastical/cultural categories.
     """
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION:
         "a) in favore di enti del Terzo settore, fondazioni o associazioni riconosciute, dotate di personalita' giuridica, operanti senza scopo di lucro, che dimostrino di operare in tale campo da almeno cinque anni [...] edifici, ville, parchi o giardini di particolare interesse artistico, archeologico o storico"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. b)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA:
         "b) in favore di enti ecclesiastici civilmente riconosciuti ai sensi della legge 20 maggio 1985, n. 222, o di fabbricerie [...] per interventi di conservazione, manutenzione e restauro sui beni culturali di cui all'articolo 10"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. c)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL:
         "c) in favore degli enti dotati di personalita' giuridica organizzatori di manifestazioni e festival culturali di particolare importanza nazionale o internazionale [...] riconosciuti come iniziative di rilevante interesse pubblico"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. d)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534:
         "d) in favore degli istituti culturali destinatari di contributi ai sensi della legge 17 ottobre 1996, n. 534, o di leggi speciali, per lo svolgimento delle attivita' istituzionali"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. e)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420:
         "e) in favore dei comitati e delle edizioni nazionali istituiti ai sensi della legge 1° dicembre 1997, n. 420, o di leggi speciali"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. f)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE:
         "f) in favore di istituti e luoghi della cultura privati, compresi gli archivi e i musei di impresa, accreditati al Sistema museale nazionale"
-        return True
+        return ART_BONUS_RATE
 
 
 class PrivateHeritageArtBonusCase:
@@ -307,7 +307,7 @@ def voluntary_conservation_contribution_awarded(c: VoluntaryConservationCase) ->
 # Art. 112 — Imposte fisse su fusione/scissione/trasformazione enti sportivi CONI/CIP
 # ---------------------------------------------------------------------------
 
-@amends(reorg_fixed_taxes_applicable)
+@amends(reorg_taxed_at_fixed_measure)
 def art112_sports_reorg_fixed_taxes(entity: EntityReorgKind, year: Int) -> Bool:
     """Art. 112, c. 1: extends fixed €200 registration, mortgage, and cadastral taxes to
     mergers, demergers, and conversions of CONI- and CIP-recognized sports entities from 2027.
@@ -336,9 +336,9 @@ def sports_reorg_fixed_tax_total(
     assume year >= 2025
     is_recognized = category != SportsReorgEntityCategory.UNRECOGNIZED_SPORTS_BODY
     entity_kind = EntityReorgKind.SportsEntityConiCip if is_recognized else EntityReorgKind.OtherNonCommercialEntity
-    rule "A.C. 3174-bis, art. 112, c. 1 (misura fissa €600)" if is_merger_demerger_or_conversion and reorg_fixed_taxes_applicable(entity_kind, year):
+    rule "A.C. 3174-bis, art. 112, c. 1 (misura fissa €600)" if is_merger_demerger_or_conversion and reorg_taxed_at_fixed_measure(entity_kind, year):
         "si applicano le imposte di registro, ipotecaria e catastale in misura fissa"
-        return reorg_total_fixed_taxes()
+        return 3 * fixed_indirect_tax()
     rule "A.C. 3174-bis, art. 112, c. 1 (regime ordinario)" else:
         "operazione o ente non ammesso alla misura fissa"
         return None
@@ -366,7 +366,7 @@ assert (
     + editoria_special_account_1778_transfer(2031)
     == €78_000_000
 ), "Art. 110 c. 4: 2027-2031 special account n. 1778 total transfer is €78M"
-assert fixed_indirect_tax() == €200 and reorg_total_fixed_taxes() == €600
+assert fixed_indirect_tax() == €200 and 3 * fixed_indirect_tax() == €600
 
 
 test art109_expanded_beneficiaries_active_only_from_2027_and_capped(d: ArtBonusDonation):
@@ -382,10 +382,10 @@ test art109_expanded_beneficiaries_active_only_from_2027_and_capped(d: ArtBonusD
         ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE,
     ]
     if d.year < 2027:
-        assert not art_bonus_beneficiary_eligible(d.year, d.beneficiary)
+        assert art_bonus_credit_rate(d.year, d.beneficiary) == 0%
         assert art_bonus_total_credit(d) == €0
     else:
-        assert art_bonus_beneficiary_eligible(d.year, d.beneficiary)
+        assert art_bonus_credit_rate(d.year, d.beneficiary) == 65%
         c = art_bonus_total_credit(d)
         assert €0 <= c <= 65% * d.donation
         assert c <= art_bonus_donor_cap(d.donor_type, d.taxable_income_or_revenue)

@@ -45,12 +45,12 @@ Notable statutory findings and drafting observations:
 """
 
 from std.law.it.dlgs117_2026.detrazioni_edilizie import (
-    BuildingBonusKind,
     EcobonusCategory,
     building_bonus_installments,
     ecobonus_max_detraction_cap,
 )
 from vigente.dlgs117_2026_detrazioni_edilizie import (
+    BuildingBonusKind,
     building_bonus_annual_installment,
     building_bonus_expense_cap,
     building_bonus_rate,
@@ -100,7 +100,7 @@ def art4_2027_building_bonus_rates(
     rule "A.C. 3174-bis, art. 4 (360-ter c. 4, altri immobili)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_main_home_owner and not is_fossil_boiler, beats "117/2026, 372.18_2027_other":
         "La detrazione di cui al presente articolo spetta, per tutte le tipologie di interventi agevolati, nella misura fissa del 36 per cento delle spese"
         return 36%
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, bonus mobili)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026, bonus_mobili_expired":
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, bonus mobili)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026":
         "La detrazione di cui al presente comma, da ripartire tra gli aventi diritto in dieci quote annuali di pari importo, spetta nella misura del 50 per cento delle spese sostenute ed e' calcolata su un ammontare complessivo non superiore a euro 5.000."
         return 50%
 
@@ -115,10 +115,10 @@ def art4_2027_building_bonus_caps(
     """Art. 4 c. 1 lett. b): sets unified €96,000 single-unit Ecobonus expense cap
     (art. 360-ter c. 5) and €5,000 Bonus Mobili cap for 2027 (art. 360-quater c. 2).
     """
-    rule "A.C. 3174-bis, art. 4 (360-ter c. 5, ecobonus unita' singola 96k)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_condo_common_parts, beats "117/2026, 372_cap_unit_reference":
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 5, ecobonus unita' singola 96k)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_condo_common_parts, beats "117/2026, 372.1":
         "La detrazione di cui al comma 1 spetta fino a un ammontare complessivo di spesa di euro 96.000 per unita' immobiliare"
         return ART4_SINGLE_UNIT_EXPENSE_CAP
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, bonus mobili 5k)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026, bonus_mobili_cap_expired":
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, bonus mobili 5k)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026":
         "ed e' calcolata su un ammontare complessivo non superiore a euro 5.000."
         return ART4_FURNITURE_CAP
 
@@ -362,7 +362,7 @@ test art4_2027_rates_and_caps_exact(main_home: Bool):
     assert building_bonus_rate(2027, BuildingBonusKind.FurnitureBonus, main_home, False) == 50%
     assert building_bonus_total_detraction(2027, BuildingBonusKind.FurnitureBonus, €10_000, main_home, False, False, 1) == €2_500
     assert building_bonus_annual_installment(2027, BuildingBonusKind.FurnitureBonus, €10_000, main_home, False, False, 1) == €250
-    assert building_bonus_installments(2027, BuildingBonusKind.FurnitureBonus) == 10
+    assert building_bonus_installments() == 10
 
 
 @expect("check-failed", "Art. 4 c. 1 replaces repealed art. 372 cc. 1-2 max-detraction ceilings (€100,000 global upgrade / €60,000 envelope) with a unified €96,000 expense cap (art. 360-ter c. 5), reducing max single-unit Ecobonus detraction on global upgrades to €48,000 (main home) or €34,560 (other) — strictly below the repealed €100,000 ceiling.")

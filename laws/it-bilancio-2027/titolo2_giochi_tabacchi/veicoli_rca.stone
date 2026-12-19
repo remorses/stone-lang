@@ -45,7 +45,7 @@ Legal drafting & analytical notes surfaced by formalization:
    are modeled via their statutory deadlines, eligibility thresholds, and earmarking rules.
 """
 
-from std.law.it.dpr131_1986.registro_auto import rca_insurance_required
+from std.law.it.dpr131_1986.registro_auto import rca_insurance_duty
 from vigente.dpr131_1986_registro_auto import personalized_plate_statutory_fee
 
 ENTRY_INTO_FORCE_2027 = date(2027, 1, 1)
@@ -103,15 +103,15 @@ class RcaEnforcementStatus(Enum):
 def rca_crosscheck_enforcement_status(v: VehicleRcaAuditRecord) -> RcaEnforcementStatus:
     """Art. 38, cc. 1–2: cross-checks insurance DB, National Vehicle Archive, inspections,
     PRA/REVE, and end-of-life vehicle register against D.Lgs. 209/2005 arts. 122 & 122-bis
-    (reusing std.law.it.dpr131_1986.registro_auto.rca_insurance_required).
+    (reusing std.law.it.dpr131_1986.registro_auto.rca_insurance_duty).
     """
     in_public_registry = v.in_national_vehicle_archive or v.in_pra_or_reve_foreign_list
-    must_insure = rca_insurance_required(
+    must_insure = rca_insurance_duty(
         v.used_as_transport,
         v.unfit_or_missing_essential_parts,
         v.voluntarily_suspended_months,
         v.is_historic_vehicle,
-    )
+    ).kind == "must"
     max_suspension = 11 if v.is_historic_vehicle else 10
     has_122bis_derogation = v.unfit_or_missing_essential_parts or (
         1 <= v.voluntarily_suspended_months <= max_suspension

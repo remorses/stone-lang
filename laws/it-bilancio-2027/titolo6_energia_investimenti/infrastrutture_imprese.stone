@@ -66,9 +66,6 @@ from std.law.it.energia_impresa.fondi import (
     ZesSector,
     fcs_net_reallocation,
     zes_qualifying_investment,
-    zes_recapture_triggered,
-    zes_region_eligible,
-    zes_sector_eligible,
     zes_theoretical_credit,
 )
 from vigente.energia_impresa_fondi import (

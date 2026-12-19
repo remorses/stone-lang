@@ -69,9 +69,9 @@ from vigente.dlgs165_2001_pubblico_impiego import (
     turnover_rate,
     school_docenti_reduction,
     school_ata_reduction,
-    pending_dpcm_age_retirement_replacement_allowed,
-    art24_c1_annual_adjustment_covered,
-    art24_excludes_arrears_and_weights_by_headcount,
+    replacement_pending_dpcm_permitted,
+    annual_pay_adjustment_due,
+    pay_adjustment_weighted_net_of_arrears,
     technical_incentives_irap_included_in_fund,
     public_lawyer_distributable_fees,
 )
@@ -297,12 +297,12 @@ def art66_c9_treasury_remittance_deadline(year: Int) -> Date:
         return date(year, 4, 30)
 
 
-@amends(pending_dpcm_age_retirement_replacement_allowed)
+@amends(replacement_pending_dpcm_permitted)
 def art66_c10_pending_dpcm_allowed(year: Int) -> Bool:
     """Art. 66, c. 10 (amends D.Lgs. 165/2001 art. 35 c. 4): allows replacing same-year
     age-limit retirements pending the DPCM from 2027.
     """
-    rule "A.C. 3174-bis, art. 66, c. 10 (sostituzione in attesa DPCM)" if year >= 2027, beats "dlgs165_2001.35.4.dpcm_required":
+    rule "A.C. 3174-bis, art. 66, c. 10 (sostituzione in attesa DPCM)" if year >= 2027, beats "dlgs165_2001.35.4":
         "Nelle more dell'adozione del decreto del Presidente del Consiglio dei ministri di cui al secondo periodo, le amministrazioni dello Stato, anche ad ordinamento autonomo, le agenzie e gli enti pubblici non economici, i Corpi di polizia e il Corpo nazionale dei vigili del fuoco possono procedere alla sostituzione, in ciascun esercizio finanziario, del personale appartenente ai propri ruoli che, nello stesso esercizio finanziario, sia stato collocato a riposo per raggiungimento dei limiti di eta'"
         return True
 
@@ -326,7 +326,7 @@ def art66_c10_replacement_permitted(c: AgeRetirementReplacementCase) -> Bool:
     """Art. 66, c. 10 (D.Lgs. 165/2001, art. 35, c. 4): financial ceiling for all covered
     bodies plus strict headcount ceiling for Police Corps and National Fire Brigade.
     """
-    rule "A.C. 3174-bis, art. 66, c. 10 (non in vigore)" if not pending_dpcm_age_retirement_replacement_allowed(c.year):
+    rule "A.C. 3174-bis, art. 66, c. 10 (non in vigore)" if not replacement_pending_dpcm_permitted(c.year):
         "regime vigente anteriore al 2027: necessaria preventiva autorizzazione con DPCM"
         return False
     rule "A.C. 3174-bis, art. 66, c. 10 (manca evidenza PIAO)" if not c.evidenced_in_piao, beats "A.C. 3174-bis, art. 66, c. 10 (non in vigore)":
@@ -392,7 +392,7 @@ def art66_c13_ministerial_health_insurance_allowed(
 # ART. 67 — Revisione adeguamento retributivo personale non contrattualizzato
 # =============================================================================
 
-@amends(art24_c1_annual_adjustment_covered)
+@amends(annual_pay_adjustment_due)
 def art67_c1_a1_remove_prefetti_diplomatici(cat: NonContractualCategory) -> Bool:
     """Art. 67, c. 1, lett. a), n. 1: removes prefectural managers and diplomatic career
     from L. 448/1998 art. 24 c. 1 annual automatic pay adjustment.
@@ -402,10 +402,10 @@ def art67_c1_a1_remove_prefetti_diplomatici(cat: NonContractualCategory) -> Bool
         return False
 
 
-@amends(art24_excludes_arrears_and_weights_by_headcount)
+@amends(pay_adjustment_weighted_net_of_arrears)
 def art67_c1_a2_4_weighted_net() -> Bool:
     """Art. 67, c. 1, lett. a), nn. 2–4: requires headcount-weighted average net of arrears."""
-    rule "A.C. 3174-bis, art. 67, c. 1, lett. a), nn. 2-4", beats "l448_1998.24.1.unweighted_gross":
+    rule "A.C. 3174-bis, art. 67, c. 1, lett. a), nn. 2-4", beats "l448_1998.24.1":
         "in base alla media ponderata con la consistenza numerica di ciascuna delle categorie di pubblici dipendenti contrattualizzati, conseguiti nell'anno precedente da tali categorie, [...] al netto delle componenti arretrate"
         return True
 
@@ -420,7 +420,7 @@ def art67_c4_triennial_source_included(
     rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (contrattualizzati)" if is_contractualized_public:
         "conseguiti nel triennio precedente dalle altre categorie del pubblico impiego, con esclusione del personale destinatario dell'adeguamento annuale previsto dal comma 1"
         return True
-    rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (esclusione c. 1)" if not is_contractualized_public and art24_c1_annual_adjustment_covered(cat):
+    rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (esclusione c. 1)" if not is_contractualized_public and annual_pay_adjustment_due(cat):
         "con esclusione del personale destinatario dell'adeguamento annuale previsto dal comma 1"
         return False
     rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (magistratura esclusa da se stessa)" if not is_contractualized_public and cat == NonContractualCategory.MAGISTRATI_AVVOCATURA:
@@ -468,7 +468,7 @@ def art68_c1_irap_in_technical_incentives() -> Bool:
     """Art. 68, c. 1: authentic interpretation of D.Lgs. 36/2023 art. 45 c. 2 & D.Lgs. 50/2016
     art. 113 c. 2 — the 2% technical incentives pool includes both employer social charges and IRAP.
     """
-    rule "A.C. 3174-bis, art. 68, c. 1", beats "dlgs36_2023.45.3.charges":
+    rule "A.C. 3174-bis, art. 68, c. 1", beats "dlgs36_2023.45.2":
         "Gli articoli 45, comma 2, del codice dei contratti pubblici, di cui al decreto legislativo 31 marzo 2023, n. 36, e 113, comma 2, del codice dei contratti pubblici, di cui al decreto legislativo 18 aprile 2016, n. 50, si interpretano nel senso che le risorse finanziarie ivi indicate sono comprensive degli oneri previdenziali e assistenziali a carico dell'amministrazione e dell'imposta regionale sulle attivita' produttive (IRAP)"
         return True
 
@@ -497,7 +497,7 @@ def art68_c2_lawyer_fees_net_of_charges_and_irap(
     """Art. 68, c. 2: authentic interpretation of D.L. 90/2014 art. 9 c. 3 — recovered
     counterparty legal fees are distributed to public lawyers net of employer social charges and IRAP.
     """
-    rule "A.C. 3174-bis, art. 68, c. 2", beats "dl90_2014.9.3.literal":
+    rule "A.C. 3174-bis, art. 68, c. 2", beats "dl90_2014.9.3":
         "Il comma 3 dell'articolo 9 del decreto-legge 24 giugno 2014, n. 90 [...] si interpreta nel senso che le somme recuperate a titolo di spese legali a carico delle controparti sono ripartite tra gli avvocati dipendenti delle amministrazioni pubbliche detratti gli oneri previdenziali e assistenziali a carico dell'amministrazione e l'imposta regionale sulle attivita' produttive (IRAP)"
         return max(recovered_fees - employer_social_charges - irap, €0)
 
@@ -587,7 +587,7 @@ test art67_only_docenti_and_police_military_remain_in_c1(cat: NonContractualCate
     """After Art. 67 c. 1 lett. a) n. 1, only DOCENTI_RICERCATORI and DIRIGENTI_POLIZIA_MILITARI
     receive the annual automatic adjustment under L. 448/1998 art. 24 c. 1.
     """
-    covered = art24_c1_annual_adjustment_covered(cat)
+    covered = annual_pay_adjustment_due(cat)
     expected = (
         cat == NonContractualCategory.DOCENTI_RICERCATORI
         or cat == NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI
@@ -597,7 +597,7 @@ test art67_only_docenti_and_police_military_remain_in_c1(cat: NonContractualCate
 
 test art67_triennial_pool_excludes_all_annual_recipients(cat: NonContractualCategory):
     """Art. 67 c. 1 lett. b) n. 2: no c. 1 annual-adjustment recipient enters the c. 4 triennial pool."""
-    assume art24_c1_annual_adjustment_covered(cat)
+    assume annual_pay_adjustment_due(cat)
     assert not art67_c4_triennial_source_included(cat, False)
 
 

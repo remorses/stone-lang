@@ -13,7 +13,7 @@ Enacted baselines verified on Normattiva (vigente al 2026-12-16):
 Coverage and @amends reuse of std.law.it.enti_finanza.finanza_pubblica:
 - Art. 135:
   - cc. 1-2: spending-review remodulation rules across programs within the same Ministry
-    (linking L. 196/2009 art. 33 via `budget_flexibility_transfer_allowed`), Allegati 5-7
+    (linking L. 196/2009 art. 33 via `compensatory_variation_permitted`), Allegati 5-7
     (in `allegati_5_6_7.stone`), and PCM €60M/yr contribution from 2027.
   - c. 3: one-off €30M transfer in 2027 from ENIT special treasury account to State budget.
   - c. 4: `@amends(adi_benefit_spending_cap_dl48_2023)` reducing D.L. 48/2023 art. 13 c. 8
@@ -43,7 +43,7 @@ Sub-delegation notes:
 
 from std.law.it.enti_finanza.finanza_pubblica import (
     BudgetTransferProposal,
-    budget_flexibility_transfer_allowed,
+    compensatory_variation_permitted,
 )
 from vigente.enti_finanza_finanza_pubblica import (
     adi_benefit_spending_cap_dl48_2023,
@@ -79,7 +79,7 @@ def art135_remodulation_allowed(r: Art135RemodulationRequest) -> Bool:
         and r.preserves_required_savings
         and r.proposed_by_competent_minister
         and r.approved_by_mef_decree
-        and budget_flexibility_transfer_allowed(r.base_flexibility)
+        and compensatory_variation_permitted(r.base_flexibility)
     ):
         "Fatte salve le ordinarie forme di flessibilita' di bilancio previste dall'articolo 33 della legge 31 dicembre 2009, n. 196, e fermo restando il conseguimento dei risparmi di spesa previsti e a invarianza di effetti sui saldi di finanza pubblica, le predette variazioni contabili possono essere rimodulate [...] anche tra programmi diversi nell'ambito dei pertinenti stati di previsione della spesa, su proposta dei Ministri competenti, con decreto del Ministro dell'economia e delle finanze."
         return True

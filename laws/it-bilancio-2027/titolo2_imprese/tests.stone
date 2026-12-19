@@ -43,7 +43,7 @@ from vigente.dlgs33_2025_versamenti import (
     b2b_withholding_due,
     b2b_withholding_rate,
     commercial_diesel_credit_compensable,
-    f24_compensation_blocked_by_roles,
+    compensation_excluded_for_overdue_roles,
     life_reserves_credit_cap_rate,
     life_reserves_tax_due,
     overdue_tax_roles_ban_threshold,
@@ -501,8 +501,8 @@ test "Arts. 35, 36, 37, 40 — B2B withholding, €30k cliff, Superbonus 2023, d
     # Art. 36: €30,000 overdue tax-roles cliff from 2027
     assert overdue_tax_roles_ban_threshold(2026) == €50_000
     assert overdue_tax_roles_ban_threshold(2027) == €30_000
-    assert not f24_compensation_blocked_by_roles(2027, €30_000, False, False)
-    assert f24_compensation_blocked_by_roles(2027, €30_000.01, False, False)
+    assert not compensation_excluded_for_overdue_roles(2027, €30_000, False, False)
+    assert compensation_excluded_for_overdue_roles(2027, €30_000.01, False, False)
     assert art36_f24_usable_credit(2027, €500_000, €30_000, False, False) == €500_000
     assert art36_f24_usable_credit(2027, €500_000, €30_000.01, False, False) == €0
     # Art. 37 c. 1: Superbonus 2023 2027 tranche re-spread into 10 installments (4x inversion!)

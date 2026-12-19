@@ -69,7 +69,7 @@ from std.law.it.tulps.giochi import (
     min_payout_rate,
     tulps_110_9c_noncompliant_fine,
     levy_2015_concessionaire_share,
-    receipt_lottery_eligible,
+    receipt_lottery_entry_admitted,
     aml_cash_limit,
 )
 from vigente.tulps_giochi import (
@@ -82,11 +82,9 @@ from vigente.tulps_giochi import (
     bingo_relocation_min_distance_m,
     small_parcel_customs_contribution,
 )
-from std.law.it.dlgs174_2024.tributi_minori import (
+from vigente.dlgs174_2024_tributi_minori import (
     AmusementDeviceKind,
     amusement_isi_rate,
-)
-from vigente.dlgs174_2024_tributi_minori import (
     amusement_flat_taxable_base,
     amusement_annual_isi_due,
 )
@@ -340,10 +338,10 @@ def art25_c2_lan_isi_flat_base(kind: AmusementDeviceKind, year: Int) -> Optional
     €25,000 large simulators). Combined with Allegato 2 Punto 2 (8%, Art. 25 c. 3), annual
     ISI is €1,200/station (standard) and €2,000/station (large simulator).
     """
-    rule "A.C. 3174-bis, art. 25, c. 2 (c-quater standard)" if year >= 2027 and kind == AmusementDeviceKind.Comma7CQuaterStandard, beats "D.Lgs. 174/2024, art. 28-ter, c. 4 (nessun forfettario di legge)":
+    rule "A.C. 3174-bis, art. 25, c. 2 (c-quater standard)" if year >= 2027 and kind == AmusementDeviceKind.Comma7CQuaterStandard, beats "D.Lgs. 174/2024, art. 28-ter, c. 4":
         "la misura dell'imponibile medio forfetario annuo, ai fini dell'imposta sugli intrattenimenti, è pari a 15.000 euro per ciascun apparecchio o per la singola postazione di gioco"
         return LAN_ISI_BASE_STANDARD
-    rule "A.C. 3174-bis, art. 25, c. 2 (c-quater grandi simulatori)" if year >= 2027 and kind == AmusementDeviceKind.Comma7CQuaterLargeSimulator, beats "D.Lgs. 174/2024, art. 28-ter, c. 4 (nessun forfettario di legge)":
+    rule "A.C. 3174-bis, art. 25, c. 2 (c-quater grandi simulatori)" if year >= 2027 and kind == AmusementDeviceKind.Comma7CQuaterLargeSimulator, beats "D.Lgs. 174/2024, art. 28-ter, c. 4":
         "Per i grandi simulatori e le relative singole postazioni di gioco la misura dell'imponibile medio forfetario annuo è pari a 25.000 euro"
         return LAN_ISI_BASE_LARGE_SIMULATOR
 
@@ -425,8 +423,8 @@ def lan_hall_annual_isi_due(year: Int, standard_stations: Int, large_simulator_s
     assume year >= 2027
     assume standard_stations >= 0
     assume large_simulator_stations >= 0
-    std_isi = amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard, year) * LAN_ISI_BASE_STANDARD
-    sim_isi = amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterLargeSimulator, year) * LAN_ISI_BASE_LARGE_SIMULATOR
+    std_isi = amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard) * LAN_ISI_BASE_STANDARD
+    sim_isi = amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterLargeSimulator) * LAN_ISI_BASE_LARGE_SIMULATOR
     rule "A.C. 3174-bis, art. 25, cc. 2-3 (ISI annua sala LAN)":
         "15.000 euro per ciascun apparecchio o per la singola postazione di gioco [...] 25.000 euro [...] si applica l'aliquota indicata al punto 2 della tariffa dell'imposta sugli intrattenimenti"
         return standard_stations * std_isi + large_simulator_stations * sim_isi
@@ -727,7 +725,7 @@ def art30_repeal_small_parcel_contribution(
     """Art. 30, c. 1: repeals L. 199/2025 art. 1 cc. 126–128 from 1 Jan 2027 in coordination
     with Reg. (EU) 2026/2108 art. 20, reducing the domestic €2 parcel fee to €0.
     """
-    rule "A.C. 3174-bis, art. 30, c. 1 (abrogazione contributo 2 euro)" if d >= ENTRY_INTO_FORCE_2027, beats "L. 199/2025, art. 1, cc. 126-127", "L. 199/2025, art. 1, c. 126 (escluso)":
+    rule "A.C. 3174-bis, art. 30, c. 1 (abrogazione contributo 2 euro)" if d >= ENTRY_INTO_FORCE_2027, beats "L. 199/2025, art. 1, cc. 126-127", "L. 199/2025, art. 1, c. 126":
         "i commi 126, 127 e 128 dell'articolo 1 della legge 30 dicembre 2025, n. 199, sono abrogati."
         return €0
 
@@ -772,7 +770,7 @@ def instant_receipt_lottery_can_pay_anonymously(
     """
     assume d >= date(2027, 1, 1)
     assume prize > €0
-    eligible = receipt_lottery_eligible(
+    eligible = receipt_lottery_entry_admitted(
         is_adult, is_resident, electronic_payment, outside_business, has_lottery_code
     )
     return (

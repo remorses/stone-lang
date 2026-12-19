@@ -6,8 +6,8 @@ from std.law.it.energia_impresa.fondi import (
     ZesProject,
     ZesRegion,
     ZesSector,
+    zes_credit_consequence,
     zes_qualifying_investment,
-    zes_recapture_triggered,
     zes_theoretical_credit,
 )
 from vigente.energia_impresa_fondi import (
@@ -366,7 +366,7 @@ test "Art. 85: ZES unica refinancing (+€1,400M in 2027, +€500M in 2028) and 
     )
     assert zes_qualifying_investment(proj) == €2_000_000
     assert zes_theoretical_credit(proj) == €800_000
-    assert not zes_recapture_triggered(2, 5, 5)
+    assert zes_credit_consequence(2, 5, 5) is None
 
 
 test "Art. 86 & Allegato 4: amended FCS channel/transfer rules, 10 Sept report, and exact Allegato 4 totals":

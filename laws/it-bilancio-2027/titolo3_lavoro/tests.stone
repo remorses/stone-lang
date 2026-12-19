@@ -1,30 +1,26 @@
 """Hand-verified unit tests for A.C. 3174-bis Titolo III (Arts. 42–64)."""
 
-from std.law.it.dlgs117_2026.imprese import HireCategory
 from vigente.dlgs117_2026_imprese import (
+    HireCategory,
     hiring_extra_deduction_rate,
     hiring_total_deductible_cost,
 )
-from std.law.it.dlgs117_2026.irpef import (
-    EmploymentIncomeKind,
-    FringeBenefits,
-)
+from std.law.it.dlgs117_2026.irpef import EmploymentIncomeKind
 from vigente.dlgs117_2026_irpef import (
+    FringeBenefits,
     fringe_limit,
     fringe_taxable,
 )
-from std.law.it.dlgs148_2015.ammortizzatori import (
-    ArtisanCategory,
-    ArtisanFirm,
-)
+from std.law.it.dlgs148_2015.ammortizzatori import ArtisanCategory
 from vigente.dlgs148_2015_ammortizzatori import (
+    ArtisanFirm,
     additional_contribution_rate,
     cessation_cigs_extra_months,
     lsu_conventions_extended,
     port_agency_max_months_dl243_2016,
     port_agency_max_months_sardegna,
-    qualifies_as_artisan,
-    strategic_enterprise_cigs_extra_eligible,
+    artisan_headcount_permitted,
+    strategic_enterprise_cigs_extension_granted,
 )
 from std.law.it.l232_2016.ape_sociale import (
     ApeApplicant,
@@ -32,14 +28,13 @@ from std.law.it.l232_2016.ape_sociale import (
 )
 from vigente.l232_2016_ape_sociale import (
     ape_annual_amount,
-    ape_eligible,
     ape_expiry_date,
     ape_min_age_months,
     ape_monthly_amount,
 )
 from std.law.it.l448_1998.pensioni_tfs import TfsCessationReason
 from vigente.l448_1998_pensioni_tfs import (
-    bonus_maroni_eligible,
+    bonus_maroni_option,
     perequazione_increase,
     prestazione_universale_assegno_mensile,
     prestazione_universale_isee_cap,
@@ -49,7 +44,7 @@ from vigente.l448_1998_pensioni_tfs import (
 )
 from std.law.it.l207_2024.lavoro_famiglia import MotherWorker
 from vigente.l207_2024_lavoro_famiglia import (
-    art76_vehicle_grant_eligible,
+    art76_vehicle_purchase_contribution,
     bonus_donne_expiry,
     bonus_donne_monthly_cap,
     bonus_giovani_expiry,
@@ -58,15 +53,15 @@ from vigente.l207_2024_lavoro_famiglia import (
     bonus_trasformazione_monthly_cap,
     bonus_zes_over35_expiry,
     bonus_zes_over35_monthly_cap,
-    l207_2024_c219_exemption_eligible,
+    l207_2024_c219_partial_exemption,
     third_sector_fund_sec2_increment,
     violence_survivor_hiring_exemption_cap,
 )
-from std.law.it.dlgs151_2001.congedo_parentale import ParentalLeaveClaim
 from vigente.dlgs151_2001_congedo_parentale import (
+    ParentalLeaveClaim,
     max_months_at_80pct,
+    paid_months_at_30pct,
     paid_months_at_80pct,
-    total_indemnity_months_equivalent,
 )
 
 from titolo3_lavoro.assunzioni_giovani import (
@@ -264,7 +259,7 @@ test "Art. 47 social safety net 2027 extensions, FSOF funding, SIISL forfeiture,
     assert additional_contribution_rate(80, True, True, 2027) == 12%
     assert lsu_conventions_extended(date(2027, 12, 31))
     assert not lsu_conventions_extended(date(2028, 1, 1))
-    assert strategic_enterprise_cigs_extra_eligible(2027, 1_000, True)
+    assert strategic_enterprise_cigs_extension_granted(2027, 1_000, True)
     assert cessation_cigs_extra_months(2027, True, True) == 6
     assert port_agency_max_months_dl243_2016() == 138
     assert port_agency_max_months_sardegna() == 78
@@ -283,16 +278,16 @@ test "Art. 47 social safety net 2027 extensions, FSOF funding, SIISL forfeiture,
 
 test "Art. 48 artisan expanded caps, apprentice paradox, and c. 4 headcount ratchet":
     f_non_serie = ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=22, apprentices=11, years_enrolled_albo=7, year=2027)
-    assert qualifies_as_artisan(f_non_serie)
-    assert qualifies_as_artisan(replace(f_non_serie, total_employees=27, apprentices=16))
-    assert not qualifies_as_artisan(replace(f_non_serie, total_employees=28, apprentices=17))
+    assert artisan_headcount_permitted(f_non_serie)
+    assert artisan_headcount_permitted(replace(f_non_serie, total_employees=27, apprentices=16))
+    assert not artisan_headcount_permitted(replace(f_non_serie, total_employees=28, apprentices=17))
     # 6 years enrolled -> old 18/22 cap applies
-    assert not qualifies_as_artisan(replace(f_non_serie, years_enrolled_albo=6, total_employees=20, apprentices=0))
+    assert not artisan_headcount_permitted(replace(f_non_serie, years_enrolled_albo=6, total_employees=20, apprentices=0))
     # Transporte: 10 from 2027 (>= 7 yrs) vs 8 before
-    assert qualifies_as_artisan(ArtisanFirm(category=ArtisanCategory.TRASPORTO, total_employees=10, apprentices=0, years_enrolled_albo=7, year=2027))
+    assert artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.TRASPORTO, total_employees=10, apprentices=0, years_enrolled_albo=7, year=2027))
     # Apprentice paradox: IN_SERIE (11 total, 7 apprentices) passes c. 1 (preserved via `prior`) even though standalone c. 3 fails
     f_paradox = ArtisanFirm(category=ArtisanCategory.IN_SERIE, total_employees=11, apprentices=7, years_enrolled_albo=7, year=2027)
-    assert qualifies_as_artisan(f_paradox)
+    assert artisan_headcount_permitted(f_paradox)
     assert not art48_meets_c3_standalone_limits(f_paradox)
     # C. 4 maintenance ratchet: unexcused drop 21 -> 20 loses status; excused drop (retirement) keeps status
     f_drop = ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=20, apprentices=0, years_enrolled_albo=10, year=2027)
@@ -380,7 +375,7 @@ test "Arts. 51–54 APE sociale 2027, Exit Fund, Senior €300 card, Prestazione
         occasional_self_employment_income=€5_000,
         accrued_monthly_pension=€1_600,
     )
-    assert not ape_eligible(a27)
+    assert ape_monthly_amount(a27) == €0
     assert ape_monthly_amount(replace(a27, age_months=6)) == €1_500
     assert ape_annual_amount(replace(a27, age_months=6)) == €18_000
     assert ape_monthly_amount(replace(a27, age_months=6, occasional_self_employment_income=€5_001)) == €0
@@ -410,9 +405,9 @@ test "Arts. 51–54 APE sociale 2027, Exit Fund, Senior €300 card, Prestazione
     assert art53_c3_pu_spending_cap(2027) == €136_000_000
 
     # Art. 54 Bonus Maroni 2027
-    assert bonus_maroni_eligible(True, 514, False, date(2027, 12, 31))
-    assert bonus_maroni_eligible(True, 502, True, date(2027, 6, 1))
-    assert not bonus_maroni_eligible(True, 514, False, date(2028, 1, 1))
+    assert bonus_maroni_option(True, 514, False, date(2027, 12, 31)) is not None
+    assert bonus_maroni_option(True, 502, True, date(2027, 6, 1)) is not None
+    assert bonus_maroni_option(True, 514, False, date(2028, 1, 1)) is None
 
 
 test "Art. 55 2027 pension revaluation 6 bands + safeguard clauses, and Art. 56 Cassa Forense":
@@ -460,7 +455,7 @@ test "Art. 57 Bonus lavoratrici madri €100/m from 2027 & repeal of L. 207/2024
     assert bonus_madri_monthly_amount(m) == €100
     assert art57_c2_quarterly_payout(m, 3) == €300
     assert bonus_madri_monthly_amount(replace(m, annual_work_income=€40_001)) == €0
-    assert not l207_2024_c219_exemption_eligible(m)
+    assert not l207_2024_c219_partial_exemption(m)
 
 
 test "Art. 58 Fondo Valore nuovi nati and Art. 59 Congedo parentale 80%":
@@ -494,7 +489,7 @@ test "Art. 58 Fondo Valore nuovi nati and Art. 59 Congedo parentale 80%":
     )
     assert paid_months_at_80pct(c3) == 6
     # 6 * 0.8 + 3 * 0.3 = 4.8 + 0.9 = 5.7 months salary equivalent (vs 4.2 in 2026 -> +1.5m)
-    assert total_indemnity_months_equivalent(c3) == 5.7
+    assert paid_months_at_80pct(c3) * 80% + paid_months_at_30pct(c3) * 30% == 5.7
 
 
 test "Arts. 60–64 childcare vouchers, violence survivors, Third Sector, disability vehicles, CIP sport":
@@ -525,7 +520,7 @@ test "Arts. 60–64 childcare vouchers, violence survivors, Third Sector, disabi
     assert third_sector_fund_sec2_increment(2027) == €35_000_000
 
     # Art. 63 ETS disability-adapted vehicle grant (18% net of VAT from H2 2027)
-    assert art76_vehicle_grant_eligible(False, True, False, True)
+    assert art76_vehicle_purchase_contribution(False, True, False, True)
     claim_v = DisabilityVehicleGrantClaim(
         is_ets_runts=True,
         is_new_vehicle=True,

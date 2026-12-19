@@ -10,11 +10,11 @@ all'Assemblea il 4 novembre 2026).
 Reuses and amends `std.law.it.dlgs148_2015.ammortizzatori`:
 - Art. 47 c. 2: `@amends(additional_contribution_rate)` (2027 exemption in complex crisis areas)
 - Art. 47 c. 5: `@amends(lsu_conventions_extended)` (extended through 31 Dec 2027)
-- Art. 47 c. 7: `@amends(strategic_enterprise_cigs_extra_eligible)` (extended through 2027)
+- Art. 47 c. 7: `@amends(strategic_enterprise_cigs_extension_granted)` (extended through 2027)
 - Art. 47 c. 8: `@amends(cessation_cigs_extra_months)` (6 further months in 2027)
 - Art. 47 c. 12: `@amends(port_agency_max_months_dl243_2016)` (114 -> 138 months)
 - Art. 47 c. 13: `@amends(port_agency_max_months_sardegna)` (54 -> 78 months)
-- Art. 48 c. 1: `@amends(qualifies_as_artisan)` (expanded L. 443/1985 art. 4 c. 3 limits from 2027)
+- Art. 48 c. 1: `@amends(artisan_headcount_permitted)` (expanded L. 443/1985 art. 4 c. 3 limits from 2027)
 - Art. 49 c. 9: repeals L. 457/1972 art. 8 c. 4 and L. 70/2026 art. 31 from 1 Jan 2027,
   replacing fishing CISOA with the new Art. 49 wage-replacement regime (INPS Gestione
   prestazioni temporanee).
@@ -43,18 +43,18 @@ Legal reading and drafting notes:
 
 from std.law.it.dlgs148_2015.ammortizzatori import (
     ArtisanCategory,
-    ArtisanFirm,
     artisan_within_headcount,
     cessation_cigs_forfeited,
 )
 from vigente.dlgs148_2015_ammortizzatori import (
+    ArtisanFirm,
     additional_contribution_rate,
     cessation_cigs_extra_months,
     lsu_conventions_extended,
     port_agency_max_months_dl243_2016,
     port_agency_max_months_sardegna,
-    qualifies_as_artisan,
-    strategic_enterprise_cigs_extra_eligible,
+    artisan_headcount_permitted,
+    strategic_enterprise_cigs_extension_granted,
 )
 
 
@@ -138,7 +138,7 @@ def art47_c5_lsu_extended_2027(d: Date) -> Bool:
         return True
 
 
-@amends(strategic_enterprise_cigs_extra_eligible)
+@amends(strategic_enterprise_cigs_extension_granted)
 def art47_c7_strategic_enterprise_2027(
     year: Int,
     employees: Int,
@@ -270,7 +270,7 @@ def art47_c11_l145_c251_eligible(year: Int, applied_in_2020: Bool, in_c251bis_sc
 # Art. 48 — Misure in materia di lavoro nel settore dell'artigianato
 # =============================================================================
 
-@amends(qualifies_as_artisan)
+@amends(artisan_headcount_permitted)
 def art48_c1_expanded_artisan_limits(f: ArtisanFirm) -> Bool:
     """Art. 48 c. 1 (L. 443/1985 art. 4 c. 3): expanded headcount caps from 2027 for firms enrolled >= 7 years.
 
@@ -317,7 +317,7 @@ def art48_meets_c3_standalone_limits(f: ArtisanFirm) -> Bool:
 
 def art48_meets_base_c1_limits(f: ArtisanFirm) -> Bool:
     """Checks whether `f` satisfies the original L. 443/1985 art. 4 first-comma limits (without c. 3)."""
-    return qualifies_as_artisan(replace(f, year=2026))
+    return artisan_headcount_permitted(replace(f, year=2026))
 
 
 def art48_retains_artisan_status(
@@ -333,7 +333,7 @@ def art48_retains_artisan_status(
     """
     assume headcount_at_exceedance >= 0 and excused_reductions >= 0
     within_c1 = art48_meets_base_c1_limits(f)
-    within_c3 = qualifies_as_artisan(f)
+    within_c3 = artisan_headcount_permitted(f)
     maintained_c4 = f.total_employees + excused_reductions >= headcount_at_exceedance
     rule "ac3174bis.48.1.base_c1" if within_c1:
         "conserva la qualifica di impresa artigiana anche qualora superi i limiti di cui al primo comma"
@@ -513,7 +513,7 @@ test art47_extensions_and_port_durations_active_in_2027(weeks: Int, staff: Int):
     assert additional_contribution_rate(weeks, True, False, 2027) == 0%
     assert lsu_conventions_extended(date(2027, 12, 31))
     assert not lsu_conventions_extended(date(2028, 1, 1))
-    assert strategic_enterprise_cigs_extra_eligible(2027, staff, True)
+    assert strategic_enterprise_cigs_extension_granted(2027, staff, True)
     assert cessation_cigs_extra_months(2027, True, True) == 6
     assert port_agency_max_months_dl243_2016() == 138
     assert port_agency_max_months_sardegna() == 78
@@ -523,7 +523,7 @@ test art48_expanded_limits_always_subsume_old_limits(f: ArtisanFirm):
     """Any firm qualifying under the enacted L. 443/1985 c. 1 limits still qualifies under Art. 48 c. 1."""
     assume f.year >= 2027 and f.years_enrolled_albo >= 7
     if art48_meets_base_c1_limits(f):
-        assert qualifies_as_artisan(f)
+        assert artisan_headcount_permitted(f)
 
 
 @expect("check-failed", "Art. 48 c. 1 (L. 443/1985 art. 4 third comma) sets base apprentice ceilings (11 at 22 for non-series, 6 at 11 for series, 19 at 38 for artistic, 6 at 12 for construction) that are STRICTLY LOWER than the first-comma elevated apprentice ceilings at the same total headcount (13, 7, 22, 7 respectively): e.g., an IN_SERIE firm with 11 employees including 7 apprentices qualifies under c. 1 yet violates the standalone c. 3 table.")

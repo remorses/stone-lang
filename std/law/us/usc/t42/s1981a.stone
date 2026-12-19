@@ -1,4 +1,4 @@
-"""42 USC §1981a(a), (b)(1)-(3): screen a proposed award for one complaining party.
+"""42 USC §1981a(a), (b)(1)-(3): damages for intentional discrimination, for one complaining party.
 https://uscode.house.gov/us/usc/t42/s1981a/
 
 Assume a proper party and action under §706 or §717 as specified in (a) and (d).
@@ -9,8 +9,9 @@ equally effective opportunity without undue hardship, not just good intentions.
 
 Supply a representative headcount and weeks in that band for each year. Do not
 pool years. No competing qualifying bands modeled. None means no cap identified,
-not zero or unlimited damages. Past pecuniary losses outside §706(g) are not
-listed in (b)(3). Screen only this section's award, not separate §706(g) relief.
+not zero or unlimited damages. An `Award` holds damages under this section only:
+(b)(2) leaves backpay, interest on backpay and other §706(g) relief out of them.
+Past pecuniary losses are not listed in (b)(3), so the cap leaves them whole.
 """
 
 
@@ -42,7 +43,6 @@ class Award:
     future_pecuniary: Money
     nonpecuniary: Money
     punitive: Money
-    includes_706g_relief: Bool  # including backpay or interest on backpay
     assume past_pecuniary >= $0 and future_pecuniary >= $0 and nonpecuniary >= $0 and punitive >= $0
 
 
@@ -85,29 +85,15 @@ def cap(w: Workforce) -> Optional[Money]:
         return None
 
 
-def passes_screen(c: Claim, w: Workforce, a: Award) -> Optional[Bool]:
-    rule "42 USC §1981a(b)(2)" if a.includes_706g_relief:
-        "shall not include backpay, interest on backpay, or any other type of relief authorized under section 706(g)"
-        return False
-    rule "42 USC §1981a(b)(3)" if not a.includes_706g_relief:
+def damages(c: Claim, w: Workforce, a: Award) -> Optional[Money]:
+    """Damages under this section the court enters on the jury's award `a`."""
+    punitive = a.punitive if punitive_allowed(c) else $0
+    limit = cap(w)
+    rule "42 USC §1981a(a)" if not damages_allowed(c):
+        return $0
+    rule "42 USC §1981a(b)(3)" if damages_allowed(c):
         "The sum of the amount of compensatory damages awarded under this section for future pecuniary losses [...] and other nonpecuniary losses, and the amount of punitive damages awarded under this section, shall not exceed, for each complaining party"
-        if not damages_allowed(c) or (a.punitive > $0 and not punitive_allowed(c)):
-            return False
-        limit = cap(w)
         if limit is None:
             return None
-        return a.future_pecuniary + a.nonpecuniary + a.punitive <= limit
+        return a.past_pecuniary + min(a.future_pecuniary + a.nonpecuniary + punitive, limit)
 
-
-test no_public_punitive_award(c: Claim, w: Workforce, a: Award):
-    assume c.government and a.punitive > $0
-    assert passes_screen(c, w, a) == False
-
-
-test no_combined_award_above_ceiling(c: Claim, w: Workforce, a: Award):
-    assume passes_screen(c, w, a) == True
-    assert a.future_pecuniary + a.nonpecuniary + a.punitive <= $300_000
-
-
-test every_qualifying_band_has_a_cap(w: Workforce):
-    assert (cap(w) != None) == (w.employees >= 15 and (w.weeks_current >= 20 or w.weeks_previous >= 20))

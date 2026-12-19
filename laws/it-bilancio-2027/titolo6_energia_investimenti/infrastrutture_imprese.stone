@@ -5,9 +5,9 @@ agricoltura/pesca, contratti di sviluppo turismo, CNSAS)
 Official sources:
 - A.C. 3174-bis (testo risultante dallo stralcio comunicato all'Assemblea il
   4 novembre 2026), Tomo I, Titolo VI: Art. 77 (Capo I) and Arts. 85-90 (Capo II).
-- Enacted baselines read on Normattiva (vigente al 2026-12-16):
-  - D.L. 19 settembre 2023, n. 124, art. 16 (`std.law.it.energia_impresa.fondi`);
-  - D.L. 22 giugno 2012, n. 83, art. 23 (`std.law.it.energia_impresa.fondi`);
+- Enacted law read on Normattiva (vigente al 2026-12-16):
+  - D.L. 19 settembre 2023, n. 124, art. 16 (`std.law.it.energia_impresa.fondi`, amended here in `vigente.energia_impresa_fondi`);
+  - D.L. 22 giugno 2012, n. 83, art. 23 (same modules);
   - L. 30 dicembre 2025, n. 199, art. 1, cc. 454-459 (agriculture/fishing tax credit);
   - L. 30 dicembre 2024, n. 207, art. 1, cc. 502-508 (tourism development contracts).
 
@@ -20,7 +20,7 @@ Scope & executable coverage:
   reallocation (c. 3); RGS monitoring (c. 4); 2027-2028 semi-annual Jan/Jul
   disbursements netting unspent prior transfers (c. 5).
 - Art. 85 (cc. 1-2): ZES unica tax credit refinancing (Art. 16 c. 6 D.L. 124/2023):
-  directly `@amends(zes_unica_budget_cap)` in `std.law.it.energia_impresa.fondi`,
+  directly `@amends(zes_unica_budget_cap)` in `vigente.energia_impresa_fondi`,
   raising 2027 from €1,000M to €2,400M (+€1,400M) and 2028 from €750M to €1,250M
   (+€500M), total +€1,900M (2024-2028 total €9,950M vs enacted €8,050M);
   subject to PSBMT 2025-2029 Appendix VI spending review evaluation plans (c. 2).
@@ -98,7 +98,7 @@ class RailInvestmentProgram(Enum):
 
 def art77_rail_services_budget(year: Int) -> Money:
     """Art. 77 c. 1: Contratto di programma - parte servizi (extraordinary maintenance):
-    €600M in 2027 and €970M in 2028.
+    €600M in 2027 and €970M in 2028. C. 1 authorizes no other year (€0).
     """
     assume year >= 2027
     rule "AC3174bis.77.1.2027" if year == 2027:
@@ -107,14 +107,14 @@ def art77_rail_services_budget(year: Int) -> Money:
     rule "AC3174bis.77.1.2028" if year == 2028:
         "e di 970 milioni di euro per l'anno 2028, da destinare a interventi di manutenzione straordinaria della rete ferroviaria"
         return €970_000_000
-    rule "AC3174bis.77.1.other" else:
-        "nessuna autorizzazione ex articolo 77, comma 1, per tale annualita'"
+    rule "AC3174bis.77.1" else:
         return €0
 
 
 def art77_rail_investments_budget(year: Int) -> Money:
     """Art. 77 cc. 2 & 6: Contratto di programma - parte investimenti:
     €2,190M (2027), €1,670M (2028), €390M (2029 = €350M + €40M), €500M (2030).
+    Cc. 2 and 6 authorize no other year (€0).
     """
     assume year >= 2027
     rule "AC3174bis.77.2.2027" if year == 2027:
@@ -129,8 +129,7 @@ def art77_rail_investments_budget(year: Int) -> Money:
     rule "AC3174bis.77.6.2030" if year == 2030:
         "e di 500 milioni di euro per l'anno 2030 [...] a valere sul contratto di programma - parte investimenti 2027-2031"
         return €500_000_000
-    rule "AC3174bis.77.2_6.other" else:
-        "nessuna autorizzazione ex articolo 77, commi 2 e 6, per tale annualita'"
+    rule "AC3174bis.77.2_6" else:
         return €0
 
 
@@ -160,7 +159,9 @@ def art77_rail_program_biennio_2027_2028(prog: RailInvestmentProgram) -> Money:
 
 
 def art77_rail_program_total_2027_2030(prog: RailInvestmentProgram) -> Money:
-    """Art. 77 c. 2 + c. 6: cumulative 2027-2030 allocation per rail investment program."""
+    """Art. 77 c. 2 + c. 6: cumulative 2027-2030 allocation per rail investment program.
+    C. 6 adds resources only to lett. b) and e); the other programs keep their c. 2 amount.
+    """
     base = art77_rail_program_biennio_2027_2028(prog)
     rule "AC3174bis.77.6.terzo_valico" if prog == RailInvestmentProgram.TERZO_VALICO_GIOVI:
         "Le risorse di cui alla lettera b) del comma 2 sono integrate nella misura di 350 milioni di euro per l'anno 2029 e di 500 milioni di euro per l'anno 2030"
@@ -168,46 +169,47 @@ def art77_rail_program_total_2027_2030(prog: RailInvestmentProgram) -> Money:
     rule "AC3174bis.77.6.giampilieri" if prog == RailInvestmentProgram.MESSINA_CATANIA_GIAMPILIERI_FIUMEFREDDO:
         "e le risorse di cui alla lettera e) del comma 2 sono integrate nella misura di 40 milioni di euro per l'anno 2029"
         return base + €40_000_000
-    rule "AC3174bis.77.6.other" else:
-        "nessuna integrazione per il periodo 2029-2030"
+    rule "AC3174bis.77.6" else:
         return base
 
 
-def art77_rail_reallocation_valid(
+def art77_rail_remodulation_permitted(
     year: Int,
     proposed_annual_total: Money,
     between_rail_interventions_only: Bool,
     mef_decree_adopted: Bool,
     respects_public_finance_targets: Bool,
 ) -> Bool:
-    """Art. 77 c. 3: MEF decree may reallocate cc. 1, 2, 6 funds across rail interventions
+    """Art. 77 c. 3: a MEF decree may remodulate cc. 1, 2, 6 funds across rail interventions
     within the annual ceiling and respecting public-finance targets.
     """
     assume year >= 2027 and proposed_annual_total >= €0
-    annual_cap = art77_rail_total_budget(year)
-    rule "AC3174bis.77.3.valid" if (
-        proposed_annual_total <= annual_cap
-        and between_rail_interventions_only
-        and mef_decree_adopted
-        and respects_public_finance_targets
-    ):
-        "Fermo restando il limite delle risorse complessivamente assegnate per ciascuna annualita' ai sensi dei citati commi 1, 2 e 6 e il rispetto degli obiettivi di finanza pubblica [...] con decreto del Ministro dell'economia e delle finanze, anche su proposta del Ministro delle infrastrutture e dei trasporti, puo' essere disposta la rimodulazione delle risorse di cui ai commi 1, 2 e 6 tra interventi relativi alle infrastrutture ferroviarie"
-        return True
-    rule "AC3174bis.77.3.invalid" else:
-        "rimodulazione non conforme ai limiti dell'articolo 77, comma 3"
+    rule "AC3174bis.77.3.limite_annuale" if proposed_annual_total > art77_rail_total_budget(year):
+        "Fermo restando il limite delle risorse complessivamente assegnate per ciascuna annualita' ai sensi dei citati commi 1, 2 e 6"
         return False
+    rule "AC3174bis.77.3.finanza_pubblica" if not respects_public_finance_targets:
+        "e il rispetto degli obiettivi di finanza pubblica"
+        return False
+    rule "AC3174bis.77.3.decreto_mef" if not mef_decree_adopted:
+        "con decreto del Ministro dell'economia e delle finanze, anche su proposta del Ministro delle infrastrutture e dei trasporti"
+        return False
+    rule "AC3174bis.77.3.infrastrutture_ferroviarie" if not between_rail_interventions_only:
+        "tra interventi relativi alle infrastrutture ferroviarie"
+        return False
+    rule "AC3174bis.77.3" else:
+        "puo' essere disposta la rimodulazione delle risorse di cui ai commi 1, 2 e 6 tra interventi relativi alle infrastrutture ferroviarie"
+        return True
 
 
 def art77_rail_semiannual_disbursement_due(year: Int, month_num: Int) -> Bool:
     """Art. 77 c. 5: for 2027 and 2028 only, cc. 1-2 resources are disbursed semi-annually
-    within January (month 1) and July (month 7).
+    within January (month 1) and July (month 7). C. 5 sets no other disbursement date.
     """
     assume year >= 2027 and 1 <= month_num <= 12
     rule "AC3174bis.77.5.jan_jul_2027_2028" if (year == 2027 or year == 2028) and (month_num == 1 or month_num == 7):
         "Limitatamente agli anni 2027 e 2028 [...] le risorse di cui ai commi 1 e 2 del presente articolo sono erogate al soggetto gestore dell'infrastruttura ferroviaria nazionale con cadenza semestrale entro i mesi di gennaio e luglio di ogni anno"
         return True
-    rule "AC3174bis.77.5.other" else:
-        "fuori dalle scadenze semestrali di gennaio e luglio degli anni 2027 e 2028"
+    rule "AC3174bis.77.5" else:
         return False
 
 
@@ -223,7 +225,7 @@ def art77_rail_subsequent_transfer_net(
     assume scheduled_tranche >= €0 and prior_transferred >= €0 and actual_expenses_incurred >= €0
     unspent_balance = max(€0, prior_transferred - actual_expenses_incurred)
     rule "AC3174bis.77.5.first" if is_first_transfer:
-        "Ai fini della determinazione dell'importo dei trasferimenti successivi al primo"
+        "sono erogate al soggetto gestore dell'infrastruttura ferroviaria nazionale con cadenza semestrale"
         return scheduled_tranche
     rule "AC3174bis.77.5.subsequent" else:
         "si tiene conto delle risorse gia' trasferite e delle spese effettivamente sostenute a valere sulle risorse di cui ai citati commi 1 e 2"
@@ -254,29 +256,30 @@ def art85_zes_unica_budget_cap(year: Int) -> Money:
 
 
 def art85_zes_unica_increment(year: Int) -> Money:
-    """Art. 85 c. 1: net refinancing added over enacted D.L. 124/2023 art. 16 c. 6."""
+    """Art. 85 c. 1: net refinancing added over enacted D.L. 124/2023 art. 16 c. 6
+    (€1,000M -> €2,400M in 2027, €750M -> €1,250M in 2028). C. 1 changes no other year (€0).
+    """
     assume year >= 2024
     rule "AC3174bis.85.1.inc_2027" if year == 2027:
-        "2.400 milioni di euro per l'anno 2027 (rispetto a 1.000 milioni)"
+        "le parole: « 1.000 milioni di euro per l'anno 2027 [...] » sono sostituite dalle seguenti: « 2.400 milioni di euro per l'anno 2027"
         return €1_400_000_000
     rule "AC3174bis.85.1.inc_2028" if year == 2028:
-        "1.250 milioni di euro per l'anno 2028 (rispetto a 750 milioni)"
+        "le parole: « [...] 750 milioni di euro per l'anno 2028 » sono sostituite dalle seguenti: « [...] 1.250 milioni di euro per l'anno 2028 »"
         return €500_000_000
-    rule "AC3174bis.85.1.inc_other" else:
-        "nessun rifinanziamento negli altri anni"
+    rule "AC3174bis.85.1" else:
         return €0
 
 
 def art85_subject_to_spending_review(year: Int) -> Bool:
-    """Art. 85 c. 2: refinancing provisions are subject to PSBMT 2025-2029 Appendix VI
-    spending analysis and evaluation plans.
+    """Art. 85 c. 2: the c. 1 refinancing is subject to PSBMT 2025-2029 Appendix VI spending
+    analysis and evaluation plans. C. 1 changes only the 2027 and 2028 limits, so other years
+    carry no c. 2 evaluation.
     """
     assume year >= 2024
     rule "AC3174bis.85.2.evaluated" if year == 2027 or year == 2028:
         "Le disposizioni di cui al comma 1 sono oggetto delle valutazioni dei Piani di analisi e valutazione della spesa previsti dall'appendice VI del Piano strutturale di bilancio di medio termine 2025-2029"
         return True
-    rule "AC3174bis.85.2.outside" else:
-        "annualita' non interessata dal rifinanziamento di cui al comma 1"
+    rule "AC3174bis.85.2" else:
         return False
 
 
@@ -320,9 +323,13 @@ class FcsResourceRegime(Enum):
     NEW_FCS_ART23_C2BIS_DISCIPLINE
 
 
-class FcsSemiAnnualReport:
+class FcsMefTransmission:
+    """What MIMIT sends MEF under Art. 23 c. 4-bis D.L. 83/2012 for one chapter section in a
+    year: first-half receipts and payments, the forecasts it includes, and for mixed measures
+    whether it states the grant share (c. 2-bis).
+    """
     report_year: Int
-    submission_date: Date
+    transmission_date: Date
     measure_kind: FcsMeasureKind
     h1_receipts: Money
     h1_payments: Money
@@ -348,29 +355,37 @@ def art86_fcs_budget_chapter(kind: FcsMeasureKind) -> FcsBudgetChapter:
         return FcsBudgetChapter.MIXED_OR_FINANCIAL_CHAPTER
 
 
-def art86_fcs_c4bis_net_balance(r: FcsSemiAnnualReport) -> Money:
+def art86_fcs_c4bis_net_balance(t: FcsMefTransmission) -> Money:
     """Art. 86 c. 1 lett. c) (Art. 23 c. 4-bis): H1 net financial balance (incassi - pagamenti)."""
-    return r.h1_receipts - r.h1_payments
+    return t.h1_receipts - t.h1_payments
 
 
-def art86_fcs_c4bis_report_compliant(r: FcsSemiAnnualReport) -> Bool:
-    """Art. 86 c. 1 lett. a) & c) (Art. 23 cc. 2-bis & 4-bis): MIMIT must transmit to MEF
-    by 10 September each year H1 receipts/payments/net balance + current & next year
-    forecasts, and for mixed measures must report the grant share.
+def art86_c4bis_transmission_duty(t: FcsMefTransmission) -> Norm:
+    """Art. 86 c. 1 lett. a) & c) (Art. 23 cc. 2-bis & 4-bis D.L. 83/2012): MIMIT's duty to
+    send MEF, by 10 September of each year, first-half receipts, payments and net balance with
+    a forecast for the current and the next year, stating the grant share for mixed measures.
+    The duty is fulfilled by a timely and complete transmission, breached otherwise.
     """
-    deadline = date(r.report_year, 9, 10)
-    mixed_ok = r.measure_kind != FcsMeasureKind.MIXED_FINANCIAL_AND_GRANT or r.reports_grant_share
-    rule "AC3174bis.86.1.c.compliant" if (
-        r.submission_date <= deadline
-        and r.includes_current_year_forecast
-        and r.includes_next_year_forecast
-        and mixed_ok
-    ):
-        "trasmette al Ministero dell'economia e delle finanze, distintamente per ciascun capitolo e per ogni sezione degli stessi [...] entro il 10 settembre di ciascun anno, il dato relativo al primo semestre dell'esercizio degli incassi e dei pagamenti [...] nonche' del saldo finanziario netto unitamente a una previsione per l'esercizio in corso e per quello successivo"
-        return True
-    rule "AC3174bis.86.1.c.non_compliant" else:
-        "trasmissione tardiva o incompleta rispetto all'articolo 23, commi 2-bis e 4-bis"
-        return False
+    duty = must(
+        "Ministero delle imprese e del made in Italy",
+        "trasmettere al MEF incassi, pagamenti e saldo finanziario netto del primo semestre con la previsione per l'esercizio in corso e per quello successivo",
+        by=date(t.report_year, 9, 10),
+    )
+    rule "AC3174bis.86.1.c.10_settembre" if t.transmission_date > date(t.report_year, 9, 10):
+        "entro il 10 settembre di ciascun anno"
+        return breach(duty)
+    rule "AC3174bis.86.1.c.previsione_esercizio_in_corso" if not t.includes_current_year_forecast:
+        "unitamente a una previsione per l'esercizio in corso"
+        return breach(duty)
+    rule "AC3174bis.86.1.c.previsione_esercizio_successivo" if not t.includes_next_year_forecast:
+        "e per quello successivo degli incassi e dei pagamenti"
+        return breach(duty)
+    rule "AC3174bis.86.1.a.quota_fondo_perduto" if t.measure_kind == FcsMeasureKind.MIXED_FINANCIAL_AND_GRANT and not t.reports_grant_share:
+        "Per queste ultime le informazioni di cui al comma 4-bis del presente articolo devono riportare la quota destinata ai contributi a fondo perduto"
+        return breach(duty)
+    rule "AC3174bis.86.1.c" else:
+        "il Ministero delle imprese e del made in Italy trasmette al Ministero dell'economia e delle finanze, distintamente per ciascun capitolo e per ogni sezione degli stessi [...] entro il 10 settembre di ciascun anno, il dato relativo al primo semestre dell'esercizio degli incassi e dei pagamenti [...] nonche' del saldo finanziario netto unitamente a una previsione per l'esercizio in corso e per quello successivo"
+        return fulfill(duty)
 
 
 def art86_section_reallocation_permitted(
@@ -381,12 +396,18 @@ def art86_section_reallocation_permitted(
     """Art. 86 c. 2: post-framework-decree reallocation across chapter sections by MEF decree
     on MIMIT proposal, respecting public-finance targets.
     """
-    rule "AC3174bis.86.2.permitted" if dlgs138_framework_decrees_adopted and mef_decree_on_mimit_proposal and respects_public_finance_targets:
-        "A seguito dell'adozione dei decreti del Ministro delle imprese e del made in Italy con i quali sono definite le discipline quadro di cui all'articolo 12, comma 2, del decreto legislativo 26 giugno 2026, n. 138, lo stanziamento di ciascuno dei capitoli di spesa [...] nel rispetto degli obiettivi di finanza pubblica, puo' essere rimodulato tra le sezioni con decreto del Ministro dell'economia e delle finanze su proposta del Ministro delle imprese e del made in Italy"
-        return True
-    rule "AC3174bis.86.2.blocked" else:
-        "rimodulazione tra sezioni non consentita"
+    rule "AC3174bis.86.2.discipline_quadro" if not dlgs138_framework_decrees_adopted:
+        "A seguito dell'adozione dei decreti del Ministro delle imprese e del made in Italy con i quali sono definite le discipline quadro di cui all'articolo 12, comma 2, del decreto legislativo 26 giugno 2026, n. 138"
         return False
+    rule "AC3174bis.86.2.finanza_pubblica" if not respects_public_finance_targets:
+        "nel rispetto degli obiettivi di finanza pubblica"
+        return False
+    rule "AC3174bis.86.2.decreto_mef" if not mef_decree_on_mimit_proposal:
+        "con decreto del Ministro dell'economia e delle finanze su proposta del Ministro delle imprese e del made in Italy"
+        return False
+    rule "AC3174bis.86.2" else:
+        "lo stanziamento di ciascuno dei capitoli di spesa in cui si articola il Fondo [...] puo' essere rimodulato tra le sezioni"
+        return True
 
 
 def art86_transition_resource_regime(
@@ -400,7 +421,7 @@ def art86_transition_resource_regime(
 ) -> FcsResourceRegime:
     """Art. 86 cc. 3-5: classifies legacy incentive resources across the 31 March 2027 sweep
     (c. 3), Allegato 4 concession/disbursement ring-fence (c. 4), non-swept account balances (c. 5),
-    and the new FCS c. 2-bis regime.
+    and the new FCS c. 2-bis regime. Resources outside cc. 3-5 follow the amended art. 23.
     """
     assume capitolo > 0 and piano_gestionale > 0
     keep_all4 = allegato4_original_discipline_applies(
@@ -418,8 +439,7 @@ def art86_transition_resource_regime(
     rule "AC3174bis.86.5.non_swept" if merges_into_fcs and in_special_or_bank_account and not is_available_uncommitted:
         "Per le risorse giacenti nelle contabilita' speciali e nei conti bancari e postali relative alle misure che confluiscono nel Fondo [...] ma non rientranti nella disciplina di cui al comma 3 [...] resta ferma l'applicazione della disciplina delle originarie autorizzazioni di spesa e delle relative disposizioni attuative"
         return FcsResourceRegime.ORIGINAL_DISCIPLINE_NON_SWEPT_ACCOUNTS_C5
-    rule "AC3174bis.86.new_fcs" else:
-        "risorse soggette alla nuova disciplina del Fondo per la crescita sostenibile"
+    rule "AC3174bis.86.1" else:
         return FcsResourceRegime.NEW_FCS_ART23_C2BIS_DISCIPLINE
 
 
@@ -429,12 +449,12 @@ def art86_c6_mef_cronoprogramma_required(
 ) -> Bool:
     """Art. 86 c. 6: MIMIT transmits c. 5 amounts and multi-year spending schedules to MEF
     simultaneously with each Art. 12 c. 2 D.Lgs. 138/2026 decree (updates follow c. 4-bis).
+    Without such a decree, or without c. 5 resources, c. 6 requires nothing.
     """
     rule "AC3174bis.86.6.required" if has_c5_non_swept_resources and mimit_dlgs138_decree_adopted:
         "Contestualmente all'adozione di ciascun decreto del Ministro delle imprese e del made in Italy di cui all'articolo 12, comma 2, del decreto legislativo 26 giugno 2026, n. 138, il Ministero delle imprese e del made in Italy trasmette al Ministero dell'economia e delle finanze, distintamente per ogni decreto, l'ammontare delle risorse di cui al comma 5 del presente articolo e i relativi cronoprogrammi di spesa su base pluriennale"
         return True
-    rule "AC3174bis.86.6.not_triggered" else:
-        "obbligo informativo ex articolo 86, comma 6, non attivato"
+    rule "AC3174bis.86.6" else:
         return False
 
 
@@ -463,7 +483,8 @@ class Legacy3IClient(Enum):
     OTHER_ENTITY
 
 
-class ThreeITransferFacts:
+class ThreeITransfer:
+    """The sale of 3-I S.p.A. shares to SOGEI and the balance sheet that prices it."""
     transfer_date: Date
     share_percentage_transferred: Percent
     balance_sheet_date: Date
@@ -476,78 +497,85 @@ class ThreeITransferFacts:
     assume net_equity >= €0
 
 
-def art87_3i_transfer_valid(f: ThreeITransferFacts) -> Bool:
-    """Art. 87 cc. 1 & 3: 100% share transfer to SOGEI within 60 days from entry into force,
-    priced at net equity from a balance sheet <= 4 months old with all four governance approvals.
+def art87_3i_transferred_to_sogei(t: ThreeITransfer) -> Bool:
+    """Art. 87 cc. 1 & 3: whether the sale is the transfer c. 1 orders: all shares, within 60
+    days from entry into force, priced on a balance sheet at most 4 months old, approved by the
+    3-I board after a favourable opinion of the collegio sindacale, then communicated to the
+    shareholder administrations and accepted by the SOGEI board.
     """
-    max_transfer_date = ENTRY_INTO_FORCE_2027 + ART87_TRANSFER_DEADLINE_DAYS
-    fresh_bs = (
-        f.balance_sheet_date <= f.transfer_date
-        and f.transfer_date <= add_months(f.balance_sheet_date, ART87_BALANCE_SHEET_MAX_AGE_MONTHS)
-    )
-    rule "AC3174bis.87.1_3.valid" if (
-        ENTRY_INTO_FORCE_2027 <= f.transfer_date <= max_transfer_date
-        and f.share_percentage_transferred == 100%
-        and fresh_bs
-        and f.approved_by_3i_board
-        and f.favourable_collegio_sindacale_opinion
-        and f.communicated_to_shareholder_admins
-        and f.accepted_by_sogei_board
-    ):
-        "trasferimento, a titolo oneroso mediante cessione totalitaria delle azioni, della societa' 3-I Spa alla SOGEI, da effettuare entro sessanta giorni dalla data di entrata in vigore [...] per un importo corrispondente al patrimonio netto della societa' 3-I Spa risultante da una situazione patrimoniale, riferita a una data non anteriore a quattro mesi dall'operazione, approvata dal consiglio di amministrazione della medesima societa' 3-I Spa, previo parere favorevole del collegio sindacale, e, successivamente, comunicata alle amministrazioni socie e accettata dal consiglio di amministrazione della SOGEI"
-        return True
-    rule "AC3174bis.87.1_3.invalid" else:
-        "requisiti di cessione totalitaria, termine o approvazione patrimoniale dell'articolo 87 non soddisfatti"
+    rule "AC3174bis.87.1.sessanta_giorni" if not (ENTRY_INTO_FORCE_2027 <= t.transfer_date <= ENTRY_INTO_FORCE_2027 + ART87_TRANSFER_DEADLINE_DAYS):
+        "da effettuare entro sessanta giorni dalla data di entrata in vigore della presente legge"
         return False
+    rule "AC3174bis.87.1.cessione_totalitaria" if t.share_percentage_transferred != 100%:
+        "a titolo oneroso mediante cessione totalitaria delle azioni"
+        return False
+    rule "AC3174bis.87.3.situazione_patrimoniale" if not (t.balance_sheet_date <= t.transfer_date <= add_months(t.balance_sheet_date, ART87_BALANCE_SHEET_MAX_AGE_MONTHS)):
+        "risultante da una situazione patrimoniale, riferita a una data non anteriore a quattro mesi dall'operazione"
+        return False
+    rule "AC3174bis.87.3.approvazione_cda_3i" if not t.approved_by_3i_board:
+        "approvata dal consiglio di amministrazione della medesima societa' 3-I Spa"
+        return False
+    rule "AC3174bis.87.3.collegio_sindacale" if not t.favourable_collegio_sindacale_opinion:
+        "previo parere favorevole del collegio sindacale"
+        return False
+    rule "AC3174bis.87.3.comunicazione_soci" if not t.communicated_to_shareholder_admins:
+        "e, successivamente, comunicata alle amministrazioni socie"
+        return False
+    rule "AC3174bis.87.3.accettazione_sogei" if not t.accepted_by_sogei_board:
+        "e accettata dal consiglio di amministrazione della SOGEI"
+        return False
+    rule "AC3174bis.87.1" else:
+        "e' realizzato il riassetto delle societa' pubbliche operanti nell'ambito della trasformazione digitale, attraverso il trasferimento, a titolo oneroso mediante cessione totalitaria delle azioni, della societa' 3-I Spa alla SOGEI"
+        return True
 
 
-def art87_3i_transfer_price(f: ThreeITransferFacts) -> Money:
-    """Art. 87 c. 3: consideration equals approved net equity of 3-I S.p.A."""
-    rule "AC3174bis.87.3.price" if art87_3i_transfer_valid(f):
+def art87_3i_transfer_price(t: ThreeITransfer) -> Money:
+    """Art. 87 c. 3: consideration equals approved net equity of 3-I S.p.A. C. 3 prices only
+    the c. 1 transfer, so any other sale has no c. 3 price (€0).
+    """
+    rule "AC3174bis.87.3.price" if art87_3i_transferred_to_sogei(t):
         "per un importo corrispondente al patrimonio netto della societa' 3-I Spa"
-        return f.net_equity
-    rule "AC3174bis.87.3.zero" else:
-        "operazione non perfezionabile ai sensi dell'articolo 87"
+        return t.net_equity
+    rule "AC3174bis.87.3" else:
         return €0
 
 
 def art87_sogei_takes_over_agid_function(transfer_completed: Bool, func: AgidFunction) -> Bool:
-    """Art. 87 c. 2: after transfer, SOGEI succeeds AgID in Italian eIDAS node, IPA, and INAD."""
-    rule "AC3174bis.87.2.handover" if transfer_completed and func in [
-        AgidFunction.EIDAS_NODE_ITALY,
-        AgidFunction.IPA_ART6_TER_CAD,
-        AgidFunction.INAD_ART6_QUATER_CAD,
-    ]:
-        "La SOGEI, all'esito del trasferimento di cui al comma 1, subentra altresi' nella gestione e nelle connesse funzioni, svolte dall'Agenzia per l'Italia digitale, relative: a) al nodo eIDAS italiano [...] b) all'Indice dei domicili digitali delle pubbliche amministrazioni [...] e all'Indice nazionale dei domicili digitali"
+    """Art. 87 c. 2: after transfer, SOGEI succeeds AgID in Italian eIDAS node (lett. a), IPA
+    and INAD (lett. b). C. 2 moves no other AgID function, and nothing before the transfer.
+    """
+    rule "AC3174bis.87.2.a" if transfer_completed and func == AgidFunction.EIDAS_NODE_ITALY:
+        "La SOGEI, all'esito del trasferimento di cui al comma 1, subentra altresi' nella gestione e nelle connesse funzioni, svolte dall'Agenzia per l'Italia digitale, relative: a) al nodo eIDAS italiano per la circolarita' delle identita' digitali tra gli Stati membri dell'Unione europea"
         return True
-    rule "AC3174bis.87.2.no_handover" else:
-        "funzione non trasferita o trasferimento non ancora perfezionato"
+    rule "AC3174bis.87.2.b" if transfer_completed and func in [AgidFunction.IPA_ART6_TER_CAD, AgidFunction.INAD_ART6_QUATER_CAD]:
+        "b) all'Indice dei domicili digitali delle pubbliche amministrazioni, dei gestori di pubblici servizi e delle societa' a controllo pubblico e all'Indice nazionale dei domicili digitali delle persone fisiche, dei professionisti e degli altri enti di diritto privato"
+        return True
+    rule "AC3174bis.87.2" else:
         return False
 
 
 def art87_transfer_tax_due(is_transfer_operation: Bool, ordinary_tax_amount: Money) -> Money:
     """Art. 87 c. 4: all acts and operations for the transfer are fully exempt from direct/indirect
-    taxes and fees.
+    taxes and fees. Other acts keep their ordinary tax.
     """
     assume ordinary_tax_amount >= €0
     rule "AC3174bis.87.4.exempt" if is_transfer_operation:
         "Tutti gli atti e le operazioni posti in essere per il trasferimento sono esenti da imposizione fiscale, diretta e indiretta, e da tasse"
         return €0
-    rule "AC3174bis.87.4.ordinary" else:
-        "atto estraneo all'operazione di trasferimento"
+    rule "AC3174bis.87.4" else:
         return ordinary_tax_amount
 
 
 def art87_3i_board_forfeiture_damages(share_endorsed: Bool, claimed_art2383_damages: Money) -> Money:
     """Art. 87 c. 4: sitting 3-I Board members forfeit office on endorsement date without
-    Art. 2383 c. 3 Civil Code early-removal damages.
+    Art. 2383 c. 3 Civil Code early-removal damages. Before the endorsement c. 4 does not
+    apply, so the claimed damages stand.
     """
     assume claimed_art2383_damages >= €0
     rule "AC3174bis.87.4.no_damages" if share_endorsed:
         "I componenti in carica del consiglio di amministrazione della societa' trasferita decadono dalla data di girata sul certificato azionario, senza applicazione dell'articolo 2383, terzo comma, del codice civile"
         return €0
-    rule "AC3174bis.87.4.not_forfeited" else:
-        "girata azionaria non ancora perfezionata"
+    rule "AC3174bis.87.4" else:
         return claimed_art2383_damages
 
 
@@ -555,27 +583,31 @@ def art87_service_continuity_convention_allowed(client: Legacy3IClient, prior_ac
     """Art. 87 c. 5: INPS, INAIL, ISTAT, PCM, and MLPS may sign analogous service conventions
     with SOGEI upon expiry of currently active executive acts.
     """
-    rule "AC3174bis.87.5.allowed" if prior_act_expired and client in [
+    rule "AC3174bis.87.5.amministrazioni" if client not in [
         Legacy3IClient.INPS,
         Legacy3IClient.INAIL,
         Legacy3IClient.ISTAT,
         Legacy3IClient.PCM,
         Legacy3IClient.MLPS,
     ]:
-        "Al fine di garantire, senza soluzione di continuita', le prestazioni in favore dell'INPS, dell'Istituto nazionale per l'assicurazione contro gli infortuni sul lavoro, dell'Istituto nazionale di statistica, della Presidenza del Consiglio dei ministri e del Ministero del lavoro e delle politiche sociali [...] le amministrazioni possono stipulare con la SOGEI, alla scadenza degli atti esecutivi attualmente vigenti, convenzioni di affidamento di analoghi servizi"
-        return True
-    rule "AC3174bis.87.5.not_applicable" else:
-        "amministrazione non ricompresa nel comma 5 o atto esecutivo vigente non ancora scaduto"
+        "le prestazioni in favore dell'INPS, dell'Istituto nazionale per l'assicurazione contro gli infortuni sul lavoro, dell'Istituto nazionale di statistica, della Presidenza del Consiglio dei ministri e del Ministero del lavoro e delle politiche sociali"
         return False
+    rule "AC3174bis.87.5.scadenza" if not prior_act_expired:
+        "alla scadenza degli atti esecutivi attualmente vigenti"
+        return False
+    rule "AC3174bis.87.5" else:
+        "le amministrazioni possono stipulare con la SOGEI, alla scadenza degli atti esecutivi attualmente vigenti, convenzioni di affidamento di analoghi servizi"
+        return True
 
 
 def art87_dl36_2022_art28_in_force(transfer_completed: Bool) -> Bool:
-    """Art. 87 c. 6: Art. 28 D.L. 36/2022 (conv. L. 79/2022) ceases to have effect upon transfer."""
+    """Art. 87 c. 6: Art. 28 D.L. 36/2022 (conv. L. 79/2022) ceases to have effect upon
+    transfer; until then it stays in force.
+    """
     rule "AC3174bis.87.6.ceased" if transfer_completed:
         "All'esito del trasferimento di cui al comma 1, cessano di avere efficacia le disposizioni di cui all'articolo 28 del decreto-legge 30 aprile 2022, n. 36"
         return False
-    rule "AC3174bis.87.6.active" else:
-        "articolo 28 del decreto-legge n. 36 del 2022 ancora efficace prima del trasferimento"
+    rule "AC3174bis.87.6" else:
         return True
 
 
@@ -604,19 +636,21 @@ class AgriInvestmentFacts:
 
 
 def art88_agri_credit_enacted_cap(year: Int) -> Money:
-    """Enacted L. 199/2025 art. 1 c. 457 (prior to A.C. 3174-bis): €2.1M/yr in 2026-2028."""
+    """Enacted L. 199/2025 art. 1 c. 457 (prior to A.C. 3174-bis): €2.1M/yr in 2026-2028.
+    C. 457 sets no limit after 2028 (€0).
+    """
     assume year >= 2026
     rule "L199_2025.1.457.enacted" if 2026 <= year <= 2028:
         "nei limiti massimi di spesa di 2.100.000 euro per ciascuno degli anni del triennio 2026-2028"
         return €2_100_000
-    rule "L199_2025.1.457.other" else:
-        "nessun limite di spesa oltre il 2028"
+    rule "L199_2025.1.457" else:
         return €0
 
 
 def art88_agri_credit_amended_cap(year: Int) -> Money:
     """Art. 88 c. 1 lett. b): amends L. 199/2025 art. 1 c. 457 to €2.1M (2026), €82.1M (2027),
-    €82.1M (2028) — adding €80M/yr in 2027 and 2028 (+€160M total).
+    €82.1M (2028) — adding €80M/yr in 2027 and 2028 (+€160M total). The amended c. 457 sets
+    no limit after 2028 (€0).
     """
     assume year >= 2026
     rule "AC3174bis.88.1.b.2026" if year == 2026:
@@ -625,15 +659,15 @@ def art88_agri_credit_amended_cap(year: Int) -> Money:
     rule "AC3174bis.88.1.b.2027_2028" if year == 2027 or year == 2028:
         "e di 82.100.000 euro per ciascuno degli anni 2027 e 2028"
         return €82_100_000
-    rule "AC3174bis.88.1.b.other" else:
-        "nessun limite di spesa oltre il 2028"
+    rule "AC3174bis.88.1.b" else:
         return €0
 
 
 def art88_agri_credit_amount(f: AgriInvestmentFacts) -> Money:
     """Art. 88 c. 1 lett. a) + L. 199/2025 art. 1 cc. 454, 456, 458: 40% credit up to €1M
     investment (including energy-efficiency/consumption-reduction assets), plus up to €5,000
-    audit-certification bonus for firms not legally obligated to statutory audit.
+    audit-certification bonus for firms not legally obligated to statutory audit. An investment
+    outside the sector, the window, the listed assets, or excluded by c. 456 gets no credit.
     """
     in_window = AGRI_CREDIT_START_DATE <= f.investment_date <= AGRI_CREDIT_END_DATE
     eligible = (
@@ -647,27 +681,27 @@ def art88_agri_credit_amount(f: AgriInvestmentFacts) -> Money:
     rule "AC3174bis.88.1.a.credit" if eligible:
         "strumentali nuovi, finalizzati altresi' al miglioramento dell'efficienza energetica e alla riduzione dei consumi energetici delle strutture aziendali e dei processi produttivi [...] nella misura del 40 per cento per gli investimenti fino a 1 milione di euro"
         return base_credit + cert_bonus
-    rule "AC3174bis.88.1.a.ineligible" else:
-        "investimento non ammissibile al credito d'imposta di cui all'articolo 1, commi 454-459, legge n. 199 del 2025"
+    rule "L199_2025.1.454_456" else:
         return €0
 
 
-def art88_agri_credit_compensation_allowed(expense_year: Int, compensation_year: Int) -> Bool:
-    """Art. 88 c. 1 lett. b): usable solely via F24 compensation (Art. 17 D.Lgs. 241/1997
-    and Art. 3 D.Lgs. 33/2025) starting from the year following the eligible expense.
+def art88_agri_credit_compensable(expense_year: Int, compensation_year: Int) -> Bool:
+    """Art. 88 c. 1 lett. b): the credit is usable only in F24 compensation (Art. 17 D.Lgs.
+    241/1997 and Art. 3 D.Lgs. 33/2025) from the year after the eligible expense.
     """
     assume 2026 <= expense_year <= 2028 and compensation_year >= 2026
-    rule "AC3174bis.88.1.b.comp_ok" if compensation_year >= expense_year + 1:
-        "ed e' utilizzabile esclusivamente in compensazione, ai sensi dell'articolo 17 del decreto legislativo 9 luglio 1997, n. 241, e dell'articolo 3 del testo unico [...] di cui al decreto legislativo 24 marzo 2025, n. 33, a partire dall'anno successivo a quello di sostenimento della spesa agevolabile"
-        return True
-    rule "AC3174bis.88.1.b.comp_too_early" else:
-        "compensazione non ammessa nello stesso anno o prima del sostenimento della spesa"
+    rule "AC3174bis.88.1.b.anno_successivo" if compensation_year <= expense_year:
+        "a partire dall'anno successivo a quello di sostenimento della spesa agevolabile"
         return False
+    rule "AC3174bis.88.1.b" else:
+        "ed e' utilizzabile esclusivamente in compensazione, ai sensi dell'articolo 17 del decreto legislativo 9 luglio 1997, n. 241, e dell'articolo 3 del testo unico in materia di versamenti e di riscossione, di cui al decreto legislativo 24 marzo 2025, n. 33"
+        return True
 
 
 def art88_fishing_fleet_fund_budget(year: Int) -> Money:
     """Art. 88 c. 2: MASAF Fondo per l'efficientamento energetico e l'ammodernamento
-    sostenibile della flotta da pesca (€60M in 2027; €40M in 2028).
+    sostenibile della flotta da pesca (€60M in 2027; €40M in 2028). C. 2 funds no other
+    year (€0).
     """
     assume year >= 2027
     rule "AC3174bis.88.2.2027" if year == 2027:
@@ -676,8 +710,7 @@ def art88_fishing_fleet_fund_budget(year: Int) -> Money:
     rule "AC3174bis.88.2.2028" if year == 2028:
         "e di 40 milioni di euro per l'anno 2028"
         return €40_000_000
-    rule "AC3174bis.88.2.other" else:
-        "nessuno stanziamento ex articolo 88, comma 2, per tale annualita'"
+    rule "AC3174bis.88.2" else:
         return €0
 
 
@@ -687,7 +720,8 @@ def art88_fishing_fleet_fund_budget(year: Int) -> Money:
 
 def art89_tourism_contracts_gross_budget(year: Int) -> Money:
     """Art. 89 c. 1 lett. b) (amending L. 207/2024 art. 1 c. 508): gross authorization
-    €110M (2025 enacted), €0 (2026), €20M (2027 added), €10M (2028 added).
+    €110M (2025 enacted), €0 (2026), €20M (2027 added), €10M (2028 added). C. 508 funds no
+    other year (€0).
     """
     assume year >= 2025
     rule "L207_2024.1.508.2025" if year == 2025:
@@ -699,14 +733,14 @@ def art89_tourism_contracts_gross_budget(year: Int) -> Money:
     rule "AC3174bis.89.1.b.2028" if year == 2028:
         "e di 10 milioni di euro per l'anno 2028"
         return €10_000_000
-    rule "AC3174bis.89.1.b.other" else:
-        "nessuno stanziamento per l'annualita' indicata"
+    rule "AC3174bis.89.1.b" else:
         return €0
 
 
 def art89_tourism_invitalia_mgmt_budget(year: Int) -> Money:
     """Art. 89 c. 1 lett. a) (amending L. 207/2024 art. 1 c. 506): Invitalia/Enit management
     fee financed WITHIN c. 508 resources (€1M in 2025, €150,000 in 2027, €100,000 in 2028).
+    C. 506 authorizes no other year (€0).
     """
     assume year >= 2025
     rule "L207_2024.1.506.2025" if year == 2025:
@@ -718,8 +752,7 @@ def art89_tourism_invitalia_mgmt_budget(year: Int) -> Money:
     rule "AC3174bis.89.1.a.2028" if year == 2028:
         "e di 0,1 milioni di euro per l'anno 2028"
         return €100_000
-    rule "AC3174bis.89.1.a.other" else:
-        "nessuna quota gestionale autorizzata per tale annualita'"
+    rule "AC3174bis.89.1.a" else:
         return €0
 
 
@@ -747,16 +780,15 @@ def art90_cnsas_transfer_recipient(
 ) -> AlpineTransferRecipient:
     """Art. 90 c. 1: resources in the Ministry of Tourism budget chapter assigned to CAI and
     earmarked for CNSAS activities are transferred directly to CNSAS autonomous budget
-    (Art. 6 c. 6 D.Lgs. 419/1999).
+    (Art. 6 c. 6 D.Lgs. 419/1999). C. 1 moves nothing else: other CAI resources in the
+    chapter stay with CAI, and resources outside the chapter are outside c. 1.
     """
     rule "AC3174bis.90.1.direct_cnsas" if in_tourism_ministry_cai_chapter and earmarked_for_cnsas_activities:
         "Le risorse assegnate, a legislazione vigente, al Club alpino italiano e destinate alle attivita' del Corpo nazionale del soccorso alpino e speleologico, iscritte nel pertinente capitolo dello stato di previsione del Ministero del turismo, sono trasferite, dal medesimo Ministero al bilancio autonomo del Corpo nazionale del soccorso alpino e speleologico, dotato di autonomia organizzativa, funzionale e patrimoniale anche ai sensi dell'articolo 6, comma 6, del decreto legislativo 29 ottobre 1999, n. 419"
         return AlpineTransferRecipient.CNSAS_AUTONOMOUS_BUDGET
-    rule "AC3174bis.90.1.cai_other" if in_tourism_ministry_cai_chapter and not earmarked_for_cnsas_activities:
-        "risorse del capitolo destinate alle attivita' ordinarie del Club alpino italiano"
+    rule "AC3174bis.90.1" if in_tourism_ministry_cai_chapter and not earmarked_for_cnsas_activities:
         return AlpineTransferRecipient.CAI_GENERAL_BUDGET
-    rule "AC3174bis.90.1.outside" else:
-        "risorse non iscritte nel pertinente capitolo dello stato di previsione del Ministero del turismo"
+    rule "AC3174bis.90.1" else:
         return AlpineTransferRecipient.OUTSIDE_TOURISM_CHAPTER
 
 
@@ -855,79 +887,3 @@ assert art89_tourism_contracts_gross_budget(2027) + art89_tourism_contracts_gros
 assert art89_tourism_invitalia_mgmt_budget(2027) + art89_tourism_invitalia_mgmt_budget(2028) == €250_000, "Art. 89 Invitalia/Enit fee 2027-2028 = €250,000 (within €30M)"
 assert art89_tourism_net_grant_pool(2027) + art89_tourism_net_grant_pool(2028) == €29_750_000, "Art. 89 net tourism grants 2027-2028 = €29.75M"
 assert ALLEGATO4_TOTALE_QUINQUENNIO_2027_2031 == €769_238_050, "Art. 86 c. 4 Allegato 4 cross-check"
-
-
-# ---------------------------------------------------------------------------
-# Z3 properties (Arts. 77, 85-90)
-# ---------------------------------------------------------------------------
-
-test art77_subsequent_transfer_bounded_by_tranche(
-    tranche: Money,
-    prior: Money,
-    spent: Money,
-    is_first: Bool,
-):
-    """Art. 77 c. 5: net semi-annual transfer is always between €0 and the scheduled tranche."""
-    assume tranche >= €0 and prior >= €0 and spent >= €0
-    net = art77_rail_subsequent_transfer_net(tranche, prior, spent, is_first)
-    assert €0 <= net <= tranche
-
-
-test art85_zes_never_reduces_enacted_cap(year: Int):
-    """Art. 85 c. 1 never lowers the enacted D.L. 124/2023 art. 16 c. 6 ZES unica budget cap."""
-    assume year >= 2024
-    assert art85_zes_unica_budget_cap(year) >= zes_unica_budget_cap(year)
-    assert art85_zes_unica_increment(year) >= €0
-
-
-test art86_fcs_transfer_always_requires_binding_commitment(
-    kind: FcsMeasureKind,
-    has_binding_commitment: Bool,
-):
-    """Art. 86 c. 1 lett. b) (@amends): no FCS special-account transfer without a legally binding commitment."""
-    permitted = fcs_special_account_transfer_permitted(kind, has_binding_commitment)
-    assert has_binding_commitment or not permitted
-    assert kind != FcsMeasureKind.PURE_GRANT_NATIONAL or not permitted
-
-
-test art86_fcs_mixed_measures_in_special_account():
-    """Art. 86 c. 1 lett. a) (@amends): mixed financial-and-grant measures operate on special accounts."""
-    assert fcs_accounting_channel(FcsMeasureKind.MIXED_FINANCIAL_AND_GRANT) == FcsChannel.SPECIAL_ACCOUNT
-    assert fcs_accounting_channel(FcsMeasureKind.PURE_GRANT_NATIONAL) == FcsChannel.ORDINARY_BUDGET
-
-
-test art87_transfer_price_and_exemptions(f: ThreeITransferFacts, ord_tax: Money, damages: Money):
-    """Art. 87 cc. 3-4: invalid transfer yields €0; valid transfer is tax-exempt and carries €0 Art. 2383 damages."""
-    assume ord_tax >= €0 and damages >= €0
-    price = art87_3i_transfer_price(f)
-    assert f.share_percentage_transferred == 100% or price == €0
-    assert art87_transfer_tax_due(True, ord_tax) == €0
-    assert art87_3i_board_forfeiture_damages(True, damages) == €0
-
-
-test art88_agri_credit_capped_at_405k(f: AgriInvestmentFacts):
-    """Art. 88 c. 1 + L. 199/2025 cc. 454 & 458: total credit never exceeds €400,000 + €5,000 audit bonus."""
-    c = art88_agri_credit_amount(f)
-    assert €0 <= c <= €405_000
-    assert not f.obligated_to_statutory_audit or c <= €400_000
-
-
-test art88_amended_cap_never_below_enacted(year: Int):
-    """Art. 88 c. 1 lett. b): amended spending limit is always >= enacted L. 199/2025 c. 457 limit."""
-    assume year >= 2026
-    assert art88_agri_credit_amended_cap(year) >= art88_agri_credit_enacted_cap(year)
-
-
-test art89_tourism_mgmt_fee_within_gross_and_1pct(year: Int):
-    """Art. 89 c. 1: Invitalia/Enit management fee is always funded within c. 508 and <= 1% of gross."""
-    assume year >= 2025
-    gross = art89_tourism_contracts_gross_budget(year)
-    mgmt = art89_tourism_invitalia_mgmt_budget(year)
-    assert €0 <= mgmt <= 1% * gross
-    assert art89_tourism_net_grant_pool(year) >= €0
-
-
-test art90_cnsas_transfer_conserves_chapter_total(total: Money, earmarked: Money):
-    """Art. 90 c. 1: direct CNSAS transfer plus remaining CAI share always equals the chapter total."""
-    assume total >= €0 and €0 <= earmarked <= total
-    assert art90_cnsas_direct_transfer_amount(total, earmarked) + art90_cai_remaining_amount(total, earmarked) == total

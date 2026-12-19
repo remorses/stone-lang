@@ -400,6 +400,7 @@ test "Art. 34: non-cumulation, EU fiscal rep repeal, volume expanders & discipli
     assert not art34_pouch_direct_receipt(PouchDispatch.ThirdCountry, False)
     # Retail channels
     assert art34_retail_channel_allowed(NicotineProductChannel.SolidHeatedNonTobacco62Quater2, RetailChannel.TobacconistArt16, True, False)
+    assert "A.C. 3174-bis, art. 34, c. 3" in cites(art34_retail_channel_allowed(NicotineProductChannel.SolidHeatedNonTobacco62Quater2, RetailChannel.TobacconistArt16, True, False))
     assert not art34_retail_channel_allowed(NicotineProductChannel.SolidHeatedNonTobacco62Quater2, RetailChannel.NeighborhoodShopPharmacyParapharmacy, True, False)
     assert art34_retail_channel_allowed(NicotineProductChannel.NicotinePouch62Quater1, RetailChannel.NeighborhoodShopPharmacyParapharmacy, True, False)
     assert not art34_retail_channel_allowed(NicotineProductChannel.NicotinePouch62Quater1, RetailChannel.NeighborhoodShopPharmacyParapharmacy, True, True)

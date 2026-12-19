@@ -110,3 +110,5 @@ test "Strade Sicure public security vs judicial police functions":
     cc = replace(army, is_carabinieri=True)
     assert strade_sicure_public_security_functions(cc)
     assert strade_sicure_judicial_police_functions(cc)
+    assert "c.p.p., art. 57, c. 2, lett. b)" in cites(strade_sicure_judicial_police_functions(cc))
+    assert "D.Lgs. 66/2010, art. 155, c. 1" in cites(strade_sicure_public_security_functions(cc))

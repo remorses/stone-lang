@@ -286,10 +286,14 @@ class StradeSicureDeployment:
 def strade_sicure_public_security_functions(d: StradeSicureDeployment) -> Bool:
     """D.L. 92/2008 art. 7-bis c. 3: Armed Forces personnel deployed on an authorized plan
     act with public-security agent functions (identification and search under L. 152/1975 art. 4).
+    The Carabinieri hold these functions under their own law (COM art. 155 c. 1).
     Outside an authorized plan art. 7-bis gives no such functions.
     """
-    rule "D.L. 92/2008, art. 7-bis, c. 3" if d.on_authorized_plan:
+    rule "D.L. 92/2008, art. 7-bis, c. 3" if d.on_authorized_plan and not d.is_carabinieri:
         "Nell'esecuzione dei servizi di cui al comma l, il personale delle Forze armate non appartenente all'Arma dei carabinieri agisce con le funzioni di agente di pubblica sicurezza"
+        return True
+    rule "D.Lgs. 66/2010, art. 155, c. 1" if d.on_authorized_plan and d.is_carabinieri:
+        "L'Arma dei carabinieri [...] è forza militare di polizia a competenza generale e in servizio permanente di pubblica sicurezza"
         return True
     rule "D.L. 92/2008, art. 7-bis, c. 3" else:
         return False
@@ -297,14 +301,14 @@ def strade_sicure_public_security_functions(d: StradeSicureDeployment) -> Bool:
 
 def strade_sicure_judicial_police_functions(d: StradeSicureDeployment) -> Bool:
     """D.L. 92/2008 art. 7-bis c. 3: judicial police functions are excluded for Armed Forces
-    personnel outside the Carabinieri; the exclusion does not reach the Carabinieri.
+    personnel outside the Carabinieri; the Carabinieri are judicial police agents (c.p.p. art. 57 c. 2 lett. b)).
     Outside an authorized plan art. 7-bis gives no functions.
     """
     rule "D.L. 92/2008, art. 7-bis, c. 3" if d.on_authorized_plan and not d.is_carabinieri:
         "il personale delle Forze armate non appartenente all'Arma dei carabinieri agisce con le funzioni di agente di pubblica sicurezza [...] con esclusione delle funzioni di polizia giudiziaria"
         return False
-    rule "D.L. 92/2008, art. 7-bis, c. 3" if d.on_authorized_plan and d.is_carabinieri:
-        "il personale delle Forze armate non appartenente all'Arma dei carabinieri"
+    rule "c.p.p., art. 57, c. 2, lett. b)" if d.on_authorized_plan and d.is_carabinieri:
+        "Sono agenti di polizia giudiziaria: [...] b) i carabinieri"
         return True
     rule "D.L. 92/2008, art. 7-bis, c. 3" else:
         return False

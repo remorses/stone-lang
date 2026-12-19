@@ -130,6 +130,9 @@ def art5_concordato_effective_rate(f: ConcordatoLease) -> Percent:
     rule "A.C. 3174-bis, art. 5 (360-quinquies c. 2)" if f.stipulated_year != 2027:
         "in relazione ai contratti di cui all'articolo 203, comma 2, quarto periodo, stipulati nell'anno 2027"
         return CONCORDATO_ENACTED_RATE
+    rule "A.C. 3174-bis, art. 5 (360-quinquies cc. 2-3)" if f.rent_year > ART5_CONCORDATO_END_YEAR:
+        "Per i canoni di locazione dovuti dal 1° gennaio 2027 al 31 dicembre 2031"
+        return CONCORDATO_ENACTED_RATE
     rule "A.C. 3174-bis, art. 5 (360-quinquies c. 4)" if f.renewals > 1:
         "Le disposizioni dei commi 2 e 3 si applicano anche ai canoni di locazione dovuti in ragione del primo rinnovo dei contratti di cui al comma 2 stipulati nell'anno 2027"
         return CONCORDATO_ENACTED_RATE

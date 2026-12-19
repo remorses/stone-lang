@@ -277,6 +277,9 @@ test "Art. 14 — Real estate revaluation and recapture window (TUIR 364-ter)":
         release_reserve_amount=€920_000,
     )
     assert art14_revaluation_permitted(r_dep)
+    # c. 2: only the esercizio after the 2025 one
+    assert not art14_revaluation_permitted(replace(r_dep, reval_year=2028))
+    assert "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 2)" in cites(art14_revaluation_permitted(replace(r_dep, reval_year=2028)))
     # 8% * €1,000,000 = €80,000; net saldo attivo = €920,000; 10% affrancamento = €92,000
     assert art14_step_up_substitute_tax(r_dep) == €80_000
     assert art14_net_saldo_attivo(r_dep) == €920_000

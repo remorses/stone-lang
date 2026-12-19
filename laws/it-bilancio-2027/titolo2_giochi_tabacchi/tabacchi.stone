@@ -380,6 +380,9 @@ def art34_retail_channel_allowed(
     rule "A.C. 3174-bis, art. 34, c. 3" if product == NicotineProductChannel.SolidHeatedNonTobacco62Quater2 and channel != RetailChannel.TobacconistArt16:
         "la commercializzazione, in via esclusiva, presso le rivendite di cui all'articolo 16 della legge 22 dicembre 1957, n. 1293, dei prodotti di cui all'articolo 62-quater.2, comma 1"
         return False
+    rule "A.C. 3174-bis, art. 34, c. 3" if product == NicotineProductChannel.SolidHeatedNonTobacco62Quater2 and channel == RetailChannel.TobacconistArt16:
+        "la commercializzazione, in via esclusiva, presso le rivendite di cui all'articolo 16 della legge 22 dicembre 1957, n. 1293, dei prodotti di cui all'articolo 62-quater.2, comma 1"
+        return True
     rule "A.C. 3174-bis, art. 34, c. 2" if (is_eliquid or is_pouch) and channel == RetailChannel.OtherUnlicensedChannel:
         "presso le rivendite di cui all'articolo 16 della legge 22 dicembre 1957, n. 1293, e gli esercizi di vicinato, le farmacie e le parafarmacie di cui agli articoli 62-quater, comma 5-bis, e 62-quater.1, comma 13"
         return False

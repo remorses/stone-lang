@@ -467,6 +467,11 @@ class RealEstateRevalKind(Enum):
     InventoryRealEstate
 
 
+# Art. 364-ter c. 2: the esercizio after the one in corso al 31 dicembre 2025. The model
+# covers calendar-year esercizi, so `reval_year` is the year of that esercizio.
+REVAL_FISCAL_YEAR = 2026
+
+
 class RevaluationCase:
     adopts_ifrs: Bool
     is_realignment_option: Bool
@@ -489,12 +494,15 @@ def art14_revaluation_permitted(r: RevaluationCase) -> Bool:
     One rule per requirement that fails; the c. 9 realignment counts as permitted.
     """
     excluded_asset = r.asset_kind == RealEstateRevalKind.BuildableLand or r.asset_kind == RealEstateRevalKind.InventoryRealEstate
-    c1_c2_requirements_met = not excluded_asset and r.in_fy2025_balance_sheet and r.approval_after_entry_into_force
+    c1_c2_requirements_met = not excluded_asset and r.in_fy2025_balance_sheet and r.reval_year == REVAL_FISCAL_YEAR and r.approval_after_entry_into_force
     rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" if excluded_asset:
         "a esclusione delle aree fabbricabili e degli immobili alla cui produzione o al cui scambio e' diretta l'attivita' d'impresa"
         return False
     rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" if not r.in_fy2025_balance_sheet:
         "risultanti dal bilancio in corso al 31 dicembre 2025"
+        return False
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 2)" if r.reval_year != REVAL_FISCAL_YEAR:
+        "La rivalutazione deve essere eseguita nel bilancio o nel rendiconto dell'esercizio successivo a quello di cui al comma 1"
         return False
     rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 2)" if not r.approval_after_entry_into_force:
         "La rivalutazione deve essere eseguita nel bilancio o nel rendiconto dell'esercizio successivo a quello di cui al comma 1, per il quale il termine di approvazione scade successivamente alla data di entrata in vigore del presente articolo"

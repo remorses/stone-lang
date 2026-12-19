@@ -107,10 +107,10 @@ def phaseout_amount(w: Worker) -> Money:
 
 def eitc(w: Worker) -> Money:
     """The earned income credit for taxable year 2025."""
-    pct = credit_percentage(w.children)
-    eia = earned_income_amount(w.children)
     rule "(a)(1)":
         "there shall be allowed as a credit ... an amount equal to the credit percentage of so much of the taxpayer's earned income for the taxable year as does not exceed the earned income amount"
+        pct = credit_percentage(w.children)
+        eia = earned_income_amount(w.children)
         phase_in = pct * min(w.earned_income, eia)
         # (a)(2): "the credit percentage of the earned income amount, over the phaseout percentage of so much of the
         # adjusted gross income (or, if greater, the earned income) ... as exceeds the phaseout amount"

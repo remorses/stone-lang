@@ -110,17 +110,3 @@ def no_duplicate_notifications(s: State):
     """A notification is delivered at most once, across every interleaving of workers, retries, and crashes."""
     assert s.deliveries <= 1, "duplicate notification delivered"
     assert s.deliveries == 0 or s.provider_seen, "any delivery records the idempotency key"
-
-
-test "idempotency key deduplicates after a crash between send and mark-sent":
-    s = replay([
-        Event(worker=W1, action=CLAIM),
-        Event(worker=W1, action=SEND),
-        Event(worker=W1, action=CRASH),
-        Event(worker=W2, action=CLAIM),
-        Event(worker=W2, action=SEND),
-        Event(worker=W2, action=MARK_SENT),
-    ])
-    assert s.deliveries == 1
-    assert s.db_status == SENT
-    assert s.provider_seen

@@ -1,46 +1,54 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Event traces of the notification queue, run with `stone test`: the buggy worker and the fixed one.
+Both modules define `Event`, so the traces of the fixed one use its full path."""
 
 from systems.notifications.buggy import Event, deliveries_after
-from systems.notifications.fixed import init
+from systems.notifications.fixed import replay
+
+HAPPY = [
+    Event(worker=W1, action=CLAIM),
+    Event(worker=W1, action=SEND),
+    Event(worker=W1, action=MARK_SENT),
+]
+
+CRASH_RETRY = [
+    Event(worker=W1, action=CLAIM),
+    Event(worker=W1, action=SEND),
+    Event(worker=W1, action=CRASH),
+    Event(worker=W2, action=CLAIM),
+    Event(worker=W2, action=SEND),
+    Event(worker=W2, action=MARK_SENT),
+]
+
+FIXED_HAPPY = [
+    systems.notifications.fixed.Event(worker=W1, action=CLAIM),
+    systems.notifications.fixed.Event(worker=W1, action=SEND),
+    systems.notifications.fixed.Event(worker=W1, action=MARK_SENT),
+]
+
+FIXED_CRASH_RETRY = [
+    systems.notifications.fixed.Event(worker=W1, action=CLAIM),
+    systems.notifications.fixed.Event(worker=W1, action=SEND),
+    systems.notifications.fixed.Event(worker=W1, action=CRASH),
+    systems.notifications.fixed.Event(worker=W2, action=CLAIM),
+    systems.notifications.fixed.Event(worker=W2, action=SEND),
+    systems.notifications.fixed.Event(worker=W2, action=MARK_SENT),
+]
 
 
-test "buggy: happy deliveries_after":
-    events = [
-        Event(worker=W1, action=CLAIM),
-        Event(worker=W1, action=SEND),
-        Event(worker=W1, action=MARK_SENT),
-    ]
-    assert deliveries_after(events) == 1
+test "Buggy: one worker without a crash delivers once":
+    assert deliveries_after(HAPPY) == 1
 
 
-test "buggy: crash_retry deliveries_after":
-    events = [
-        Event(worker=W1, action=CLAIM),
-        Event(worker=W1, action=SEND),
-        Event(worker=W1, action=CRASH),
-        Event(worker=W2, action=CLAIM),
-        Event(worker=W2, action=SEND),
-        Event(worker=W2, action=MARK_SENT),
-    ]
-    assert deliveries_after(events) == 2
+test "Buggy: a crash between SEND and MARK_SENT causes a duplicate notification":
+    assert deliveries_after(CRASH_RETRY) == 2
 
 
-test "fixed: happy deliveries_after":
-    events = [
-        systems.notifications.fixed.Event(worker=W1, action=CLAIM),
-        systems.notifications.fixed.Event(worker=W1, action=SEND),
-        systems.notifications.fixed.Event(worker=W1, action=MARK_SENT),
-    ]
-    assert systems.notifications.fixed.deliveries_after(events) == 1
+test "Fixed: one worker without a crash delivers once":
+    assert replay(FIXED_HAPPY).deliveries == 1
 
 
-test "fixed: crash_retry deliveries_after":
-    events = [
-        systems.notifications.fixed.Event(worker=W1, action=CLAIM),
-        systems.notifications.fixed.Event(worker=W1, action=SEND),
-        systems.notifications.fixed.Event(worker=W1, action=CRASH),
-        systems.notifications.fixed.Event(worker=W2, action=CLAIM),
-        systems.notifications.fixed.Event(worker=W2, action=SEND),
-        systems.notifications.fixed.Event(worker=W2, action=MARK_SENT),
-    ]
-    assert systems.notifications.fixed.deliveries_after(events) == 1
+test "Fixed: the idempotency key deduplicates the retry after a crash":
+    s = replay(FIXED_CRASH_RETRY)
+    assert s.deliveries == 1
+    assert s.db_status == SENT
+    assert s.provider_seen

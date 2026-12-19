@@ -19,11 +19,11 @@ test sum_range_square_mul_six_unbounded(n: Int):
     assert sum_squares(n) * 6 == n * (n + 1) * (2 * n + 1)
 
 
-# Runs converted from runs.json.
+# Cases.
 
-test "sum-of-squares.seven sum_squares":
+test "The squares of 1 to 7 sum to 140":
     assert sum_squares(7) == 140
 
 
-test "sum-of-squares.eight sum_squares":
+test "The squares of 1 to 8 sum to 204, past the checked bound":
     assert sum_squares(8) == 204

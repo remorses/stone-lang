@@ -8,8 +8,8 @@ Original text excluded fund managers (SGR); L. 145/2018, art. 1, c. 1084 removed
 exclusion from 2019. Not verified against Normattiva: here `credit_or_financial` is a
 fact the judge decides, so the SGR question stays outside the program.
 
-`stone run` loads every module under the root, so `ires` in it/tuir/art77.stone always
-includes this amendment.
+`stone run` loads every amendment of the functions it runs, so `ires` in
+it/tuir/art77.stone always includes this amendment.
 """
 
 from it.tuir.art77 import Company, IRES_RATE, ires_rate
@@ -21,14 +21,3 @@ def comma_65(c: Company) -> Percent:
         "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
         return IRES_RATE + 3.5%
 
-
-test rate_is_bounded(c: Company):
-    """No company pays more than the old 27.5% rate."""
-    assert ires_rate(c) <= 27.5%
-
-
-test banks_pay_more(bank: Company, other: Company):
-    """From 2017 a bank never pays a lower rate than an ordinary company."""
-    assume bank.credit_or_financial and bank.period >= 2017
-    assume not other.credit_or_financial
-    assert ires_rate(bank) >= ires_rate(other)

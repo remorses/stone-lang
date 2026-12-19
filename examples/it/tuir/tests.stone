@@ -1,10 +1,10 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of the TUIR (`stone test`, `stone check`)."""
 
 from it.tuir.art77 import Company, ires, ires_rate
-from it.tuir.art84 import Loss, Sale, deduction
+from it.tuir.art84 import Loss, Sale, deduction, use_losses
 
 
-test "art77.bank ires":
+test "L. 208/2015 c. 65: a bank pays 27.5% on EUR 1 million":
     c = Company(
         name="Banca Esempio S.p.A.",
         period=2025,
@@ -14,7 +14,7 @@ test "art77.bank ires":
     assert ires(c) == €275_000
 
 
-test "art77.bank ires_rate":
+test "L. 208/2015 c. 65: 24% plus 3.5 points for banks from 2017":
     c = Company(
         name="Banca Esempio S.p.A.",
         period=2025,
@@ -24,7 +24,7 @@ test "art77.bank ires_rate":
     assert ires_rate(c) == 27.5%
 
 
-test "art77.ordinary ires":
+test "Art. 77: an ordinary company pays 24%":
     c = Company(
         name="Esempio S.r.l.",
         period=2025,
@@ -34,7 +34,7 @@ test "art77.ordinary ires":
     assert ires(c) == €240_000
 
 
-test "art84.ordinary deduction":
+test "Art. 84 c. 1: ordinary losses up to 80% of the income":
     c = it.tuir.art84.Company(
         founded=2015,
         period=2025,
@@ -53,7 +53,7 @@ test "art84.ordinary deduction":
     assert result.ordinary == €80_000
 
 
-test "art84.startup deduction":
+test "Art. 84 c. 2: start-up losses of the first three periods use the whole income":
     c = it.tuir.art84.Company(
         founded=2023,
         period=2026,
@@ -75,7 +75,7 @@ test "art84.startup deduction":
     assert result.ordinary == €70_000
 
 
-test "art84.sale-alive deduction":
+test "Art. 84 c. 3-bis: a company above 40% of its average keeps its losses after a sale":
     c = it.tuir.art84.Company(
         founded=2015,
         period=2025,
@@ -97,7 +97,7 @@ test "art84.sale-alive deduction":
     assert result.ordinary == €50_000
 
 
-test "art84.sale-dead deduction":
+test "Art. 84 c. 3: control sold and activity changed, the earlier loss is lost":
     c = it.tuir.art84.Company(
         founded=2015,
         period=2025,
@@ -119,7 +119,7 @@ test "art84.sale-dead deduction":
     assert result.ordinary == €10_000
 
 
-test "art84.conflict deduction":
+test "Art. 84 c. 2 and 3 conflict on a start-up loss hit by a sale":
     c = it.tuir.art84.Company(
         founded=2021,
         period=2025,
@@ -136,7 +136,7 @@ test "art84.conflict deduction":
     assert fails(deduction(c), "conflict")
 
 
-test "art84.young deduction":
+test "Art. 84 c. 3-bis needs revenue of two periods before the sale":
     c = it.tuir.art84.Company(
         founded=2022,
         period=2024,
@@ -260,3 +260,11 @@ test "art51 c. 3 before and after L. 207/2024 c. 390":
     assert taxable(Fringe(year=2028, goods=€300, money=€100, children=False)) == €400
     assert taxable(Fringe(year=2026, goods=€500, money=€0, children=False)) == €0
     assert taxable(Fringe(year=2026, goods=€200, money=€300, children=False)) == €0
+
+
+test losses_never_exceed_income(income: Money, startup: Money, ordinary: Money):
+    """The losses used in a period never exceed that period's taxable income."""
+    assume income >= €0 and startup >= €0 and ordinary >= €0
+    u = use_losses(income, startup, ordinary)
+    assert u.startup + u.ordinary <= income
+    assert u.ordinary <= 80% * income

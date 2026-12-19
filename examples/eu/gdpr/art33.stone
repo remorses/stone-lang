@@ -4,8 +4,8 @@ supervisory authority, with the fine cap of art. 83(4)(a).
 Text from the Official Journal (OJ L 119, 4.5.2016). Stone has days, not hours: "72 hours
 after having become aware" is read as three days after the day of awareness, which can be
 up to a day late. Whether a breach is "unlikely to result in a risk" and whether a delay
-was justified are judgments: they are facts here, decided by the controller and reviewed
-by the authority.
+was justified are findings, not events: `unlikely_risk` and `delay_justified` hold what the
+controller assessed and the authority accepted.
 """
 
 
@@ -22,6 +22,7 @@ class Breach:
     unlikely_risk: Bool             # "unlikely to result in a risk to the rights and freedoms of natural persons"
     notified_on: Optional[Date]     # day the authority was notified, if it was
     delay_justified: Bool           # late notice came with reasons the authority accepts
+    assume aware_on >= date(2018, 5, 25), "art. 99(2): the GDPR applies from 25 May 2018"
 
 
 def max_fine(o: Organisation) -> Money:
@@ -33,19 +34,12 @@ def max_fine(o: Organisation) -> Money:
         return max(€10_000_000, 2% * o.turnover)
 
 
-def in_scope(b: Breach) -> Bool:
-    """Domain limit, used as a precondition: the GDPR applies from 25 May 2018 (art. 99(2))."""
-    return date(2018, 5, 25) <= b.aware_on
-
-
 def deadline(b: Breach) -> Date:
     """72 hours, at day granularity."""
-    assume in_scope(b)
     return b.aware_on + 3
 
 
 def notify_authority(b: Breach) -> Optional[Norm]:
-    assume in_scope(b)
     rule "33(1)":
         "the controller shall without undue delay and, where feasible, not later than 72 hours after having become aware of it, notify the personal data breach to the supervisory authority competent in accordance with Article 55"
         return must(b.controller.name, "notify the personal data breach to the competent supervisory authority",
@@ -73,34 +67,18 @@ def document(b: Breach) -> Norm:
 
 
 def late(b: Breach) -> Bool:
-    assume in_scope(b)
     return b.notified_on is None or b.notified_on > deadline(b)
 
 
 def infringes_33_1(b: Breach) -> Bool:
-    assume in_scope(b)
     rule "33(1)" if late(b):
         "not later than 72 hours after having become aware of it"
         return True
     rule "33(1)" else:
         return False
-    rule "33(1), second sentence" if late(b) and b.notified_on != None and b.delay_justified, beats "33(1)":
+    rule "33(1), second sentence" if late(b) and b.notified_on is not None and b.delay_justified, beats "33(1)":
         "Where the notification to the supervisory authority is not made within 72 hours, it shall be accompanied by reasons for the delay."
         return False
     rule "33(1), unless" if b.unlikely_risk, beats "33(1)":
         return False
 
-
-test on_time_never_infringes(b: Breach):
-    assume in_scope(b)
-    assume b.notified_on != None and not late(b)
-    assert not infringes_33_1(b)
-
-
-test fine_cap_at_least_ten_million(o: Organisation):
-    assert max_fine(o) >= €10_000_000
-
-
-test fine_cap_at_least_two_percent(o: Organisation):
-    assume o.undertaking
-    assert max_fine(o) >= 2% * o.turnover

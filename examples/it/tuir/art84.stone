@@ -36,6 +36,8 @@ class Company:
     appraisal: Optional[Money]      # "relazione giurata di stima" of the equity
     book_equity: Money              # "patrimonio netto contabile" at the reference date
     contributions_24m: Money        # "conferimenti e versamenti" in the 24 months before it
+    assume 1900 <= founded <= period <= 2200
+    assume sale is None or founded <= sale.year <= period, "a sale after the period assessed cannot change a return already due"
 
 
 class Use:
@@ -49,17 +51,6 @@ def origin(c: Company, l: Loss) -> Origin:
         return STARTUP
     rule "84.1" else:
         return ORDINARY
-
-
-def plausible(c: Company) -> Bool:
-    """Domain limits, used as preconditions: tax periods between 1900 and 2200, the period
-    assessed after foundation, and control sold between foundation and that period (a later
-    sale cannot change a return already due)."""
-    match c.sale:
-        case None:
-            return 1900 <= c.founded <= c.period <= 2200
-        case s:
-            return 1900 <= c.founded <= s.year <= c.period <= 2200
 
 
 def reference_year(s: Sale) -> Int:
@@ -83,7 +74,6 @@ def hit_by_sale(c: Company, l: Loss) -> Bool:
 @expect("missing-key", "§3-bis reads revenue and staff costs of the two periods before the sale, and the facts may have no entry for them: a gap in the facts.")
 def alive(c: Company, s: Sale) -> Bool:
     """§3-bis: revenue and staff costs above 40% of the average of the two periods before."""
-    assume plausible(c)
     assume c.founded <= s.year <= c.period
     r = reference_year(s)
     revenue_ok = c.revenue[r] > 40% * ((c.revenue[r - 1] + c.revenue[r - 2]) / 2)
@@ -92,18 +82,12 @@ def alive(c: Company, s: Sale) -> Bool:
 
 
 def survives_sale(c: Company) -> Bool:
-    assume plausible(c)
-    match c.sale:
-        case None:
-            return False
-        case s:
-            return alive(c, s)
+    return c.sale is not None and alive(c, c.sale)
 
 
 @expect("conflict", "Comma 3 disapplies comma 1 only and 84.3 beats only 84.1, so a start-up loss hit by a sale is both carried (84.2) and blocked (84.3).")
 def carried(c: Company, l: Loss) -> Bool:
     """May this loss reduce the income of later periods at all?"""
-    assume plausible(c)
     assume c.founded <= l.year < c.period      # a loss of an earlier period of this company
     rule "84.1" if origin(c, l) == ORDINARY:
         "può essere computata in diminuzione del reddito dei periodi d'imposta successivi"
@@ -132,7 +116,6 @@ def equity_cap(c: Company) -> Money:
 
 
 def pool(c: Company, kind: Origin, hit: Bool) -> Money:
-    assume plausible(c)
     return sum(l.remaining for l in c.losses
                if c.founded <= l.year < c.period and origin(c, l) == kind and carried(c, l) and hit_by_sale(c, l) == hit)
 
@@ -147,7 +130,6 @@ def use_losses(income: Money, startup: Money, ordinary: Money) -> Use:
 
 def deduction(c: Company) -> Use:
     """Losses that reduce the income of `c.period`, by origin."""
-    assume plausible(c)
     cap = equity_cap(c)
     # §3-ter caps the hit losses "complessivamente considerato": start-up losses take the cap first.
     hit_startup = min(pool(c, STARTUP, True), cap)
@@ -156,10 +138,3 @@ def deduction(c: Company) -> Use:
                       pool(c, STARTUP, False) + hit_startup,
                       pool(c, ORDINARY, False) + hit_ordinary)
 
-
-test losses_never_exceed_income(income: Money, startup: Money, ordinary: Money):
-    """The losses used in a period never exceed that period's taxable income."""
-    assume income >= €0 and startup >= €0 and ordinary >= €0
-    u = use_losses(income, startup, ordinary)
-    assert u.startup + u.ordinary <= income
-    assert u.ordinary <= 80% * income

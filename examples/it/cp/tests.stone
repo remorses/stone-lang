@@ -1,9 +1,9 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of art. 624-625 c.p. (`stone test`, `stone check`)."""
 
-from it.cp.art624 import Theft, ex_officio, sentence
+from it.cp.art624 import Theft, aggravating_625, ex_officio, sentence
 
 
-test "art624.simple sentence":
+test "Art. 624 c. 1: six months to three years, EUR 154-516":
     t = Theft(
         violence_or_fraud=False,
         armed=False,
@@ -26,7 +26,7 @@ test "art624.simple sentence":
     assert result.max_fine == €516
 
 
-test "art624.one sentence":
+test "Art. 625 c. 1: theft by dexterity, two to six years, EUR 927-1.500":
     t = Theft(
         violence_or_fraud=False,
         armed=False,
@@ -49,7 +49,7 @@ test "art624.one sentence":
     assert result.max_fine == €1_500
 
 
-test "art624.two sentence":
+test "Art. 625 c. 2: two circumstances, three to ten years, EUR 206-1.549":
     t = Theft(
         violence_or_fraud=False,
         armed=False,
@@ -72,7 +72,7 @@ test "art624.two sentence":
     assert result.max_fine == €1_549
 
 
-test "art624.two ex_officio":
+test "Art. 624 c. 3: on complaint when no circumstance of n. 7 or 7-bis applies":
     t = Theft(
         violence_or_fraud=False,
         armed=False,
@@ -89,3 +89,18 @@ test "art624.two ex_officio":
         victim_incapable=False,
     )
     assert not ex_officio(t)
+
+
+test more_circumstances_never_lower_prison(a: Theft, b: Theft):
+    assume aggravating_625(a) <= aggravating_625(b)
+    assume a.art61_circumstance == b.art61_circumstance
+    assert sentence(a).min_months <= sentence(b).min_months
+    assert sentence(a).max_months <= sentence(b).max_months
+
+
+@expect("check-failed", "One art. 625 c. 1 circumstance has a minimum fine of 927 euro, two have 206 euro (c. 2): L. 103/2017 raised the fines of c. 1 only.")
+test more_circumstances_never_lower_fine(a: Theft, b: Theft):
+    """Fails: one circumstance costs at least €927, two cost at least €206."""
+    assume aggravating_625(a) <= aggravating_625(b)
+    assume a.art61_circumstance == b.art61_circumstance
+    assert sentence(a).min_fine <= sentence(b).min_fine

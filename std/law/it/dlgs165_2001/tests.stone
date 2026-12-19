@@ -1,0 +1,73 @@
+from std.law.it.dlgs165_2001.pubblico_impiego import (
+    NonContractualCategory,
+    PublicSectorEntity,
+    annual_pay_adjustment_due,
+    avvocatura_stato_share,
+    hiring_authorization_validity_years,
+    public_lawyer_distributable_fees,
+    school_ata_reduction,
+    school_docenti_reduction,
+    technical_incentives_max_fund,
+    technical_incentives_staff_share,
+    turnover_rate,
+    turnover_savings_accessory_fund_increment,
+)
+
+
+test turnover_rate_is_always_75_or_100(e: PublicSectorEntity, y: Int, n: Int):
+    assume y >= 2024 and n >= 0
+    r = turnover_rate(e, y, n)
+    assert r == 75% or r == 100%
+
+
+test small_state_admin_always_100_turnover(y: Int, n: Int):
+    assume y >= 2024 and 0 <= n <= 20
+    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, y, n) == 100%
+
+
+test technical_incentives_staff_share_is_1_6_pct_of_tender(tender: Money):
+    assume tender >= €0
+    assert technical_incentives_staff_share(technical_incentives_max_fund(tender)) == 1.6% * tender
+
+
+test accessory_fund_increment_capped_at_10pct(fund2016: Money, savings: Money):
+    assume fund2016 >= €0 and savings >= €0
+    inc = turnover_savings_accessory_fund_increment(fund2016, savings)
+    assert €0 <= inc <= savings
+    assert inc <= 10% * fund2016
+
+
+test "public sector turnover rates across entities and years":
+    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, 2025, 20) == 100%
+    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, 2025, 21) == 75%
+    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, 2026, 500) == 100%
+    assert turnover_rate(PublicSectorEntity.MAGISTRATI_AVVOCATURA, 2025, 500) == 100%
+    assert turnover_rate(PublicSectorEntity.UNIVERSITA_PERSONALE, 2025, 300) == 75%
+    assert turnover_rate(PublicSectorEntity.UNIVERSITA_PERSONALE, 2026, 300) == 100%
+    assert turnover_rate(PublicSectorEntity.UNIVERSITA_RICERCATORI, 2025, 300) == 100%
+    assert turnover_rate(PublicSectorEntity.UNIVERSITA_RICERCATORI, 2026, 300) == 75%
+    assert turnover_rate(PublicSectorEntity.ENTI_RICERCA_EPR, 2026, 100) == 75%
+    assert turnover_rate(PublicSectorEntity.AFAM, 2025, 100) == 75%
+    assert turnover_rate(PublicSectorEntity.AFAM, 2026, 100) == 100%
+    assert turnover_rate(PublicSectorEntity.AUTORITA_INDIPENDENTI, 2025, 100) == 75%
+    assert turnover_rate(PublicSectorEntity.AUTORITA_INDIPENDENTI, 2026, 100) == 100%
+
+
+test "school staffing reductions, D.Lgs. 165 art. 35 c. 4, and L. 207 c. 832":
+    assert school_docenti_reduction(2025) == 5_660
+    assert school_ata_reduction(2026) == 2_174
+    assert hiring_authorization_validity_years() == 3
+    assert turnover_savings_accessory_fund_increment(€1_000_000, €150_000) == €100_000
+    assert turnover_savings_accessory_fund_increment(€1_000_000, €60_000) == €60_000
+
+
+test "L. 448/1998 art. 24 scope, technical incentives and public lawyer fees":
+    assert annual_pay_adjustment_due(NonContractualCategory.DOCENTI_RICERCATORI)
+    assert annual_pay_adjustment_due(NonContractualCategory.PREFETTIZIA)
+    assert annual_pay_adjustment_due(NonContractualCategory.DIPLOMATICA)
+    assert not annual_pay_adjustment_due(NonContractualCategory.MAGISTRATI_AVVOCATURA)
+
+    assert technical_incentives_max_fund(€1_000_000) == €20_000
+    assert technical_incentives_staff_share(€20_000) == €16_000
+    assert public_lawyer_distributable_fees(€10_000) == €10_000
+    assert avvocatura_stato_share(€10_000) == €7_500

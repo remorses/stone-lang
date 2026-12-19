@@ -1,0 +1,119 @@
+from std.law.it.dlgs148_2015.ammortizzatori import (
+    ArtisanCategory,
+    ArtisanFirm,
+    CigsCause,
+    additional_contribution_rate,
+    artisan_headcount_permitted,
+    cessation_cigs_extra_months,
+    cessation_cigs_forfeited,
+    cigs_cause_max_months,
+    cigs_max_months_quinquennium,
+    cigs_monthly_benefit,
+    cisoa_fishing_total_benefit,
+    lsu_conventions_extended,
+    port_agency_max_months_dl243_2016,
+    port_agency_max_months_sardegna,
+    strategic_enterprise_cigs_extension_granted,
+)
+
+
+test cigs_benefit_respects_cap(wage: Money, cap: Money, construction: Bool):
+    assume wage >= €0 and cap >= €0
+    b = cigs_monthly_benefit(wage, cap, construction)
+    assert €0 <= b <= 120% * cap
+    if not construction:
+        assert b <= cap
+
+
+test additional_contribution_monotone_when_not_exempt(w1: Int, w2: Int, year: Int):
+    assume 0 <= w1 <= w2
+    assume year >= 2026
+    assert additional_contribution_rate(w1, False, False, year) <= additional_contribution_rate(w2, False, False, year)
+
+
+test cisoa_fishing_capped_at_90_days(daily: Money, days: Int):
+    assume daily >= €0 and days >= 90
+    assert cisoa_fishing_total_benefit(daily, days, False) == (daily * 2 / 3) * 90
+
+
+test artisan_never_exceeds_elevated_ceiling(f: ArtisanFirm):
+    if artisan_headcount_permitted(f):
+        if f.category == ArtisanCategory.NON_IN_SERIE:
+            assert f.total_employees <= 22
+        if f.category == ArtisanCategory.IN_SERIE:
+            assert f.total_employees <= 12
+        if f.category == ArtisanCategory.ARTISTICA_TRADIZIONALE:
+            assert f.total_employees <= 40
+        if f.category == ArtisanCategory.TRASPORTO:
+            assert f.total_employees <= 8
+        if f.category == ArtisanCategory.COSTRUZIONI_EDILI:
+            assert f.total_employees <= 14
+
+
+test cessation_forfeiture_never_triggers_beyond_commute(
+    refused_train: Bool,
+    refused_job: Bool,
+    wage_pct: Percent,
+    km: Int,
+    mins: Int,
+):
+    assume km > 50 and mins > 80 and wage_pct >= 0%
+    assert not cessation_cigs_forfeited(refused_train, refused_job, wage_pct, km, mins)
+
+
+test "cigs monthly benefit standard and construction seasonal cap":
+    assert cigs_monthly_benefit(€1_200, €1_404.03, False) == €960
+    assert cigs_monthly_benefit(€2_500, €1_400, False) == €1_400
+    assert cigs_monthly_benefit(€2_500, €1_400, True) == €1_680
+
+
+test "cigs duration limits and additional contribution tiers":
+    assert cigs_max_months_quinquennium(False) == 24
+    assert cigs_max_months_quinquennium(True) == 30
+    assert cigs_cause_max_months(CigsCause.RIORGANIZZAZIONE) == 24
+    assert cigs_cause_max_months(CigsCause.CRISI_AZIENDALE) == 12
+    assert cigs_cause_max_months(CigsCause.CONTRATTO_SOLIDARIETA) == 36
+    assert additional_contribution_rate(52, False, False, 2026) == 9%
+    assert additional_contribution_rate(53, False, False, 2026) == 12%
+    assert additional_contribution_rate(105, False, False, 2026) == 15%
+    assert additional_contribution_rate(80, True, False, 2025) == 0%
+    assert additional_contribution_rate(80, True, True, 2025) == 12%
+
+
+test "2026 extensions and port agency durations":
+    assert strategic_enterprise_cigs_extension_granted(2026, 1_000, True)
+    assert not strategic_enterprise_cigs_extension_granted(2027, 1_000, True)
+    assert cessation_cigs_extra_months(2026, True, True) == 6
+    assert cessation_cigs_extra_months(2027, True, True) == 0
+    assert port_agency_max_months_dl243_2016() == 114
+    assert port_agency_max_months_sardegna() == 54
+    assert lsu_conventions_extended(date(2026, 12, 31))
+    assert not lsu_conventions_extended(date(2027, 1, 1))
+
+
+test "cessation cigs forfeiture commute and 20 percent wage threshold":
+    assert cessation_cigs_forfeited(False, True, 80%, 40, 90)
+    assert "dl109_2018.44.1quater.b" in cites(cessation_cigs_forfeited(False, True, 80%, 40, 90))
+    assert not cessation_cigs_forfeited(False, True, 79%, 40, 60)
+    assert not cessation_cigs_forfeited(True, True, 100%, 51, 81)
+    assert "dl109_2018.44.1quinquies" in cites(cessation_cigs_forfeited(True, True, 100%, 51, 81))
+
+
+test "cisoa fishing 2/3 wage up to 90 days":
+    assert cisoa_fishing_total_benefit(€90, 30, False) == €1_800
+    assert cisoa_fishing_total_benefit(€90, 120, False) == €5_400
+    assert cisoa_fishing_total_benefit(€90, 30, True) == €0
+
+
+test "artisan headcount limits under L. 443/1985 art. 4":
+    # Non in serie: 18 base (app <= 9), 22 elevated if extras are apprentices
+    assert artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=18, apprentices=9))
+    assert not artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=18, apprentices=10))
+    assert artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=22, apprentices=13))
+    assert not artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.NON_IN_SERIE, total_employees=22, apprentices=3))
+    # Trasporto: max 8
+    assert artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.TRASPORTO, total_employees=8, apprentices=0))
+    assert not artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.TRASPORTO, total_employees=9, apprentices=0))
+    # Costruzioni edili: 10 base (app <= 5), 14 elevated
+    assert artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.COSTRUZIONI_EDILI, total_employees=14, apprentices=9))
+    assert not artisan_headcount_permitted(ArtisanFirm(category=ArtisanCategory.COSTRUZIONI_EDILI, total_employees=15, apprentices=9))

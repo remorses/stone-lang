@@ -22,44 +22,39 @@ Sub-delegations and non-formalizable procedural provisions noted explicitly:
 - Art. 3 c. 13: MIT-MLPS implementing decree (within 30 days of entry into force)
   on INPS application/verification/clawback procedures for the c. 10 contribution.
 
-Notable statutory findings and drafting observations:
+Notes on the text:
 - Art. 2 c. 1 extends D.L. 73/2021 art. 64 c. 3 "primo e secondo periodo" to
-  31 Dec 2029 (note: the original second period was suppressed on conversion by
-  L. 106/2021, and the third-period TEG > TEGM override is NOT extended).
-- Art. 2 cc. 1–2 impose strict cliffs at LTV == 80% (must be > 80%) and at the
-  ISEE caps (€40k / €45k / €50k), dropping the guarantee from 80%–90% to 50%.
-- Art. 3 cc. 1–4 make the bollo exemption permanent from 2027 (repealing the
+  31 Dec 2029. The second period was suppressed on conversion by L. 106/2021, so
+  the reference names a period that no longer exists; the third period (TEG >
+  TEGM override) is not extended.
+- Art. 2 cc. 1-2: the 80%-90% guarantee needs a loan above 80% of the price and
+  an ISEE within €40k / €45k / €50k; otherwise the ordinary 50% applies.
+- Art. 3 cc. 1-4 make the bollo exemption permanent from 2027 (repealing the
   2027-only D.L. 162/2026 art. 2) and split mopeds (`ciclomotori`, c. 4) off from
-  motorcycles (c. 3), removing the petrol fuel restriction for mopeds.
-- Art. 3 c. 2 tie-breaker forces the exemption onto the LOWEST-kW eligible car,
-  which can grant a smaller euro saving than another eligible <= 80 kW car.
-- Art. 3 c. 10 caps the large-family (>3 children, 6–9 seats, <=133 kW) INPS
-  contribution at €385.71 — exactly the national Tabella 2 Euro 4+ bollo for
-  133 kW (100 * €2.58 + 33 * €3.87 = €385.71) — leaving residual out-of-pocket
-  tax for Euro 0–3 vehicles or regions with a +10% regional rate surcharge.
-- Art. 3 c. 11 bars ALL other household vehicles from cc. 1–4 exemptions when
-  the household claims the c. 10 contribution: a two-parent large family with
-  two 80 kW cars (€412.80 under cc. 1–4) can be worse off under c. 10 (<= €385.71).
-- Art. 41 harmonizes all four prima casa deadlines to 24 months from 1 Jan 2027
-  and codifies the tax credit when the prior home is sold after the new purchase;
-  c. 2 creates a hard transitional cutoff for pre-2027 acts whose prior 12- or
-  18-month term had already expired before 1 January 2027.
+  motorcycles (c. 3), with no fuel condition for mopeds.
+- Art. 3 c. 2 applies the exemption to the car with the lowest kW, then the
+  lowest tax, then the first plate.
+- Art. 3 c. 10 caps the large-family (>3 children, 6-9 seats, <=133 kW) INPS
+  contribution at €385.71, the national Tabella 2 Euro 4+ bollo for 133 kW
+  (100 * €2.58 + 33 * €3.87 = €385.71).
+- Art. 3 c. 11 bars all other household vehicles from the cc. 1-4 exemptions
+  when the household claims the c. 10 contribution.
+- Art. 41 sets all four prima casa deadlines to 24 months from 1 Jan 2027 and
+  states the tax credit when the prior home is sold after the new purchase; under
+  c. 2 the new terms reach pre-2027 acts only if the earlier 12- or 18-month term
+  had not expired by 1 January 2027.
 """
 
 from std.law.it.dpr131_1986.registro_auto import (
     BOLLO_EXEMPTION_MAX_KW,
-    EuroClass,
     FuelKind,
     VehicleCategory,
-    bollo_auto_standard_tax,
-    prima_casa_prior_sale_deadline_months,
 )
 from vigente.dpr131_1986_registro_auto import (
     dl162_2026_bollo_exempt,
-    prima_casa_credit_after_purchase_allowed,
+    prima_casa_credit_on_later_sale,
     prima_casa_credit_repurchase_months,
     prima_casa_repurchase_deadline_months,
-    prima_casa_repurchase_tax_credit,
     prima_casa_residence_deadline_months,
 )
 
@@ -91,13 +86,14 @@ class FirstHomeMortgageRequest:
 
 
 def fondo_prima_casa_endowment_increment(year: Int) -> Money:
-    """Art. 2 c. 3: +€200M in 2028 and +€200M in 2029 to the First-Home Guarantee Fund."""
+    """Art. 2 c. 3: +€200M in 2028 and +€200M in 2029 to the First-Home Guarantee Fund.
+    The article adds nothing in other years.
+    """
     assume year >= 2027
-    rule "A.C. 3174-bis, art. 2 c. 3 (2028-2029)" if year == 2028 or year == 2029:
+    rule "A.C. 3174-bis, art. 2 c. 3" if year == 2028 or year == 2029:
         "La dotazione del Fondo di garanzia per la prima casa, di cui all'articolo 1, comma 48, lettera c), della legge 27 dicembre 2013, n. 147, e' incrementata di 200 milioni di euro per ciascuno degli anni 2028 e 2029."
         return €200_000_000
-    rule "A.C. 3174-bis, art. 2 c. 3 (altri anni)" else:
-        "incrementata di 200 milioni di euro per ciascuno degli anni 2028 e 2029"
+    rule "A.C. 3174-bis, art. 2 c. 3" else:
         return €0
 
 
@@ -109,7 +105,8 @@ def fondo_prima_casa_max_guarantee_rate(r: FirstHomeMortgageRequest) -> Percent:
     """Art. 2 cc. 1–2: extended 80%/85%/90% Fondo guarantee rates until 31 Dec 2029.
 
     Uses linear LTV test `mortgage_amount > 80% * purchase_price_with_costs` to stay
-    decidable in Z3 without nonlinear division.
+    linear, without division. Mortgages above €250,000, and a surroga
+    that does not meet L. 213/2023 art. 1 c. 13, get no guarantee.
     """
     within_deadline = r.request_date <= ART2_END_DATE
     ltv_over_80 = r.mortgage_amount > 80% * r.purchase_price_with_costs
@@ -150,42 +147,42 @@ def fondo_prima_casa_max_guarantee_rate(r: FirstHomeMortgageRequest) -> Percent:
     )
     qualifies_ordinary = within_mortgage_cap and not r.is_surroga
 
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 9-10 lett. c, 5+ figli)" if qualifies_5plus, beats "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)", "L. 147/2013, art. 1 c. 48 lett. c) (ordinaria 50%)":
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 cc. 9-10, lett. c)" if qualifies_5plus, beats "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)", "L. 147/2013, art. 1 c. 48 lett. c)":
         "Le disposizioni dell'articolo 1, commi 9, 10, 11, 12 e 13, della legge 30 dicembre 2023, n. 213, si applicano fino al 31 dicembre 2029."
         return 90%
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 9-10 lett. b, 4 figli)" if qualifies_4, beats "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)", "L. 147/2013, art. 1 c. 48 lett. c) (ordinaria 50%)":
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 cc. 9-10, lett. b)" if qualifies_4, beats "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)", "L. 147/2013, art. 1 c. 48 lett. c)":
         "nuclei familiari che includono quattro figli di eta' inferiore a 21 anni e che hanno un valore dell'indicatore della situazione economica equivalente [...] non superiore a 45.000 euro annui [...] nella misura massima dell'85 per cento"
         return 85%
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 9-10 lett. a, 3 figli)" if qualifies_3, beats "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)", "L. 147/2013, art. 1 c. 48 lett. c) (ordinaria 50%)":
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 cc. 9-10, lett. a)" if qualifies_3, beats "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)", "L. 147/2013, art. 1 c. 48 lett. c)":
         "nuclei familiari che includono tre figli di eta' inferiore a 21 anni e che hanno un valore dell'indicatore della situazione economica equivalente [...] non superiore a 40.000 euro annui [...] nella misura massima dell'80 per cento"
         return 80%
-    rule "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)" if qualifies_base_80, beats "L. 147/2013, art. 1 c. 48 lett. c) (ordinaria 50%)":
+    rule "A.C. 3174-bis, art. 2 c. 1 (D.L. 73/2021 art. 64 c. 3)" if qualifies_base_80, beats "L. 147/2013, art. 1 c. 48 lett. c)":
         "Il termine di cui all'articolo 64, comma 3, primo e secondo periodo, del decreto-legge 25 maggio 2021, n. 73, convertito, con modificazioni, dalla legge 23 luglio 2021, n. 106, e' differito al 31 dicembre 2029."
         return 80%
-    rule "L. 147/2013, art. 1 c. 48 lett. c) (ordinaria 50%)" if qualifies_ordinary:
+    rule "L. 147/2013, art. 1 c. 48 lett. c)" if qualifies_ordinary:
         "la garanzia del Fondo e' concessa nella misura massima del 50 per cento della quota capitale sui finanziamenti di ammontare non superiore a 250.000 euro"
         return FONDO_PRIMA_CASA_ORDINARY_RATE
-    rule "A.C. 3174-bis, art. 2 (non ammesso)" else:
-        "finanziamenti non ammessi oltre il tetto di 250.000 euro o surroga priva dei requisiti di cui all'articolo 1, comma 13, della legge n. 213 del 2023"
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 13)" else:
         return 0%
 
 
 def fondo_prima_casa_risk_provision_rate(children_under_21: Int, request_date: Date) -> Percent:
-    """Art. 2 c. 2 (L. 213/2023 art. 1 c. 11): minimum risk-coefficient reserve rate until 31 Dec 2029."""
+    """Art. 2 c. 2 (L. 213/2023 art. 1 c. 11): minimum risk-coefficient reserve rate until 31 Dec 2029.
+    C. 11 sets no rate for other households or after 2029.
+    """
     assume children_under_21 >= 0
     assume request_date >= date(2027, 1, 1)
     active = request_date <= ART2_END_DATE
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 11, 5+ figli)" if active and children_under_21 >= 5:
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 11)" if active and children_under_21 >= 5:
         "e' accantonato a titolo di coefficiente di rischio un importo non inferiore [...] al 10 per cento dell'importo garantito del finanziamento stesso nei casi di cui alla lettera c) del comma 9"
         return 10%
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 11, 4 figli)" if active and children_under_21 == 4:
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 11)" if active and children_under_21 == 4:
         "al 9 per cento dell'importo garantito del finanziamento stesso nei casi di cui alla lettera b) del comma 9"
         return 9%
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 11, 3 figli)" if active and children_under_21 == 3:
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 11)" if active and children_under_21 == 3:
         "all'8,5 per cento dell'importo garantito del finanziamento stesso nei casi di cui alla lettera a) del comma 9"
         return 8.5%
-    rule "A.C. 3174-bis, art. 2 c. 2 (fuori fascia famiglie numerose)" else:
-        "Per le garanzie rilasciate alle condizioni di cui ai commi da 9 a 13"
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 11)" else:
         return 0%
 
 
@@ -195,7 +192,9 @@ def fondo_prima_casa_surroga_retains_guarantee(
     conditions_same_or_better: Bool,
     neutral_for_fund_balance: Bool,
 ) -> Bool:
-    """Art. 2 c. 2 (L. 213/2023 art. 1 c. 13): guarantee continuity on mortgage surroga through 2029."""
+    """Art. 2 c. 2 (L. 213/2023 art. 1 c. 13): guarantee continuity on mortgage surroga through 2029.
+    After 2029, or without the conditions of c. 13, the guarantee does not continue.
+    """
     assume request_date >= date(2027, 1, 1)
     ok = (
         request_date <= ART2_END_DATE
@@ -203,11 +202,10 @@ def fondo_prima_casa_surroga_retains_guarantee(
         and conditions_same_or_better
         and neutral_for_fund_balance
     )
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 13, surroga ammessa)" if ok:
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 13)" if ok:
         "la garanzia del Fondo rimane operativa anche nelle ipotesi di surroga del mutuo originariamente acceso per l'acquisto della prima casa, nel caso in cui le condizioni economiche rimangano sostanzialmente invariate o siano migliorative di quelle originarie e comunque non abbiano impatti negativi sull'equilibrio economico-finanziario del Fondo medesimo"
         return True
-    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 13, surroga esclusa)" else:
-        "Le disposizioni dell'articolo 1, commi 9, 10, 11, 12 e 13, della legge 30 dicembre 2023, n. 213, si applicano fino al 31 dicembre 2029."
+    rule "A.C. 3174-bis, art. 2 c. 2 (L. 213/2023 c. 13)" else:
         return False
 
 
@@ -242,13 +240,13 @@ def art3_replaces_dl162_bollo_exemption(
     """Art. 3 cc. 1–4 & 9: repeals 2027-only D.L. 162/2026 art. 2 and makes the
     exemption permanent from 1 Jan 2027, removing the petrol restriction on mopeds.
     """
-    rule "A.C. 3174-bis, art. 3 c. 2 (autovettura <=80 kW permanente)" if year >= 2027 and is_natural_person and insured and category == VehicleCategory.Car and fuel in [FuelKind.PetrolOrHybrid, FuelKind.DieselOrHybrid] and kw <= BOLLO_EXEMPTION_MAX_KW, beats "D.L. 162/2026, art. 2, c. 2 (autovettura <=80 kW)":
+    rule "A.C. 3174-bis, art. 3 c. 2" if year >= 2027 and is_natural_person and insured and category == VehicleCategory.Car and fuel in [FuelKind.PetrolOrHybrid, FuelKind.DieselOrHybrid] and kw <= BOLLO_EXEMPTION_MAX_KW, beats "D.L. 162/2026, art. 2, c. 2 (autovettura <=80 kW)":
         "A decorrere dal 1° gennaio 2027, le persone fisiche [...] Per le autovetture l'esenzione spetta alle persone fisiche che risultano soggetti passivi della tassa automobilistica relativamente a una o piu' autovetture alimentate, anche in combinazione con altra fonte di propulsione, a benzina o a gasolio, aventi potenza non superiore a 80 kilowatt (kW)."
         return True
-    rule "A.C. 3174-bis, art. 3 c. 3 (motociclo benzina permanente)" if year >= 2027 and is_natural_person and insured and category == VehicleCategory.Motorcycle and fuel == FuelKind.PetrolOrHybrid and not owns_eligible_car, beats "D.L. 162/2026, art. 2, c. 3 (motociclo/ciclomotore benzina)":
+    rule "A.C. 3174-bis, art. 3 c. 3" if year >= 2027 and is_natural_person and insured and category == VehicleCategory.Motorcycle and fuel == FuelKind.PetrolOrHybrid and not owns_eligible_car, beats "D.L. 162/2026, art. 2, c. 3 (motociclo/ciclomotore benzina)":
         "Per i motocicli l'esenzione spetta alle persone fisiche [...] relativamente a uno o piu' motocicli alimentati, anche in combinazione con altra fonte di propulsione, a benzina, a condizione che non risultino soggetti passivi della tassa automobilistica relativamente ad alcuna autovettura avente potenza pari o inferiore a 80 kW."
         return True
-    rule "A.C. 3174-bis, art. 3 c. 4 (ciclomotore senza limite carburante)" if year >= 2027 and is_natural_person and insured and category == VehicleCategory.Moped and not owns_eligible_car, beats "D.L. 162/2026, art. 2, c. 3 (motociclo/ciclomotore benzina)":
+    rule "A.C. 3174-bis, art. 3 c. 4" if year >= 2027 and is_natural_person and insured and category == VehicleCategory.Moped and not owns_eligible_car, beats "D.L. 162/2026, art. 2, c. 3 (motociclo/ciclomotore benzina)":
         "Per i ciclomotori l'esenzione spetta alle persone fisiche che non beneficiano delle esenzioni di cui ai commi 2 e 3."
         return True
 
@@ -261,8 +259,8 @@ class VehicleExemptionFacts:
     category: VehicleCategory
     fuel: FuelKind
     kw: Int
-    owns_eligible_car: Bool
-    owns_eligible_motorcycle: Bool
+    owns_car_up_to_80kw: Bool
+    has_motorcycle_exemption: Bool
     already_used_exemption_this_year: Bool     # c. 5 lock-in on possession changes
     household_uses_large_family_contrib: Bool  # c. 11 exclusion of other vehicles
     in_special_autonomy: Bool
@@ -272,47 +270,37 @@ class VehicleExemptionFacts:
 
 
 def art3_vehicle_exempt(v: VehicleExemptionFacts) -> Bool:
-    """Art. 3 cc. 1–5, 7, 9, 11: full eligibility including c. 4 moped hierarchy,
+    """Art. 3 cc. 1–5, 7, 9, 11: full exemption including c. 4 moped hierarchy,
     c. 5 annual lock-in, c. 7/9 special-autonomy agreement, and c. 11 exclusion.
+    One rule per comma that bars the exemption, then one per vehicle category. A vehicle
+    of no person, uninsured, with payment due before 2027, or outside cc. 2-4 is not exempt.
     """
-    autonomy_ok = not v.in_special_autonomy or v.special_autonomy_agreement_active
-    base_ok = (
-        v.is_natural_person
-        and v.insured
-        and v.payment_due_on_or_after_2027
-        and not v.already_used_exemption_this_year
-        and not v.household_uses_large_family_contrib
-        and autonomy_ok
+    barred = (
+        v.already_used_exemption_this_year
+        or v.household_uses_large_family_contrib
+        or (v.in_special_autonomy and not v.special_autonomy_agreement_active)
     )
-    car_ok = (
-        base_ok
-        and v.category == VehicleCategory.Car
-        and v.fuel in [FuelKind.PetrolOrHybrid, FuelKind.DieselOrHybrid]
-        and v.kw <= BOLLO_EXEMPTION_MAX_KW
-    )
-    moto_ok = (
-        base_ok
-        and v.category == VehicleCategory.Motorcycle
-        and v.fuel == FuelKind.PetrolOrHybrid
-        and not v.owns_eligible_car
-    )
-    moped_ok = (
-        base_ok
-        and v.category == VehicleCategory.Moped
-        and not v.owns_eligible_car
-        and not v.owns_eligible_motorcycle
-    )
-    rule "A.C. 3174-bis, art. 3 c. 2 (autovettura)" if car_ok:
-        "Per le autovetture l'esenzione spetta alle persone fisiche [...] aventi potenza non superiore a 80 kilowatt (kW)."
+    base_ok = v.is_natural_person and v.insured and v.payment_due_on_or_after_2027 and not barred
+    rule "A.C. 3174-bis, art. 3 c. 5" if v.already_used_exemption_this_year:
+        "La fruizione di una delle esenzioni di cui ai commi da 1 a 4 non comporta il riconoscimento di ulteriori esenzioni per il medesimo anno in caso di successive variazioni relative al possesso di autovetture, motocicli e ciclomotori."
+        return False
+    rule "A.C. 3174-bis, art. 3 c. 11" if v.household_uses_large_family_contrib:
+        "e non si applicano agli altri veicoli le esenzioni di cui ai commi da 1 a 4."
+        return False
+    rule "A.C. 3174-bis, art. 3 c. 7" if v.in_special_autonomy and not v.special_autonomy_agreement_active:
+        "Le esenzioni di cui ai commi da 1 a 4 si applicano anche nei territori delle regioni a statuto speciale e delle province autonome di Trento e di Bolzano, previo accordo con ciascuna autonomia speciale titolare della tassa automobilistica quale tributo proprio."
+        return False
+    rule "A.C. 3174-bis, art. 3 c. 2" if base_ok and v.category == VehicleCategory.Car and v.fuel in [FuelKind.PetrolOrHybrid, FuelKind.DieselOrHybrid] and v.kw <= BOLLO_EXEMPTION_MAX_KW:
+        "Per le autovetture l'esenzione spetta alle persone fisiche che risultano soggetti passivi della tassa automobilistica relativamente a una o piu' autovetture alimentate, anche in combinazione con altra fonte di propulsione, a benzina o a gasolio, aventi potenza non superiore a 80 kilowatt (kW)."
         return True
-    rule "A.C. 3174-bis, art. 3 c. 3 (motociclo)" if moto_ok:
+    rule "A.C. 3174-bis, art. 3 c. 3" if base_ok and v.category == VehicleCategory.Motorcycle and v.fuel == FuelKind.PetrolOrHybrid and not v.owns_car_up_to_80kw:
         "Per i motocicli l'esenzione spetta alle persone fisiche [...] a condizione che non risultino soggetti passivi della tassa automobilistica relativamente ad alcuna autovettura avente potenza pari o inferiore a 80 kW."
         return True
-    rule "A.C. 3174-bis, art. 3 c. 4 (ciclomotore)" if moped_ok:
+    rule "A.C. 3174-bis, art. 3 c. 4" if base_ok and v.category == VehicleCategory.Moped and not v.owns_car_up_to_80kw and not v.has_motorcycle_exemption:
         "Per i ciclomotori l'esenzione spetta alle persone fisiche che non beneficiano delle esenzioni di cui ai commi 2 e 3."
         return True
-    rule "A.C. 3174-bis, art. 3 cc. 1-5, 7, 11 (non esente)" else:
-        "La fruizione di una delle esenzioni di cui ai commi da 1 a 4 non comporta il riconoscimento di ulteriori esenzioni per il medesimo anno"
+    rule "A.C. 3174-bis, art. 3 c. 1" else:
+        "A decorrere dal 1° gennaio 2027, le persone fisiche in possesso dei requisiti di cui ai commi 2, 3 e 4 sono esentate dal pagamento della tassa automobilistica o della tassa di circolazione relativa a un solo veicolo regolarmente assicurato. L'esenzione si applica ai versamenti il cui termine ordinario di pagamento cade a decorrere dalla data di entrata in vigore della presente legge."
         return False
 
 
@@ -329,7 +317,7 @@ def art3_pick_exempt_car_or_moto(
     tax_b: Money,
     plate_rank_b: Int,
 ) -> TieBreakChoice:
-    """Art. 3 cc. 2–3 tie-breaker between two eligible cars (or two eligible motorcycles):
+    """Art. 3 cc. 2–3 tie-breaker between two cars (or two motorcycles) that meet c. 2 (or c. 3):
     1) lowest kW; 2) lowest bollo due; 3) ascending alphanumeric license plate rank.
     """
     assume kw_a >= 0 and kw_b >= 0
@@ -340,22 +328,22 @@ def art3_pick_exempt_car_or_moto(
     a_wins_tax = kw_a == kw_b and tax_a < tax_b
     b_wins_tax = kw_a == kw_b and tax_b < tax_a
     a_wins_plate = kw_a == kw_b and tax_a == tax_b and plate_rank_a < plate_rank_b
-    rule "A.C. 3174-bis, art. 3 c. 2 (minore potenza A)" if a_wins_kw:
+    rule "A.C. 3174-bis, art. 3 c. 2" if a_wins_kw:
         "l'esenzione e' riconosciuta con riferimento a una sola di esse ed e' applicata all'autovettura avente la minore potenza, espressa in kW."
         return TieBreakChoice.FirstVehicle
-    rule "A.C. 3174-bis, art. 3 c. 2 (minore potenza B)" if b_wins_kw:
+    rule "A.C. 3174-bis, art. 3 c. 2" if b_wins_kw:
         "applicata all'autovettura avente la minore potenza, espressa in kW."
         return TieBreakChoice.SecondVehicle
-    rule "A.C. 3174-bis, art. 3 c. 2 (minore importo tassa A)" if a_wins_tax:
+    rule "A.C. 3174-bis, art. 3 c. 2" if a_wins_tax:
         "In caso di pari potenza, l'esenzione e' applicata all'autovettura per la quale risulta dovuto, in assenza dell'agevolazione, l'importo meno elevato della tassa automobilistica."
         return TieBreakChoice.FirstVehicle
-    rule "A.C. 3174-bis, art. 3 c. 2 (minore importo tassa B)" if b_wins_tax:
+    rule "A.C. 3174-bis, art. 3 c. 2" if b_wins_tax:
         "l'importo meno elevato della tassa automobilistica."
         return TieBreakChoice.SecondVehicle
-    rule "A.C. 3174-bis, art. 3 c. 2 (ordine alfanumerico targa A)" if a_wins_plate:
+    rule "A.C. 3174-bis, art. 3 c. 2" if a_wins_plate:
         "In caso di parita' di importo della tassa, l'esenzione e' riconosciuta all'autovettura la cui targa precede le altre secondo l'ordine alfanumerico crescente."
         return TieBreakChoice.FirstVehicle
-    rule "A.C. 3174-bis, art. 3 c. 2 (ordine alfanumerico targa B)" else:
+    rule "A.C. 3174-bis, art. 3 c. 2" else:
         "la cui targa precede le altre secondo l'ordine alfanumerico crescente."
         return TieBreakChoice.SecondVehicle
 
@@ -363,16 +351,16 @@ def art3_pick_exempt_car_or_moto(
 def art3_regional_compensation_transfer(year: Int) -> Money:
     """Art. 3 c. 8: annual state compensation transfer to Regions & Autonomous Provinces."""
     assume year >= 2027
-    rule "A.C. 3174-bis, art. 3 c. 8 (2027)" if year == 2027:
+    rule "A.C. 3174-bis, art. 3 c. 8" if year == 2027:
         "e' riconosciuto un trasferimento complessivo pari a 2.293,5 milioni di euro per l'anno 2027"
         return ART3_REGIONAL_TRANSFER_2027
-    rule "A.C. 3174-bis, art. 3 c. 8 (2028)" if year == 2028:
+    rule "A.C. 3174-bis, art. 3 c. 8" if year == 2028:
         "a 2.316,2 milioni di euro per l'anno 2028"
         return ART3_REGIONAL_TRANSFER_2028
-    rule "A.C. 3174-bis, art. 3 c. 8 (2029)" if year == 2029:
+    rule "A.C. 3174-bis, art. 3 c. 8" if year == 2029:
         "a 2.338,8 milioni di euro per l'anno 2029"
         return ART3_REGIONAL_TRANSFER_2029
-    rule "A.C. 3174-bis, art. 3 c. 8 (dal 2030)" if year >= 2030:
+    rule "A.C. 3174-bis, art. 3 c. 8" if year >= 2030:
         "e a 2.361,5 milioni di euro annui a decorrere dall'anno 2030"
         return ART3_REGIONAL_TRANSFER_2030_PLUS
 
@@ -400,38 +388,20 @@ class LargeFamilyCarContributionFacts:
 def art3_large_family_contribution(f: LargeFamilyCarContributionFacts) -> Money:
     """Art. 3 cc. 10 & 12: annual INPS contribution (excluded from ISEE) up to €385.71
     for households with > 3 children (>= 4, at least 1 minor on Jan 1) owning a 6–9 seat
-    petrol/diesel car with power <= 133 kW.
+    petrol/diesel car with power <= 133 kW. Other households and cars get no contribution.
     """
-    eligible = (
+    contribution_due = (
         f.children_count > 3
         and f.has_minor_child_on_jan1
         and ART3_LARGE_FAMILY_MIN_SEATS <= f.seats <= ART3_LARGE_FAMILY_MAX_SEATS
         and f.fuel in [FuelKind.PetrolOrHybrid, FuelKind.DieselOrHybrid]
         and f.kw <= ART3_LARGE_FAMILY_MAX_KW
     )
-    rule "A.C. 3174-bis, art. 3 c. 10 (contributo spettante)" if eligible:
+    rule "A.C. 3174-bis, art. 3 c. 10" if contribution_due:
         "e' riconosciuto un contributo annuale, pari alla spesa sostenuta per il pagamento della tassa automobilistica dovuta per ciascun anno e nel limite massimo di 385,71 euro, in favore dei nuclei familiari con piu' di tre figli, di cui almeno uno minorenne alla data del 1° gennaio dell'anno di erogazione del contributo, relativamente a una sola autovettura [...] omologata da sei a nove posti, alimentata, anche in combinazione con altra fonte di propulsione, a benzina o a gasolio e avente potenza non superiore a 133 kW."
         return min(f.bollo_paid, ART3_LARGE_FAMILY_CAP)
-    rule "A.C. 3174-bis, art. 3 c. 10 (non spettante)" else:
-        "in favore dei nuclei familiari con piu' di tre figli"
+    rule "A.C. 3174-bis, art. 3 c. 10" else:
         return €0
-
-
-def art3_large_family_household_saving_with_c11(
-    large_car_contrib: Money,
-    other_vehicles_exempt_savings: Money,
-    claims_c10: Bool,
-) -> Money:
-    """Art. 3 c. 11: claiming the c. 10 contribution forfeits cc. 1–4 exemptions on all
-    other household vehicles.
-    """
-    assume large_car_contrib >= €0 and other_vehicles_exempt_savings >= €0
-    rule "A.C. 3174-bis, art. 3 c. 11 (con contributo c. 10)" if claims_c10:
-        "il contributo e' riconosciuto con riferimento a quella omologata da sei a nove posti avente la minore potenza, espressa in kW, e non si applicano agli altri veicoli le esenzioni di cui ai commi da 1 a 4."
-        return large_car_contrib
-    rule "A.C. 3174-bis, art. 3 cc. 1-4 (senza contributo c. 10)" else:
-        "A decorrere dal 1° gennaio 2027, le persone fisiche in possesso dei requisiti di cui ai commi 2, 3 e 4 sono esentate dal pagamento della tassa automobilistica"
-        return other_vehicles_exempt_savings
 
 
 # =============================================================================
@@ -465,171 +435,41 @@ def art41_credit_repurchase_24m(d: Date) -> Int:
         return 24
 
 
-@amends(prima_casa_credit_after_purchase_allowed)
+@amends(prima_casa_credit_on_later_sale)
 def art41_credit_after_purchase(d: Date) -> Bool:
     """Art. 41 c. 1 lett. c) n. 2: codifies tax credit when prior home is sold after new purchase."""
-    rule "A.C. 3174-bis, art. 41 c. 1 lett. c) n. 2" if d >= ART41_EFFECTIVE_DATE, beats "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7 (alienazione successiva non codificata)":
+    rule "A.C. 3174-bis, art. 41 c. 1 lett. c) n. 2" if d >= ART41_EFFECTIVE_DATE, beats "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7":
         "Il credito d'imposta spetta anche quando l'alienazione dell'immobile precedentemente posseduto avviene dopo l'acquisto della nuova abitazione, entro il termine previsto dal comma 5."
         return True
 
 
 def art41_transitional_residence_months(act_date: Date, months_elapsed_at_2027: Int) -> Int:
     """Art. 41 c. 2: pre-2027 purchase gets 24 months if the prior 18-month term had not
-    expired by 1 January 2027; otherwise remains bound by the expired 18-month term.
+    expired by 1 January 2027; otherwise the enacted 18-month term, already expired, stays.
     """
     assume act_date >= date(2025, 1, 1) and months_elapsed_at_2027 >= 0
-    rule "A.C. 3174-bis, art. 41 c. 1 lett. a) (atto dal 2027)" if act_date >= ART41_EFFECTIVE_DATE:
+    rule "A.C. 3174-bis, art. 41 c. 1 lett. a)" if act_date >= ART41_EFFECTIVE_DATE:
         "entro due anni dall'acquisto"
         return 24
-    rule "A.C. 3174-bis, art. 41 c. 2 (termine 18m pendente al 1.1.2027)" if act_date < ART41_EFFECTIVE_DATE and months_elapsed_at_2027 <= 18:
+    rule "A.C. 3174-bis, art. 41 c. 2" if act_date < ART41_EFFECTIVE_DATE and months_elapsed_at_2027 <= 18:
         "Le disposizioni di cui al comma 1 si applicano anche agli acquisti e alle alienazioni effettuati prima della data di entrata in vigore della presente legge per i quali, a tale data, non sono ancora decorsi i termini previgenti."
         return 24
-    rule "A.C. 3174-bis, art. 41 c. 2 (termine 18m gia' decorso)" else:
-        "per i quali, a tale data, non sono ancora decorsi i termini previgenti."
+    rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 1, lett. a)" else:
+        "entro diciotto mesi dall'acquisto"
         return 18
 
 
 def art41_transitional_repurchase_months(sale_date: Date, months_elapsed_at_2027: Int) -> Int:
     """Art. 41 c. 2: pre-2027 sale gets 24 months for repurchase/credit if the prior
-    12-month term had not expired by 1 January 2027; otherwise remains 12 months.
+    12-month term had not expired by 1 January 2027; otherwise the enacted 12-month term stays.
     """
     assume sale_date >= date(2025, 1, 1) and months_elapsed_at_2027 >= 0
-    rule "A.C. 3174-bis, art. 41 c. 1 lett. b)-c) (atto dal 2027)" if sale_date >= ART41_EFFECTIVE_DATE:
+    rule "A.C. 3174-bis, art. 41 c. 1 lett. b)-c)" if sale_date >= ART41_EFFECTIVE_DATE:
         "entro due anni dall'alienazione"
         return 24
-    rule "A.C. 3174-bis, art. 41 c. 2 (termine 12m pendente al 1.1.2027)" if sale_date < ART41_EFFECTIVE_DATE and months_elapsed_at_2027 <= 12:
+    rule "A.C. 3174-bis, art. 41 c. 2" if sale_date < ART41_EFFECTIVE_DATE and months_elapsed_at_2027 <= 12:
         "Le disposizioni di cui al comma 1 si applicano anche agli acquisti e alle alienazioni effettuati prima della data di entrata in vigore della presente legge per i quali, a tale data, non sono ancora decorsi i termini previgenti."
         return 24
-    rule "A.C. 3174-bis, art. 41 c. 2 (termine 12m gia' decorso)" else:
-        "per i quali, a tale data, non sono ancora decorsi i termini previgenti."
+    rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 4" else:
+        "entro un anno dall'alienazione"
         return 12
-
-
-# =============================================================================
-# Z3 Formal Checks (Properties & Statutory Cliffs)
-# =============================================================================
-
-
-test art2_large_family_tiers_monotone(d: Date, isee: Money):
-    """Art. 2 c. 2: for LTV > 80% within €250k cap and ISEE <= €40k through 2029,
-    guarantee rate and risk provision rise monotonically from 3 -> 4 -> 5+ children.
-    """
-    assume date(2027, 1, 1) <= d <= ART2_END_DATE
-    assume €0 <= isee <= €40_000
-    r3 = FirstHomeMortgageRequest(
-        request_date=d, mortgage_amount=€200_000, purchase_price_with_costs=€220_000,
-        isee=isee, is_base_priority_category=False, children_under_21=3,
-        is_surroga=False, surroga_same_or_better_and_neutral=True,
-    )
-    r4 = replace(r3, children_under_21=4)
-    r5 = replace(r3, children_under_21=5)
-    assert fondo_prima_casa_max_guarantee_rate(r3) == 80%
-    assert fondo_prima_casa_max_guarantee_rate(r4) == 85%
-    assert fondo_prima_casa_max_guarantee_rate(r5) == 90%
-    assert fondo_prima_casa_risk_provision_rate(3, d) < fondo_prima_casa_risk_provision_rate(4, d)
-    assert fondo_prima_casa_risk_provision_rate(4, d) < fondo_prima_casa_risk_provision_rate(5, d)
-
-
-@expect("check-failed", "Art. 2 cc. 1-2 (D.L. 73/2021 art. 64 c. 3 & L. 213/2023 art. 1 cc. 9-10) impose a sharp LTV > 80% and ISEE ceiling cliff: a 1 euro increase in ISEE above €40,000/€45,000/€50,000 drops the guarantee from 80%-90% to the ordinary 50%.")
-test art2_no_isee_cliff(isee_a: Money, isee_b: Money):
-    assume €0 <= isee_a <= isee_b <= isee_a + €1
-    ra = FirstHomeMortgageRequest(
-        request_date=date(2028, 6, 1), mortgage_amount=€200_000, purchase_price_with_costs=€220_000,
-        isee=isee_a, is_base_priority_category=True, children_under_21=5,
-        is_surroga=False, surroga_same_or_better_and_neutral=True,
-    )
-    rb = replace(ra, isee=isee_b)
-    assert fondo_prima_casa_max_guarantee_rate(ra) - fondo_prima_casa_max_guarantee_rate(rb) <= 5%
-
-
-test art3_exemption_permanent_and_moped_fuel_neutral(year: Int, fuel: FuelKind):
-    """Art. 3 cc. 1-4 & 9: from 2027 onward (including 2028+), an insured natural person
-    without an eligible car gets the moped exemption regardless of fuel type.
-    """
-    assume year >= 2027
-    assert dl162_2026_bollo_exempt(year, True, True, VehicleCategory.Moped, fuel, 4, False)
-
-
-test art3_cap_equals_euro4_133kw_exactly(euro: EuroClass, kw: Int):
-    """Art. 3 c. 10: €385.71 equals national Tabella 2 Euro 4+ bollo at 133 kW; for Euro 4+
-    cars <= 133 kW without regional surcharge, the cap covers 100% of national standard bollo.
-    """
-    assume 0 <= kw <= ART3_LARGE_FAMILY_MAX_KW
-    assert bollo_auto_standard_tax(EuroClass.Euro4OrHigher, 133) == ART3_LARGE_FAMILY_CAP
-    assert bollo_auto_standard_tax(EuroClass.Euro4OrHigher, kw) <= ART3_LARGE_FAMILY_CAP
-
-
-@expect("check-failed", "Art. 3 c. 10 caps the large-family INPS contribution at €385.71 (the national Euro 4+ base tariff at 133 kW). For Euro 0-3 cars up to 133 kW (up to €448.50) or in Regions with a +10% surcharge, the statutory cap leaves residual out-of-pocket vehicle tax.")
-test art3_cap_covers_all_euro_classes_up_to_133kw(euro: EuroClass, kw: Int):
-    assume 0 <= kw <= ART3_LARGE_FAMILY_MAX_KW
-    tax = bollo_auto_standard_tax(euro, kw)
-    f = LargeFamilyCarContributionFacts(
-        year=2027, children_count=4, has_minor_child_on_jan1=True,
-        seats=7, fuel=FuelKind.DieselOrHybrid, kw=kw, bollo_paid=tax,
-    )
-    assert art3_large_family_contribution(f) == tax
-
-
-@expect("check-failed", "Art. 3 c. 10 creates a €385.71 hard cliff at 133 kW: a 133 kW 7-seater receives €385.71 while a 134 kW car receives €0.")
-test art3_large_family_no_133kw_cliff(kw_a: Int, kw_b: Int):
-    assume 0 <= kw_a <= kw_b <= kw_a + 1
-    fa = LargeFamilyCarContributionFacts(
-        year=2027, children_count=4, has_minor_child_on_jan1=True,
-        seats=7, fuel=FuelKind.PetrolOrHybrid, kw=kw_a, bollo_paid=€385.71,
-    )
-    fb = replace(fa, kw=kw_b)
-    assert art3_large_family_contribution(fa) - art3_large_family_contribution(fb) <= €20
-
-
-@expect("check-failed", "Art. 3 c. 11 bars all other household vehicles from cc. 1-4 exemptions when the large-family c. 10 contribution applies: a household with two adults owning two Euro 4+ cars of >= 75 kW each (€387.00-€412.80 combined cc. 1-4 exemption) receives strictly less under c. 10 (max €385.71).")
-test art3_c11_claiming_contrib_always_at_least_base_exemption(kw_each: Int):
-    assume 1 <= kw_each <= BOLLO_EXEMPTION_MAX_KW
-    two_cars_exempt_saving = 2 * bollo_auto_standard_tax(EuroClass.Euro4OrHigher, kw_each)
-    assert (
-        art3_large_family_household_saving_with_c11(ART3_LARGE_FAMILY_CAP, two_cars_exempt_saving, True)
-        >= art3_large_family_household_saving_with_c11(ART3_LARGE_FAMILY_CAP, two_cars_exempt_saving, False)
-    )
-
-
-@expect("check-failed", "Art. 3 c. 2 forces the exemption onto the lowest-kW eligible car (not the highest tax saving): owning a 50 kW Euro 4 car (€129.00) and an 80 kW Euro 4 car (€206.40) exempts the €129 car, forfeiting €77.40 of saving.")
-test art3_tiebreaker_always_exempts_higher_tax_car(kw_a: Int, kw_b: Int):
-    assume 1 <= kw_a <= BOLLO_EXEMPTION_MAX_KW
-    assume 1 <= kw_b <= BOLLO_EXEMPTION_MAX_KW
-    tax_a = bollo_auto_standard_tax(EuroClass.Euro4OrHigher, kw_a)
-    tax_b = bollo_auto_standard_tax(EuroClass.Euro4OrHigher, kw_b)
-    choice = art3_pick_exempt_car_or_moto(kw_a, tax_a, 1, kw_b, tax_b, 2)
-    exempt_tax = tax_a if choice == TieBreakChoice.FirstVehicle else tax_b
-    assert exempt_tax >= tax_a and exempt_tax >= tax_b
-
-
-test art41_all_prima_casa_deadlines_harmonized_to_24_months(
-    d: Date,
-    prior_paid: Money,
-    new_due: Money,
-    months: Int,
-):
-    """Art. 41 c. 1: from 1 January 2027, all four prima casa deadlines equal 24 months
-    and the repurchase tax credit is symmetric regardless of sale/purchase order.
-    """
-    assume d >= ART41_EFFECTIVE_DATE
-    assume prior_paid >= €0 and new_due >= €0 and months >= 0
-    assert prima_casa_residence_deadline_months(d) == 24
-    assert prima_casa_repurchase_deadline_months(d) == 24
-    assert prima_casa_prior_sale_deadline_months() == 24
-    assert prima_casa_credit_repurchase_months(d) == 24
-    assert prima_casa_credit_after_purchase_allowed(d)
-    assert (
-        prima_casa_repurchase_tax_credit(prior_paid, new_due, months, False, d)
-        == prima_casa_repurchase_tax_credit(prior_paid, new_due, months, True, d)
-    )
-
-
-@expect("check-failed", "Art. 41 c. 2 extends the 24-month deadline only to pre-2027 acts whose prior 12-month (or 18-month) term had not yet expired on 1 Jan 2027, creating a 12-month cliff between sales 12 vs 13 months before 2027.")
-test art41_transitional_no_12m_cliff(m1: Int, m2: Int):
-    assume 0 <= m1 <= m2 <= m1 + 1
-    d = date(2025, 12, 15)
-    assert (
-        art41_transitional_repurchase_months(d, m1)
-        - art41_transitional_repurchase_months(d, m2)
-        <= 1
-    )

@@ -1,0 +1,65 @@
+"""Tests of std.law.it.tuir: arts. 11, 12, 13, 15 and 16-ter. Worked cases are in examples/it/tuir/tests.stone."""
+from std.law.it.tuir.art11 import BRACKETS_FIRST_YEAR, BRACKETS_LAST_YEAR, BRACKET_A_TOP, gross_tax
+from std.law.it.tuir.art12 import child, ascendant
+from std.law.it.tuir.art13 import pension, self_employed
+from std.law.it.tuir.art15 import taper
+from std.law.it.tuir.art16ter import Taxpayer, CutOrder, limit, admitted, after_5bis, coefficient, base_amount
+
+
+test progressive(year: Int, x: Money, y: Money):
+    """More income never means less gross tax, and the extra tax is at most 43% of the extra income."""
+    assume BRACKETS_FIRST_YEAR <= year <= BRACKETS_LAST_YEAR
+    assume €0 <= x <= y
+    assert gross_tax(year, x) <= gross_tax(year, y)
+    assert gross_tax(year, y) - gross_tax(year, x) <= 43% * (y - x)
+
+
+test average_rate_below_top(year: Int, x: Money):
+    assume BRACKETS_FIRST_YEAR <= year <= BRACKETS_LAST_YEAR
+    assume x >= €0
+    assert gross_tax(year, x) <= 43% * x
+    assert gross_tax(year, x) >= 23% * min(x, BRACKET_A_TOP)
+
+
+test child_falls_with_income(x: Money, y: Money, children: Int):
+    """The taper starts above zero. At zero c. 4 denies the credit and there is no gross tax."""
+    assume €0 < x <= y <= x + €1 and 1 <= children <= 10
+    assert child(y, children, 25, False, €0) <= child(x, children, 25, False, €0)
+
+
+test ascendant_falls_with_income(x: Money, y: Money):
+    assume €0 < x <= y
+    assert ascendant(y, €0) <= ascendant(x, €0)
+
+
+test band_edges_meet():
+    """Where one letter hands over to the next, the amounts meet (no gap, no jump)."""
+    assert pension(€8_500) == €1_955 and pension(€8_500.01) <= €1_955
+    assert self_employed(€5_500) == €1_265 and self_employed(€5_500.01) <= €1_265
+
+
+test taper_falls_with_income(x: Money, y: Money):
+    assume €0 <= x <= y
+    assert taper(x) >= taper(y)
+    assert 0 <= taper(y) <= 1
+
+
+test reduction_never_negative(year: Int, income: Money, amount: Money):
+    assume 2025 <= year <= 2026 and income >= €0 and amount >= €0
+    assert €0 <= after_5bis(year, income, amount) <= amount
+
+
+test limit_holds(t: Taxpayer):
+    """Whatever the order, the admitted expenses stay within the limit."""
+    cap = limit(t)
+    for_rate = admitted(t, CutOrder.HIGHEST_RATE_FIRST)
+    for_share = admitted(t, CutOrder.PROPORTIONAL)
+    if cap is not None:
+        assert for_rate.interest + for_rate.ordinary + for_rate.renovation <= cap
+        assert for_share.interest + for_share.ordinary + for_share.renovation <= cap
+
+
+test more_children_never_lower_the_limit(children: Int, disabled: Bool, income: Money):
+    assume children >= 1 and income > €75_000
+    assert coefficient(children, disabled) >= coefficient(children - 1, False)
+    assert base_amount(income) * coefficient(children, disabled) >= base_amount(income) * coefficient(children - 1, False)

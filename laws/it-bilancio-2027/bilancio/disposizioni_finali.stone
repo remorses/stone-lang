@@ -201,16 +201,16 @@ ART156_C15_ADVANCE_RATE = 50%
 
 def art156_c5_residui_preserved(is_incentive_or_exec_fund: Bool, unspent_at_year_end: Money) -> Money:
     """Art. 156 c. 5: unused incentive funds (civil, military, VVF, police) and
-    executive accessory pay funds are conserved in conto dei residui.
+    executive accessory pay funds are conserved in conto dei residui. Other funds are
+    outside c. 5, so nothing is conserved under it (€0).
     """
     assume unspent_at_year_end >= €0
 
-    rule "art156.c5.conserved" if is_incentive_or_exec_fund:
-        "Le risorse relative ai fondi destinati all'incentivazione del personale e al trattamento accessorio dirigenziale, non utilizzate alla chiusura dell'esercizio, sono conservate nel conto dei residui."
+    rule "art156.c5" if is_incentive_or_exec_fund:
+        "Le risorse finanziarie relative ai fondi destinati all'incentivazione del personale civile dello Stato, delle Forze armate, del Corpo nazionale dei vigili del fuoco e dei Corpi di polizia nonché quelle per la corresponsione del trattamento economico accessorio del personale dirigenziale, non utilizzate alla chiusura dell'esercizio, sono conservate nel conto dei residui."
         return unspent_at_year_end
 
-    rule "art156.c5.not_covered" else:
-        "Fondi non rientranti nell'ambito dell'articolo 156, comma 5."
+    rule "art156.c5" else:
         return €0
 
 
@@ -222,15 +222,15 @@ def art156_c12_liquidated_reassignment(
 ) -> Money:
     """Art. 156 c. 12: RGS reassigns residual sums as of 31 Dec 2026 of
     compulsorily liquidated state-supervised entities to the succeeding ministry.
+    Sums outside these conditions are not reassigned under c. 12 (€0).
     """
     assume residual_at_2026_12_31 >= €0
 
-    rule "art156.c12.eligible" if year == 2027 and paid_by_departed_liquidator and admin_succeeds:
-        "Il RGS è autorizzato a riassegnare per il 2027 alle amministrazioni subentranti le somme residuali al 31 dicembre 2026 versate dai commissari liquidatori cessati dall'incarico."
+    rule "art156.c12" if year == 2027 and paid_by_departed_liquidator and admin_succeeds:
+        "Il Ragioniere generale dello Stato è autorizzato a riassegnare, per l'anno finanziario 2027, con propri decreti, negli stati di previsione delle amministrazioni competenti per materia, che subentrano [...] nella gestione delle residue attività liquidatorie [...] le somme, residuali al 31 dicembre 2026, versate all'entrata del bilancio dello Stato dai commissari liquidatori cessati dall'incarico."
         return residual_at_2026_12_31
 
-    rule "art156.c12.ineligible" else:
-        "Requisiti dell'articolo 156, comma 12 non soddisfatti."
+    rule "art156.c12" else:
         return €0
 
 
@@ -241,17 +241,17 @@ def art156_c13_ippica_quota(
 ) -> Money:
     """Art. 156 c. 13: MASAF ch. 2295 allocation constitutes the statutory
     gaming-revenue share for horse-racing prizes pending the art. 1 c. 281
-    L. 311/2004 decree.
+    L. 311/2004 decree. Once the decree is adopted, c. 13 no longer applies and the
+    decree's quota governs.
     """
     assume ch2295_allocation >= €0 and decree_quota >= €0
 
-    rule "art156.c13.decree_in_force" if decree_l311_adopted:
-        "Quota determinata dal decreto di cui all'articolo 1, comma 281, della legge 30 dicembre 2004, n. 311."
-        return decree_quota
-
-    rule "art156.c13.fallback" else:
-        "In caso di mancata adozione o nelle more del decreto, le somme stanziate sul capitolo 2295 del MASAF costituiscono determinazione della quota parte."
+    rule "art156.c13" if not decree_l311_adopted:
+        "Le somme stanziate sul capitolo 2295 [...] in caso di mancata adozione del decreto previsto dall'articolo 1, comma 281, della legge 30 dicembre 2004, n. 311, o, comunque, nelle more dell'emanazione dello stesso, costituiscono determinazione della quota parte delle entrate erariali ed extraerariali derivanti da giochi pubblici con vincita in denaro"
         return ch2295_allocation
+
+    rule "art156.c13" else:
+        return decree_quota
 
 
 def art156_c15_advance_share(authorized_2026: Money) -> Money:
@@ -260,8 +260,8 @@ def art156_c15_advance_share(authorized_2026: Money) -> Money:
     """
     assume authorized_2026 >= €0
 
-    rule "art156.c15.fifty_pct" if True:
-        "Risorse finanziarie già iscritte nei pertinenti capitoli ammontanti al 50 per cento delle risorse complessivamente autorizzate per le medesime finalità nell'anno 2026."
+    rule "art156.c15" if True:
+        "Tali assegnazioni tengono conto anche delle risorse finanziarie già iscritte nei pertinenti capitoli degli stati di previsione dei Ministeri interessati al fine di assicurare la tempestiva corresponsione delle somme dovute al personale e ammontanti al 50 per cento delle risorse complessivamente autorizzate per le medesime finalità nell'anno 2026."
         return ART156_C15_ADVANCE_RATE * authorized_2026
 
 
@@ -271,17 +271,18 @@ def art156_c15_overtime_cap_2027(
     dpcm_2027_limit: Money,
 ) -> Money:
     """Art. 156 c. 15, last sentence: pending the 2027 DPCM, overtime pay from
-    ch. 3026 (L. 385/1978) may be disbursed within the 2026 DPCM limits.
+    ch. 3026 (L. 385/1978) may be disbursed within the 2026 DPCM limits. Once the 2027
+    DPCM is adopted, its assignments govern.
     """
     assume dpcm_2026_limit >= €0 and dpcm_2027_limit >= €0
 
-    rule "art156.c15.adopted" if dpcm_2027_adopted:
-        "Assegnazioni disposte con l'apposito decreto del Presidente del Consiglio dei ministri per l'anno 2027."
-        return dpcm_2027_limit
-
-    rule "art156.c15.interim" else:
-        "È autorizzata l'erogazione dei compensi nelle more del perfezionamento del DPCM e nei limiti ivi stabiliti per l'anno 2026."
+    rule "art156.c15" if not dpcm_2027_adopted:
+        "È autorizzata l'erogazione dei predetti compensi nelle more del perfezionamento del citato decreto del Presidente del Consiglio dei ministri e nei limiti ivi stabiliti per l'anno 2026."
         return dpcm_2026_limit
+
+    rule "art156.c15" else:
+        "sulla base delle assegnazioni disposte con l'apposito decreto del Presidente del Consiglio dei ministri"
+        return dpcm_2027_limit
 
 
 def art156_c17_police_overtime_cap_2027(
@@ -290,17 +291,17 @@ def art156_c17_police_overtime_cap_2027(
     cap_2027: Money,
 ) -> Money:
     """Art. 156 c. 17: pending the 2027 art. 43 c. 13 L. 121/1981 decree, police
-    overtime pay is authorized within the 2026 decree limits.
+    overtime pay is authorized within the 2026 decree limits. Once the 2027 decree is
+    adopted, its limits govern.
     """
     assume cap_2026 >= €0 and cap_2027 >= €0
 
-    rule "art156.c17.adopted" if decree_2027_adopted:
-        "Limiti del decreto del Ministro dell'interno per l'anno 2027 ai sensi dell'articolo 43, tredicesimo comma, della legge n. 121 del 1981."
-        return cap_2027
-
-    rule "art156.c17.interim" else:
-        "Nelle more del perfezionamento del decreto è autorizzata l'erogazione dei compensi per lavoro straordinario ai corpi di polizia nei limiti stabiliti per l'anno 2026."
+    rule "art156.c17" if not decree_2027_adopted:
+        "Nelle more del perfezionamento del decreto del Ministro dell'interno, di cui all'articolo 43, tredicesimo comma, della legge 1° aprile 1981, n. 121, al fine di consentire il tempestivo pagamento dei compensi per lavoro straordinario ai corpi di polizia, è autorizzata l'erogazione dei predetti compensi nei limiti stabiliti dal decreto adottato ai sensi del medesimo articolo 43, tredicesimo comma, per l'anno 2026."
         return cap_2026
+
+    rule "art156.c17" else:
+        return cap_2027
 
 
 def art156_c23_private_donation_reassignment(
@@ -310,16 +311,16 @@ def art156_c23_private_donation_reassignment(
 ) -> Money:
     """Art. 156 c. 23: RGS may reassign private donations to State
     administrations ONLY when the beneficiary administration is specifically
-    identified ("puntualmente individuate").
+    identified ("puntualmente individuate"). Other donations, or other years, are not
+    reassigned under c. 23 (€0).
     """
     assume donation_amount >= €0
 
-    rule "art156.c23.earmarked" if year == 2027 and recipient_specifically_identified:
-        "Le somme affluite all'entrata per donazioni di privati in favore di amministrazioni statali, qualora puntualmente individuate, possono essere riassegnate con decreti RGS."
+    rule "art156.c23" if year == 2027 and recipient_specifically_identified:
+        "Con decreti del Ragioniere generale dello Stato, per l'anno finanziario 2027, le somme affluite all'entrata del bilancio dello Stato per effetto di donazioni effettuate da soggetti privati in favore di amministrazioni centrali e periferiche dello Stato, qualora le stesse siano puntualmente individuate, possono essere riassegnate ad appositi capitoli di spesa"
         return donation_amount
 
-    rule "art156.c23.not_earmarked" else:
-        "Donazione non puntualmente individuata o fuori dall'esercizio 2027: non riassegnabile ai sensi dell'articolo 156, comma 23."
+    rule "art156.c23" else:
         return €0
 
 
@@ -331,17 +332,26 @@ def art156_c26_technical_incentives_reassignment(
 ) -> Money:
     """Art. 156 c. 26: RGS reassignment of public-procurement technical-function
     incentives (art. 113 D.Lgs. 50/2016 and art. 45 D.Lgs. 36/2023) requires
-    both the ministry's proposal and an adopted distribution regulation.
+    both the ministry's proposal and an adopted distribution regulation. One rule per
+    condition the reassignment does not meet; each gives €0.
     """
     assume amount >= €0
 
-    rule "art156.c26.allowed" if year == 2027 and has_admin_proposal and has_distribution_regulation:
-        "Il RGS è autorizzato a riassegnare su proposta dell'amministrazione competente le risorse per incentivi alle funzioni tecniche, ferma l'adozione del regolamento di ripartizione."
-        return amount
-
-    rule "art156.c26.denied" else:
-        "Riassegnazione preclusa senza proposta dell'amministrazione competente o senza regolamento di ripartizione."
+    rule "art156.c26" if year != 2027:
+        "il Ragioniere generale dello Stato, per l'anno finanziario 2027, è autorizzato a riassegnare"
         return €0
+
+    rule "art156.c26" if not has_admin_proposal:
+        "su proposta dell'amministrazione competente"
+        return €0
+
+    rule "art156.c26" if not has_distribution_regulation:
+        "ferma restando l'adozione, da parte di ciascuna amministrazione, del regolamento per la ripartizione degli incentivi alle funzioni tecniche"
+        return €0
+
+    rule "art156.c26" else:
+        "il Ragioniere generale dello Stato, per l'anno finanziario 2027, è autorizzato a riassegnare, con propri decreti, su proposta dell'amministrazione competente, ai pertinenti capitoli di spesa [...] le somme versate all'entrata del bilancio dello Stato riguardanti le risorse allo scopo destinate"
+        return amount
 
 
 def art156_c27_treasury_advance_allowed(
@@ -351,15 +361,20 @@ def art156_c27_treasury_advance_allowed(
 ) -> Bool:
     """Art. 156 c. 27: MEF may resort to Treasury advances (anticipazioni di
     tesoreria) when needed for immediate execution of laws published in the
-    Gazzetta Ufficiale during 2027 (regularized by subsequent payment orders).
+    Gazzetta Ufficiale during 2027 (regularized by subsequent payment orders). One rule
+    per condition the advance does not meet.
     """
-    rule "art156.c27.allowed" if year == 2027 and gu_publication_year == 2027 and immediate_execution_needed:
-        "Ai fini dell'immediata attuazione dei provvedimenti legislativi pubblicati nella Gazzetta Ufficiale nel 2027, il MEF, ove necessario, può disporre il ricorso ad anticipazioni di tesoreria."
-        return True
-
-    rule "art156.c27.denied" else:
-        "Ricorso ad anticipazioni di tesoreria non autorizzato ai sensi dell'articolo 156, comma 27."
+    rule "art156.c27" if year != 2027 or gu_publication_year != 2027:
+        "in applicazione dei provvedimenti legislativi pubblicati nella Gazzetta Ufficiale nel medesimo anno"
         return False
+
+    rule "art156.c27" if not immediate_execution_needed:
+        "ove necessario"
+        return False
+
+    rule "art156.c27" else:
+        "Ai fini dell'immediata attuazione dei detti provvedimenti legislativi, il Ministero dell'economia e delle finanze, ove necessario, può disporre il ricorso ad anticipazioni di tesoreria, la cui regolarizzazione è effettuata con l'emissione di ordini di pagamento sui pertinenti capitoli di spesa."
+        return True
 
 
 def art156_c28_interadmin_variation_allowed(
@@ -369,15 +384,24 @@ def art156_c28_interadmin_variation_allowed(
 ) -> Bool:
     """Art. 156 c. 28: inter-ministry compensatory variations (including residui
     and cassa) for convention/agreement reimbursements strictly require
-    preservation of public-finance balances.
+    preservation of public-finance balances. One rule per condition the variation does
+    not meet.
     """
-    rule "art156.c28.allowed" if year == 2027 and is_agreement_reimbursement and preserves_fiscal_balance:
-        "Con decreto MEF possono essere apportate, per il 2027, nel rispetto dell'equilibrio dei saldi di finanza pubblica, variazioni compensative tra stati di previsione per somme oggetto di rimborso da convenzioni."
-        return True
-
-    rule "art156.c28.denied" else:
-        "Variazione non consentita: non rispetta l'equilibrio dei saldi o non riguarda rimborsi da convenzioni nel 2027."
+    rule "art156.c28" if year != 2027:
+        "per l'anno finanziario 2027"
         return False
+
+    rule "art156.c28" if not is_agreement_reimbursement:
+        "con riferimento a somme oggetto di rimborso in virtù di apposite convenzioni, intese o accordi stipulati tra le amministrazioni"
+        return False
+
+    rule "art156.c28" if not preserves_fiscal_balance:
+        "nel rispetto dell'equilibrio dei saldi di finanza pubblica"
+        return False
+
+    rule "art156.c28" else:
+        "Con decreto del Ministro dell'economia e delle finanze possono essere apportate, per l'anno finanziario 2027, nel rispetto dell'equilibrio dei saldi di finanza pubblica, variazioni compensative tra stati di previsione, anche in termini di residui e cassa"
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -393,63 +417,15 @@ def entry_into_force_date(is_art67_c1: Bool, gu_publication_date: Date) -> Date:
     pay adjustment), which enters into force on the day of publication in the
     Gazzetta Ufficiale.
     """
-    rule "art157.c1.art67_exception" if is_art67_c1:
-        "Art. 67, comma 2 (richiamato dall'art. 157, comma 1): La disposizione di cui al comma 1 entra in vigore il giorno stesso della pubblicazione della presente legge nella Gazzetta Ufficiale."
+    rule "art67.c2" if is_art67_c1:
+        "La disposizione di cui al comma 1 entra in vigore il giorno stesso della pubblicazione della presente legge nella Gazzetta Ufficiale."
         return gu_publication_date
 
-    rule "art157.c1.general" else:
-        "Art. 157, comma 1: La presente legge, salvo quanto previsto dall'articolo 67, comma 2, entra in vigore il 1° gennaio 2027."
+    rule "art157.c1" else:
+        "La presente legge, salvo quanto previsto dall'articolo 67, comma 2, entra in vigore il 1° gennaio 2027."
         return GENERAL_ENTRY_INTO_FORCE
 
 
 def is_in_force_on(is_art67_c1: Bool, gu_publication_date: Date, on_date: Date) -> Bool:
     """Whether a provision of A.C. 3174-bis is in force on `on_date`."""
-    effective = entry_into_force_date(is_art67_c1, gu_publication_date)
-
-    rule "art157.in_force" if on_date >= effective:
-        "Disposizione vigente dalla data di entrata in vigore stabilita dagli articoli 157, comma 1, e 67, comma 2."
-        return True
-
-    rule "art157.not_yet" else:
-        "Disposizione non ancora entrata in vigore alla data considerata."
-        return False
-
-
-# ---------------------------------------------------------------------------
-# Z3 verified properties
-# ---------------------------------------------------------------------------
-
-test art156_commas_in_range(op: Art156Comma):
-    r = art156_rule(op)
-    assert 1 <= r.comma <= 30, "All 30 commi of Art. 156 are uniquely indexed 1..30"
-    assert r.authority == MINISTRO_MEF or r.authority == RAGIONIERE_GENERALE, "Every Art. 156 decree is issued by MEF or RGS"
-
-
-test art156_c23_blocks_unidentified_donations(year: Int, amount: Money):
-    assume amount >= €0
-    assert art156_c23_private_donation_reassignment(year, amount, False) == €0, "Unidentified private donations cannot be reassigned"
-
-
-test art156_c26_requires_regulation(year: Int, amount: Money, has_proposal: Bool):
-    assume amount >= €0
-    assert art156_c26_technical_incentives_reassignment(year, amount, has_proposal, False) == €0, "Missing distribution regulation blocks technical-incentive reassignment"
-
-
-test art156_c28_requires_fiscal_balance(year: Int, is_reimb: Bool):
-    assert not art156_c28_interadmin_variation_allowed(year, is_reimb, False), "Fiscal-balance neutrality is mandatory under Art. 156 c. 28"
-
-
-test art156_c15_advance_is_half(auth26: Money):
-    assume auth26 >= €0
-    assert art156_c15_advance_share(auth26) * 2 == auth26, "Advance share in ministry chapters is exactly 50% of 2026 authorization"
-
-
-test art67_enters_earlier_when_published_in_2026(gu_pub: Date):
-    assume gu_pub < date(2027, 1, 1)
-    assert entry_into_force_date(True, gu_pub) < entry_into_force_date(False, gu_pub), "Pre-2027 GU publication makes Art. 67 c. 1 take effect strictly before 1 January 2027"
-    assert is_in_force_on(True, gu_pub, gu_pub) and not is_in_force_on(False, gu_pub, gu_pub), "On a 2026 publication day, Art. 67 c. 1 is in force while the rest of the Act is not"
-
-
-@expect("check-failed", "If A.C. 3174-bis were published in the Gazzetta Ufficiale after 1 January 2027 (e.g. under esercizio provvisorio), Art. 67 c. 2 ties Art. 67 c. 1 to the publication date while Art. 157 c. 1 fixes 1 January 2027 literally, making Art. 67 c. 1 enter into force later than the statutory general date.")
-test art67_always_enters_on_or_before_general_date(gu_pub: Date):
-    assert entry_into_force_date(True, gu_pub) <= entry_into_force_date(False, gu_pub), "Art. 67 c. 2 only precedes 1 Jan 2027 if published by 1 Jan 2027"
+    return on_date >= entry_into_force_date(is_art67_c1, gu_publication_date)

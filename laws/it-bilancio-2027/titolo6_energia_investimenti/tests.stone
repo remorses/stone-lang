@@ -1,4 +1,4 @@
-"""Hand-verified test suite for A.C. 3174-bis Titolo VI (Arts. 76-90 & Allegato 4)."""
+"""Tests for A.C. 3174-bis Titolo VI (Arts. 76-90 & Allegato 4): hand-computed cases and properties."""
 
 from std.law.it.energia_impresa.fondi import (
     FcsChannel,
@@ -6,8 +6,8 @@ from std.law.it.energia_impresa.fondi import (
     ZesProject,
     ZesRegion,
     ZesSector,
+    zes_credit_consequence,
     zes_qualifying_investment,
-    zes_recapture_triggered,
     zes_theoretical_credit,
 )
 from vigente.energia_impresa_fondi import (
@@ -39,13 +39,13 @@ from titolo6_energia_investimenti.energia_clima import (
     BiomethaneEndUse,
     BiomethaneIntervention,
     BiomethaneProject,
-    EnterpriseElectricityProfile,
+    Enterprise,
     EscapeClauseArticle,
     FundingSource,
     HydroCfdContract,
     PscActorRole,
     PscEnforcementCase,
-    PscPaymentClaim,
+    PscManagementDeclaration,
     PvGrantProject,
     ThermalFacilityKind,
     art76_covered_by_escape_clause,
@@ -55,13 +55,12 @@ from titolo6_energia_investimenti.energia_clima import (
     art76_monthly_reporting_duty,
     art76_rgs_monitoring_cadence_months,
     art78_hydro_basin_budget,
-    art78_hydro_cfd_compliant,
+    art78_forward_sale_permitted,
+    art78_hydro_energy_contracted,
     art78_hydro_cfd_transfers_on_subentro,
     art78_hydro_cfd_unit_gse_to_producer,
-    art78_hydro_forward_sale_valid,
     art78_hydro_system_charge_reduction_per_mwh,
     art79_pv_budget,
-    art79_pv_eligible,
     art79_pv_funding_source,
     art79_pv_max_grant,
     art80_thermal_category_budget,
@@ -69,29 +68,26 @@ from titolo6_energia_investimenti.energia_clima import (
     art80_thermal_total_budget,
     art81_biomethane_capital_budget,
     art81_biomethane_capital_grant,
-    art81_biomethane_eligible,
     art81_biomethane_funding_source,
     art82_energivori_budget,
-    art82_energivori_eligible,
     art82_energivori_funding_source,
     art82_energivori_max_mgmt_fee,
-    art82_green_reinvestment_compliant,
+    art82_aid_recovery_due,
     art82_max_annual_aid_for_spend,
     art82_max_unit_discount,
     art83_pmi_budget,
     art83_pmi_consumption_year_covered,
-    art83_pmi_eligible,
     art83_pmi_funding_source,
-    art83_pmi_green_reinvestment_compliant,
+    art83_aid_recovery_due,
     art83_pmi_max_annual_aid_for_spend,
     art83_pmi_max_mgmt_fee,
     art84_psc_derogates_art19_c6_limits,
-    art84_psc_eu_payment_claim_valid,
-    art84_psc_intermediary_convention_valid,
+    art84_payment_claim_duty,
+    art84_psc_intermediary_permitted,
     art84_psc_recoverable_amount,
-    art84_psc_regis_feeding_required,
     art84_psc_sogei_regis_support_permitted,
-    art84_psc_treasury_transfer_permitted,
+    art84_regis_duty,
+    art84_treasury_transfer_duty,
     art84_psc_unit_active,
     art84_psc_unit_budget,
 )
@@ -101,14 +97,14 @@ from titolo6_energia_investimenti.infrastrutture_imprese import (
     AlpineTransferRecipient,
     FcsBudgetChapter,
     FcsResourceRegime,
-    FcsSemiAnnualReport,
+    FcsMefTransmission,
     Legacy3IClient,
     RailInvestmentProgram,
-    ThreeITransferFacts,
+    ThreeITransfer,
     art77_rail_investments_budget,
     art77_rail_program_biennio_2027_2028,
     art77_rail_program_total_2027_2030,
-    art77_rail_reallocation_valid,
+    art77_rail_remodulation_permitted,
     art77_rail_semiannual_disbursement_due,
     art77_rail_services_budget,
     art77_rail_subsequent_transfer_net,
@@ -119,19 +115,19 @@ from titolo6_energia_investimenti.infrastrutture_imprese import (
     art86_c6_mef_cronoprogramma_required,
     art86_fcs_budget_chapter,
     art86_fcs_c4bis_net_balance,
-    art86_fcs_c4bis_report_compliant,
+    art86_c4bis_transmission_duty,
     art86_section_reallocation_permitted,
     art86_transition_resource_regime,
     art87_3i_board_forfeiture_damages,
     art87_3i_transfer_price,
-    art87_3i_transfer_valid,
+    art87_3i_transferred_to_sogei,
     art87_dl36_2022_art28_in_force,
     art87_service_continuity_convention_allowed,
     art87_sogei_takes_over_agid_function,
     art87_transfer_tax_due,
     art88_agri_credit_amended_cap,
     art88_agri_credit_amount,
-    art88_agri_credit_compensation_allowed,
+    art88_agri_credit_compensable,
     art88_agri_credit_enacted_cap,
     art88_fishing_fleet_fund_budget,
     art89_tourism_contracts_gross_budget,
@@ -173,8 +169,9 @@ test "Art. 77: rail infrastructure services, investments, c. 6 integrations, rea
     assert art77_rail_program_biennio_2027_2028(RailInvestmentProgram.TERZO_VALICO_GIOVI) == €1_600_000_000
     assert art77_rail_program_total_2027_2030(RailInvestmentProgram.TERZO_VALICO_GIOVI) == €2_450_000_000
     assert art77_rail_program_total_2027_2030(RailInvestmentProgram.MESSINA_CATANIA_GIAMPILIERI_FIUMEFREDDO) == €180_000_000
-    assert art77_rail_reallocation_valid(2027, €2_790_000_000, True, True, True)
-    assert not art77_rail_reallocation_valid(2027, €2_790_000_001, True, True, True)
+    assert art77_rail_remodulation_permitted(2027, €2_790_000_000, True, True, True)
+    assert not art77_rail_remodulation_permitted(2027, €2_790_000_001, True, True, True)
+    assert "AC3174bis.77.3.limite_annuale" in cites(art77_rail_remodulation_permitted(2027, €2_790_000_001, True, True, True))
     assert art77_rail_semiannual_disbursement_due(2027, 1)
     assert art77_rail_semiannual_disbursement_due(2028, 7)
     assert not art77_rail_semiannual_disbursement_due(2027, 4)
@@ -195,19 +192,21 @@ test "Art. 78: hydroelectric basins, 50%-80% 20-year two-way CfDs, subentro, and
         duration_years=20,
         strike_based_on_efficient_costs_and_canoni=True,
     )
-    assert art78_hydro_cfd_compliant(ok_cfd)
-    assert not art78_hydro_cfd_compliant(replace(ok_cfd, contracted_volume_share=49%))
-    assert not art78_hydro_cfd_compliant(replace(ok_cfd, contracted_volume_share=81%))
-    assert not art78_hydro_cfd_compliant(replace(ok_cfd, duration_years=15))
-    assert not art78_hydro_cfd_compliant(replace(ok_cfd, in_operation_at_entry=False))
+    assert art78_hydro_energy_contracted(ok_cfd)
+    assert not art78_hydro_energy_contracted(replace(ok_cfd, contracted_volume_share=49%))
+    assert not art78_hydro_energy_contracted(replace(ok_cfd, contracted_volume_share=81%))
+    assert not art78_hydro_energy_contracted(replace(ok_cfd, duration_years=15))
+    assert "AC3174bis.78.2.a" in cites(art78_hydro_energy_contracted(replace(ok_cfd, duration_years=15)))
+    assert not art78_hydro_energy_contracted(replace(ok_cfd, in_operation_at_entry=False))
     assert art78_hydro_cfd_transfers_on_subentro(True, True)
     assert art78_hydro_cfd_unit_gse_to_producer(€75, €110) == -€35
     assert art78_hydro_system_charge_reduction_per_mwh(€75, €110) == €35
     assert art78_hydro_cfd_unit_gse_to_producer(€75, €60) == €15
     assert art78_hydro_system_charge_reduction_per_mwh(€75, €60) == €0
-    assert art78_hydro_forward_sale_valid(5, True)
-    assert not art78_hydro_forward_sale_valid(6, True)
-    assert not art78_hydro_forward_sale_valid(3, False)
+    assert art78_forward_sale_permitted(5, True)
+    assert not art78_forward_sale_permitted(6, True)
+    assert not art78_forward_sale_permitted(3, False)
+    assert "AC3174bis.78.3.procedure_competitive" in cites(art78_forward_sale_permitted(3, False))
 
 
 test "Art. 79: PV <= 1 MW capital grants (3 GW quota, 40% cap, State vs ASOS split)":
@@ -224,9 +223,9 @@ test "Art. 79: PV <= 1 MW capital grants (3 GW quota, 40% cap, State vs ASOS spl
         eligible_investment_cost=€900_000,
         requested_grant_rate=50%,
     )
-    assert art79_pv_eligible(p)
     assert art79_pv_max_grant(p) == €360_000
     assert art79_pv_max_grant(replace(p, nominal_power_kw=1_001)) == €0
+    assert "AC3174bis.79.1.potenza" in cites(art79_pv_max_grant(replace(p, nominal_power_kw=1_001)))
     assert art79_pv_max_grant(replace(p, is_new_construction=False)) == €0
 
 
@@ -256,9 +255,9 @@ test "Art. 81: biomethane capital grant (40%, non-transport/non-thermoelectric, 
         eligible_investment_cost=€10_000_000,
         requested_capital_rate=40%,
     )
-    assert art81_biomethane_eligible(p)
     assert art81_biomethane_capital_grant(p) == €4_000_000
     assert art81_biomethane_capital_grant(replace(p, end_use=BiomethaneEndUse.TRANSPORT)) == €0
+    assert "AC3174bis.81.2" in cites(art81_biomethane_capital_grant(replace(p, end_use=BiomethaneEndUse.TRANSPORT)))
     assert art81_biomethane_capital_grant(replace(p, end_use=BiomethaneEndUse.THERMOELECTRIC_GENERATION)) == €0
     assert art81_biomethane_capital_grant(replace(p, eu_state_aid_authorized=False)) == €0
 
@@ -272,19 +271,21 @@ test "Art. 82 and Art. 83: energivori vs non-energivore SMEs, EU price floor, an
     assert art82_max_unit_discount(€120, €50) == €60
     assert art82_max_unit_discount(€80, €50) == €30
     assert art82_max_unit_discount(€45, €50) == €0
-    energivora = EnterpriseElectricityProfile(
+    energivora = Enterprise(
         in_csea_energivori_list=True,
         in_cisaf_eligible_sector=True,
         is_sme=True,
         eu_state_aid_authorized=True,
     )
-    assert art82_energivori_eligible(energivora, 2028, 2)
-    assert not art82_energivori_eligible(energivora, 2028, 3)
-    assert not art83_pmi_eligible(energivora, 2028)
     assert art82_max_annual_aid_for_spend(energivora, 2028, 0, €4_000_000) == €1_000_000
-    assert art82_green_reinvestment_compliant(€1_000_000, €1_000_000, True)
-    assert not art82_green_reinvestment_compliant(€1_000_000, €999_999, True)
-    assert not art82_green_reinvestment_compliant(€1_000_000, €1_200_000, False)
+    assert art82_max_annual_aid_for_spend(energivora, 2028, 2, €4_000_000) == €1_000_000
+    assert art82_max_annual_aid_for_spend(energivora, 2028, 3, €4_000_000) == €0
+    assert "AC3174bis.82.1.tre_anni" in cites(art82_max_annual_aid_for_spend(energivora, 2028, 3, €4_000_000))
+    assert art83_pmi_max_annual_aid_for_spend(energivora, 2028, €4_000_000) == €0
+    assert "AC3174bis.83.1.non_energivore" in cites(art83_pmi_max_annual_aid_for_spend(energivora, 2028, €4_000_000))
+    assert not art82_aid_recovery_due(€1_000_000, €1_000_000, True)
+    assert art82_aid_recovery_due(€1_000_000, €999_999, True)
+    assert art82_aid_recovery_due(€1_000_000, €1_200_000, False)
 
     # Art. 83 SME non-energivora + 2027 funding/consumption mismatch
     assert art83_pmi_budget(2027) == €1_000_000_000
@@ -294,19 +295,21 @@ test "Art. 82 and Art. 83: energivori vs non-energivore SMEs, EU price floor, an
     assert art83_pmi_funding_source(2029) == FundingSource.ELECTRICITY_SYSTEM_CHARGES_ASOS
     assert not art83_pmi_consumption_year_covered(2027)
     assert art83_pmi_consumption_year_covered(2028)
-    sme = EnterpriseElectricityProfile(
+    sme = Enterprise(
         in_csea_energivori_list=False,
         in_cisaf_eligible_sector=False,
         is_sme=True,
         eu_state_aid_authorized=True,
     )
-    assert not art83_pmi_eligible(sme, 2027)
-    assert art83_pmi_eligible(sme, 2028)
-    assert not art82_energivori_eligible(sme, 2028, 0)
+    # 2027 is funded (€1,000M) but c. 1 names no 2027 consumption, so a 2027 SME gets nothing
+    assert art83_pmi_max_annual_aid_for_spend(sme, 2027, €400_000) == €0
+    assert "AC3174bis.83.1.anni_2028_2030" in cites(art83_pmi_max_annual_aid_for_spend(sme, 2027, €400_000))
     assert art83_pmi_max_annual_aid_for_spend(sme, 2028, €400_000) == €100_000
-    assert art83_pmi_green_reinvestment_compliant(€100_000, €100_000, True, date(2028, 6, 15), date(2031, 6, 15), None)
-    assert not art83_pmi_green_reinvestment_compliant(€100_000, €100_000, True, date(2028, 6, 15), date(2031, 6, 16), None)
-    assert art83_pmi_green_reinvestment_compliant(€100_000, €100_000, True, date(2028, 6, 15), date(2032, 6, 15), 48)
+    assert art82_max_annual_aid_for_spend(sme, 2028, 0, €400_000) == €0
+    assert not art83_aid_recovery_due(€100_000, €100_000, True, date(2028, 6, 15), date(2031, 6, 15), None)
+    assert art83_aid_recovery_due(€100_000, €100_000, True, date(2028, 6, 15), date(2031, 6, 16), None)
+    assert "AC3174bis.83.1.trentasei_mesi" in cites(art83_aid_recovery_due(€100_000, €100_000, True, date(2028, 6, 15), date(2031, 6, 16), None))
+    assert not art83_aid_recovery_due(€100_000, €100_000, True, date(2028, 6, 15), date(2032, 6, 15), 48)
 
 
 test "Art. 84: Piano sociale per il clima governance, funding, ReGiS, and enforcement":
@@ -319,17 +322,20 @@ test "Art. 84: Piano sociale per il clima governance, funding, ReGiS, and enforc
     assert not art84_psc_unit_active(date(2031, 6, 1), True)
     assert art84_psc_derogates_art19_c6_limits(1, 3)
     assert not art84_psc_derogates_art19_c6_limits(2, 3)
-    claim = PscPaymentClaim(
-        management_declaration_signed_by_unit=True,
-        supporting_milestone_docs_attached=True,
-        rgs_igpnrr_verified=True,
-        submitted_via_regis_to_sfc=True,
+    declaration = PscManagementDeclaration(
+        signed_by_mission_unit=True,
+        justifying_documentation_attached=True,
+        verified_by_igpnrr=True,
     )
-    assert art84_psc_eu_payment_claim_valid(claim)
-    assert not art84_psc_eu_payment_claim_valid(replace(claim, rgs_igpnrr_verified=False))
-    assert art84_psc_regis_feeding_required(PscActorRole.SOGGETTO_ATTUATORE)
-    assert art84_psc_intermediary_convention_valid(True, €0)
-    assert not art84_psc_intermediary_convention_valid(True, €1)
+    assert art84_payment_claim_duty(declaration) == must("MEF - RGS - Ispettorato generale per il PNRR", "predisporre e inviare alla Commissione europea la domanda di pagamento periodica tramite ReGiS e SFC")
+    assert art84_payment_claim_duty(replace(declaration, verified_by_igpnrr=False)) is None
+    assert "AC3174bis.84.12.verifica" in cites(art84_payment_claim_duty(replace(declaration, verified_by_igpnrr=False)))
+    assert art84_regis_duty(PscActorRole.SOGGETTO_ATTUATORE) is not None
+    assert art84_regis_duty(PscActorRole.ORGANISMO_INTERMEDIO) is not None
+    assert art84_regis_duty(PscActorRole.MASE_UNITA_MISSIONE) is not None
+    assert art84_regis_duty(PscActorRole.MEF_RGS_IGPNRR) is None
+    assert art84_psc_intermediary_permitted(True, €0)
+    assert not art84_psc_intermediary_permitted(True, €1)
     enf = PscEnforcementCase(
         breached_c7_obligations=False,
         irregular_or_undue_use=True,
@@ -338,7 +344,8 @@ test "Art. 84: Piano sociale per il clima governance, funding, ReGiS, and enforc
     )
     assert art84_psc_recoverable_amount(enf) == €1_200_000
     assert art84_psc_recoverable_amount(replace(enf, irregular_or_undue_use=False)) == €0
-    assert art84_psc_treasury_transfer_permitted(True, True, True)
+    assert art84_treasury_transfer_duty(True, True, True) is not None
+    assert art84_treasury_transfer_duty(False, True, True) is None
     assert art84_psc_sogei_regis_support_permitted(True, True, True)
     assert not art84_psc_sogei_regis_support_permitted(True, True, False)
 
@@ -366,7 +373,7 @@ test "Art. 85: ZES unica refinancing (+€1,400M in 2027, +€500M in 2028) and 
     )
     assert zes_qualifying_investment(proj) == €2_000_000
     assert zes_theoretical_credit(proj) == €800_000
-    assert not zes_recapture_triggered(2, 5, 5)
+    assert zes_credit_consequence(2, 5, 5) is None
 
 
 test "Art. 86 & Allegato 4: amended FCS channel/transfer rules, 10 Sept report, and exact Allegato 4 totals":
@@ -381,9 +388,9 @@ test "Art. 86 & Allegato 4: amended FCS channel/transfer rules, 10 Sept report, 
     assert art86_fcs_budget_chapter(FcsMeasureKind.PURE_GRANT_NATIONAL) == FcsBudgetChapter.PURE_GRANT_CHAPTER
     assert art86_fcs_budget_chapter(FcsMeasureKind.MIXED_FINANCIAL_AND_GRANT) == FcsBudgetChapter.MIXED_OR_FINANCIAL_CHAPTER
 
-    rep = FcsSemiAnnualReport(
+    rep = FcsMefTransmission(
         report_year=2027,
-        submission_date=date(2027, 9, 10),
+        transmission_date=date(2027, 9, 10),
         measure_kind=FcsMeasureKind.MIXED_FINANCIAL_AND_GRANT,
         h1_receipts=€120_000_000,
         h1_payments=€85_000_000,
@@ -392,9 +399,11 @@ test "Art. 86 & Allegato 4: amended FCS channel/transfer rules, 10 Sept report, 
         reports_grant_share=True,
     )
     assert art86_fcs_c4bis_net_balance(rep) == €35_000_000
-    assert art86_fcs_c4bis_report_compliant(rep)
-    assert not art86_fcs_c4bis_report_compliant(replace(rep, submission_date=date(2027, 9, 11)))
-    assert not art86_fcs_c4bis_report_compliant(replace(rep, reports_grant_share=False))
+    assert is_fulfilled(art86_c4bis_transmission_duty(rep))
+    assert art86_c4bis_transmission_duty(rep).by == date(2027, 9, 10)
+    assert is_breached(art86_c4bis_transmission_duty(replace(rep, transmission_date=date(2027, 9, 11))))
+    assert is_breached(art86_c4bis_transmission_duty(replace(rep, reports_grant_share=False)))
+    assert "AC3174bis.86.1.a.quota_fondo_perduto" in cites(art86_c4bis_transmission_duty(replace(rep, reports_grant_share=False)))
 
     assert art86_section_reallocation_permitted(True, True, True)
     assert art86_c6_mef_cronoprogramma_required(True, True)
@@ -428,7 +437,7 @@ test "Art. 86 & Allegato 4: amended FCS channel/transfer rules, 10 Sept report, 
 
 
 test "Art. 87: 3-I S.p.A. transfer to SOGEI, AgID eIDAS/IPA/INAD handover, and exemptions":
-    tr = ThreeITransferFacts(
+    tr = ThreeITransfer(
         transfer_date=date(2027, 3, 2),
         share_percentage_transferred=100%,
         balance_sheet_date=date(2026, 11, 2),
@@ -438,11 +447,12 @@ test "Art. 87: 3-I S.p.A. transfer to SOGEI, AgID eIDAS/IPA/INAD handover, and e
         communicated_to_shareholder_admins=True,
         accepted_by_sogei_board=True,
     )
-    assert art87_3i_transfer_valid(tr)
+    assert art87_3i_transferred_to_sogei(tr)
     assert art87_3i_transfer_price(tr) == €45_000_000
-    assert not art87_3i_transfer_valid(replace(tr, transfer_date=date(2027, 3, 3)))
-    assert not art87_3i_transfer_valid(replace(tr, balance_sheet_date=date(2026, 10, 31)))
-    assert not art87_3i_transfer_valid(replace(tr, share_percentage_transferred=99%))
+    assert not art87_3i_transferred_to_sogei(replace(tr, transfer_date=date(2027, 3, 3)))
+    assert "AC3174bis.87.1.sessanta_giorni" in cites(art87_3i_transferred_to_sogei(replace(tr, transfer_date=date(2027, 3, 3))))
+    assert not art87_3i_transferred_to_sogei(replace(tr, balance_sheet_date=date(2026, 10, 31)))
+    assert not art87_3i_transferred_to_sogei(replace(tr, share_percentage_transferred=99%))
     assert art87_sogei_takes_over_agid_function(True, AgidFunction.EIDAS_NODE_ITALY)
     assert art87_sogei_takes_over_agid_function(True, AgidFunction.IPA_ART6_TER_CAD)
     assert art87_sogei_takes_over_agid_function(True, AgidFunction.INAD_ART6_QUATER_CAD)
@@ -475,8 +485,8 @@ test "Art. 88: agriculture/fishing/aquaculture 40% credit refinancing and MASAF 
     assert art88_agri_credit_amount(big) == €400_000
     # After 28 Sep 2028 -> ineligible
     assert art88_agri_credit_amount(replace(inv, investment_date=date(2028, 9, 29))) == €0
-    assert art88_agri_credit_compensation_allowed(2028, 2029)
-    assert not art88_agri_credit_compensation_allowed(2028, 2028)
+    assert art88_agri_credit_compensable(2028, 2029)
+    assert not art88_agri_credit_compensable(2028, 2028)
     assert art88_fishing_fleet_fund_budget(2027) == €60_000_000
     assert art88_fishing_fleet_fund_budget(2028) == €40_000_000
     assert art88_fishing_fleet_fund_budget(2029) == €0
@@ -496,3 +506,200 @@ test "Art. 89 and Art. 90: tourism development contracts refinancing and direct 
     assert art90_cnsas_transfer_recipient(False, True) == AlpineTransferRecipient.OUTSIDE_TOURISM_CHAPTER
     assert art90_cnsas_direct_transfer_amount(€15_000_000, €9_000_000) == €9_000_000
     assert art90_cai_remaining_amount(€15_000_000, €9_000_000) == €6_000_000
+
+
+test art76_escape_clause_monitoring_consistency(art: EscapeClauseArticle):
+    """Every article under Art. 76 c. 1 has monthly RGS monitoring; articles outside have none."""
+    in_clause = art76_covered_by_escape_clause(art)
+    cadence = art76_rgs_monitoring_cadence_months(art)
+    assert (in_clause and cadence == 1) or (not in_clause and cadence == 0)
+
+
+test art78_cfd_two_way_zero_sum(strike_price: Money, market_price: Money):
+    """Art. 78 cc. 2 & 4: when market exceeds strike, producer-to-GSE flow equals system-charge reduction."""
+    assume strike_price >= €0 and market_price >= €0
+    gse_to_prod = art78_hydro_cfd_unit_gse_to_producer(strike_price, market_price)
+    sys_red = art78_hydro_system_charge_reduction_per_mwh(strike_price, market_price)
+    assert sys_red >= €0
+    assert market_price <= strike_price or gse_to_prod + sys_red == €0
+
+
+test art79_pv_grant_respects_power_and_40pct_cap(p: PvGrantProject):
+    """Art. 79 c. 1: no PV plant above 1 MW receives a grant, and grants never exceed 40% of cost."""
+    g = art79_pv_max_grant(p)
+    assert €0 <= g <= 40% * p.eligible_investment_cost
+    assert p.nominal_power_kw <= 1_000 or g == €0
+
+
+test art80_thermal_requires_30pct_reduction(
+    kind: ThermalFacilityKind,
+    year: Int,
+    reduction: Percent,
+    cost: Money,
+):
+    """Art. 80 c. 1: no facility gets funding below 30% primary energy reduction; grant never exceeds cost."""
+    assume year >= 2027 and 0% <= reduction <= 100% and cost >= €0
+    g = art80_thermal_grant(kind, year, reduction, cost)
+    assert reduction >= 30% or g == €0
+    assert €0 <= g <= cost
+
+
+test art80_category_sum_always_matches_headline(year: Int):
+    """Art. 80 c. 1: sum of lett. a)-f) equals the annual headline authorization for every year >= 2027."""
+    assume year >= 2027
+    s = (
+        art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_HOSPITALS_HEALTH, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.PUBLIC_SCHOOLS, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.STATE_UNIVERSITIES, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.STATE_AFAM, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.MUR_RESEARCH_BODIES, year)
+        + art80_thermal_category_budget(ThermalFacilityKind.SWIMMING_AND_ICE_SPORTS, year)
+    )
+    assert s == art80_thermal_total_budget(year)
+
+
+test art81_biomethane_excludes_transport_and_thermoelectric(p: BiomethaneProject):
+    """Art. 81 cc. 2-3: transport, thermoelectric generation, and unapproved State aid always get €0."""
+    g = art81_biomethane_capital_grant(p)
+    assert €0 <= g <= 40% * p.eligible_investment_cost
+    assert p.end_use != BiomethaneEndUse.TRANSPORT or g == €0
+    assert p.end_use != BiomethaneEndUse.THERMOELECTRIC_GENERATION or g == €0
+    assert p.eu_state_aid_authorized or g == €0
+
+
+test art82_unit_discount_respects_50pct_and_eu_floor(wholesale_price: Money, eu_min_price: Money):
+    """Art. 82 c. 1: unit discount <= 50% of zonal wholesale price and post-aid price never drops below EU floor."""
+    assume wholesale_price >= €0 and eu_min_price >= €0
+    d = art82_max_unit_discount(wholesale_price, eu_min_price)
+    assert €0 <= d <= 50% * wholesale_price
+    assert wholesale_price < eu_min_price or (wholesale_price - d) >= eu_min_price
+
+
+test art82_and_art83_mutually_exclusive(
+    e: Enterprise,
+    year: Int,
+    prior_years: Int,
+    spend: Money,
+):
+    """Arts. 82 & 83: CSEA energivori list partitions beneficiaries so no firm gets aid under both schemes."""
+    assume year >= 2027 and prior_years >= 0 and spend >= €0
+    assert art82_max_annual_aid_for_spend(e, year, prior_years, spend) == €0 or art83_pmi_max_annual_aid_for_spend(e, year, spend) == €0
+
+
+@expect("check-failed", "Art. 83 c. 1 sets a spending limit of 1.000 milioni di euro per l'anno 2027 (c. 3 appropriates it on the MASE budget), yet c. 1 measures the aidable consumption only 'negli anni 2028, 2029 e 2030': the text names no 2027 consumption that the 2027 funds could aid.")
+test art83_funded_year_has_covered_consumption(year: Int):
+    """Art. 83 cc. 1 & 3: every year with an Art. 83 spending limit has aidable consumption."""
+    assume year >= 2027
+    assume art83_pmi_budget(year) > €0
+    assert art83_pmi_consumption_year_covered(year)
+
+
+test art84_psc_unit_zero_after_2033(year: Int):
+    """Art. 84 c. 1: Unita' di missione funding is strictly zero after 2033 and non-negative everywhere."""
+    assume year >= 2027
+    b = art84_psc_unit_budget(year)
+    assert b >= €0
+    assert year <= 2033 or b == €0
+
+
+test art84_psc_recovery_bounded_by_disbursed(e: PscEnforcementCase):
+    """Art. 84 c. 10: recovered amount never exceeds disbursed financing and is zero when compliant."""
+    r = art84_psc_recoverable_amount(e)
+    assert €0 <= r <= e.disbursed_amount
+    assert e.breached_c7_obligations or e.irregular_or_undue_use or r == €0
+
+
+test art77_subsequent_transfer_bounded_by_tranche(
+    tranche: Money,
+    prior: Money,
+    spent: Money,
+    is_first: Bool,
+):
+    """Art. 77 c. 5: net semi-annual transfer is always between €0 and the scheduled tranche."""
+    assume tranche >= €0 and prior >= €0 and spent >= €0
+    net = art77_rail_subsequent_transfer_net(tranche, prior, spent, is_first)
+    assert €0 <= net <= tranche
+
+
+test art86_fcs_transfer_always_requires_binding_commitment(
+    kind: FcsMeasureKind,
+    has_binding_commitment: Bool,
+):
+    """Art. 86 c. 1 lett. b) (@amends): no FCS special-account transfer without a legally binding commitment."""
+    permitted = fcs_special_account_transfer_permitted(kind, has_binding_commitment)
+    assert has_binding_commitment or not permitted
+    assert kind != FcsMeasureKind.PURE_GRANT_NATIONAL or not permitted
+
+
+test art86_fcs_mixed_measures_in_special_account():
+    """Art. 86 c. 1 lett. a) (@amends): mixed financial-and-grant measures operate on special accounts."""
+    assert fcs_accounting_channel(FcsMeasureKind.MIXED_FINANCIAL_AND_GRANT) == FcsChannel.SPECIAL_ACCOUNT
+    assert fcs_accounting_channel(FcsMeasureKind.PURE_GRANT_NATIONAL) == FcsChannel.ORDINARY_BUDGET
+
+
+test art87_transfer_price_and_exemptions(f: ThreeITransfer, ord_tax: Money, damages: Money):
+    """Art. 87 cc. 3-4: a sale that is not the c. 1 transfer has no c. 3 price; the transfer is tax-exempt and carries €0 Art. 2383 damages."""
+    assume ord_tax >= €0 and damages >= €0
+    price = art87_3i_transfer_price(f)
+    assert f.share_percentage_transferred == 100% or price == €0
+    assert art87_transfer_tax_due(True, ord_tax) == €0
+    assert art87_3i_board_forfeiture_damages(True, damages) == €0
+
+
+test art88_agri_credit_capped_at_405k(f: AgriInvestmentFacts):
+    """Art. 88 c. 1 + L. 199/2025 cc. 454 & 458: total credit never exceeds €400,000 + €5,000 audit bonus."""
+    c = art88_agri_credit_amount(f)
+    assert €0 <= c <= €405_000
+    assert not f.obligated_to_statutory_audit or c <= €400_000
+
+
+test art88_amended_cap_never_below_enacted(year: Int):
+    """Art. 88 c. 1 lett. b): amended spending limit is always >= enacted L. 199/2025 c. 457 limit."""
+    assume year >= 2026
+    assert art88_agri_credit_amended_cap(year) >= art88_agri_credit_enacted_cap(year)
+
+
+test art89_tourism_mgmt_fee_within_gross_and_1pct(year: Int):
+    """Art. 89 c. 1: Invitalia/Enit management fee is always funded within c. 508 and <= 1% of gross."""
+    assume year >= 2025
+    gross = art89_tourism_contracts_gross_budget(year)
+    mgmt = art89_tourism_invitalia_mgmt_budget(year)
+    assert €0 <= mgmt <= 1% * gross
+    assert art89_tourism_net_grant_pool(year) >= €0
+
+
+test art90_cnsas_transfer_conserves_chapter_total(total: Money, earmarked: Money):
+    """Art. 90 c. 1: direct CNSAS transfer plus remaining CAI share always equals the chapter total."""
+    assume total >= €0 and €0 <= earmarked <= total
+    assert art90_cnsas_direct_transfer_amount(total, earmarked) + art90_cai_remaining_amount(total, earmarked) == total
+
+
+test allegato4_allocations_non_negative(line: Allegato4Line, year: Int):
+    """Every Allegato 4 allocation is non-negative and vanishes after 2031."""
+    assume year >= 2027
+    a = allegato4_allocation(line, year)
+    assert a >= €0
+    assert year <= 2031 or a == €0
+
+
+test allegato4_year_total_matches_constants(year: Int):
+    """Annual Allegato 4 totals match the column sums computed for 2027-2031."""
+    assume 2027 <= year <= 2031
+    tot = allegato4_year_total(year)
+    assert year != 2027 or tot == ALLEGATO4_TOTALE_2027
+    assert year != 2028 or tot == ALLEGATO4_TOTALE_2028
+    assert year != 2029 or tot == ALLEGATO4_TOTALE_2029
+    assert year != 2030 or tot == ALLEGATO4_TOTALE_2030
+    assert year != 2031 or tot == ALLEGATO4_TOTALE_2031
+
+
+test allegato4_line_total_positive_and_bounded(line: Allegato4Line):
+    """Each of the 4 Allegato 4 lines has strictly positive 2027-2031 funding within the grand total."""
+    tot = allegato4_line_total(line)
+    assert €0 < tot < ALLEGATO4_TOTALE_QUINQUENNIO_2027_2031
+
+
+test allegato4_2031_exclusively_impresa_femminile(line: Allegato4Line):
+    """In 2031, only Cap. 7342 PG 18 (Impresa femminile) has positive funding in Allegato 4."""
+    assume line != Allegato4Line.IMPRESA_FEMMINILE_7342_18
+    assert allegato4_allocation(line, 2031) == €0

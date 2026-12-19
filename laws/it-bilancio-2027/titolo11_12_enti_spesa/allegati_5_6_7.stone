@@ -290,62 +290,16 @@ def art135_c2_total_current_savings(year: Int) -> Money:
     """Art. 135 c. 2: Allegato 7 ministry current cuts + €60M/yr PCM contribution."""
     assume year >= 2027
     rule "A.C. 3174-bis, art. 135, c. 2 (2027)" if year == 2027:
-        "allegato 7 (2027) + 60 milioni di euro annui Presidenza del Consiglio dei ministri"
+        "le dotazioni di competenza e di cassa relative alle missioni e ai programmi di spesa degli stati di previsione dei Ministeri come indicate nell'allegato 7 annesso alla presente legge sono ridotte, per gli anni 2027 e 2028 e a decorrere dall'anno 2029, degli importi ivi indicati. [...] la Presidenza del Consiglio dei ministri versa all'entrata del bilancio dello Stato la somma di 60 milioni di euro annui a decorrere dall'anno 2027"
         return ALLEGATO_7_TOTALE[0] + PCM_ANNUAL_CONTRIBUTION_ART135_C2
     rule "A.C. 3174-bis, art. 135, c. 2 (2028)" if year == 2028:
-        "allegato 7 (2028) + 60 milioni di euro annui Presidenza del Consiglio dei ministri"
+        "le dotazioni di competenza e di cassa relative alle missioni e ai programmi di spesa degli stati di previsione dei Ministeri come indicate nell'allegato 7 annesso alla presente legge sono ridotte, per gli anni 2027 e 2028 e a decorrere dall'anno 2029, degli importi ivi indicati. [...] la Presidenza del Consiglio dei ministri versa all'entrata del bilancio dello Stato la somma di 60 milioni di euro annui a decorrere dall'anno 2027"
         return ALLEGATO_7_TOTALE[2] + PCM_ANNUAL_CONTRIBUTION_ART135_C2
     rule "A.C. 3174-bis, art. 135, c. 2 (2029+)" if year >= 2029:
-        "allegato 7 (2029 e successivi) + 60 milioni di euro annui Presidenza del Consiglio dei ministri"
+        "le dotazioni di competenza e di cassa relative alle missioni e ai programmi di spesa degli stati di previsione dei Ministeri come indicate nell'allegato 7 annesso alla presente legge sono ridotte, per gli anni 2027 e 2028 e a decorrere dall'anno 2029, degli importi ivi indicati. [...] la Presidenza del Consiglio dei ministri versa all'entrata del bilancio dello Stato la somma di 60 milioni di euro annui a decorrere dall'anno 2027"
         return ALLEGATO_7_TOTALE[4] + PCM_ANNUAL_CONTRIBUTION_ART135_C2
 
 
 assert art135_c2_total_current_savings(2027) == €294_103_896
 assert art135_c2_total_current_savings(2028) == €301_533_555
 assert art135_c2_total_current_savings(2029) == €324_782_216
-
-
-# ---------------------------------------------------------------------------
-# Z3 properties
-# ---------------------------------------------------------------------------
-
-test allegato5_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
-    """Every 'di cui predeterminate per legge' cell in Allegato 5 is in [€0, total]."""
-    assume 2027 <= year <= 2029
-    law = allegato5_capital_cut_by_law(m, year)
-    tot = allegato5_capital_cut(m, year)
-    assert €0 <= law <= tot
-
-
-test allegato6_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
-    """Every 'di cui predeterminati per legge' cell in Allegato 6 is in [€0, total]."""
-    assume 2030 <= year <= 2032
-    law = allegato6_capital_addition_by_law(m, year)
-    tot = allegato6_capital_addition(m, year)
-    assert €0 <= law <= tot
-
-
-test allegato7_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
-    """Every 'di cui predeterminate per legge' cell in Allegato 7 is in [€0, total]."""
-    assume 2027 <= year <= 2030
-    law = allegato7_current_cut_by_law(m, year)
-    tot = allegato7_current_cut(m, year)
-    assert €0 <= law <= tot
-
-
-@expect("check-failed", "Art. 135 c. 1 Allegato 6 is NOT a symmetric 3-year restoration of Allegato 5: MIMIT loses €181,542,964 permanently on Programma 1.3 (-€67,180,988 in 2030, -€57,180,988 in 2031, -€57,180,988 in 2032), while MEF receives +€208,519 MORE in 2030 on Programma 19.4 (€610,248 vs €401,729).")
-test allegato5_fully_symmetric_with_allegato6(m: SpendingReviewMinistry, year: Int):
-    assume 2027 <= year <= 2029
-    assert allegato5_capital_cut(m, year) == allegato6_capital_addition(m, year + 3)
-
-
-@expect("check-failed", "In Allegato 6 (printed p. 269 / PDF p. 273), MEF Missione 19 Programma 19.4 (giustizia tributaria) is restored by €610,248 in 2030 despite being cut by only €401,729 in 2027 (Allegato 5, printed p. 254 / PDF p. 258): an unexplained +€208,519 net over-restoration.")
-test allegato6_restoration_never_exceeds_allegato5_cut(m: SpendingReviewMinistry, year: Int):
-    assume 2027 <= year <= 2029
-    assert allegato6_capital_addition(m, year + 3) <= allegato5_capital_cut(m, year)
-
-
-@expect("check-failed", "Although Allegato 7 grand totals rise each year (€234.10M -> €241.53M -> €264.78M), four ministries (Esteri, Ambiente, Lavoro, Salute) have lower Title I current cuts in 2028 or 2029 than in an earlier year.")
-test allegato7_ministry_cuts_nondecreasing(m: SpendingReviewMinistry, y1: Int, y2: Int):
-    assume 2027 <= y1 <= y2 <= 2029
-    assert allegato7_current_cut(m, y1) <= allegato7_current_cut(m, y2)

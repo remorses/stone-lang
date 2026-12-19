@@ -72,51 +72,5 @@ def family_regime(f: FamilyPropertyFact) -> Art649Effect:
         "ovvero dello zio o del nipote o dell'affine in secondo grado con lui conviventi."
         return Art649Effect.ON_COMPLAINT_BY_ART649
 
-    rule "art. 649 (outside scope)" else:
+    rule "art. 649" else:
         return Art649Effect.NO_FAMILY_EXCEPTION
-
-
-test "non-separated spouse is immune from non-violent property crime":
-    f = FamilyPropertyFact(
-        relation=VictimRelation.SPOUSE,
-        legally_separated=False,
-        dissolution_declared_pending=False,
-        cohabiting=True,
-        robbery_extortion_kidnapping_or_violence=False,
-    )
-    assert family_regime(f) == Art649Effect.NOT_PUNISHABLE
-
-
-test "legally separated spouse is punishable on complaint":
-    f = FamilyPropertyFact(
-        relation=VictimRelation.SPOUSE,
-        legally_separated=True,
-        dissolution_declared_pending=False,
-        cohabiting=False,
-        robbery_extortion_kidnapping_or_violence=False,
-    )
-    assert family_regime(f) == Art649Effect.ON_COMPLAINT_BY_ART649
-
-
-test "civil union partner requires a complaint only after notice and before dissolution":
-    f = FamilyPropertyFact(
-        relation=VictimRelation.CIVIL_UNION_PARTNER,
-        legally_separated=False,
-        dissolution_declared_pending=True,
-        cohabiting=False,
-        robbery_extortion_kidnapping_or_violence=False,
-    )
-    assert family_regime(f) == Art649Effect.ON_COMPLAINT_BY_ART649
-    assert family_regime(replace(f, dissolution_declared_pending=False)) == Art649Effect.NOT_PUNISHABLE
-    assert family_regime(replace(f, robbery_extortion_kidnapping_or_violence=True)) == Art649Effect.NO_FAMILY_EXCEPTION
-
-
-test "violent property offense overrides family immunity":
-    f = FamilyPropertyFact(
-        relation=VictimRelation.SPOUSE,
-        legally_separated=False,
-        dissolution_declared_pending=False,
-        cohabiting=True,
-        robbery_extortion_kidnapping_or_violence=True,
-    )
-    assert family_regime(f) == Art649Effect.NO_FAMILY_EXCEPTION

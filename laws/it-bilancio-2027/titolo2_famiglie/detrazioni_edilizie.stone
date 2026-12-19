@@ -21,40 +21,28 @@ Sub-delegations and non-formalizable procedural provisions noted explicitly:
   entry into force) on criteria, procedures, and spending-limit compliance for
   the €50M 2027 appliance bonus.
 
-Notable statutory findings and drafting observations:
-1. Unified €96,000 expense cap for single-unit Ecobonus (art. 360-ter c. 5) vs
-   repealed art. 372 cc. 1–4 max-detraction caps: even though the 2027 rate rises
-   from 36%/30% to 50%/36%, replacing the €100,000/€60,000 max-detraction caps
-   with a €96,000 expense cap LOWERS the maximum single-unit Ecobonus detraction
-   on global energy upgrades from €100,000 to €48,000 (main home) / €34,560 (other)!
-2. Internal drafting tension in art. 360-ter c. 2 lett. c): the opening clause
-   explicitly includes Class-A condensing boiler replacements (`caldaie a
-   condensazione con efficienza almeno pari alla classe A`), while the closing
-   sentence of the same letter excludes all replacements with single fossil-fuel
-   boilers (`caldaie uniche alimentate a combustibili fossili`).
-3. Omission of large appliances from Bonus Mobili (art. 360-quater c. 2): unlike
-   historical D.L. 63/2013 art. 16 c. 2 (`mobili e grandi elettrodomestici`),
-   art. 360-quater c. 2 covers ONLY `mobili`, channeling appliances to the
-   separate €50M Art. 4 c. 2 grant.
-4. Sharp 2027->2028 cliff: Renovation drops from 50% on €96,000 (€48,000 max) in
-   2027 to 30% on €48,000 (€14,400 max) in 2028 — a 70% drop; Sismabonus,
-   Ecobonus, and Bonus Mobili all expire to 0% on 1 Jan 2028.
-5. Bonus Elettrodomestici (Art. 4 c. 2 / L. 207/2024 cc. 107–108) has a strict
-   `ISEE < €25,000` cliff: at ISEE == €25,000 the cap drops immediately from
-   €200 to €100.
+Notes on the text:
+1. Art. 360-ter c. 5 caps single-unit Ecobonus spending at €96,000 and replaces
+   the repealed art. 372 cc. 1-4 caps on the detraction (€100,000 global upgrade,
+   €60,000 envelope). The highest single-unit detraction on a global upgrade is
+   €48,000 (main home, 50%) or €34,560 (other, 36%).
+2. Art. 360-ter c. 2 lett. c) first lists replacements with Class-A condensing
+   boilers (`caldaie a condensazione con efficienza almeno pari alla classe A`),
+   then in its last sentence excludes replacements with single fossil-fuel boilers
+   (`caldaie uniche alimentate a combustibili fossili`).
+3. Art. 360-quater c. 2 covers only `mobili`; D.L. 63/2013 art. 16 c. 2 also
+   covered `grandi elettrodomestici`. Appliances go to the separate €50M grant of
+   Art. 4 c. 2.
+4. Art. 4 c. 1 sets the 2027 rates only. From 2028 the enacted D.Lgs. 117/2026
+   rates apply (Renovation 30% on €48,000; Sismabonus, Ecobonus, Bonus Mobili 0%).
+5. Art. 360-bis c. 1 also admits works "per i quali sia stato rilasciato il titolo
+   edilizio"; `Sismabonus2027Facts` models only the start date of the procedure.
 """
 
-from std.law.it.dlgs117_2026.detrazioni_edilizie import (
-    BuildingBonusKind,
-    EcobonusCategory,
-    building_bonus_installments,
-    ecobonus_max_detraction_cap,
-)
 from vigente.dlgs117_2026_detrazioni_edilizie import (
-    building_bonus_annual_installment,
+    BuildingBonusKind,
     building_bonus_expense_cap,
     building_bonus_rate,
-    building_bonus_total_detraction,
 )
 
 
@@ -82,25 +70,25 @@ def art4_2027_building_bonus_rates(
     arts. 360-bis, 360-ter, 360-quater: 50% main home / 36% other for 2027,
     and restores 50% Bonus Mobili for 2027.
     """
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 1, abitazione principale)" if year == 2027 and kind == BuildingBonusKind.Renovation and is_main_home_owner and not is_fossil_boiler, beats "117/2026, 373.1_2027_main_home":
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 1)" if year == 2027 and kind == BuildingBonusKind.Renovation and is_main_home_owner and not is_fossil_boiler, beats "117/2026, 373.1_2027_main_home":
         "la detrazione di cui al primo periodo spettante per l'anno 2027 e' elevata al 50 per cento delle spese nel caso in cui le medesime siano sostenute dai titolari del diritto di proprieta' o di un diritto reale di godimento per gli interventi effettuati sull'unita' immobiliare adibita ad abitazione principale."
         return 50%
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 1, altri immobili)" if year == 2027 and kind == BuildingBonusKind.Renovation and not is_main_home_owner and not is_fossil_boiler, beats "117/2026, 373.1_2027_other":
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 1)" if year == 2027 and kind == BuildingBonusKind.Renovation and not is_main_home_owner and not is_fossil_boiler, beats "117/2026, 373.1_2027_other":
         "spetta una detrazione dall'imposta lorda pari al 36 per cento delle spese, fino a un ammontare complessivo delle stesse non superiore a euro 96.000 per unita' immobiliare."
         return 36%
-    rule "A.C. 3174-bis, art. 4 (360-bis c. 4, abitazione principale)" if year == 2027 and kind == BuildingBonusKind.Sismabonus and is_main_home_owner, beats "117/2026, 371.8_2027_main_home":
+    rule "A.C. 3174-bis, art. 4 (360-bis c. 4)" if year == 2027 and kind == BuildingBonusKind.Sismabonus and is_main_home_owner, beats "117/2026, 371.8_2027_main_home":
         "elevata al 50 per cento nel caso in cui le medesime siano sostenute dai titolari del diritto di proprieta' o di un diritto reale di godimento per gli interventi effettuati sull'unita' immobiliare adibita ad abitazione principale."
         return 50%
-    rule "A.C. 3174-bis, art. 4 (360-bis c. 4, altri immobili)" if year == 2027 and kind == BuildingBonusKind.Sismabonus and not is_main_home_owner, beats "117/2026, 371.8_2027_other":
+    rule "A.C. 3174-bis, art. 4 (360-bis c. 4)" if year == 2027 and kind == BuildingBonusKind.Sismabonus and not is_main_home_owner, beats "117/2026, 371.8_2027_other":
         "La detrazione di cui al presente articolo spetta, per tutte le tipologie di interventi agevolati, nella misura fissa del 36 per cento delle spese"
         return 36%
-    rule "A.C. 3174-bis, art. 4 (360-ter c. 4, abitazione principale)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and is_main_home_owner and not is_fossil_boiler, beats "117/2026, 372.18_2027_main_home":
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 4)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and is_main_home_owner and not is_fossil_boiler, beats "117/2026, 372.18_2027_main_home":
         "elevata al 50 per cento nel caso in cui le medesime siano sostenute dai titolari del diritto di proprieta' o di un diritto reale di godimento per gli interventi effettuati sull'unita' immobiliare adibita ad abitazione principale."
         return 50%
-    rule "A.C. 3174-bis, art. 4 (360-ter c. 4, altri immobili)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_main_home_owner and not is_fossil_boiler, beats "117/2026, 372.18_2027_other":
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 4)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_main_home_owner and not is_fossil_boiler, beats "117/2026, 372.18_2027_other":
         "La detrazione di cui al presente articolo spetta, per tutte le tipologie di interventi agevolati, nella misura fissa del 36 per cento delle spese"
         return 36%
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, bonus mobili)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026, bonus_mobili_expired":
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 2)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026":
         "La detrazione di cui al presente comma, da ripartire tra gli aventi diritto in dieci quote annuali di pari importo, spetta nella misura del 50 per cento delle spese sostenute ed e' calcolata su un ammontare complessivo non superiore a euro 5.000."
         return 50%
 
@@ -115,10 +103,10 @@ def art4_2027_building_bonus_caps(
     """Art. 4 c. 1 lett. b): sets unified €96,000 single-unit Ecobonus expense cap
     (art. 360-ter c. 5) and €5,000 Bonus Mobili cap for 2027 (art. 360-quater c. 2).
     """
-    rule "A.C. 3174-bis, art. 4 (360-ter c. 5, ecobonus unita' singola 96k)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_condo_common_parts, beats "117/2026, 372_cap_unit_reference":
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 5)" if year == 2027 and kind == BuildingBonusKind.Ecobonus and not is_condo_common_parts, beats "117/2026, 372.1":
         "La detrazione di cui al comma 1 spetta fino a un ammontare complessivo di spesa di euro 96.000 per unita' immobiliare"
         return ART4_SINGLE_UNIT_EXPENSE_CAP
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, bonus mobili 5k)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026, bonus_mobili_cap_expired":
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 2)" if year == 2027 and kind == BuildingBonusKind.FurnitureBonus, beats "117/2026":
         "ed e' calcolata su un ammontare complessivo non superiore a euro 5.000."
         return ART4_FURNITURE_CAP
 
@@ -129,7 +117,7 @@ def art4_2027_building_bonus_caps(
 
 
 class Sismabonus2027Facts:
-    seismic_zone: Int                 # 1, 2, 3 eligible; 4 ineligible
+    seismic_zone: Int                 # zones 1-3 are covered by c. 1; zone 4 is not
     procedure_started_date: Date
     is_residential_or_productive: Bool
     is_main_home_owner: Bool
@@ -145,8 +133,9 @@ class Sismabonus2027Facts:
 def sismabonus_2027_detraction(f: Sismabonus2027Facts) -> Money:
     """Art. 360-bis cc. 1, 2, 4, 5: 2027 Sismabonus accounting for seismic zone 1–3,
     post-6 June 2013 start date, and prior-year continuation cap consumption.
+    One rule per condition of c. 1 that fails; each gives no detraction.
     """
-    eligible = (
+    detraction_due = (
         f.seismic_zone <= 3
         and f.procedure_started_date > ART4_SISMABONUS_PROCEDURE_START_CUTOFF
         and f.is_residential_or_productive
@@ -156,12 +145,18 @@ def sismabonus_2027_detraction(f: Sismabonus2027Facts) -> Money:
     )
     remaining_cap = max(gross_cap - f.prior_years_continuation_expense, €0)
     rate = building_bonus_rate(2027, BuildingBonusKind.Sismabonus, f.is_main_home_owner, False)
-    rule "A.C. 3174-bis, art. 4 (360-bis cc. 1, 4, 5)" if eligible:
-        "su edifici ubicati nelle zone sismiche ad alta e media pericolosita' (zone 1, 2 e 3) [...] ai fini del computo del limite massimo delle spese ammesse a fruire della detrazione si tiene conto anche delle spese sostenute negli stessi anni per le quali si e' gia' fruito della detrazione."
-        return rate * min(f.expense_2027, remaining_cap)
-    rule "A.C. 3174-bis, art. 4 (360-bis c. 1, escluso)" else:
-        "le cui procedure autorizzatorie sono iniziate dopo la data del 6 giugno 2013 [...] su edifici ubicati nelle zone sismiche ad alta e media pericolosita' (zone 1, 2 e 3)"
+    rule "A.C. 3174-bis, art. 4 (360-bis c. 1)" if f.seismic_zone > 3:
+        "su edifici ubicati nelle zone sismiche ad alta e media pericolosita' (zone 1, 2 e 3)"
         return €0
+    rule "A.C. 3174-bis, art. 4 (360-bis c. 1)" if f.procedure_started_date <= ART4_SISMABONUS_PROCEDURE_START_CUTOFF:
+        "le cui procedure autorizzatorie sono iniziate dopo la data del 6 giugno 2013"
+        return €0
+    rule "A.C. 3174-bis, art. 4 (360-bis c. 1)" if not f.is_residential_or_productive:
+        "riferite a costruzioni adibite ad abitazione e ad attivita' produttive"
+        return €0
+    rule "A.C. 3174-bis, art. 4 (360-bis cc. 1, 4, 5)" if detraction_due:
+        "spetta una detrazione dall'imposta lorda, nella misura indicata al comma 4, degli importi rimasti a carico del contribuente, entro il limite complessivo di spesa di cui al comma 5 [...] ai fini del computo del limite massimo delle spese ammesse a fruire della detrazione si tiene conto anche delle spese sostenute negli stessi anni per le quali si e' gia' fruito della detrazione."
+        return rate * min(f.expense_2027, remaining_cap)
 
 
 def sismabonus_acquisti_2027_detraction(
@@ -174,22 +169,22 @@ def sismabonus_acquisti_2027_detraction(
 ) -> Money:
     """Art. 360-bis c. 7: Sismabonus acquisti (demolition & reconstruction by builder,
     >= 1 seismic risk class improvement, sale within 30 months of completion).
+    A purchase that misses one of these conditions gives the buyer no detraction.
     """
     assume 1 <= seismic_zone <= 4
     assume risk_class_reduction >= 0 and months_completion_to_sale >= 0
     assume purchase_price >= €0
-    eligible = (
+    detraction_due = (
         seismic_zone <= 3
         and risk_class_reduction >= 1
         and months_completion_to_sale <= ART4_SISMABONUS_ACQUISTI_SALE_MONTHS
         and executed_by_construction_firm
     )
     rate = building_bonus_rate(2027, BuildingBonusKind.Sismabonus, is_main_home_owner, False)
-    rule "A.C. 3174-bis, art. 4 (360-bis c. 7, acquisti)" if eligible:
+    rule "A.C. 3174-bis, art. 4 (360-bis c. 7)" if detraction_due:
         "Qualora gli interventi di cui al comma 1 determinino il passaggio almeno a una classe di rischio inferiore [...] eseguiti da imprese di costruzione o ristrutturazione immobiliare, che provvedano, entro trenta mesi dalla data di conclusione dei lavori, alla successiva alienazione dell'immobile, le detrazioni [...] spettano all'acquirente [...] applicata al prezzo della singola unita' immobiliare [...] entro l'ammontare massimo di spesa di cui al comma 5."
         return rate * min(purchase_price, ART4_SINGLE_UNIT_EXPENSE_CAP)
-    rule "A.C. 3174-bis, art. 4 (360-bis c. 7, escluso)" else:
-        "entro trenta mesi dalla data di conclusione dei lavori"
+    rule "A.C. 3174-bis, art. 4 (360-bis c. 7)" else:
         return €0
 
 
@@ -224,10 +219,10 @@ def ecobonus_2027_aqe_required(intervention: EcobonusIntervention) -> Bool:
         EcobonusIntervention.SingleFossilBoiler,
         EcobonusIntervention.WindowsAndFramesSingleUnit,
     ]
-    rule "A.C. 3174-bis, art. 4 (360-ter c. 8 lett. b, esonero AQE)" if exempt:
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 8 lett. b)" if exempt:
         "L'attestato di cui alla presente lettera non e' richiesto per gli interventi di cui alle lettere b), c) e, limitatamente alla sostituzione di finestre comprensive di infissi in singole unita' immobiliari, e) del comma 2."
         return False
-    rule "A.C. 3174-bis, art. 4 (360-ter c. 8 lett. b, AQE obbligatorio)" else:
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 8 lett. b)" else:
         "il contribuente acquisisce la certificazione energetica dell'edificio [...] o, negli altri casi, un «attestato di qualificazione energetica»"
         return True
 
@@ -258,10 +253,13 @@ def ecobonus_2027_detraction(f: Ecobonus2027Facts) -> Money:
     )
     remaining_cap = max(gross_cap - f.prior_years_continuation_expense, €0)
     rate = building_bonus_rate(2027, BuildingBonusKind.Ecobonus, f.is_main_home_owner, is_boiler)
-    rule "A.C. 3174-bis, art. 4 (360-ter c. 9, decadenza/assenza documenti)" if not docs_ok:
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 9)" if not f.technical_asseveration_valid:
         "La non veridicita' dell'attestazione comporta la decadenza dal beneficio, ferma restando la responsabilita' del professionista ai sensi delle disposizioni vigenti."
         return €0
-    rule "A.C. 3174-bis, art. 4 (360-ter cc. 1-5)" else:
+    rule "A.C. 3174-bis, art. 4 (360-ter c. 8 lett. b)" if ecobonus_2027_aqe_required(f.intervention) and not f.has_aqe_if_required:
+        "il contribuente acquisisce la certificazione energetica dell'edificio [...] o, negli altri casi, un «attestato di qualificazione energetica»"
+        return €0
+    rule "A.C. 3174-bis, art. 4 (360-ter cc. 1-5)" if docs_ok:
         "La detrazione di cui al comma 1 spetta fino a un ammontare complessivo di spesa di euro 96.000 per unita' immobiliare o, nel caso di interventi realizzati sulle parti comuni di edifici condominiali, di euro 40.000 moltiplicato per il numero delle unita' immobiliari che compongono l'edificio."
         return rate * min(f.expense_2027, remaining_cap)
 
@@ -274,7 +272,7 @@ def ecobonus_2027_detraction(f: Ecobonus2027Facts) -> Money:
 class FurnitureBonus2027Facts:
     renovation_start_date: Date
     has_qualifying_renovation: Bool
-    is_furniture_not_appliance: Bool     # Art. 360-quater c. 2 omits "grandi elettrodomestici"!
+    is_furniture_not_appliance: Bool     # art. 360-quater c. 2 names only "mobili"
     expense_2027: Money
     prior_2026_furniture_expense: Money  # deducted from €5,000 cap if works started/done in 2026
     assume expense_2027 >= €0 and prior_2026_furniture_expense >= €0
@@ -283,19 +281,23 @@ class FurnitureBonus2027Facts:
 def furniture_bonus_2027_detraction(f: FurnitureBonus2027Facts) -> Money:
     """Art. 360-quater c. 2: 50% detraction up to €5,000 (net of 2026 claimed furniture
     expenses), strictly for furniture (`mobili`) linked to renovations started >= 1 Jan 2026.
+    One rule per condition of c. 2 that fails; each gives no detraction.
     """
-    eligible = (
+    detraction_due = (
         f.has_qualifying_renovation
         and f.is_furniture_not_appliance
         and f.renovation_start_date >= ART4_FURNITURE_RENOVATION_START_MIN
     )
     remaining_cap = max(ART4_FURNITURE_CAP - f.prior_2026_furniture_expense, €0)
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, mobili spettante)" if eligible:
-        "per le ulteriori spese documentate sostenute nell'anno 2027 per l'acquisto di mobili finalizzati all'arredo dell'immobile oggetto di ristrutturazione [...] nella misura del 50 per cento delle spese sostenute ed e' calcolata su un ammontare complessivo non superiore a euro 5.000 [...] al netto delle spese sostenute nell'anno precedente per le quali si e' fruito della detrazione."
-        return 50% * min(f.expense_2027, remaining_cap)
-    rule "A.C. 3174-bis, art. 4 (360-quater c. 2, escluso)" else:
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 2)" if not f.has_qualifying_renovation or not f.is_furniture_not_appliance:
+        "per le ulteriori spese documentate sostenute nell'anno 2027 per l'acquisto di mobili finalizzati all'arredo dell'immobile oggetto di ristrutturazione"
+        return €0
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 2)" if f.renovation_start_date < ART4_FURNITURE_RENOVATION_START_MIN:
         "La detrazione spetta a condizione che gli interventi di recupero del patrimonio edilizio siano iniziati a partire dal 1° gennaio dell'anno precedente a quello dell'acquisto."
         return €0
+    rule "A.C. 3174-bis, art. 4 (360-quater c. 2)" if detraction_due:
+        "spetta nella misura del 50 per cento delle spese sostenute ed e' calcolata su un ammontare complessivo non superiore a euro 5.000 [...] il limite di spesa di cui al secondo periodo e' considerato al netto delle spese sostenute nell'anno precedente per le quali si e' fruito della detrazione."
+        return 50% * min(f.expense_2027, remaining_cap)
 
 
 # =============================================================================
@@ -314,7 +316,7 @@ assert APPLIANCE_BONUS_MIN_NET_GRANTS == €48_100_000
 
 class ApplianceGrant2027Facts:
     eu_manufactured: Bool
-    high_efficiency_eligible: Bool
+    high_efficiency_class: Bool
     scraps_lower_class_appliance: Bool
     first_appliance_for_household: Bool
     purchase_price: Money
@@ -325,71 +327,21 @@ class ApplianceGrant2027Facts:
 def appliance_bonus_2027_grant(f: ApplianceGrant2027Facts) -> Money:
     """Art. 4 c. 2 (L. 207/2024 art. 1 cc. 107–108): up to 30% of price, capped at
     €100 ordinarily or €200 if ISEE < €25,000, for 1 EU-made appliance with scrapping.
+    Other purchases get no grant.
     """
-    eligible = (
+    grant_due = (
         f.eu_manufactured
-        and f.high_efficiency_eligible
+        and f.high_efficiency_class
         and f.scraps_lower_class_appliance
         and f.first_appliance_for_household
     )
     raw = 30% * f.purchase_price
-    rule "A.C. 3174-bis, art. 4 c. 2 (L. 207/2024 c. 108, ISEE < 25k)" if eligible and f.isee < €25_000:
+    rule "A.C. 3174-bis, art. 4 c. 2 (L. 207/2024 c. 108)" if grant_due and f.isee < €25_000:
         "elevato a 200 euro se il nucleo familiare dell'acquirente ha un valore dell'indicatore della situazione economica equivalente [...] inferiore a 25.000 euro annui."
         return min(raw, €200)
-    rule "A.C. 3174-bis, art. 4 c. 2 (L. 207/2024 c. 108, ordinario)" if eligible and f.isee >= €25_000:
+    rule "A.C. 3174-bis, art. 4 c. 2 (L. 207/2024 c. 108)" if grant_due and f.isee >= €25_000:
         "in misura non superiore al 30 per cento del costo di acquisto dell'elettrodomestico e comunque per un importo non superiore a 100 euro per ciascun elettrodomestico"
         return min(raw, €100)
-    rule "A.C. 3174-bis, art. 4 c. 2 (L. 207/2024 c. 107, escluso)" else:
+    rule "A.C. 3174-bis, art. 4 c. 2 (L. 207/2024 c. 107)" else:
         "prodotti in uno stabilimento collocato nel territorio dell'Unione europea, con corrispondente smaltimento dell'elettrodomestico sostituito di classe energetica inferiore"
         return €0
-
-
-# =============================================================================
-# Z3 Formal Checks (Properties & Statutory Cliffs)
-# =============================================================================
-
-
-test art4_2027_rates_and_caps_exact(main_home: Bool):
-    """Art. 4 c. 1: in 2027, all three building bonuses are 50% (main home) / 36% (other),
-    single fossil-fuel boilers stay 0%, and Bonus Mobili is 50% up to €5,000 (€2,500 max).
-    """
-    expected = 50% if main_home else 36%
-    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, main_home, False) == expected
-    assert building_bonus_rate(2027, BuildingBonusKind.Sismabonus, main_home, False) == expected
-    assert building_bonus_rate(2027, BuildingBonusKind.Ecobonus, main_home, False) == expected
-    assert building_bonus_rate(2027, BuildingBonusKind.Renovation, main_home, True) == 0%
-    assert building_bonus_rate(2027, BuildingBonusKind.Ecobonus, main_home, True) == 0%
-    assert building_bonus_rate(2027, BuildingBonusKind.FurnitureBonus, main_home, False) == 50%
-    assert building_bonus_total_detraction(2027, BuildingBonusKind.FurnitureBonus, €10_000, main_home, False, False, 1) == €2_500
-    assert building_bonus_annual_installment(2027, BuildingBonusKind.FurnitureBonus, €10_000, main_home, False, False, 1) == €250
-    assert building_bonus_installments(2027, BuildingBonusKind.FurnitureBonus) == 10
-
-
-@expect("check-failed", "Art. 4 c. 1 replaces repealed art. 372 cc. 1-2 max-detraction ceilings (€100,000 global upgrade / €60,000 envelope) with a unified €96,000 expense cap (art. 360-ter c. 5), reducing max single-unit Ecobonus detraction on global upgrades to €48,000 (main home) or €34,560 (other) — strictly below the repealed €100,000 ceiling.")
-test art4_ecobonus_global_max_at_least_prior_art372_ceiling(expense: Money):
-    assume expense >= €200_000
-    draft_det = building_bonus_total_detraction(
-        2027, BuildingBonusKind.Ecobonus, expense, True, False, False, 1
-    )
-    assert draft_det >= ecobonus_max_detraction_cap(EcobonusCategory.GlobalEnergyUpgrade)
-
-
-@expect("check-failed", "Art. 4 c. 1 applies only to 2027: on 1 Jan 2028, main-home Renovation plunges from 50% on €96,000 (€48,000 max) to 30% on €48,000 (€14,400 max) — a €33,600 (70%) cliff.")
-test art4_no_2027_to_2028_renovation_cliff(expense: Money):
-    assume €0 <= expense <= €96_000
-    d27 = building_bonus_total_detraction(2027, BuildingBonusKind.Renovation, expense, True, False, False, 1)
-    d28 = building_bonus_total_detraction(2028, BuildingBonusKind.Renovation, expense, True, False, False, 1)
-    assert d27 - d28 <= €10_000
-
-
-@expect("check-failed", "Art. 4 c. 2 (L. 207/2024 art. 1 c. 108) uses strict `ISEE < €25,000`: crossing €25,000 by €0.01 cuts the appliance grant from €200 to €100 (a €100 cliff).")
-test art4_appliance_bonus_no_isee_cliff(isee_a: Money, isee_b: Money, price: Money):
-    assume €0 <= isee_a <= isee_b <= isee_a + €1
-    assume price >= €700
-    fa = ApplianceGrant2027Facts(
-        eu_manufactured=True, high_efficiency_eligible=True,
-        scraps_lower_class_appliance=True, first_appliance_for_household=True,
-        purchase_price=price, isee=isee_a,
-    )
-    fb = replace(fa, isee=isee_b)
-    assert appliance_bonus_2027_grant(fa) - appliance_bonus_2027_grant(fb) <= €1

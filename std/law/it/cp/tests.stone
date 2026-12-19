@@ -1,0 +1,247 @@
+"""Tests of std.law.it.cp: arts. 81, 131-bis, 517-bis, 517-ter, 525, 544, 573-574, 646, 649."""
+from std.law.it.cp.art81 import Continuazione, continuazione_range
+from std.law.it.cp.art131bis import OffenseForTenuita, punishment_excluded_131bis
+from std.law.it.cp.art517bis import EstablishmentSanction, establishment_closure_or_revocation
+from std.law.it.cp.art517ter import industrial_counterfeiting_accessory_sanction
+from std.law.it.cp.art525 import Release, penalty_reduced_525
+from std.law.it.cp.art544 import extinguished_by_marriage
+from std.law.it.cp.art573 import Purpose, MinorAbduction, abduction_max_months, extinguished_under_573_c3, mitigated_under_573_c3
+from std.law.it.cp.art646 import Misappropriation, base_frame, ex_officio_art646
+from std.law.it.cp.art649 import FamilyPropertyFact, Art649Effect, VictimRelation, family_regime
+
+NO_RELEASE = Release(before_conviction=False, lewd_act_committed=False, spontaneous=False, taken_home_or_safe_place=False)
+SAFE_RELEASE = Release(before_conviction=True, lewd_act_committed=False, spontaneous=True, taken_home_or_safe_place=True)
+STRANGER = FamilyPropertyFact(
+    relation=VictimRelation.STRANGER,
+    legally_separated=False,
+    dissolution_declared_pending=False,
+    cohabiting=False,
+    robbery_extortion_kidnapping_or_violence=False,
+)
+
+
+test continuazione_range_is_nonempty(c: Continuazione):
+    r = continuazione_range(c)
+    assert r.min_months <= r.max_months
+
+
+test "recidivo reiterato with 36-month base and 6-month satellite: c. 3 limits the total to 42":
+    c = Continuazione(base_months=36, satellite_months=6, recidiva_reiterata=True)
+    r = continuazione_range(c)
+    assert r.min_months == 42
+    assert r.max_months == 42
+
+
+test "recidivo reiterato with 288-month (24y) base and 120-month (10y) satellite: art. 78 limits the total to 360":
+    c = Continuazione(base_months=288, satellite_months=120, recidiva_reiterata=True)
+    r = continuazione_range(c)
+    assert r.min_months == 360
+    assert r.max_months == 360
+
+
+test "ordinary offender with 24-month base and 6-month satellite: bounds 24 and 30":
+    c = Continuazione(base_months=24, satellite_months=6, recidiva_reiterata=False)
+    r = continuazione_range(c)
+    assert r.min_months == 24
+    assert r.max_months == 30
+
+
+test post_cartabia_131bis_monotonic_in_minimum(a: OffenseForTenuita, b: OffenseForTenuita):
+    assume today() >= date(2022, 12, 30)
+    assume not a.fine_only and not b.fine_only
+    assume not a.sports_event_offense and not b.sports_event_offense
+    assume not a.on_excluded_list and not b.on_excluded_list
+    assume not a.abject_cruel_minorata_difesa_or_death and not b.abject_cruel_minorata_difesa_or_death
+    assume a.offense_particularly_tenuous and b.offense_particularly_tenuous
+    assume not a.habitual_conduct and not b.habitual_conduct
+    assume a.min_imprisonment_months >= b.min_imprisonment_months
+    assert not (punishment_excluded_131bis(a) and not punishment_excluded_131bis(b))
+
+
+test "simple fraud (art. 640 c. 1: 6-36 months) before Cartabia" at date(2022, 6, 1):
+    fraud = OffenseForTenuita(
+        min_imprisonment_months=6,
+        max_imprisonment_months=36,
+        fine_only=False,
+        sports_event_offense=False,
+        on_excluded_list=False,
+        abject_cruel_minorata_difesa_or_death=False,
+        offense_particularly_tenuous=True,
+        habitual_conduct=False,
+    )
+    assert punishment_excluded_131bis(fraud) == True
+    assert punishment_excluded_131bis(replace(fraud, max_imprisonment_months=72)) == False
+    assert punishment_excluded_131bis(replace(fraud, min_imprisonment_months=0, max_imprisonment_months=72)) == True
+    assert punishment_excluded_131bis(replace(fraud, habitual_conduct=True)) == False
+
+
+test "post-Cartabia hypothetical ranges: 2-10 year crime qualifies while 25-36 month crime is barred" at date(2025, 1, 1):
+    heavy_max = OffenseForTenuita(
+        min_imprisonment_months=24,
+        max_imprisonment_months=120,
+        fine_only=False,
+        sports_event_offense=False,
+        on_excluded_list=False,
+        abject_cruel_minorata_difesa_or_death=False,
+        offense_particularly_tenuous=True,
+        habitual_conduct=False,
+    )
+    mild_max = replace(heavy_max, min_imprisonment_months=25, max_imprisonment_months=36)
+    assert punishment_excluded_131bis(heavy_max) == True
+    assert punishment_excluded_131bis(mild_max) == False
+    assert "art. 131-bis c. 1" in cites(punishment_excluded_131bis(mild_max))
+
+
+test "art. 640 c. 3 fraud (24-72 months, minorata difesa): barred by c. 2 despite meeting c. 1 min <= 24" at date(2025, 6, 1):
+    fraud_c3 = OffenseForTenuita(
+        min_imprisonment_months=24,
+        max_imprisonment_months=72,
+        fine_only=False,
+        sports_event_offense=False,
+        on_excluded_list=False,
+        abject_cruel_minorata_difesa_or_death=True,
+        offense_particularly_tenuous=True,
+        habitual_conduct=False,
+    )
+    assert punishment_excluded_131bis(fraud_c3) == False
+    assert "art. 131-bis c. 2" in cites(punishment_excluded_131bis(fraud_c3))
+
+
+test "art. 517-bis c. 2 authorized plant closure before 2026-05-29 repeal" at date(2026, 5, 28):
+    assert establishment_closure_or_revocation(True, False) == EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION
+
+
+test "art. 517-ter c. 3 closure sanction worked before L. 75/2026" at date(2026, 5, 28):
+    assert industrial_counterfeiting_accessory_sanction(True, False) == EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION
+
+
+test "art. 517-ter c. 3 hits repealed art. 517-bis on 2026-05-29" at date(2026, 5, 29):
+    assert fails(industrial_counterfeiting_accessory_sanction(True, False), "repealed")
+
+
+test "art. 525 operated before its 1996 repeal" at date(1996, 3, 5):
+    assert penalty_reduced_525(SAFE_RELEASE) == True
+    assert penalty_reduced_525(replace(SAFE_RELEASE, lewd_act_committed=True)) == False
+
+
+test "art. 544 operated before its 1981 repeal" at date(1981, 8, 24):
+    assert extinguished_by_marriage(True) == True
+
+
+test "non-consensual abduction of 15-year-old for lust is outside arts. 573 and 574":
+    a = MinorAbduction(
+        age=15,
+        minor_consents=False,
+        purpose=Purpose.LUST,
+        offender_married_victim=False,
+        release=NO_RELEASE,
+    )
+    assert abduction_max_months(a) is None
+    assert abduction_max_months(replace(a, purpose=Purpose.OTHER)) == 36
+    assert abduction_max_months(replace(a, minor_consents=True)) == 24
+
+
+test "art. 573 c. 3 reference to art. 544 fails with repealed on 1981-08-25" at date(1981, 8, 25):
+    a = MinorAbduction(
+        age=15,
+        minor_consents=True,
+        purpose=Purpose.MARRIAGE,
+        offender_married_victim=True,
+        release=NO_RELEASE,
+    )
+    assert fails(extinguished_under_573_c3(a), "repealed")
+
+
+test "art. 573 c. 3 reference to art. 525 fails with repealed on 1996-03-06" at date(1996, 3, 6):
+    a = MinorAbduction(
+        age=15,
+        minor_consents=True,
+        purpose=Purpose.OTHER,
+        offender_married_victim=False,
+        release=SAFE_RELEASE,
+    )
+    assert fails(mitigated_under_573_c3(a), "repealed")
+
+
+test deposito_necessario_with_incapable_victim_is_ex_officio(m: Misappropriation):
+    assume m.deposito_necessario and m.victim_incapable
+    assert ex_officio_art646(m)
+
+
+test "art. 646 had a specific two-year minimum before Corte cost. 46/2024" at date(2024, 3, 27):
+    assert base_frame().specific_min_months == 24
+
+
+test "art. 646 post-Corte cost. 46/2024 has no 2-year minimum" at date(2024, 3, 28):
+    assert base_frame().specific_min_months is None
+    assert base_frame().max_months == 60
+
+
+test "simple misappropriation against incapable victim stays on complaint":
+    m = Misappropriation(
+        deposito_necessario=False,
+        abuse_of_trust_art61_n11=False,
+        special_aggravating_not_recidiva=False,
+        victim_incapable=True,
+        family=STRANGER,
+    )
+    assert ex_officio_art646(m) == False
+    assert family_regime(m.family) == Art649Effect.NO_FAMILY_EXCEPTION
+
+
+test "misappropriation with art. 61 n. 11 against incapable victim is ex officio":
+    m = Misappropriation(
+        deposito_necessario=False,
+        abuse_of_trust_art61_n11=True,
+        special_aggravating_not_recidiva=False,
+        victim_incapable=True,
+        family=STRANGER,
+    )
+    assert ex_officio_art646(m) == True
+    assert "art. 649-bis" in cites(ex_officio_art646(m))
+
+
+test "non-separated spouse is immune from non-violent property crime":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.SPOUSE,
+        legally_separated=False,
+        dissolution_declared_pending=False,
+        cohabiting=True,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    assert family_regime(f) == Art649Effect.NOT_PUNISHABLE
+
+
+test "legally separated spouse is punishable on complaint":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.SPOUSE,
+        legally_separated=True,
+        dissolution_declared_pending=False,
+        cohabiting=False,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    assert family_regime(f) == Art649Effect.ON_COMPLAINT_BY_ART649
+
+
+test "civil union partner requires a complaint only after notice and before dissolution":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.CIVIL_UNION_PARTNER,
+        legally_separated=False,
+        dissolution_declared_pending=True,
+        cohabiting=False,
+        robbery_extortion_kidnapping_or_violence=False,
+    )
+    assert family_regime(f) == Art649Effect.ON_COMPLAINT_BY_ART649
+    assert family_regime(replace(f, dissolution_declared_pending=False)) == Art649Effect.NOT_PUNISHABLE
+    assert family_regime(replace(f, robbery_extortion_kidnapping_or_violence=True)) == Art649Effect.NO_FAMILY_EXCEPTION
+
+
+test "violent property offense overrides family immunity":
+    f = FamilyPropertyFact(
+        relation=VictimRelation.SPOUSE,
+        legally_separated=False,
+        dissolution_declared_pending=False,
+        cohabiting=True,
+        robbery_extortion_kidnapping_or_violence=True,
+    )
+    assert family_regime(f) == Art649Effect.NO_FAMILY_EXCEPTION

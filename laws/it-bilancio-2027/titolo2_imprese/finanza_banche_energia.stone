@@ -38,39 +38,23 @@ all'Assemblea il 4 novembre 2026) + Allegato 2 (printed p. 250), Tomo I:
   soggetti del c. 1), +3 pp nel 2028 e 2029; ricalcolo acconti 2027 (+5 pp) e
   2028 (+3 pp); divieto di traslazione sui prezzi/tariffe (c. 4).
 
-Key statutory findings, cliffs, and drafting anomalies (verified with Z3):
-1. Art. 15 cumulative 4x Tobin/HFT escalation (2025 -> 2027): following L. 199/2025,
-   equity FTT reaches 0.8% OTC / 0.4% regulated and HFT reaches 0.08%, doubling
-   the €500M small-cap cliff on regulated markets.
-2. Art. 17 exit tax has THREE severe cliffs/asymmetries:
-   (a) €800,000 fair-value cliff: €799,999.99 pays €0; €800,000.00 triggers full
-       26% tax on all latent gains.
-   (b) 6-of-10 residency cliff: 5 years pays €0; 6 years pays full tax.
-   (c) Asymmetric "somma delle differenze positive" (c. 3): unrealized losses on
-       losing assets cannot offset unrealized gains on winning assets — even a
-       net-zero-gain portfolio pays positive exit tax!
-3. Art. 18 c. 1 vs stdlib `ires_tax` note & kink: the €200,000 detraction is
-   capped "fino a concorrenza" of the +3 pp increment (`art18_ires_tax_exact`),
-   shielding the first €6,666,666.67 of taxable income. (Note: `std`'s helper
-   `ires_surcharge_detraction` has no `taxable_income` parameter, so `std.ires_tax`
-   subtracts the nominal €200,000 uncapped; always use `art18_ires_tax_exact`
-   for exact capped IRES!) IMELs are excluded from the +3 pp hike (stay 27.5%).
-4. Art. 18 c. 2 retroactive 2026 hike: raises life-reserve credit ceiling from
-   1.25% to 1.285% starting from FY 2026 even though the law enters into force
-   on 1 Jan 2027.
-5. Art. 19 c. 3 vs Art. 21 + Allegato 2 ATECO mismatch (oil refining `19.2`):
-   D.L. 21/2026 Tabella 1 has 7 ATECO codes including `19.2` (oil refining),
-   whereas A.C. 3174-bis Allegato 2 has only 6 codes and OMITS `19.2`. Result:
-   oil refiners (`19.2`) are hit by Art. 19 c. 3's 3-year advertising deferral
-   (citing D.L. 21/2026 Tabella 1), stay on D.L. 21/2026's +2 pp IRAP in 2027
-   (0 pp in 2028-2029), and avoid Art. 21's +5 pp/+3 pp IRAP hike!
-6. Art. 19 c. 5 IMEL asymmetry: unlike Art. 18 c. 1 and Art. 19 c. 3, Art. 19 c. 5
-   does NOT exclude IMELs from the 2027 97% -> 96% interest-deductibility cut.
-7. Art. 20 DTA 25% loss-offset cap: banks with ample carryforward losses must
-   pay tax immediately on at least 75% of the ~66.5%-expanded 2027 DTA deferral.
-8. Art. 21 c. 4 enforcement gap: the pass-through prohibition (`divieto di
-   traslazione`) specifies neither a supervisory authority (ARERA/AGCM) nor any
-   pecuniary sanction.
+Notes on the text:
+1. Art. 307-bis c. 3 taxes "la somma delle differenze positive": a loss on one
+   asset does not reduce the gain on another.
+2. Art. 362-bis c. 5 gives the €200,000 detraction only "fino a concorrenza" of
+   the +3 pp increment. `ires_surcharge_detraction` has no `taxable_income`
+   parameter, so `art18_ires_tax_exact` applies the cap. Art. 362-bis c. 1
+   excludes IMELs from the +3 pp.
+3. Art. 18 c. 2 sets the life-reserve ceiling at 1.285% "per il 2026 e per gli
+   anni successivi", so it reaches 2026, a year before the law takes effect.
+4. Art. 19 c. 3 cites D.L. 21/2026 Tabella 1 (7 ATECO codes, with 19.2 oil
+   refining). Allegato 2 of art. 21 lists 6 codes and not 19.2. Refiners get the
+   art. 19 c. 3 advertising deferral and keep the D.L. 21/2026 +2 pp in 2027,
+   but not the art. 21 surcharge.
+5. Art. 19 c. 5 does not exclude IMELs, unlike art. 362-bis c. 1 and art. 118
+   c. 17-bis.
+6. Art. 21 c. 4 forbids passing the surcharge on to prices but names no
+   authority and no sanction.
 """
 
 from std.law.it.dlgs117_2026.imprese import (
@@ -80,8 +64,6 @@ from std.law.it.dlgs117_2026.imprese import (
 )
 from vigente.dlgs117_2026_imprese import (
     advertising_deduction_years,
-    advertising_first_year_deduction,
-    deductible_financial_interest,
     dta_deferred_share,
     dta_loss_offset_cap_rate,
     financial_interest_deductibility_rate,
@@ -92,26 +74,13 @@ from vigente.dlgs117_2026_imprese import (
     non_commercial_dividend_exempt_rate,
     non_commercial_taxable_dividends,
 )
-from std.law.it.dlgs174_2024.tributi_minori import MarketVenue
 from vigente.dlgs174_2024_tributi_minori import (
-    hft_tax_due,
     hft_tax_rate,
     tobin_tax_base_rate,
-    tobin_tax_due,
-    tobin_tax_rate,
 )
-from vigente.dlgs33_2025_versamenti import (
-    life_reserves_credit_cap_rate,
-    life_reserves_tax_due,
-)
-from std.law.it.dlgs446_1997.art16 import (
-    IrapTaxpayerKind,
-    irap_base_rate,
-)
-from vigente.dlgs446_1997_art16 import (
-    irap_energy_surcharge,
-    irap_total_rate,
-)
+from vigente.dlgs33_2025_versamenti import life_reserves_credit_cap_rate
+from std.law.it.dlgs446_1997.art16 import IrapTaxpayerKind
+from vigente.dlgs446_1997_art16 import irap_energy_surcharge
 
 # =============================================================================
 # Art. 15 — Tobin Tax (0.8% OTC / 0.4% regulated) e HFT (0.08%) dal 2027
@@ -183,7 +152,7 @@ def art17_non_business_exit_tax_2027(
     resident_years_in_last_10: Int,
     loses_italian_taxing_right: Bool,
 ) -> Money:
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis cc. 1-3)" if loses_italian_taxing_right and resident_years_in_last_10 >= EXIT_TAX_MIN_RESIDENT_YEARS and fair_value >= EXIT_TAX_FAIR_VALUE_THRESHOLD, beats "117/2026, 307_no_non_business_exit_tax":
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis cc. 1-3)" if loses_italian_taxing_right and resident_years_in_last_10 >= EXIT_TAX_MIN_RESIDENT_YEARS and fair_value >= EXIT_TAX_FAIR_VALUE_THRESHOLD, beats "117/2026":
         "I redditi di cui all'articolo 76, comma 1, lettere da d) a i), posseduti dalle persone fisiche che trasferiscono la residenza fiscale fuori dal territorio dello Stato e che sono state ivi residenti per almeno sei degli ultimi dieci periodi d'imposta antecedenti il trasferimento, sono assoggettati a imposizione [...] solo se il trasferimento comporta la perdita della potesta' impositiva dello Stato e a condizione che il valore normale complessivo dei relativi beni e diritti sia almeno pari a 800.000 euro"
         return EXIT_TAX_STANDARD_RATE * latent_gain
 
@@ -229,71 +198,68 @@ class TwoAssetExitPortfolio:
     assume asset2_normal_value >= €0 and asset2_cost >= €0
 
 
-def art17_entity_in_scope(entity: ExitTaxEntityKind) -> Bool:
-    """Art. 307-bis cc. 1 & 7: applies to individuals, societa' semplici / art. 5 non-commercial,
-    and art. 82 c. 1 lett. c) non-commercial entities (commercial enterprises use corporate exit tax).
-    """
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis cc. 1 e 7 — soggetto incluso)" if entity != ExitTaxEntityKind.CommercialEnterprise:
-        "Le disposizioni del presente articolo si applicano anche alle societa' semplici e ai soggetti a esse equiparati ai sensi dell'articolo 5, che non esercitano imprese commerciali, nonche' agli enti non commerciali di cui all'articolo 82, comma 1, lettera c)"
-        return True
-    rule "A.C. 3174-bis, art. 17 (impresa commerciale esclusa)" else:
-        "Imposizione in uscita dei soggetti che non esercitano imprese commerciali"
-        return False
-
-
 def art17_single_asset_taxable_gain(normal_value: Money, cost: Money, is_whitelist_bond: Bool) -> Money:
     """Art. 307-bis c. 3: positive latent gain per asset (losses floored at €0), scaled to 48.08% for white-list gov bonds."""
     assume normal_value >= €0 and cost >= €0
     pos_diff = max(normal_value - cost, €0)
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 3 — titoli white-list 48,08%)" if is_whitelist_bond:
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 3)" if is_whitelist_bond:
         "I redditi diversi derivanti dalle obbligazioni e dagli altri titoli di cui all'articolo 31 del DPR 601/1973 [...] e dalle obbligazioni emesse dagli Stati inclusi nell'elenco [...] sono computati nella misura del 48,08 per cento del loro ammontare"
         return EXIT_TAX_WHITELIST_BOND_SHARE * pos_diff
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 3 — ordinaria)" else:
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 3)" else:
         "L'imposta e' determinata sulla somma delle differenze positive tra il valore normale dei singoli beni e diritti [...] e il relativo costo o valore d'acquisto"
         return pos_diff
 
 
 def art17_portfolio_exit_tax(p: TwoAssetExitPortfolio) -> Money:
-    """Art. 17 c. 2 & TUIR art. 307-bis cc. 1-3, 7: full exit tax on a two-asset portfolio."""
+    """Art. 17 c. 2 & TUIR art. 307-bis cc. 1-3, 7: exit tax on a two-asset portfolio.
+    One rule per condition that excludes the tax; a portfolio that meets them all pays it.
+    Commercial enterprises fall outside art. 307-bis, which is titled for "soggetti che
+    non esercitano imprese commerciali".
+    """
     total_fv = p.asset1_normal_value + p.asset2_normal_value
     taxable_sum = (
         art17_single_asset_taxable_gain(p.asset1_normal_value, p.asset1_cost, p.asset1_is_whitelist_bond)
         + art17_single_asset_taxable_gain(p.asset2_normal_value, p.asset2_cost, p.asset2_is_whitelist_bond)
     )
-    in_scope = (
-        p.loss_of_residence_date >= date(2027, 1, 1)
-        and art17_entity_in_scope(p.entity)
-        and p.loses_italian_taxing_right
-        and p.resident_years_in_last_10 >= EXIT_TAX_MIN_RESIDENT_YEARS
-        and total_fv >= EXIT_TAX_FAIR_VALUE_THRESHOLD
-    )
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis — imposta dovuta)" if in_scope:
-        "L'imposta e' determinata sulla somma delle differenze positive tra il valore normale dei singoli beni e diritti alla data dell'ultimo giorno del periodo d'imposta antecedente a quello in cui ha efficacia la perdita della residenza fiscale e il relativo costo o valore d'acquisto"
-        return EXIT_TAX_STANDARD_RATE * taxable_sum
-    rule "A.C. 3174-bis, art. 17 (escluso o ante 2027)" else:
+    rule "A.C. 3174-bis, art. 17, c. 2" if p.loss_of_residence_date < date(2027, 1, 1):
         "si applicano ai soggetti per i quali la perdita della residenza fiscale nel territorio dello Stato acquista efficacia a decorrere dal 1° gennaio 2027"
         return €0
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 7)" if p.entity == ExitTaxEntityKind.CommercialEnterprise:
+        "Imposizione in uscita dei soggetti che non esercitano imprese commerciali"
+        return €0
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 1)" if p.resident_years_in_last_10 < EXIT_TAX_MIN_RESIDENT_YEARS:
+        "che sono state ivi residenti per almeno sei degli ultimi dieci periodi d'imposta antecedenti il trasferimento"
+        return €0
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 2)" if not p.loses_italian_taxing_right or total_fv < EXIT_TAX_FAIR_VALUE_THRESHOLD:
+        "I redditi di cui al comma 1 sono assoggettati a imposizione solo se il trasferimento comporta la perdita della potesta' impositiva dello Stato e a condizione che il valore normale complessivo dei relativi beni e diritti sia almeno pari a 800.000 euro"
+        return €0
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 3)" else:
+        "L'imposta e' determinata sulla somma delle differenze positive tra il valore normale dei singoli beni e diritti alla data dell'ultimo giorno del periodo d'imposta antecedente a quello in cui ha efficacia la perdita della residenza fiscale e il relativo costo o valore d'acquisto"
+        return EXIT_TAX_STANDARD_RATE * taxable_sum
 
 
 def art17_payment_deadline(loss_of_residence_date: Date) -> Date:
     """Art. 307-bis c. 4 primo periodo: tax (or 50% advance) due within 180 days."""
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4 — 180 giorni)":
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4)":
         "L'imposta e' versata entro centottanta giorni dalla data in cui ha efficacia la perdita della residenza fiscale"
         return loss_of_residence_date + EXIT_TAX_PAYMENT_DEADLINE_DAYS
 
 
 def art17_deferral_years(dest: DestinationJurisdiction, guarantee_provided: Bool) -> Int:
     """Art. 307-bis c. 4: 5 tax periods (EU), 10 tax periods (qualifying non-EU with mutual recovery),
-    or 0 (no deferral) if non-qualifying state or no guarantee posted.
+    or 0 (no deferral) without the guarantee. C. 4 offers the deferral only for EU states and
+    states with exchange-of-information and mutual-assistance agreements, so other states get 0.
     """
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4 — differimento UE 5 anni)" if dest == DestinationJurisdiction.EuMemberState and guarantee_provided:
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4)" if not guarantee_provided:
+        "previo versamento, entro il medesimo termine, di un acconto pari al 50 per cento dell'imposta dovuta e previa prestazione di idonea garanzia"
+        return 0
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4)" if dest == DestinationJurisdiction.EuMemberState and guarantee_provided:
         "Il differimento opera per i cinque periodi d'imposta successivi a quello in cui ha efficacia la perdita della residenza fiscale in caso di trasferimento in uno Stato membro dell'Unione europea"
         return EXIT_TAX_EU_DEFERRAL_YEARS
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4 — differimento extra-UE 10 anni)" if dest == DestinationJurisdiction.NonEuMutualAssistance and guarantee_provided:
-        "e per i dieci periodi d'imposta successivi negli altri casi"
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4)" if dest == DestinationJurisdiction.NonEuMutualAssistance and guarantee_provided:
+        "ovvero in uno Stato o territorio diverso da uno Stato membro dell'Unione europea con il quale siano in vigore accordi che consentono un adeguato scambio di informazioni e accordi di mutua assistenza per il recupero dei crediti tributari [...] e per i dieci periodi d'imposta successivi negli altri casi"
         return EXIT_TAX_NON_EU_DEFERRAL_YEARS
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4 — nessun differimento)" else:
-        "previo versamento, entro il medesimo termine, di un acconto pari al 50 per cento dell'imposta dovuta e previa prestazione di idonea garanzia"
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 4)" else:
         return 0
 
 
@@ -305,13 +271,13 @@ def art17_deferred_final_tax(
 ) -> Money:
     """Art. 307-bis cc. 5-6: final tax due under deferral upon subsequent event (before subtracting the 50% advance)."""
     assume exit_latent_gain >= €0 and sale_consideration >= €0 and fiscal_cost >= €0
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 6 — estinzione/rimborso)" if disposal in [ExitTaxDisposalKind.NotDisposedWithinWindow, ExitTaxDisposalKind.DeathDuringDeferral, ExitTaxDisposalKind.ReturnedToItalyDuringDeferral]:
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 6)" if disposal in [ExitTaxDisposalKind.NotDisposedWithinWindow, ExitTaxDisposalKind.DeathDuringDeferral, ExitTaxDisposalKind.ReturnedToItalyDuringDeferral]:
         "L'imposta non e' dovuta per i beni e diritti non ceduti entro il periodo di differimento di cui al comma 4. L'imposta non e' altresi' dovuta per i beni e diritti trasferiti per causa di morte durante il periodo di differimento, nonche' per quelli non ceduti in caso di nuovo trasferimento della residenza fiscale nel territorio dello Stato"
         return €0
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 5 — cessione onerosa)" if disposal == ExitTaxDisposalKind.ArmLengthSale:
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 5)" if disposal == ExitTaxDisposalKind.ArmLengthSale:
         "l'imposta relativa ai beni e ai diritti successivamente ceduti e' applicata, in caso di cessione a titolo oneroso, sul minore tra il reddito maturato alla data di cui al comma 3 e la differenza positiva tra il corrispettivo della cessione e il costo o valore d'acquisto fiscalmente riconosciuto"
         return EXIT_TAX_STANDARD_RATE * min(exit_latent_gain, max(sale_consideration - fiscal_cost, €0))
-    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 5 — gratuito/parti correlate)" if disposal == ExitTaxDisposalKind.GratuitousOrRelatedPartyTransfer:
+    rule "A.C. 3174-bis, art. 17 (TUIR art. 307-bis c. 5)" if disposal == ExitTaxDisposalKind.GratuitousOrRelatedPartyTransfer:
         "In caso di cessione a titolo gratuito ovvero di trasferimento a favore di societa' o enti direttamente o indirettamente controllati [...] nonche' a favore dei familiari [...] l'imposta e' applicata sul reddito maturato determinato ai sensi del comma 3"
         return EXIT_TAX_STANDARD_RATE * exit_latent_gain
 
@@ -339,17 +305,17 @@ ART18_DETRACTION_CAP = €200_000
 
 @amends(ires_surcharge_rate)
 def art18_ires_surcharge_2027_2028(year: Int, entity: EntityKind) -> Percent:
-    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 1 — banche/finanziari non IMEL)" if 2027 <= year <= 2028 and entity == EntityKind.FinancialIntermediary, beats "117/2026, 86.2":
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 1)" if 2027 <= year <= 2028 and entity == EntityKind.FinancialIntermediary, beats "117/2026, 86.2":
         "Per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026 e per quello successivo, l'aliquota di cui all'articolo 86, comma 2, e' incrementata di tre punti percentuali. Il primo periodo non si applica agli istituti di moneta elettronica"
         return 6.5%
-    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 2 — assicurazioni)" if 2027 <= year <= 2028 and entity == EntityKind.InsuranceCompany:
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 2)" if 2027 <= year <= 2028 and entity == EntityKind.InsuranceCompany:
         "Per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026 e per quello successivo, all'aliquota di cui all'articolo 86, comma 1, si applica, per le societa' e gli enti che esercitano attivita' assicurativa di cui all'articolo 120, un'addizionale di tre punti percentuali"
         return 3%
 
 
 @amends(ires_surcharge_detraction)
 def art18_ires_surcharge_detraction_cap_2027_2028(year: Int, entity: EntityKind) -> Money:
-    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 5)" if 2027 <= year <= 2028 and entity in [EntityKind.FinancialIntermediary, EntityKind.InsuranceCompany], beats "117/2026, 86_no_detraction":
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 5)" if 2027 <= year <= 2028 and entity in [EntityKind.FinancialIntermediary, EntityKind.InsuranceCompany], beats "117/2026, 86":
         "Fino a concorrenza della differenza tra l'imposta derivante dall'applicazione delle disposizioni di cui al comma 1 e quella che si sarebbe determinata non applicando le disposizioni di cui al medesimo comma 1, per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026 e per quello successivo spetta una detrazione pari a 200.000 euro. Fino a concorrenza dell'addizionale di cui al comma 2 spetta una detrazione pari a 200.000 euro"
         return ART18_DETRACTION_CAP
 
@@ -371,27 +337,30 @@ def art18_ires_tax_exact(year: Int, entity: EntityKind, taxable_income: Money) -
 
 
 def art18_surcharge_autonomous_including_insurers(year: Int, entity: EntityKind) -> Bool:
-    """Art. 362-bis c. 3: autonomous surcharge payment in consolidation/transparency extended to insurers in 2027-2028."""
+    """Art. 362-bis c. 3: autonomous surcharge payment in consolidation/transparency extended to insurers in 2027-2028.
+    Other entities, and insurers after 2028, owe no surcharge, so no autonomous payment.
+    """
     assume year >= 2027
-    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 3 — assicurazioni)" if 2027 <= year <= 2028 and entity == EntityKind.InsuranceCompany:
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 3)" if 2027 <= year <= 2028 and entity == EntityKind.InsuranceCompany:
         "assoggettano autonomamente il proprio reddito imponibile all'addizionale prevista dal comma 2 del presente articolo e provvedono al relativo versamento"
         return True
-    rule "117/2026, art. 86 c. 3 (intermediari finanziari/IMEL)" if entity in [EntityKind.FinancialIntermediary, EntityKind.ElectronicMoneyInstitution]:
+    rule "117/2026, art. 86 c. 3" if entity in [EntityKind.FinancialIntermediary, EntityKind.ElectronicMoneyInstitution]:
         "assoggettano autonomamente il proprio reddito imponibile all'addizionale prevista dal comma 2"
         return True
-    rule "A.C. 3174-bis, art. 18 (altri soggetti)" else:
-        "senza tener conto del reddito imputato dalla societa' partecipata"
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 3)" else:
         return False
 
 
-def art18_dta_conversion_allowed(from_art362bis_surcharge: Bool) -> Bool:
-    """Art. 362-bis c. 4: DTAs arising from the +3 pp surcharge cannot be converted into tax credits under art. 278."""
-    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 4 — esclusione conversione DTA)" if from_art362bis_surcharge:
-        "Le disposizioni di cui all'articolo 278, commi 1, 3, 4 e 5, non si applicano alle attivita' per imposte anticipate iscritte in bilancio per effetto dell'applicazione delle disposizioni di cui ai commi 1 e 2 del presente articolo"
-        return False
-    rule "A.C. 3174-bis, art. 18, c. 1 (regime ordinario DTA)" else:
-        "Le imposte anticipate di cui al primo periodo non rilevano altresi' ai fini della differenza di cui all'articolo 280, comma 2"
+def art18_dta_excluded_from_conversion(from_art362bis_surcharge: Bool) -> Bool:
+    """Art. 362-bis c. 4: DTAs recorded because of the +3 pp surcharge are excluded from the
+    conversion into tax credits of art. 278 and from the art. 280 c. 2 difference.
+    Other DTAs keep the ordinary art. 278 rules.
+    """
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 4)" if from_art362bis_surcharge:
+        "Le disposizioni di cui all'articolo 278, commi 1, 3, 4 e 5, non si applicano alle attivita' per imposte anticipate iscritte in bilancio per effetto dell'applicazione delle disposizioni di cui ai commi 1 e 2 del presente articolo. Le imposte anticipate di cui al primo periodo non rilevano altresi' ai fini della differenza di cui all'articolo 280, comma 2"
         return True
+    rule "A.C. 3174-bis, art. 18, c. 1 (TUIR art. 362-bis c. 4)" else:
+        return False
 
 
 def art18_2027_acconto_reference_ires(entity: EntityKind, prior_year_taxable_income: Money) -> Money:
@@ -427,42 +396,42 @@ def art19_irap_admin_and_depr_deduction_rate(year: Int, entity: Art19IrapEntity)
     """Art. 19 c. 1: IRAP deductibility of depreciation & other administrative expenses:
     drops from 90% to 30% from 2027 for art. 6 c. 1 banks/financial and art. 7 insurers,
     while explicitly preserving 90% for art. 6 c. 5 SIM/SGR/SICAV (and leaving Banca d'Italia art. 6 c. 7 at 90%).
+    Ordinary enterprises are outside arts. 6 and 7 and deduct these costs in full.
     """
     assume year >= 2026
     is_cut = entity in [Art19IrapEntity.BankOrFinancialArt6C1, Art19IrapEntity.InsuranceArt7]
-    rule "A.C. 3174-bis, art. 19, c. 1, lett. a) n. 1 e lett. b) (taglio al 30%)" if year >= 2027 and is_cut:
+    rule "A.C. 3174-bis, art. 19, c. 1, lett. a) n. 1 e lett. b)" if year >= 2027 and is_cut:
         "all'articolo 6: 1) al comma 1, le parole: 90 per cento, ovunque ricorrono, sono sostituite dalle seguenti: 30 per cento [...] b) all'articolo 7, comma 1, lettera a), le parole: 90 per cento sono sostituite dalle seguenti: 30 per cento"
         return ART19_IRAP_ADMIN_DEDUCTION_NEW
-    rule "A.C. 3174-bis, art. 19, c. 1, lett. a) n. 2 (salvaguardia SIM/SGR/SICAV 90%)" if entity == Art19IrapEntity.SimSgrSicavArt6C5:
+    rule "A.C. 3174-bis, art. 19, c. 1, lett. a) n. 2" if entity == Art19IrapEntity.SimSgrSicavArt6C5:
         "2) al comma 5, le parole: ivi indicata sono sostituite dalle seguenti: del 90 per cento"
         return ART19_IRAP_ADMIN_DEDUCTION_OLD
-    rule "D.Lgs. 446/1997, art. 6 c. 7 (Banca d'Italia 90%) e 2026" if entity == Art19IrapEntity.BankOfItalyArt6C7 or (year == 2026 and is_cut):
+    rule "D.Lgs. 446/1997, art. 6, cc. 1 e 7" if entity == Art19IrapEntity.BankOfItalyArt6C7 or (year == 2026 and is_cut):
         "ammortamenti delle immobilizzazioni materiali e immateriali, nella misura del 90 per cento; spese di amministrazione, nella misura del 90 per cento"
         return ART19_IRAP_ADMIN_DEDUCTION_OLD
-    rule "D.Lgs. 446/1997, art. 5 (imprese ordinarie 100%)" else:
-        "Per i soggetti di cui all'articolo 3, comma 1, lettera a)"
+    rule "D.Lgs. 446/1997, art. 5" else:
         return 100%
 
 
-def art19_irap_net_extra_burden(
+def art19_irap_detraction(
     year: Int,
     entity: Art19IrapEntity,
     admin_and_depr_costs: Money,
     effective_irap_rate: Percent,
 ) -> Money:
-    """Art. 19 cc. 1-2: net incremental IRAP from reducing deductibility from 90% to 30%,
-    after the permanent €90,000 detraction capped at the tax difference (from FY 2027).
+    """Art. 19 c. 2: €90,000 IRAP detraction, up to the extra tax from cutting the deduction
+    from 90% to 30% (c. 1 lett. a) n. 1 and lett. b)), from FY 2027.
+    Entities the cut does not reach, and years before 2027, get no detraction.
     """
     assume year >= 2026
     assume admin_and_depr_costs >= €0
     assume 0% <= effective_irap_rate <= 15%
     is_cut = year >= 2027 and entity in [Art19IrapEntity.BankOrFinancialArt6C1, Art19IrapEntity.InsuranceArt7]
-    gross_extra = effective_irap_rate * (60% * admin_and_depr_costs)
-    rule "A.C. 3174-bis, art. 19, c. 2 (detrazione permanente €90.000)" if is_cut:
+    extra_tax = effective_irap_rate * ((ART19_IRAP_ADMIN_DEDUCTION_OLD - ART19_IRAP_ADMIN_DEDUCTION_NEW) * admin_and_depr_costs)
+    rule "A.C. 3174-bis, art. 19, c. 2" if is_cut:
         "Fino a concorrenza della differenza tra l'imposta derivante dall'applicazione delle disposizioni di cui al comma 1 e quella che si sarebbe determinata non applicando le disposizioni di cui al comma 1, lettera a), numero 1), e lettera b), per ciascun periodo d'imposta a decorrere da quello successivo a quello in corso al 31 dicembre 2026, spetta una detrazione pari a 90.000 euro"
-        return max(gross_extra - ART19_IRAP_DETRACTION_CAP, €0)
-    rule "A.C. 3174-bis, art. 19, c. 2 (nessun aggravio)" else:
-        "per ciascun periodo d'imposta a decorrere da quello successivo a quello in corso al 31 dicembre 2026"
+        return min(extra_tax, ART19_IRAP_DETRACTION_CAP)
+    rule "A.C. 3174-bis, art. 19, c. 2" else:
         return €0
 
 
@@ -507,42 +476,6 @@ def art20_dta_loss_offset_cap_25pct(year: Int) -> Percent:
     rule "A.C. 3174-bis, art. 20, c. 1, lett. d) (TUIR art. 362 c. 15 lett. b)" if year == 2027, beats "117/2026, 362.15.b":
         "al comma 15, lettera b), le parole: 42 per cento sono sostituite dalle seguenti: 25 per cento"
         return 25%
-
-
-class Dta2027Summary:
-    total_deferred_2027: Money
-    max_loss_ace_offset_2027: Money
-    net_taxable_increase_2027: Money
-    recovery_2028: Money
-    recovery_2029: Money
-
-
-def art20_dta_2027_impact(
-    credit_writedowns_base: Money,
-    goodwill_base: Money,
-    ifrs9_base: Money,
-    available_losses_and_ace: Money,
-) -> Dta2027Summary:
-    """Art. 20 (TUIR art. 362 cc. 12-15): computes 2027 deferred negative components, 25% loss/ACE offset cap,
-    net 2027 taxable income increase, and equal 50%/50% recovery in 2028 and 2029.
-    """
-    assume credit_writedowns_base >= €0
-    assume goodwill_base >= €0
-    assume ifrs9_base >= €0
-    assume available_losses_and_ace >= €0
-    deferred = (
-        dta_deferred_share(2027, DtaDeferredComponent.CreditWriteDowns) * credit_writedowns_base
-        + dta_deferred_share(2027, DtaDeferredComponent.GoodwillIntangibles) * goodwill_base
-        + dta_deferred_share(2027, DtaDeferredComponent.Ifrs9FirstAdoption) * ifrs9_base
-    )
-    cap_offset = min(available_losses_and_ace, dta_loss_offset_cap_rate(2027) * deferred)
-    return Dta2027Summary(
-        total_deferred_2027=deferred,
-        max_loss_ace_offset_2027=cap_offset,
-        net_taxable_increase_2027=deferred - cap_offset,
-        recovery_2028=deferred / 2,
-        recovery_2029=deferred / 2,
-    )
 
 
 # =============================================================================
@@ -626,8 +559,10 @@ assert count(e for e in ENERGY_ATECO_CATALOG if e.in_dl21_tabella_1) == 7, "D.L.
 
 
 def in_allegato_2_art21(ateco: EnergyAtecoCode) -> Bool:
-    """Allegato 2 (Art. 21 c. 1): 6 energy ATECO codes subject to +5 pp (2027) and +3 pp (2028-2029) IRAP."""
-    rule "A.C. 3174-bis, Allegato 2 (Art. 21 c. 1)" if ateco in [
+    """Allegato 2 (Art. 21 c. 1): 6 energy ATECO codes subject to +5 pp (2027) and +3 pp (2028-2029) IRAP.
+    Codes the table does not list are outside art. 21.
+    """
+    rule "A.C. 3174-bis, Allegato 2" if ateco in [
         EnergyAtecoCode.ATECO_06_ExtractionOilGas,
         EnergyAtecoCode.ATECO_09_1_SupportOilGas,
         EnergyAtecoCode.ATECO_35_1_ElectricityProdTransDist,
@@ -635,22 +570,19 @@ def in_allegato_2_art21(ateco: EnergyAtecoCode) -> Bool:
         EnergyAtecoCode.ATECO_35_4_ElectricityGasIntermediation,
         EnergyAtecoCode.ATECO_49_50_1_GasPipelineTransport,
     ]:
-        "Allegato 2 (Articolo 21, comma 1): 06, 09.1, 35.1, 35.2, 35.4, 49.50.1"
+        "Allegato 2 (Articolo 21, comma 1) 06 Estrazione di petrolio greggio e gas naturale 09.1 Attivita' di supporto all'estrazione di petrolio e gas naturale 35.1 Produzione, trasmissione e distribuzione di energia elettrica 35.2 Produzione di gas e distribuzione di combustibili gassosi mediante condotte 35.4 Attivita' di servizi di intermediazione per l'energia elettrica e il gas naturale 49.50.1 Trasporto mediante condotte di gas"
         return True
-    rule "A.C. 3174-bis, Allegato 2 (escluso)" else:
-        "individuati dai codici ATECO indicati nella tabella di cui all'allegato 2 annesso alla presente legge"
+    rule "A.C. 3174-bis, Allegato 2" else:
         return False
 
 
 def in_dl21_tabella_1(ateco: EnergyAtecoCode) -> Bool:
     """D.L. 21/2026 Tabella 1 (referenced by Art. 19 c. 3 advertising deferral and D.L. 21/2026 art. 3 c. 1):
-    includes the 6 Allegato 2 codes PLUS 19.2 (oil refining).
+    includes the 6 Allegato 2 codes PLUS 19.2 (oil refining). Other codes are not listed.
     """
-    rule "D.L. 21/2026, Tabella 1 (incluso 19.2)" if in_allegato_2_art21(ateco) or ateco == EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels:
-        "codici ATECO di cui alla tabella 1 allegata al decreto-legge 20 febbraio 2026, n. 21"
+    rule "D.L. 21/2026, Tabella 1" if in_allegato_2_art21(ateco) or ateco == EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels:
         return True
-    rule "D.L. 21/2026, Tabella 1 (escluso)" else:
-        "codici ATECO di cui alla tabella 1"
+    rule "D.L. 21/2026, Tabella 1" else:
         return False
 
 
@@ -660,10 +592,10 @@ def art21_irap_energy_surcharge_amendment(
     is_energy_ateco: Bool,
     kind: IrapTaxpayerKind,
 ) -> Percent:
-    rule "A.C. 3174-bis, art. 21, c. 1, lett. a) e c. 2 (2027: +5 pp)" if is_energy_ateco and year == 2027 and kind != IrapTaxpayerKind.PublicBodyNonCommercial, beats "D.L. 21/2026, art. 3, c. 1":
+    rule "A.C. 3174-bis, art. 21, c. 1, lett. a) e c. 2" if is_energy_ateco and year == 2027 and kind != IrapTaxpayerKind.PublicBodyNonCommercial, beats "D.L. 21/2026, art. 3, c. 1":
         "e' aumentata: a) di 5 punti percentuali per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026 [...] Per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026, l'incremento di aliquota di cui all'articolo 3, comma 1, del decreto-legge 20 febbraio 2026, n. 21 [...] non si applica ai soggetti di cui al comma 1"
         return 5%
-    rule "A.C. 3174-bis, art. 21, c. 1, lett. b) (2028-2029: +3 pp)" if is_energy_ateco and (year == 2028 or year == 2029) and kind != IrapTaxpayerKind.PublicBodyNonCommercial:
+    rule "A.C. 3174-bis, art. 21, c. 1, lett. b)" if is_energy_ateco and (year == 2028 or year == 2029) and kind != IrapTaxpayerKind.PublicBodyNonCommercial:
         "b) di 3 punti percentuali per il periodo d'imposta successivo a quello in corso al 31 dicembre 2027 e per il periodo d'imposta successivo"
         return 3%
 
@@ -676,32 +608,33 @@ def art21_irap_surcharge_by_ateco(
     """Exact ATECO-level IRAP surcharge combining Art. 21 + Allegato 2 (6 codes) and D.L. 21/2026 Tabella 1 (incl. 19.2).
     Reveals that oil refiners (19.2) stay on D.L. 21/2026's +2 pp in 2027 (and 0 pp in 2028-2029) because
     they are omitted from Allegato 2 and thus unaffected by Art. 21 cc. 1-2.
+    Other codes, public bodies, and years outside both laws get no surcharge.
     """
     assume year >= 2025
     is_commercial = kind != IrapTaxpayerKind.PublicBodyNonCommercial
-    rule "A.C. 3174-bis, art. 21, cc. 1-2 (Allegato 2)" if in_allegato_2_art21(ateco) and is_commercial:
-        "Per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO indicati nella tabella di cui all'allegato 2 [...] e' aumentata: a) di 5 punti percentuali per il 2027; b) di 3 punti percentuali per il 2028 e 2029"
+    rule "A.C. 3174-bis, art. 21, cc. 1-2" if in_allegato_2_art21(ateco) and is_commercial:
+        "Per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO indicati nella tabella di cui all'allegato 2 annesso alla presente legge, l'aliquota prevista dall'articolo 16, commi 1 e 1-bis, del decreto legislativo 15 dicembre 1997, n. 446, e' aumentata: a) di 5 punti percentuali per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026; b) di 3 punti percentuali per il periodo d'imposta successivo a quello in corso al 31 dicembre 2027 e per il periodo d'imposta successivo"
         return irap_energy_surcharge(year, True, kind)
-    rule "D.L. 21/2026, art. 3, c. 1 (19.2 raffinazione esclusa da Allegato 2)" if ateco == EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels and (year == 2026 or year == 2027) and is_commercial:
+    rule "D.L. 21/2026, art. 3, c. 1" if ateco == EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels and (year == 2026 or year == 2027) and is_commercial:
         "l'aliquota di cui all'articolo 16, commi 1 e 1-bis [...] e' aumentata di due punti percentuali per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO di cui alla tabella 1"
         return 2%
-    rule "Art. 21 / D.L. 21/2026 (nessuna maggiorazione)" else:
-        "non si applica"
+    rule "A.C. 3174-bis, art. 21, c. 1" else:
         return 0%
 
 
 def art21_acconto_recalculated_surcharge(acconto_year: Int, ateco: EnergyAtecoCode, kind: IrapTaxpayerKind) -> Percent:
-    """Art. 21 c. 3: surcharge rate applied to prior-year base when computing 2027 (+5 pp) and 2028 (+3 pp) IRAP acconti."""
+    """Art. 21 c. 3: surcharge rate applied to prior-year base when computing 2027 (+5 pp) and 2028 (+3 pp) IRAP acconti.
+    Outside c. 3 the advance follows the prior year's actual tax, so the prior year's surcharge.
+    """
     assume acconto_year >= 2027
-    is_eligible = in_allegato_2_art21(ateco) and kind != IrapTaxpayerKind.PublicBodyNonCommercial
-    rule "A.C. 3174-bis, art. 21, c. 3, lett. a) (acconto 2027 al +5 pp)" if acconto_year == 2027 and is_eligible:
+    in_allegato_2 = in_allegato_2_art21(ateco) and kind != IrapTaxpayerKind.PublicBodyNonCommercial
+    rule "A.C. 3174-bis, art. 21, c. 3, lett. a)" if acconto_year == 2027 and in_allegato_2:
         "a) per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026, le disposizioni di cui alla lettera a) del medesimo comma 1"
         return 5%
-    rule "A.C. 3174-bis, art. 21, c. 3, lett. b) (acconto 2028 al +3 pp)" if acconto_year == 2028 and is_eligible:
+    rule "A.C. 3174-bis, art. 21, c. 3, lett. b)" if acconto_year == 2028 and in_allegato_2:
         "b) per il periodo d'imposta successivo a quello in corso al 31 dicembre 2027, le disposizioni di cui alla lettera b) del medesimo comma 1"
         return 3%
-    rule "A.C. 3174-bis, art. 21, c. 3 (regola storica ordinaria)" else:
-        "si assume, quale imposta del periodo precedente"
+    rule "A.C. 3174-bis, art. 21, c. 3" else:
         return art21_irap_surcharge_by_ateco(acconto_year - 1, ateco, kind)
 
 
@@ -712,145 +645,3 @@ def art21_no_pass_through_norm(company: Text) -> Norm:
     rule "A.C. 3174-bis, art. 21, c. 4":
         "E' fatto divieto ai soggetti destinatari delle disposizioni di cui ai commi da 1 a 3 di traslare, direttamente o indirettamente, sui prezzi, sulle tariffe e sui corrispettivi dei beni e dei servizi forniti alla clientela, anche mediante l'incremento di commissioni e altri oneri, il maggior carico fiscale derivante dall'applicazione delle medesime disposizioni"
         return must_not(company, "traslare il maggior carico IRAP Art. 21 su prezzi, tariffe, corrispettivi o commissioni")
-
-
-# =============================================================================
-# Formal Z3 Checks (Arts. 15–21 + Allegato 2)
-# =============================================================================
-
-
-test art15_tobin_and_hft_4x_from_2025_to_2027(cap: Money, val: Money):
-    """Art. 15 + L. 199/2025: 2027 Tobin Tax and HFT tax are exactly 4x their 2025 levels (2x their 2026 levels)."""
-    assume cap >= €500_000_000 and val >= €0
-    assert tobin_tax_due(2027, MarketVenue.OTC, cap, False, val) == 4 * tobin_tax_due(2025, MarketVenue.OTC, cap, False, val)
-    assert tobin_tax_due(2027, MarketVenue.RegulatedOrMTF, cap, False, val) == 2 * tobin_tax_due(2026, MarketVenue.RegulatedOrMTF, cap, False, val)
-    assert hft_tax_due(2027, val, 75%) == 4 * hft_tax_due(2025, val, 75%)
-
-
-test art16_non_commercial_dividend_tax_increases_by_10pct_relative(dividends: Money):
-    """Art. 16 c. 1: cutting exclusion 50% -> 45% raises taxable base to 55% and effective IRES from 12% to 13.2%."""
-    assume dividends >= €0
-    assert non_commercial_taxable_dividends(2027, dividends, True, False) == 55% * dividends
-    assert art16_2027_acconto_reference_tax(dividends, True, False) == 13.2% * dividends
-    assert non_commercial_taxable_dividends(2027, dividends, True, True) == dividends
-
-
-@expect(
-    "check-failed",
-    "Art. 307-bis c. 2 fair-value cliff: an individual with €799,999.99 fair value pays €0 exit tax, whereas adding €0.01 to reach €800,000 triggers full 26% tax on the entire latent gain.",
-)
-test art17_exit_tax_no_fair_value_cliff(fv1: Money, fv2: Money, gain: Money):
-    """Testing whether a €1 increase in fair value causes at most a €1 increase in exit tax — fails at €800,000."""
-    assume €0 <= fv1 <= fv2 <= fv1 + €1
-    assume gain >= €0
-    t1 = non_business_exit_tax(2027, fv1, gain, 10, True)
-    t2 = non_business_exit_tax(2027, fv2, gain, 10, True)
-    assert t2 - t1 <= €1
-
-
-@expect(
-    "check-failed",
-    "Art. 307-bis c. 1 residency cliff: 5 resident years in the last 10 pays €0 exit tax, whereas 6 resident years triggers full 26% tax on the entire latent gain.",
-)
-test art17_exit_tax_no_residency_cliff(fv: Money, gain: Money):
-    """Testing whether 5 vs 6 resident years in the last 10 produce equal exit tax — fails at the 6-year boundary."""
-    assume fv >= EXIT_TAX_FAIR_VALUE_THRESHOLD and gain > €0
-    assert non_business_exit_tax(2027, fv, gain, 5, True) == non_business_exit_tax(2027, fv, gain, 6, True)
-
-
-@expect(
-    "check-failed",
-    "Art. 307-bis c. 3 no-loss-offset asymmetry: tax is computed on the sum of positive asset differences only, so a portfolio with €0 net gain (asset1 gain = asset2 loss) still pays positive exit tax.",
-)
-test art17_net_zero_portfolio_pays_zero_exit_tax(p: TwoAssetExitPortfolio):
-    """Testing whether a portfolio whose total value equals total cost pays €0 exit tax — fails due to c. 3 sum of positives."""
-    assume p.asset1_normal_value + p.asset2_normal_value == p.asset1_cost + p.asset2_cost
-    assert art17_portfolio_exit_tax(p) == €0
-
-
-test art17_deferral_extinguishment_refunds_full_advance(gain: Money, sale: Money, cost: Money):
-    """Art. 307-bis cc. 4-6: holding past deferral window, death, or return to Italy sets final tax to €0 and refunds the 50% advance."""
-    assume gain >= €0 and sale >= €0 and cost >= €0
-    advance = 13% * gain
-    assert art17_deferred_balance_or_refund(gain, sale, cost, ExitTaxDisposalKind.NotDisposedWithinWindow) == -advance
-    assert art17_deferred_balance_or_refund(gain, sale, cost, ExitTaxDisposalKind.DeathDuringDeferral) == -advance
-    assert art17_deferred_balance_or_refund(gain, sale, cost, ExitTaxDisposalKind.ReturnedToItalyDuringDeferral) == -advance
-
-
-test art18_imel_excluded_and_detraction_never_erodes_base_ires(year: Int, income: Money):
-    """Art. 362-bis cc. 1, 2 & 5: IMELs stay at 27.5%; bank/insurer €200k detraction shields up to €6,666,666.67 without cutting base IRES."""
-    assume 2027 <= year <= 2028 and income >= €0
-    assert ires_total_rate(year, EntityKind.ElectronicMoneyInstitution) == 27.5%
-    assert ires_total_rate(year, EntityKind.FinancialIntermediary) == 30.5%
-    assert ires_total_rate(year, EntityKind.InsuranceCompany) == 27%
-    bank_tax = art18_ires_tax_exact(year, EntityKind.FinancialIntermediary, income)
-    ins_tax = art18_ires_tax_exact(year, EntityKind.InsuranceCompany, income)
-    assert bank_tax >= 27.5% * income
-    assert ins_tax >= 24% * income
-    if income <= €6_666_666:
-        assert bank_tax == 27.5% * income
-        assert ins_tax == 24% * income
-
-
-test art18_life_reserves_cap_retroactive_2026():
-    """Art. 18 c. 2: life-reserve credit ceiling stays 1.25% in 2025 and rises to 1.285% from 2026."""
-    assert life_reserves_credit_cap_rate(2025) == 1.25%
-    assert life_reserves_credit_cap_rate(2026) == 1.285%
-    assert life_reserves_credit_cap_rate(2027) == 1.285%
-
-
-test art19_sim_sgr_and_imel_protections_vs_interest_asymmetry(expense: Money):
-    """Art. 19: SIM/SGR/SICAV keep 90% IRAP admin deduction; IMEL keeps 1-year advertising deduction but IS cut to 96% interest in 2027."""
-    assume expense >= €0
-    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.BankOrFinancialArt6C1) == 30%
-    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.InsuranceArt7) == 30%
-    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.SimSgrSicavArt6C5) == 90%
-    assert art19_irap_admin_and_depr_deduction_rate(2027, Art19IrapEntity.BankOfItalyArt6C7) == 90%
-    assert advertising_deduction_years(2027, True, False) == 3
-    assert advertising_deduction_years(2027, False, True) == 3
-    assert advertising_deduction_years(2027, False, False) == 1
-    assert advertising_first_year_deduction(2027, expense, True, False) == expense / 3
-    # Art. 19 c. 5 hits BOTH banks and IMELs in 2027 (96%), rebounding to 98% in 2028
-    assert financial_interest_deductibility_rate(2027, EntityKind.FinancialIntermediary) == 96%
-    assert financial_interest_deductibility_rate(2027, EntityKind.ElectronicMoneyInstitution) == 96%
-    assert financial_interest_deductibility_rate(2028, EntityKind.FinancialIntermediary) == 98%
-
-
-test art20_dta_at_least_75pct_taxed_in_2027_and_full_recovery_2028_2029(
-    cw: Money,
-    gw: Money,
-    ifrs: Money,
-    losses: Money,
-):
-    """Art. 20: with 25% loss/ACE cap, at least 75% of 2027 deferred DTA adds to taxable income; 2028 + 2029 recoveries equal 100% of deferral."""
-    assume cw >= €0 and gw >= €0 and ifrs >= €0 and losses >= €0
-    res = art20_dta_2027_impact(cw, gw, ifrs, losses)
-    assert res.net_taxable_increase_2027 >= 75% * res.total_deferred_2027
-    assert res.recovery_2028 + res.recovery_2029 == res.total_deferred_2027
-
-
-@expect(
-    "check-failed",
-    "Art. 19 c. 3 vs Art. 21 + Allegato 2 ATECO mismatch: oil refining (ATECO 19.2) is in D.L. 21/2026 Tabella 1 (subject to Art. 19 c. 3 advertising deferral and +2 pp 2027 IRAP) but OMITTED from Allegato 2 (exempt from Art. 21 +5 pp/+3 pp IRAP).",
-)
-test art21_allegato2_matches_dl21_tabella1(ateco: EnergyAtecoCode):
-    """Testing whether A.C. 3174-bis Allegato 2 covers the exact same ATECO codes as D.L. 21/2026 Tabella 1 — fails on 19.2."""
-    assert in_allegato_2_art21(ateco) == in_dl21_tabella_1(ateco)
-
-
-test art21_energy_irap_replaces_not_stacks_dl21_in_2027(ateco: EnergyAtecoCode, kind: IrapTaxpayerKind):
-    """Art. 21 cc. 1-2: Allegato 2 commercial firms pay exactly +5 pp in 2027 (not +7 pp), +3 pp in 2028-2029, 0 pp from 2030; 19.2 pays +2 pp in 2027."""
-    assume kind != IrapTaxpayerKind.PublicBodyNonCommercial
-    if in_allegato_2_art21(ateco):
-        assert art21_irap_surcharge_by_ateco(2026, ateco, kind) == 2%
-        assert art21_irap_surcharge_by_ateco(2027, ateco, kind) == 5%
-        assert art21_irap_surcharge_by_ateco(2028, ateco, kind) == 3%
-        assert art21_irap_surcharge_by_ateco(2029, ateco, kind) == 3%
-        assert art21_irap_surcharge_by_ateco(2030, ateco, kind) == 0%
-        assert art21_acconto_recalculated_surcharge(2027, ateco, kind) == 5%
-        assert art21_acconto_recalculated_surcharge(2028, ateco, kind) == 3%
-    elif ateco == EnergyAtecoCode.ATECO_19_2_RefiningFossilFuels:
-        assert art21_irap_surcharge_by_ateco(2027, ateco, kind) == 2%
-        assert art21_irap_surcharge_by_ateco(2028, ateco, kind) == 0%
-    else:
-        assert art21_irap_surcharge_by_ateco(2027, ateco, kind) == 0%

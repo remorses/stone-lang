@@ -1,0 +1,68 @@
+from std.law.it.dlgs174_2024.tributi_minori import (
+    AmusementDeviceKind,
+    HFT_MIN_CANCEL_RATIO,
+    MarketVenue,
+    SMALL_CAP_EXEMPTION_THRESHOLD,
+    amusement_annual_isi_due,
+    amusement_flat_taxable_base,
+    amusement_isi_rate,
+    hft_tax_due,
+    tobin_tax_due,
+)
+
+
+test tobin_regulated_half_of_otc(year: Int, cap: Money, value: Money):
+    """For non-exempt equities with market cap >= €500M, regulated/MTF Tobin Tax is half the OTC tax."""
+    assume year >= 2025
+    assume cap >= SMALL_CAP_EXEMPTION_THRESHOLD
+    assume value >= €0
+    reg = tobin_tax_due(year, MarketVenue.RegulatedOrMTF, cap, False, value)
+    otc = tobin_tax_due(year, MarketVenue.OTC, cap, False, value)
+    assert 2 * reg == otc
+
+
+test tobin_small_cap_exemption_only_on_regulated(year: Int, cap: Money, value: Money):
+    """Art. 42 c. 1 small-cap (<€500M) exemption applies on regulated/MTF venues, not OTC."""
+    assume year >= 2025
+    assume €0 <= cap < SMALL_CAP_EXEMPTION_THRESHOLD
+    assume value > €0
+    assert tobin_tax_due(year, MarketVenue.RegulatedOrMTF, cap, False, value) == €0
+    assert tobin_tax_due(year, MarketVenue.OTC, cap, False, value) > €0
+
+
+test hft_zero_at_or_below_threshold(year: Int, excess: Money, ratio: Percent):
+    """HFT tax is €0 whenever the cancellation ratio is <= 60%."""
+    assume year >= 2025
+    assume excess >= €0
+    assume 0% <= ratio <= HFT_MIN_CANCEL_RATIO
+    assert hft_tax_due(year, excess, ratio) == €0
+
+
+test "art. 42 Tobin Tax 2025 vs 2026 (L. 199/2025 doubling)":
+    # 2025: 0.2% OTC, 0.1% regulated
+    assert tobin_tax_due(2025, MarketVenue.OTC, €1_000_000_000, False, €100_000) == €200
+    assert tobin_tax_due(2025, MarketVenue.RegulatedOrMTF, €1_000_000_000, False, €100_000) == €100
+    # 2026 (L. 199/2025 art. 1 cc. 29-31): 0.4% OTC, 0.2% regulated
+    assert tobin_tax_due(2026, MarketVenue.OTC, €1_000_000_000, False, €100_000) == €400
+    assert tobin_tax_due(2026, MarketVenue.RegulatedOrMTF, €1_000_000_000, False, €100_000) == €200
+    # Small-cap < €500M exempt on regulated market, taxed OTC
+    assert tobin_tax_due(2026, MarketVenue.RegulatedOrMTF, €499_000_000, False, €100_000) == €0
+    assert tobin_tax_due(2026, MarketVenue.OTC, €499_000_000, False, €100_000) == €400
+    # Exempt transfer (inheritance/gift/issuance)
+    assert tobin_tax_due(2026, MarketVenue.OTC, €1_000_000_000, True, €100_000) == €0
+
+
+test "art. 46 HFT tax 2025 vs 2026":
+    assert hft_tax_due(2025, €10_000_000, 75%) == €2_000
+    assert hft_tax_due(2026, €10_000_000, 75%) == €4_000
+    assert hft_tax_due(2026, €10_000_000, 60%) == €0
+
+
+test "art. 28-ter and Allegato 2 amusement device ISI":
+    # €1,800 * 6% = €108
+    assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7A) == €1_800
+    assert amusement_isi_rate(AmusementDeviceKind.Comma7A) == 6%
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7A) == €108
+    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7C) == €108
+    assert amusement_annual_isi_due(AmusementDeviceKind.OtherCoinOperated) == None
+    assert amusement_isi_rate(AmusementDeviceKind.OtherCoinOperated) == 8%

@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.dlgs165_2001.pubblico_impiego` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dlgs165_2001.pubblico_impiego`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dlgs165_2001.pubblico_impiego import (
@@ -9,12 +8,13 @@ from std.law.it.dlgs165_2001.pubblico_impiego import (
     PublicSectorEntity,
 )
 
+
 def turnover_rate(
     entity: PublicSectorEntity,
     year: Int,
     permanent_headcount: Int,
 ) -> Percent:
-    """Enacted hiring turnover percentage of prior-year cessation expenditure by entity type and year."""
+    """Hiring turnover percentage of prior-year cessation expenditure by entity type and year."""
     assume year >= 2024
     assume permanent_headcount >= 0
     rule "l56_2019.3.1.small" if entity == PublicSectorEntity.STATO_AGENZIE_EPNE and permanent_headcount <= 20:
@@ -83,16 +83,18 @@ def school_ata_reduction(school_year_start: Int) -> Int:
         return 0
 
 
-def pending_dpcm_age_retirement_replacement_allowed(year: Int) -> Bool:
-    """Whether age-limit retirements can be replaced before DPCM authorization (D.Lgs. 165/2001 art. 35 c. 4)."""
+def replacement_pending_dpcm_permitted(year: Int) -> Bool:
+    """Replacement of staff retired for age before the DPCM of D.Lgs. 165/2001 art. 35 c. 4.
+    The law in force on 2026-12-16 has no such provision, so it returns False.
+    A.C. 3174-bis art. 66 c. 10 reads `year`.
+    """
     assume year >= 2024
-    rule "dlgs165_2001.35.4.dpcm_required":
-        "Con decreto del Presidente del Consiglio dei ministri di concerto con il Ministro dell'economia e delle finanze, sono autorizzati l'avvio delle procedure concorsuali e le relative assunzioni"
+    rule "dlgs165_2001.35.4" else:
         return False
 
 
-def art24_c1_annual_adjustment_covered(cat: NonContractualCategory) -> Bool:
-    """Categories receiving annual automatic ISTAT pay adjustment under enacted L. 448/1998 art. 24 c. 1."""
+def annual_pay_adjustment_due(cat: NonContractualCategory) -> Bool:
+    """Whether the category gets the annual automatic ISTAT pay adjustment of L. 448/1998 art. 24 c. 1."""
     rule "l448_1998.24.1.core" if cat == NonContractualCategory.DOCENTI_RICERCATORI or cat == NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI:
         "dei docenti e dei ricercatori universitari, del personale dirigente della Polizia di Stato e gradi di qualifiche corrispondenti, dei Corpi di polizia civili e militari, dei colonnelli e generali delle Forze armate"
         return True
@@ -105,19 +107,21 @@ def art24_c1_annual_adjustment_covered(cat: NonContractualCategory) -> Bool:
         return False
 
 
-def art24_excludes_arrears_and_weights_by_headcount() -> Bool:
-    """Whether L. 448/1998 art. 24 explicitly weights by headcount and nets out arrears (False pre-Art. 67)."""
-    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
-    rule "l448_1998.24.1.unweighted_gross":
-        "sono adeguati di diritto annualmente in ragione degli incrementi medi, calcolati dall'ISTAT, conseguiti nell'anno precedente dalle categorie di pubblici dipendenti contrattualizzati sulle voci retributive [...] utilizzate dal medesimo Istituto per l'elaborazione degli indici delle retribuzioni contrattuali"
+def pay_adjustment_weighted_net_of_arrears() -> Bool:
+    """Whether L. 448/1998 art. 24 c. 1 weights the increases by headcount and nets out arrears.
+    The law in force on 2026-12-16 has no such provision, so it returns False.
+    """
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "l448_1998.24.1" else:
         return False
 
 
 def technical_incentives_irap_included_in_fund() -> Bool:
-    """Whether enacted art. 45 c. 3 expressly states IRAP is charged inside the 2% fund (False before Art. 68)."""
-    @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
-    rule "dlgs36_2023.45.3.charges":
-        "Gli importi sono comprensivi anche degli oneri previdenziali e assistenziali a carico dell'amministrazione"
+    """Whether the D.Lgs. 36/2023 art. 45 c. 2 fund includes IRAP.
+    The law in force on 2026-12-16 has no such provision, so it returns False.
+    """
+    @expect("dead-rule", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
+    rule "dlgs36_2023.45.2" else:
         return False
 
 
@@ -126,12 +130,13 @@ def public_lawyer_distributable_fees(
     employer_social_charges: Money,
     irap: Money,
 ) -> Money:
-    """Distributable share of recovered counterparty legal fees under enacted D.L. 90/2014 art. 9 c. 3
-    (before Art. 68 c. 2 authentic interpretation requiring deduction of employer social charges and IRAP)."""
+    """Recovered counterparty legal fees shared among public lawyers under D.L. 90/2014 art. 9 c. 3.
+    A.C. 3174-bis art. 68 c. 2 reads `employer_social_charges` and `irap`.
+    """
     assume recovered_fees >= €0
     assume employer_social_charges >= €0
     assume irap >= €0
     @expect("void", "Superseded across its domain by A.C. 3174-bis @amends in this draft pack.")
-    rule "dl90_2014.9.3.literal":
+    rule "dl90_2014.9.3":
         "Nelle ipotesi di sentenza favorevole con recupero delle spese legali a carico delle controparti, le somme recuperate sono ripartite tra gli avvocati dipendenti delle amministrazioni di cui al comma 1"
         return recovered_fees

@@ -1,7 +1,7 @@
-"""Enacted Italian pension revaluation (perequazione automatica), early retirement / Bonus Maroni,
+"""Italian pension revaluation (perequazione automatica), early retirement and Bonus Maroni,
 social-assistance pension increases (maggiorazioni sociali), Prestazione Universale for the elderly,
-Cassa Forense baseline, and public-sector TFS payment delays & installments as in force on 2026-12-16
-(before A.C. 3174-bis Arts. 50, 53, 54, 55, 56).
+Cassa Forense contributions, and public-sector TFS payment delays and installments, as in force
+on 2026-12-16.
 
 Official Normattiva sources (vigente al 2026-12-16):
 - L. 23 dicembre 1998, n. 448, art. 34, c. 1 (perequazione per importo complessivo):
@@ -16,7 +16,8 @@ Official Normattiva sources (vigente al 2026-12-16):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2010-05-31;78!vig=2026-12-16~art12
 - D.L. 6 dicembre 2011, n. 201 (conv. L. 22 dicembre 2011, n. 214), art. 24, c. 10 (early retirement):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2011-12-06;201!vig=2026-12-16~art24
-- L. 29 dicembre 2022, n. 197, art. 1, c. 286 (Bonus Maroni contribution opt-out):
+- L. 29 dicembre 2022, n. 197, art. 1, c. 286 (Bonus Maroni contribution opt-out) and
+  L. 30 dicembre 2025, n. 199, art. 1, c. 194 (extension to requirements matured in 2026):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2022-12-29;197!vig=2026-12-16~art1
 - L. 28 dicembre 2001, n. 448, art. 38, cc. 1, 4, 5 + D.L. 81/2007 art. 5 c. 5 + L. 207/2024 c. 178 +
   L. 199/2025 c. 179 (maggiorazioni sociali / incremento al milione):
@@ -30,9 +31,8 @@ Legal reading notes:
 - L. 160/2019 art. 1 c. 478 is the structural marginal-bracket revaluation scheme (100% up to 4x TM,
   90% on the 4x-5x slice, 75% above 5x TM), back in force from 2025 after the temporary 2023-2024
   full-amount brackets. Because it applies per slice, it is continuous and strictly monotonic.
-- Under L. 199/2025 art. 1 c. 198 (already enacted!), TFS waiting time for age/service-limit retirement
+- Under L. 199/2025 art. 1 c. 198, TFS waiting time for age/service-limit retirement
   drops from 12 months to 9 months for those maturing pension eligibility from 1 January 2027.
-  A.C. 3174-bis Art. 50 further reduces that 9-month waiting time from 2028 onward.
 - Under D.Lgs. 29/2024 arts. 34-36, the experimental Prestazione Universale runs 2025-2026 with an
   ISEE sociosanitario cap of €6,000, €850/month assegno di assistenza, and €250M/year spending limit.
 """
@@ -44,7 +44,7 @@ class TfsCessationReason(Enum):
     OTHER_CESSATION
 
 
-# Enacted D.Lgs. 29/2024 art. 36 c. 6 spending caps for Prestazione Universale
+# D.Lgs. 29/2024 art. 36 c. 6 spending caps for Prestazione Universale
 PRESTAZIONE_UNIVERSALE_CAP_2025: Money = €250_000_000
 PRESTAZIONE_UNIVERSALE_CAP_2026: Money = €250_000_000
 assert PRESTAZIONE_UNIVERSALE_CAP_2025 + PRESTAZIONE_UNIVERSALE_CAP_2026 == €500_000_000
@@ -134,59 +134,61 @@ def early_retirement_months_required(is_woman: Bool) -> Int:
         return 502
 
 
-def bonus_maroni_eligible(
+def bonus_maroni_option(
     is_employee: Bool,
     contribution_months: Int,
     is_woman: Bool,
     requirement_met_date: Date,
-) -> Bool:
-    """Eligibility for employee IVS opt-out (Bonus Maroni, L. 197/2022 art. 1 c. 286 as in force through 2026)."""
+) -> Optional[Norm]:
+    """Bonus Maroni: an employee who matured the early-retirement contribution requirement in
+    2023-2025 (L. 197/2022 art. 1 c. 286) or in 2026 (L. 199/2025 art. 1 c. 194) may give up the
+    IVS contributions on his own share and receive that share in pay. Nobody else has the option.
+    Only the D.L. 201/2011 art. 24 c. 10 requirement is modeled, not D.L. 4/2019 art. 14.1.
+    """
     assume contribution_months >= 0
-    meets_contrib = contribution_months >= early_retirement_months_required(is_woman)
-    rule "l197_2022.1.286.eligible" if is_employee and meets_contrib and date(2023, 1, 1) <= requirement_met_date <= date(2026, 12, 31):
-        "I lavoratori dipendenti che abbiano maturato i requisiti minimi previsti [...] possono rinunciare all'accredito contributivo della quota dei contributi a proprio carico"
-        return True
-    rule "l197_2022.1.286.ineligible" else:
-        "entro il 31 dicembre 2026"
-        return False
+    rule "l197_2022.1.286" if is_employee and contribution_months >= early_retirement_months_required(is_woman) and date(2023, 1, 1) <= requirement_met_date <= date(2025, 12, 31):
+        "I lavoratori dipendenti che abbiano maturato, entro il 31 dicembre 2025, i requisiti minimi previsti [...] possono rinunciare all'accredito contributivo della quota dei contributi a proprio carico relativi all'assicurazione generale obbligatoria per l'invalidita', la vecchiaia e i superstiti"
+        return may("lavoratore dipendente", "rinunciare all'accredito contributivo della quota IVS a proprio carico e riceverla in retribuzione")
+    rule "l199_2025.1.194" if is_employee and contribution_months >= early_retirement_months_required(is_woman) and date(2026, 1, 1) <= requirement_met_date <= date(2026, 12, 31):
+        "La disposizione di cui all'articolo 1, comma 286, della legge 29 dicembre 2022, n. 197, si applica anche con riferimento ai lavoratori dipendenti che abbiano maturato, entro il 31 dicembre 2026, i requisiti minimi previsti dall'articolo 24, comma 10, del decreto-legge 6 dicembre 2011, n. 201"
+        return may("lavoratore dipendente", "rinunciare all'accredito contributivo della quota IVS a proprio carico e riceverla in retribuzione")
+    rule "l197_2022.1.286.none" else:
+        return None
 
 
-def maggiorazione_sociale_extra_monthly(year: Int) -> Money:
-    """Statutory extra monthly increments to art. 38 L. 448/2001 (L. 207/2024 c. 178 & L. 199/2025 c. 179)."""
+def maggiorazione_sociale_extra_monthly(year: Int, age: Int, total_invalid_or_inabile: Bool) -> Money:
+    """Extra monthly increment of the L. 448/2001 art. 38 increase (L. 207/2024 c. 178 for 2025,
+    L. 199/2025 c. 179 from 2026) for its beneficiaries: people aged 70+ (c. 1) and, after Corte
+    Cost. 152/2020, totally disabled people over 18 (c. 4). No extra increment in 2024 or for
+    anyone else.
+    """
     assume year >= 2024
-    rule "l448_2001.38.pre2025" if year == 2024:
-        "fino a garantire un reddito proprio pari a 580 euro al mese per tredici mensilita'"
-        return €0
-    rule "l207_2024.1.178" if year == 2025:
-        "Per l'anno 2025, l'importo mensile di cui all'alinea del comma 1 dell'articolo 38 [...] sono incrementati rispettivamente di 8 euro e di 104 euro"
-        return €8
-    rule "l199_2025.1.179" if year >= 2026:
-        "a decorrere dal 1° gennaio 2026, l'importo mensile di cui all'alinea del comma 1 dell'articolo 38 [...] sono incrementati rispettivamente di 20 euro e di 260 euro"
-        return €20
-
-
-def maggiorazione_sociale_age_qualified(age: Int, total_invalid_or_inabile: Bool) -> Bool:
-    """Age qualification under L. 448/2001 art. 38 cc. 1 & 4 (after Corte Cost. 152/2020)."""
     assume age >= 0
-    rule "l448_2001.38.1.age70" if age >= 70:
-        "a favore dei soggetti di eta' pari o superiore a settanta anni"
-        return True
-    rule "l448_2001.38.4.invalid_over18" if age > 18 and total_invalid_or_inabile, beats "l448_2001.38.1.age70":
-        "I benefici incrementativi di cui al comma 1 sono altresi' concessi ai soggetti di eta' superiore a diciotto anni, che risultino invalidi civili totali o sordomuti o ciechi civili assoluti titolari di pensione o che siano titolari di pensione di inabilita'"
-        return True
-    rule "l448_2001.38.ineligible" else:
-        "a favore dei soggetti di eta' pari o superiore a settanta anni"
-        return False
+    rule "l207_2024.1.178 (art. 38 c. 1)" if year == 2025 and age >= 70:
+        "Per l'anno 2025, l'importo mensile di cui all'alinea del comma 1 dell'articolo 38 [...] sono incrementati rispettivamente di 8 euro e di 104 euro [...] a favore dei soggetti di eta' pari o superiore a settanta anni"
+        return €8
+    rule "l207_2024.1.178 (art. 38 c. 4)" if year == 2025 and age > 18 and total_invalid_or_inabile:
+        "Per l'anno 2025, l'importo mensile di cui all'alinea del comma 1 dell'articolo 38 [...] sono incrementati rispettivamente di 8 euro e di 104 euro [...] I benefici incrementativi di cui al comma 1 sono altresi' concessi ai soggetti di eta' superiore a diciotto anni, che risultino invalidi civili totali o sordomuti o ciechi civili assoluti titolari di pensione o che siano titolari di pensione di inabilita'"
+        return €8
+    rule "l199_2025.1.179 (art. 38 c. 1)" if year >= 2026 and age >= 70:
+        "a decorrere dal 1° gennaio 2026, l'importo mensile di cui all'alinea del comma 1 dell'articolo 38 [...] sono incrementati rispettivamente di 20 euro e di 260 euro [...] a favore dei soggetti di eta' pari o superiore a settanta anni"
+        return €20
+    rule "l199_2025.1.179 (art. 38 c. 4)" if year >= 2026 and age > 18 and total_invalid_or_inabile:
+        "a decorrere dal 1° gennaio 2026, l'importo mensile di cui all'alinea del comma 1 dell'articolo 38 [...] sono incrementati rispettivamente di 20 euro e di 260 euro [...] I benefici incrementativi di cui al comma 1 sono altresi' concessi ai soggetti di eta' superiore a diciotto anni, che risultino invalidi civili totali o sordomuti o ciechi civili assoluti titolari di pensione o che siano titolari di pensione di inabilita'"
+        return €20
+    rule "l448_2001.38 (nessun incremento)" else:
+        return €0
 
 
 def prestazione_universale_isee_cap(year: Int) -> Money:
-    """ISEE sociosanitario ceiling for Prestazione Universale (D.Lgs. 29/2024 art. 34 c. 1 & art. 35 c. 1 lett. c)."""
+    """ISEE sociosanitario ceiling for Prestazione Universale (D.Lgs. 29/2024 art. 34 c. 1 & art. 35
+    c. 1 lett. c). The measure runs only in 2025-2026, so other years return €0.
+    """
     assume year >= 2024
     rule "dlgs29_2024.35.1.c" if 2025 <= year <= 2026:
         "E' istituita, in via sperimentale, dal 1° gennaio 2025 al 31 dicembre 2026 [...] un valore dell'Indicatore della situazione economica equivalente (ISEE) per le prestazioni agevolate di natura sociosanitaria [...] non superiore a euro 6.000"
         return €6_000
     rule "dlgs29_2024.34.1.inactive" else:
-        "E' istituita, in via sperimentale, dal 1° gennaio 2025 al 31 dicembre 2026"
         return €0
 
 
@@ -197,16 +199,17 @@ def prestazione_universale_assegno_mensile(
     isee_sociosanitario: Money,
     has_accompagnamento: Bool,
 ) -> Money:
-    """Monthly 'assegno di assistenza' under D.Lgs. 29/2024 arts. 34-36 (€850/month for 2025-2026)."""
+    """Monthly 'assegno di assistenza' under D.Lgs. 29/2024 arts. 34-36 (€850/month for 2025-2026)
+    for a person meeting all four art. 35 c. 1 requirements; anyone else gets €0.
+    """
     assume year >= 2024
     assume age >= 0
     assume isee_sociosanitario >= €0
     cap = prestazione_universale_isee_cap(year)
     rule "dlgs29_2024.36.2.b" if cap > €0 and age >= 80 and gravissimo_need and isee_sociosanitario <= cap and has_accompagnamento:
-        "una quota integrativa definita «assegno di assistenza», pari ad euro 850 mensili"
+        "alla persona anziana non autosufficiente, in possesso dei seguenti requisiti: a) un'eta' anagrafica di almeno 80 anni; b) un livello di bisogno assistenziale gravissimo; c) un valore dell'ISEE [...] non superiore a euro 6.000; d) titolarita' dell'indennita' di accompagnamento [...] una quota integrativa definita «assegno di assistenza», pari ad euro 850 mensili"
         return €850
     rule "dlgs29_2024.35.1.ineligible" else:
-        "alla persona anziana non autosufficiente, in possesso dei seguenti requisiti: a) un'eta' anagrafica di almeno 80 anni; b) un livello di bisogno assistenziale gravissimo; c) un valore dell'ISEE [...] non superiore a euro 6.000; d) titolarita' dell'indennita' di accompagnamento"
         return €0
 
 
@@ -236,79 +239,3 @@ def cassa_forense_subjective_contribution(net_income: Money, income_ceiling: Mon
     rule "l576_1980.10.1":
         "a) reddito sino a lire 40 milioni: dieci per cento; b) reddito eccedente lire 40 milioni: tre per cento"
         return 10% * base_part + 3% * excess_part
-
-
-test perequazione_l160_is_monotone(p1: Money, p2: Money):
-    assume €0 <= p1 <= p2
-    tm = €600
-    assert perequazione_increase(2026, p1, tm, 2%) <= perequazione_increase(2026, p2, tm, 2%)
-
-
-test perequazione_l160_never_exceeds_full_index(p: Money):
-    assume p >= €0
-    tm = €600
-    assert perequazione_increase(2026, p, tm, 2%) <= 2% * p
-
-
-test tfs_first_tranche_never_exceeds_total_or_threshold(gross: Money, r: TfsCessationReason, d: Date):
-    assume gross >= €0
-    tr = tfs_first_tranche_amount(gross, r, d)
-    assert €0 <= tr <= gross
-    assert tr <= tfs_first_tranche_threshold(r, d)
-
-
-test tfs_delay_reduced_from_2027_for_age_limit(d_old: Date, d_new: Date):
-    assume d_old < date(2027, 1, 1) <= d_new
-    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d_new) < tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d_old)
-
-
-@expect("check-failed", "Under D.Lgs. 29/2024 art. 35 c. 1 lett. c), an ISEE sociosanitario €1 above €6,000 causes a complete loss of the €850/month (€10,200/year) assegno di assistenza.")
-test prestazione_universale_isee_cliff(isee1: Money, isee2: Money):
-    assume €0 <= isee1 <= isee2 <= isee1 + €1
-    a1 = prestazione_universale_assegno_mensile(2026, 85, True, isee1, True)
-    a2 = prestazione_universale_assegno_mensile(2026, 85, True, isee2, True)
-    assert a1 - a2 <= €1
-
-
-test "perequazione structural marginal brackets L. 160/2019 c. 478":
-    # Minimum pension = €600, ISTAT = 2%: 4x = €2,400, 5x = €3,000
-    assert perequazione_increase(2026, €2_400, €600, 2%) == €48
-    # €3,000: 2%*2400 (48) + 90%*2%*600 (10.80) = €58.80
-    assert perequazione_increase(2026, €3_000, €600, 2%) == €58.80
-    # €4,000: 58.80 + 75%*2%*1000 (15.00) = €73.80
-    assert perequazione_increase(2026, €4_000, €600, 2%) == €73.80
-
-
-test "TFS delays and installments under D.L. 79/1997, L. 199/2025 c. 198, D.L. 78/2010":
-    assert tfs_delay_months(TfsCessationReason.INABILITY_OR_DEATH, date(2026, 6, 1)) == 0
-    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 12, 31)) == 12
-    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2027, 1, 1)) == 9
-    assert tfs_delay_months(TfsCessationReason.OTHER_CESSATION, date(2027, 6, 1)) == 24
-
-    assert tfs_installment_count(€50_000, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 1
-    assert tfs_installment_count(€50_001, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 2
-    assert tfs_installment_count(€99_999, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 2
-    assert tfs_installment_count(€100_000, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 3
-    assert tfs_first_tranche_amount(€120_000, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == €50_000
-
-
-test "early retirement, bonus maroni, maggiorazione sociale and prestazione universale":
-    assert early_retirement_months_required(False) == 514
-    assert early_retirement_months_required(True) == 502
-    assert bonus_maroni_eligible(True, 514, False, date(2026, 12, 31))
-    assert not bonus_maroni_eligible(True, 514, False, date(2027, 1, 1))
-    assert maggiorazione_sociale_extra_monthly(2025) == €8
-    assert maggiorazione_sociale_extra_monthly(2026) == €20
-    assert maggiorazione_sociale_age_qualified(70, False)
-    assert maggiorazione_sociale_age_qualified(25, True)
-    assert not maggiorazione_sociale_age_qualified(18, True)
-
-    assert prestazione_universale_assegno_mensile(2026, 80, True, €6_000, True) == €850
-    assert prestazione_universale_assegno_mensile(2026, 80, True, €6_001, True) == €0
-    assert prestazione_universale_assegno_mensile(2027, 80, True, €5_000, True) == €0
-
-
-test "cassa forense pre-2007 yield rates and 10%/3% subjective contribution":
-    assert cassa_forense_yield_rate_pre2007(1) == 1.75%
-    assert cassa_forense_yield_rate_pre2007(4) == 1.15%
-    assert cassa_forense_subjective_contribution(€150_000, €100_000) == €11_500

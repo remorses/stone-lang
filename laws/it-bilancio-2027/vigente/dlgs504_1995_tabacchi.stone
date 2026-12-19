@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.dlgs504_1995.tabacchi` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dlgs504_1995.tabacchi`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dlgs504_1995.tabacchi import (
@@ -162,19 +161,20 @@ def eliquid_equivalence_rate(d: Date, contains_nicotine: Bool) -> Percent:
         return 17%
 
 
-def eliquid_deposit_and_retail_cumulative_allowed(d: Date) -> Bool:
-    """Art. 62-quater, c. 2 & c. 5-bis: no statutory ban on holding both deposit and retail
-    authorizations before A.C. 3174-bis Art. 34 c. 1 lett. a) n. 1.
+def eliquid_deposit_cumulable_with_retail(d: Date) -> Bool:
+    """Whether an art. 62-quater c. 2 e-liquid deposit authorization may be held together with a
+    c. 5 tobacconist or c. 5-bis retail authorization. The law in force on 2026-12-16 has no
+    ban on holding both, so it returns True. A.C. 3174-bis art. 34 c. 1 reads `d`.
     """
     assume d >= date(2026, 1, 1)
-    rule "D.Lgs. 504/1995, art. 62-quater, c. 2 (regime previgente)":
-        "La commercializzazione dei prodotti di cui al comma 1-bis, e' assoggettata alla preventiva autorizzazione da parte dell'Agenzia delle dogane e dei monopoli"
+    rule "D.Lgs. 504/1995, art. 62-quater, c. 2" else:
         return True
 
 
-def eu_fiscal_rep_allowed_for_nicotine_and_solid_heated(d: Date) -> Bool:
-    """Art. 62-quater.1 c. 4 & art. 62-quater.2 c. 4: EU fiscal representative regime in force
-    before A.C. 3174-bis Art. 34 c. 1 lett. b)-c) repeals it and requires a domestic deposit.
+def eu_fiscal_representative_permitted(d: Date) -> Bool:
+    """Art. 62-quater.1 c. 4 & art. 62-quater.2 c. 4: a supplier from another EU State may sell
+    nicotine products and solid heated products through an authorized fiscal representative.
+    A.C. 3174-bis art. 34 c. 1 lett. b)-c) reads `d`.
     """
     assume d >= date(2026, 1, 1)
     rule "D.Lgs. 504/1995, artt. 62-quater.1 c. 4 e 62-quater.2 c. 4":

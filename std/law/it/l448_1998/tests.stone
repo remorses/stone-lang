@@ -1,0 +1,84 @@
+from std.law.it.l448_1998.pensioni_tfs import (
+    TfsCessationReason,
+    bonus_maroni_option,
+    cassa_forense_subjective_contribution,
+    cassa_forense_yield_rate_pre2007,
+    early_retirement_months_required,
+    maggiorazione_sociale_extra_monthly,
+    perequazione_increase,
+    prestazione_universale_assegno_mensile,
+    tfs_delay_months,
+    tfs_first_tranche_amount,
+    tfs_first_tranche_threshold,
+    tfs_installment_count,
+)
+
+
+test perequazione_l160_is_monotone(p1: Money, p2: Money):
+    assume €0 <= p1 <= p2
+    tm = €600
+    assert perequazione_increase(2026, p1, tm, 2%) <= perequazione_increase(2026, p2, tm, 2%)
+
+
+test perequazione_l160_never_exceeds_full_index(p: Money):
+    assume p >= €0
+    tm = €600
+    assert perequazione_increase(2026, p, tm, 2%) <= 2% * p
+
+
+test tfs_first_tranche_never_exceeds_total_or_threshold(gross: Money, r: TfsCessationReason, d: Date):
+    assume gross >= €0
+    tr = tfs_first_tranche_amount(gross, r, d)
+    assert €0 <= tr <= gross
+    assert tr <= tfs_first_tranche_threshold(r, d)
+
+
+test tfs_delay_reduced_from_2027_for_age_limit(d_old: Date, d_new: Date):
+    assume d_old < date(2027, 1, 1) <= d_new
+    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d_new) < tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d_old)
+
+
+test "perequazione structural marginal brackets L. 160/2019 c. 478":
+    # Minimum pension = €600, ISTAT = 2%: 4x = €2,400, 5x = €3,000
+    assert perequazione_increase(2026, €2_400, €600, 2%) == €48
+    # €3,000: 2%*2400 (48) + 90%*2%*600 (10.80) = €58.80
+    assert perequazione_increase(2026, €3_000, €600, 2%) == €58.80
+    # €4,000: 58.80 + 75%*2%*1000 (15.00) = €73.80
+    assert perequazione_increase(2026, €4_000, €600, 2%) == €73.80
+
+
+test "TFS delays and installments under D.L. 79/1997, L. 199/2025 c. 198, D.L. 78/2010":
+    assert tfs_delay_months(TfsCessationReason.INABILITY_OR_DEATH, date(2026, 6, 1)) == 0
+    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 12, 31)) == 12
+    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2027, 1, 1)) == 9
+    assert tfs_delay_months(TfsCessationReason.OTHER_CESSATION, date(2027, 6, 1)) == 24
+
+    assert tfs_installment_count(€50_000, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 1
+    assert tfs_installment_count(€50_001, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 2
+    assert tfs_installment_count(€99_999, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 2
+    assert tfs_installment_count(€100_000, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == 3
+    assert tfs_first_tranche_amount(€120_000, TfsCessationReason.AGE_OR_SERVICE_LIMIT, date(2026, 1, 1)) == €50_000
+
+
+test "early retirement, bonus maroni, maggiorazione sociale and prestazione universale":
+    assert early_retirement_months_required(False) == 514
+    assert early_retirement_months_required(True) == 502
+    assert bonus_maroni_option(True, 514, False, date(2025, 12, 31)) is not None
+    assert "l199_2025.1.194" in cites(bonus_maroni_option(True, 514, False, date(2026, 12, 31)))
+    assert bonus_maroni_option(True, 514, False, date(2027, 1, 1)) is None
+    assert bonus_maroni_option(True, 513, False, date(2026, 6, 1)) is None
+    assert maggiorazione_sociale_extra_monthly(2024, 70, False) == €0
+    assert maggiorazione_sociale_extra_monthly(2025, 70, False) == €8
+    assert maggiorazione_sociale_extra_monthly(2026, 70, False) == €20
+    assert maggiorazione_sociale_extra_monthly(2026, 25, True) == €20
+    assert maggiorazione_sociale_extra_monthly(2026, 18, True) == €0
+
+    assert prestazione_universale_assegno_mensile(2026, 80, True, €6_000, True) == €850
+    assert prestazione_universale_assegno_mensile(2026, 80, True, €6_001, True) == €0
+    assert prestazione_universale_assegno_mensile(2027, 80, True, €5_000, True) == €0
+
+
+test "cassa forense pre-2007 yield rates and 10%/3% subjective contribution":
+    assert cassa_forense_yield_rate_pre2007(1) == 1.75%
+    assert cassa_forense_yield_rate_pre2007(4) == 1.15%
+    assert cassa_forense_subjective_contribution(€150_000, €100_000) == €11_500

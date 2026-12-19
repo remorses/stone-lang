@@ -1,0 +1,61 @@
+"""Tests of std.law.it.l241_1990: arts. 2, 10-bis and 20."""
+from std.law.it.l241_1990.art20 import DeadlineBasis, PermitProcedure, decision_deadline, application_granted_by_silence
+
+
+test observations_extend_suspension_by_response_time(p: PermitProcedure):
+    assume p.preavviso_sent and p.observations_submitted_on_day is not None
+    silent = replace(p, observations_submitted_on_day=None)
+    assert decision_deadline(p) == decision_deadline(silent) + p.observations_submitted_on_day
+
+
+test "default 30-day permit without preavviso: silence grants approval":
+    p = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.DEFAULT_ART2_C2,
+        decree_days=30,
+        excluded_matter_art20_c4=False,
+        preavviso_sent=False,
+        observations_submitted_on_day=None,
+    )
+    assert decision_deadline(p) == date(2026, 7, 1)
+    assert application_granted_by_silence(p, None) == True
+
+
+test "excluded environmental permit: silence never grants approval":
+    p = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.DPCM_UP_TO_90_ART2_C3,
+        decree_days=60,
+        excluded_matter_art20_c4=True,
+        preavviso_sent=False,
+        observations_submitted_on_day=None,
+    )
+    assert application_granted_by_silence(p, None) == False
+    assert "art. 20 c. 4" in cites(application_granted_by_silence(p, None))
+
+
+test "preavviso di rigetto: replying on day 1 extends deadline by 11 days vs 10 days for silence":
+    p_reply = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.DEFAULT_ART2_C2,
+        decree_days=30,
+        excluded_matter_art20_c4=False,
+        preavviso_sent=True,
+        observations_submitted_on_day=1,
+    )
+    p_silent = replace(p_reply, observations_submitted_on_day=None)
+    assert decision_deadline(p_reply) == date(2026, 7, 12)
+    assert decision_deadline(p_silent) == date(2026, 7, 11)
+
+
+test "art. 2 c. 4 decree: use the actual 120-day term, not the 90-day ordinary ceiling":
+    p = PermitProcedure(
+        filed_on=date(2026, 6, 1),
+        basis=DeadlineBasis.COMPLEX_UP_TO_180_ART2_C4,
+        decree_days=120,
+        excluded_matter_art20_c4=False,
+        preavviso_sent=False,
+        observations_submitted_on_day=None,
+    )
+    assert not application_granted_by_silence(p, p.filed_on + 120)
+    assert application_granted_by_silence(p, p.filed_on + 121)

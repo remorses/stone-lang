@@ -1,0 +1,8 @@
+"""Tests of std.law.it.l199_2025.art1 (the 33% IRPEF rate from 2026)."""
+from std.law.it.tuir.art11 import gross_tax
+
+
+test rate_cut_saves_440_above_50000(x: Money):
+    """The cut saves 2% of the €22,000 band: €440 for every income above €50,000."""
+    assume x >= €50_000
+    assert gross_tax(2025, x) - gross_tax(2026, x) == €440

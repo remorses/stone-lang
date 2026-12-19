@@ -15,9 +15,8 @@ Reuses and amends enacted stdlib modules:
 
 Legal reading and drafting notes:
 - Art. 42 c. 3 lett. a) (D.L. 62/2026 art. 4 c. 2-bis) extends conversion relief
-  to 2027 conversions of fixed-term contracts started 1 May–30 Nov 2026, leaving
-  two statutory blind spots: (i) contracts started in December 2026 or 2027, and
-  (ii) contracts started <= 30 Apr 2026 converted in early 2027 (within 12m).
+  to 2027 conversions of fixed-term contracts started 1 May–30 Nov 2026. Contracts
+  started in December 2026, or before 1 May 2026, are outside the window.
 - Art. 43 c. 1 (D.Lgs. 117/2026 art. 104 c. 14-bis) sets the c. 14 enhancement
   coefficient for 2027 to 80% for working mothers and 40% for youth <36. Under
   the D.M. 25 giugno 2024 additive scheme (c. 10 +20% plus c. 14 coefficient),
@@ -33,11 +32,10 @@ Legal reading and drafting notes:
       as `(prior_income / prior_days) * current_days` with no fallback when
       `prior_days == 0` (e.g. a first-time young worker entering employment in
       2027), exposed formally in `art44_normalized_prior_income_literal`.
-  (2) **€28,000 all-or-nothing cliff**: earning €28,001 instead of €28,000 loses
-      the 1% rate on up to €2,500 of increment (over €550 IRPEF jump for €1).
-  (3) **Birthdate cliff**: born 1997-12-31 vs 1998-01-01 loses the entire benefit.
-  (4) **€60 conguaglio installment cliff**: reconciliation debt <= €60 is recovered
-      in 1 lump sum; > €60 in 10 equal monthly installments.
+  (2) c. 1 lett. b) tests the whole year's income against €28,000: at €28,001 no part
+      of the increment is taxed at 1% (€550.33 more gross tax than at €28,000).
+  (3) c. 7: a conguaglio debt up to €60 is recovered at once; above €60 in 10 equal
+      monthly installments.
 - Art. 45 c. 1 (D.Lgs. 117/2026 art. 53 c. 4): elevates the 2027 fringe benefit
   exemption to €2,000 for employees who have not turned 31 (`employee_age < 31`)
   as well as employees with dependent children. Fixes the prior consolidation
@@ -70,17 +68,14 @@ from vigente.l207_2024_lavoro_famiglia import (
     bonus_zes_over35_monthly_cap,
     bonus_trasformazione_monthly_cap,
 )
-from std.law.it.dlgs117_2026.imprese import HireCategory
 from vigente.dlgs117_2026_imprese import (
+    HireCategory,
     hiring_extra_deduction_rate,
     hiring_total_deductible_cost,
 )
-from std.law.it.dlgs117_2026.irpef import (
-    EmploymentIncomeKind,
-    FringeBenefits,
-    is_non_pension_employment_income,
-)
+from std.law.it.dlgs117_2026.irpef import EmploymentIncomeKind
 from vigente.dlgs117_2026_irpef import (
+    FringeBenefits,
     fringe_limit,
     fringe_taxable,
     gross_tax,
@@ -180,7 +175,9 @@ def art42_c3_a_trasformazione_2027(
 
 
 def art42_total_spending_cap(measure: Art42Measure, year: Int) -> Money:
-    """Combined enacted D.L. 62/2026 + draft Art. 42 spending cap by measure and fiscal year."""
+    """Combined enacted D.L. 62/2026 + draft Art. 42 spending cap by measure and fiscal year.
+    Neither law authorizes spending for other years, so they return €0.
+    """
     assume 2026 <= year <= 2030
     rule "ac3174bis.42.2.a.2026" if measure == Art42Measure.BONUS_DONNE and year == 2026:
         "l'autorizzazione di spesa di cui all'articolo 1, comma 8, primo periodo, del decreto-legge 30 aprile 2026, n. 62"
@@ -230,8 +227,7 @@ def art42_total_spending_cap(measure: Art42Measure, year: Int) -> Money:
     rule "ac3174bis.42.3.b.2029" if measure == Art42Measure.BONUS_TRASFORMAZIONE and year == 2029:
         "e di 45,1 milioni di euro per l'anno 2029"
         return ART42_TRASF_CAP_2029
-    rule "ac3174bis.42.other_year" else:
-        "per gli anni 2027, 2028 e 2029"
+    rule "ac3174bis.42" else:
         return €0
 
 
@@ -274,7 +270,9 @@ def art43_c1_hiring_super_deduction(year: Int, category: HireCategory) -> Percen
 
 @expect("conflict", "Art. 43 c. 1 (D.Lgs. 117/2026 art. 104 c. 14-bis) sets an 80% enhancement coefficient for working mothers and a 40% coefficient for youth under 36, without specifying precedence or non-cumulation when a newly hired employee is both a working mother and under 36.")
 def art43_c14bis_literal_coeff(is_working_mother: Bool, age: Int) -> Percent:
-    """Literal text of inserted art. 104 c. 14-bis showing the unresolved overlap for a working mother under 36."""
+    """Literal text of inserted art. 104 c. 14-bis showing the unresolved overlap for a working mother under 36.
+    C. 14-bis sets no coefficient for other hires.
+    """
     assume 15 <= age <= 80
     rule "ac3174bis.43.1.literal_mother" if is_working_mother:
         "qualora i nuovi assunti siano lavoratrici madri [...] il coefficiente di maggiorazione di cui al comma 14 è pari, rispettivamente, all'80 per cento"
@@ -282,8 +280,7 @@ def art43_c14bis_literal_coeff(is_working_mother: Bool, age: Int) -> Percent:
     rule "ac3174bis.43.1.literal_youth" if age < 36:
         "o giovani di età inferiore ai 36 anni, il coefficiente di maggiorazione di cui al comma 14 è pari, rispettivamente, [...] al 40 per cento"
         return 40%
-    rule "ac3174bis.43.1.literal_none" else:
-        "il costo del personale di nuova assunzione con contratto di lavoro subordinato a tempo indeterminato"
+    rule "ac3174bis.43.1" else:
         return 0%
 
 
@@ -293,7 +290,9 @@ def art43_c2_acconto_2027_deductible_cost(
     total_payroll_increase: Money,
     net_headcount_increased: Bool,
 ) -> Money:
-    """Art. 43 c. 2: 2027 income-tax advance (`acconto`) disregards the c. 1 super-deduction boost."""
+    """Art. 43 c. 2: 2027 income-tax advance (`acconto`) disregards the c. 1 super-deduction boost.
+    Without a net headcount increase art. 104 gives no extra deduction, so the cost counts once.
+    """
     assume new_hires_actual_cost >= €0 and total_payroll_increase >= €0
     eligible_cost = min(new_hires_actual_cost, total_payroll_increase)
     rule "ac3174bis.43.2.neutralized_allegato_g" if net_headcount_increased and category == HireCategory.DisadvantagedAllegatoG:
@@ -302,8 +301,7 @@ def art43_c2_acconto_2027_deductible_cost(
     rule "ac3174bis.43.2.neutralized_standard" if net_headcount_increased and category != HireCategory.DisadvantagedAllegatoG:
         "non si tiene conto delle disposizioni di cui al comma 1"
         return 120% * eligible_cost
-    rule "ac3174bis.43.2.no_increase" else:
-        "Nessun costo è riferibile all'incremento occupazionale"
+    rule "ac3174bis.43.2" else:
         return eligible_cost
 
 
@@ -355,35 +353,41 @@ def art44_normalized_prior_income(
     prior_days: Int,
     current_days: Int,
 ) -> Optional[Money]:
-    """Safe encoding of art. 360-octies c. 2: returns None when `prior_days == 0` (statutory lacuna)."""
+    """Art. 360-octies c. 2 without the division by zero: c. 2 gives no value when
+    `prior_days == 0`, so the result is None.
+    """
     assume prior_income >= €0
     assume 0 <= prior_days <= 365
     assume 0 <= current_days <= 365
-    rule "ac3174bis.44.1.360octies.2.defined" if prior_days > 0:
+    rule "ac3174bis.44.1.360octies.2" if prior_days > 0:
         "il reddito di lavoro dipendente percepito nell'anno precedente rapportato al numero di giorni lavorati nell'anno precedente e moltiplicato per il numero dei giorni lavorati nell'anno"
         return (prior_income / prior_days) * current_days
-    rule "ac3174bis.44.1.360octies.2.lacuna_zero_days" else:
-        "rapportato al numero di giorni lavorati nell'anno precedente"
+    rule "ac3174bis.44.1.360octies.2" else:
         return None
 
 
-def art44_eligible(w: Art44YouthWorker) -> Bool:
-    """Art. 360-octies cc. 1, 3, 9: eligibility for the 1% youth wage-increase substitute tax in 2027."""
-    qualifies = (
-        w.year == 2027
-        and is_non_pension_employment_income(w.income_kind)
-        and w.private_sector
-        and w.birth_date > date(1997, 12, 31)
-        and w.current_income <= ART44_MAX_INCOME
-        and not w.opted_out_to_irpef
-        and not w.uses_incompatible_c9_regime
-    )
-    rule "ac3174bis.44.1.360octies.1.eligible" if qualifies:
-        "I redditi di lavoro dipendente di cui all'articolo 51 del presente testo unico, con esclusione delle pensioni di cui alla lettera a) del comma 2 del medesimo articolo 51, percepiti nell'anno 2027 dai lavoratori del settore privato sono assoggettati a un'imposta sostitutiva [...] con l'aliquota dell'1 per cento al ricorrere delle seguenti condizioni: a) il lavoratore è nato successivamente al 31 dicembre 1997; b) il reddito di lavoro dipendente del lavoratore, nel periodo d'imposta, non è superiore a euro 28.000"
-        return True
-    rule "ac3174bis.44.1.360octies.1.ineligible" else:
+def art44_substitute_tax_applies(w: Art44YouthWorker) -> Bool:
+    """Art. 360-octies cc. 1, 3, 9: whether the 1% substitute tax applies to the worker's
+    2027 employment income. Every condition of c. 1 is required, and cc. 3 and 9 exclude it.
+    """
+    rule "ac3174bis.44.1.360octies.1" if w.year != 2027 or w.income_kind == EmploymentIncomeKind.Pension or not w.private_sector:
+        "I redditi di lavoro dipendente di cui all'articolo 51 del presente testo unico, con esclusione delle pensioni di cui alla lettera a) del comma 2 del medesimo articolo 51, percepiti nell'anno 2027 dai lavoratori del settore privato"
+        return False
+    rule "ac3174bis.44.1.360octies.1.a" if w.birth_date <= date(1997, 12, 31):
+        "a) il lavoratore è nato successivamente al 31 dicembre 1997"
+        return False
+    rule "ac3174bis.44.1.360octies.1.b" if w.current_income > ART44_MAX_INCOME:
+        "b) il reddito di lavoro dipendente del lavoratore, nel periodo d'imposta, non è superiore a euro 28.000"
+        return False
+    rule "ac3174bis.44.1.360octies.3" if w.opted_out_to_irpef:
+        "il lavoratore può optare per l'applicazione delle regole generali dell'imposta sul reddito delle persone fisiche e delle relative addizionali"
+        return False
+    rule "ac3174bis.44.1.360octies.9" if w.uses_incompatible_c9_regime:
         "I benefìci previsti dal presente articolo non sono cumulabili con quelli previsti dall'articolo 16 del decreto legislativo 14 settembre 2015, n. 147, dagli articoli 225, 226 e 246 del presente testo unico e dall'articolo 8, comma 4-decies, del decreto-legge 27 marzo 2026, n. 38"
         return False
+    rule "ac3174bis.44.1.360octies.1" else:
+        "sono assoggettati a un'imposta sostitutiva dell'imposta sul reddito delle persone fisiche e delle relative addizionali regionali e comunali con l'aliquota dell'1 per cento al ricorrere delle seguenti condizioni"
+        return True
 
 
 def art44_taxable_increment_from_normalized(
@@ -391,19 +395,20 @@ def art44_taxable_increment_from_normalized(
     current_income: Money,
     normalized_prior: Money,
 ) -> Money:
-    """Art. 360-octies c. 2: increment eligible for 1% substitute tax (capped at €2,500)."""
+    """Art. 360-octies c. 2: increment eligible for 1% substitute tax (capped at €2,500).
+    Without the substitute tax, or without an increase, there is no such increment.
+    """
     assume current_income >= €0 and normalized_prior >= €0
-    rule "ac3174bis.44.1.360octies.2.base" if eligible and current_income > normalized_prior:
+    rule "ac3174bis.44.1.360octies.2" if eligible and current_income > normalized_prior:
         "L'imposta sostitutiva di cui al comma 1 si applica su una quota del reddito di lavoro dipendente percepito nell'anno, comunque non superiore a euro 2.500, pari alla differenza tra tale reddito e il reddito normalizzato dell'anno precedente"
         return min(current_income - normalized_prior, ART44_MAX_INCREMENT_BASE)
-    rule "ac3174bis.44.1.360octies.2.zero" else:
-        "su una quota del reddito di lavoro dipendente percepito nell'anno, comunque non superiore a euro 2.500"
+    rule "ac3174bis.44.1.360octies.2" else:
         return €0
 
 
 def art44_substitute_tax_base(w: Art44YouthWorker) -> Optional[Money]:
     """Art. 360-octies cc. 1–2: no prior days leaves the eligible worker's base undefined."""
-    if not art44_eligible(w):
+    if not art44_substitute_tax_applies(w):
         return €0
     norm = art44_normalized_prior_income(w.prior_income, w.prior_days, w.current_days)
     if norm is None:
@@ -442,12 +447,15 @@ class Art44OtherTaxBenefit(Enum):
     L207_2024_C4_CUNEO_SOMMA
 
 
-def art44_other_benefit_allowed(
+def art44_other_benefit_due(
     applies_art360_octies: Bool,
     benefit: Art44OtherTaxBenefit,
     would_qualify_under_ordinary_irpef: Bool,
 ) -> Bool:
-    """Art. 360-octies cc. 4–6 (with Errata Corrige 19PDL0223480 on L. 199/2025 c. 18)."""
+    """Art. 360-octies cc. 4–6 (with Errata Corrige 19PDL0223480 on L. 199/2025 c. 18):
+    whether another tax benefit is due to a worker. Where the substitute tax does not
+    apply, or the benefit is not named in cc. 4–6, its own conditions decide.
+    """
     excluded_by_c4 = (
         benefit == Art44OtherTaxBenefit.DL73_2024_ART7_HEALTH_OVERTIME
         or benefit == Art44OtherTaxBenefit.L199_2025_ART1_C18_TOURISM
@@ -464,8 +472,7 @@ def art44_other_benefit_allowed(
     rule "ac3174bis.44.1.360octies.6.cuneo" if applies_art360_octies and benefit == Art44OtherTaxBenefit.L207_2024_C4_CUNEO_SOMMA:
         "Ai lavoratori ai quali si applica l'imposta sostitutiva di cui al comma 1 spetta, alle condizioni ivi previste, la somma di cui all'articolo 1, comma 4, della legge 30 dicembre 2024, n. 207"
         return would_qualify_under_ordinary_irpef
-    rule "ac3174bis.44.1.360octies.ordinary" else:
-        "il lavoratore può optare per l'applicazione delle regole generali dell'imposta sul reddito delle persone fisiche"
+    rule "ac3174bis.44.1.360octies" else:
         return would_qualify_under_ordinary_irpef
 
 
@@ -518,13 +525,12 @@ class Art46PolicyArea(Enum):
 
 
 def art46_ai_observatory_funding(year: Int) -> Money:
-    """Art. 46 c. 3: €5M spending authorization for FY 2027."""
+    """Art. 46 c. 3: €5M spending authorization for FY 2027. C. 3 authorizes no other year."""
     assume year >= 2025
-    rule "ac3174bis.46.3.2027" if year == 2027:
+    rule "ac3174bis.46.3" if year == 2027:
         "Per le finalità di cui ai commi 1 e 2 è autorizzata la spesa di 5 milioni di euro per l'anno 2027"
         return ART46_AI_OBSERVATORY_2027
-    rule "ac3174bis.46.3.other" else:
-        "per l'anno 2027"
+    rule "ac3174bis.46.3" else:
         return €0
 
 
@@ -534,94 +540,15 @@ def art46_measure_within_mandate(
     uses_l132_2025_observatory: Bool,
 ) -> Bool:
     """Art. 46 cc. 1–2: statutory scope for MLPS AI-adaptation measures."""
-    rule "ac3174bis.46.1_2.eligible" if area != Art46PolicyArea.UNRELATED and supports_ai_human_capital_adaptation and uses_l132_2025_observatory:
-        "nell'ambito delle politiche attive del lavoro, della formazione continua e della riqualificazione professionale, individua misure volte a sostenere l'adattamento del capitale umano all'introduzione e alla diffusione dei sistemi di intelligenza artificiale [...] si avvale dell'Osservatorio [...] istituito dall'articolo 12 della legge 23 settembre 2025, n. 132"
-        return True
-    rule "ac3174bis.46.1_2.outside" else:
+    rule "ac3174bis.46.1" if area == Art46PolicyArea.UNRELATED:
         "nell'ambito delle politiche attive del lavoro, della formazione continua e della riqualificazione professionale"
         return False
-
-
-# =============================================================================
-# Z3 Formal Checks (Arts. 42–46)
-# =============================================================================
-
-
-test art42_extends_all_three_hiring_bonuses_through_2027():
-    assert bonus_donne_expiry() == date(2027, 12, 31)
-    assert bonus_giovani_expiry() == date(2027, 12, 31)
-    assert bonus_zes_over35_expiry() == date(2027, 12, 31)
-
-
-@expect("check-failed", "Art. 42 c. 3 lett. a) (D.L. 62/2026 art. 4 c. 2-bis) restricts 2027 conversions to fixed-term contracts started between 1 May 2026 and 30 November 2026, leaving a blind spot for contracts started in December 2026 (or <= 30 April 2026) and converted in 2027 within 12 months.")
-test art42_conversion_covers_all_2026_fixed_term_contracts_converted_in_2027(start_d: Date):
-    assume date(2026, 4, 1) <= start_d <= date(2026, 12, 31)
-    cap = bonus_trasformazione_monthly_cap(
-        transformation_date=date(2027, 2, 1),
-        fixed_term_start_date=start_d,
-        prior_duration_months=10,
-        age=28,
-        ever_permanent=False,
-        continuous=True,
-        excluded_contract=False,
-    )
-    assert cap == €500
-
-
-test art43_super_deduction_2027_exceeds_baseline_and_acconto(cost: Money, payroll_inc: Money):
-    assume cost > €0 and payroll_inc > €0
-    m_ded = hiring_total_deductible_cost(2027, HireCategory.WorkingMother, cost, payroll_inc, True)
-    y_ded = hiring_total_deductible_cost(2027, HireCategory.YouthUnder36, cost, payroll_inc, True)
-    s_ded = hiring_total_deductible_cost(2027, HireCategory.Standard, cost, payroll_inc, True)
-    acc_m = art43_c2_acconto_2027_deductible_cost(HireCategory.WorkingMother, cost, payroll_inc, True)
-    assert m_ded > y_ded > s_ded
-    assert m_ded > acc_m
-    assert acc_m == s_ded
-
-
-test art44_first_job_tax_is_undefined(w: Art44YouthWorker):
-    assume w.prior_days == 0 and w.prior_income == €0
-    assume w.current_days > 0 and w.current_income > €0
-    assume art44_eligible(w)
-    assert art44_substitute_tax_due(w) is None
-
-
-test art44_substitute_tax_bounded_at_25_euro(inc: Money, norm: Money, elig: Bool):
-    """Art. 360-octies cc. 1–2: 1% substitute tax never exceeds €25 (1% of €2,500 cap)."""
-    assume inc >= €0 and norm >= €0
-    sub_base = art44_taxable_increment_from_normalized(elig, inc, norm)
-    assert €0 <= sub_base <= €2_500
-    assert €0 <= ART44_SUBSTITUTE_RATE * sub_base <= €25
-
-
-@expect("check-failed", "Art. 44 c. 1 (D.Lgs. 117/2026 art. 360-octies c. 1 lett. b) creates an all-or-nothing cliff at €28,000: earning €28,001 instead of €28,000 disqualifies up to €2,500 of increment from the 1% substitute tax, raising gross IRPEF by up to €550.33 on a €1 raise (over 55,000% effective marginal tax rate).")
-test art44_28k_income_no_cliff(inc1: Money, inc2: Money, norm_prior: Money):
-    assume €0 <= norm_prior <= €25_500
-    assume €27_000 <= inc1 <= inc2 <= inc1 + €1
-    t1 = art44_combined_gross_tax_2027(True, inc1, norm_prior)
-    t2 = art44_combined_gross_tax_2027(True, inc2, norm_prior)
-    assert t2 - t1 <= €1
-
-
-@expect("check-failed", "Art. 45 c. 1 (D.Lgs. 117/2026 art. 53 c. 4) creates a sharp age cliff at age 31 for childless workers in 2027: receiving €1,001–€2,000 of fringe benefits is €0 taxable at age 30 but 100% taxable (up to €2,000 jump in taxable income) at age 31.")
-test art45_under31_no_age_cliff(age1: Int, age2: Int, goods: Money):
-    assume 25 <= age1 <= age2 <= age1 + 1
-    assume €0 <= goods <= €2_000
-    f1 = FringeBenefits(year=2027, goods=goods, reimbursements=€0, has_dependent_children=False, employee_age=age1)
-    f2 = FringeBenefits(year=2027, goods=goods, reimbursements=€0, has_dependent_children=False, employee_age=age2)
-    assert fringe_taxable(f2) <= fringe_taxable(f1) + €1
-
-
-test art45_under31_always_ge_1000_in_2027(f: FringeBenefits):
-    assume f.year == 2027
-    if f.employee_age < 31:
-        assert fringe_limit(f) == €2_000
-    assert fringe_limit(f) >= €1_000
-
-
-test art46_funding_is_5m_only_in_2027(year: Int):
-    assume year >= 2025
-    if year == 2027:
-        assert art46_ai_observatory_funding(year) == €5_000_000
-    else:
-        assert art46_ai_observatory_funding(year) == €0
+    rule "ac3174bis.46.1" if not supports_ai_human_capital_adaptation:
+        "individua misure volte a sostenere l'adattamento del capitale umano all'introduzione e alla diffusione dei sistemi di intelligenza artificiale"
+        return False
+    rule "ac3174bis.46.2" if not uses_l132_2025_observatory:
+        "Per le finalità di cui al comma 1, il Ministero del lavoro e delle politiche sociali si avvale dell'Osservatorio sull'adozione di sistemi di intelligenza artificiale nel mondo del lavoro, istituito dall'articolo 12 della legge 23 settembre 2025, n. 132."
+        return False
+    rule "ac3174bis.46.1" else:
+        "Il Ministero del lavoro e delle politiche sociali, nell'ambito delle politiche attive del lavoro, della formazione continua e della riqualificazione professionale, individua misure volte a sostenere l'adattamento del capitale umano all'introduzione e alla diffusione dei sistemi di intelligenza artificiale"
+        return True

@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.tulps.giochi` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.tulps.giochi`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.tulps.giochi import (
@@ -10,8 +9,11 @@ from std.law.it.tulps.giochi import (
     SlotDeviceKind,
 )
 
+
 def awp_max_bet(year: Int) -> Money:
-    """TULPS art. 110, c. 6, lett. a): maximum single-game bet for AWP slot machines (amended by Art. 23 c. 1)."""
+    """TULPS art. 110, c. 6, lett. a): maximum single-game bet for AWP slot machines.
+    A.C. 3174-bis art. 23 c. 1 reads `year`.
+    """
     assume year >= 2020
     rule "TULPS, art. 110, c. 6, lett. a) (costo partita)":
         "il costo della partita non supera 1 euro, la durata minima della partita e' di quattro secondi"
@@ -19,7 +21,9 @@ def awp_max_bet(year: Int) -> Money:
 
 
 def awp_max_win(year: Int) -> Money:
-    """TULPS art. 110, c. 6, lett. a): maximum single-game cash win for AWP machines (amended by Art. 23 c. 1)."""
+    """TULPS art. 110, c. 6, lett. a): maximum single-game cash win for AWP machines.
+    A.C. 3174-bis art. 23 c. 1 reads `year`.
+    """
     assume year >= 2020
     rule "TULPS, art. 110, c. 6, lett. a) (vincita massima)":
         "e che distribuiscono vincite in denaro, ciascuna comunque di valore non superiore a 100 euro, erogate dalla macchina."
@@ -27,7 +31,9 @@ def awp_max_win(year: Int) -> Money:
 
 
 def comma7a_max_bet(year: Int) -> Money:
-    """TULPS art. 110, c. 7, lett. a): maximum coin bet per play for prize-dispensing skill machines (amended by Art. 24 c. 1)."""
+    """TULPS art. 110, c. 7, lett. a): maximum coin bet per play for prize-dispensing skill machines.
+    A.C. 3174-bis art. 24 c. 1 reads `year`.
+    """
     assume year >= 2020
     rule "TULPS, art. 110, c. 7, lett. a) (costo partita)":
         "attivabili unicamente con l'introduzione di monete metalliche, di valore complessivo non superiore, per ciascuna partita, a un euro"
@@ -35,7 +41,9 @@ def comma7a_max_bet(year: Int) -> Money:
 
 
 def comma7a_max_prize(year: Int, bet: Money) -> Money:
-    """TULPS art. 110, c. 7, lett. a): maximum value of each small-object prize (20x game cost)."""
+    """TULPS art. 110, c. 7, lett. a): maximum value of each small-object prize (20x game cost).
+    A.C. 3174-bis art. 24 c. 1 reads `year` through `comma7a_max_bet`.
+    """
     assume year >= 2020
     assume €0 <= bet <= comma7a_max_bet(year)
     rule "TULPS, art. 110, c. 7, lett. a) (premio massimo)":
@@ -44,8 +52,8 @@ def comma7a_max_prize(year: Int, bet: Money) -> Money:
 
 
 def preu_rate(year: Int, kind: SlotDeviceKind, payout: Percent) -> Percent:
-    """L. 160/2019, art. 1, c. 731: enacted PREU rate on total sums wagered from 2021
-    (amended from 1 Jan 2027 by A.C. 3174-bis Art. 23 cc. 2-3).
+    """L. 160/2019, art. 1, c. 731: PREU rate on total sums wagered from 2021.
+    A.C. 3174-bis art. 23 cc. 2-3 reads `payout`.
     """
     assume year >= 2021
     assume 0% <= payout <= 100%
@@ -61,7 +69,7 @@ def preu_rate(year: Int, kind: SlotDeviceKind, payout: Percent) -> Percent:
 def bingo_proroga_monthly_fee(days_in_month: Int, year: Int) -> Money:
     """L. 147/2013 art. 1 c. 636 lett. c) as amended by L. 205/2017 art. 1 c. 1047 lett. b):
     flat monthly bingo proroga fee (€7,500 > 15 days; €3,500 < 15 days).
-    Replaced by turnover-bracket schedule in A.C. 3174-bis Art. 27.
+    A.C. 3174-bis art. 27 c. 1 reads `year`.
     """
     assume 1 <= days_in_month <= 31
     assume year >= 2018
@@ -75,7 +83,8 @@ def bingo_proroga_monthly_fee(days_in_month: Int, year: Int) -> Money:
 
 def bingo_relocation_min_distance_m(same_municipality: Bool, year: Int) -> Int:
     """L. 147/2013 art. 1 c. 636 lett. c): minimum road distance in meters from nearest bingo hall
-    when relocating during proroga (other-municipality 30,000 m amended to 15,000 m by Art. 27 c. 4).
+    when relocating during proroga.
+    A.C. 3174-bis art. 27 c. 4 reads `year`.
     """
     assume year >= 2014
     rule "L. 147/2013, art. 1, c. 636, lett. c) (stesso comune)" if same_municipality:
@@ -88,13 +97,12 @@ def bingo_relocation_min_distance_m(same_municipality: Bool, year: Int) -> Int:
 
 def small_parcel_customs_contribution(d: Date, from_non_eu: Bool, declared_value: Money) -> Money:
     """L. 199/2025, art. 1, cc. 126-127: €2 customs administrative contribution on non-EU parcels
-    with declared value <= €150 (abolished by A.C. 3174-bis Art. 30).
+    with declared value <= €150. Other parcels pay no contribution.
     """
     assume d >= date(2026, 1, 1)
     assume declared_value >= €0
     rule "L. 199/2025, art. 1, cc. 126-127" if from_non_eu and declared_value <= SMALL_PARCEL_VALUE_LIMIT:
         "Tale contributo si applica alle spedizioni di beni: a) provenienti da Paesi non appartenenti all'Unione europea; b) di valore dichiarato non superiore a 150 euro. Il contributo di cui al comma 126 e' pari a 2 euro per ciascuna spedizione"
         return SMALL_PARCEL_CONTRIBUTION
-    rule "L. 199/2025, art. 1, c. 126 (escluso)" else:
-        "Tale contributo si applica alle spedizioni di beni: a) provenienti da Paesi non appartenenti all'Unione europea; b) di valore dichiarato non superiore a 150 euro."
+    rule "L. 199/2025, art. 1, c. 126" else:
         return €0

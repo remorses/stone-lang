@@ -28,10 +28,13 @@ def four_decimals(ratio: Number) -> Number:
     return floor(ratio, 4)
 
 
-def dependent(income: Money) -> Bool:
-    """C. 2: the family member's own reddito complessivo, before oneri deducibili."""
+def fiscally_dependent(income: Money) -> Bool:
+    """C. 2: whether a family member is dependent, by the own reddito complessivo before
+    oneri deducibili. Children up to 24 years have a higher limit (`dependent_child`)."""
     assume income >= €0
-    return income <= DEPENDENT_LIMIT
+    rule "12.2":
+        "possiedano un reddito complessivo [...] non superiore a 2.840,51 euro, al lordo degli oneri deducibili"
+        return income <= DEPENDENT_LIMIT
 
 
 def dependent_child(age: Int, income: Money) -> Bool:
@@ -48,7 +51,7 @@ def dependent_child(age: Int, income: Money) -> Bool:
 def spouse_base(income: Money, spouse_income: Money) -> Money:
     """C. 1 lett. a) with c. 2 and 4: the spouse who is not legally separated."""
     assume income >= €0 and spouse_income >= €0
-    rule "12.2" if not dependent(spouse_income), beats "12.1.a.1", "12.1.a.2", "12.1.a.3", "12.4":
+    rule "12.2" if not fiscally_dependent(spouse_income), beats "12.1.a.1", "12.1.a.2", "12.1.a.3", "12.4":
         "Le detrazioni di cui al comma 1 spettano a condizione che le persone alle quali si riferiscono possiedano un reddito complessivo [...] non superiore a 2.840,51 euro"
         return €0
     rule "12.1.a.1" if income <= €15_000:
@@ -124,7 +127,7 @@ def ascendant(income: Money, ascendant_income: Money) -> Money:
     """C. 1 lett. d) and c. 4: one ascendant who lives with the taxpayer, in full."""
     assume income >= €0 and ascendant_income >= €0
     ratio = (€80_000 - income) / €80_000
-    rule "12.1.d" if dependent(ascendant_income):
+    rule "12.1.d" if fiscally_dependent(ascendant_income):
         "750 euro [...] per ciascun ascendente che conviva con il contribuente. La detrazione spetta per la parte corrispondente al rapporto tra l'importo di 80.000 euro, diminuito del reddito complessivo, e 80.000 euro."
         return €750 * four_decimals(ratio)
     rule "12.4" if ratio <= 0 or ratio == 1, beats "12.1.d":
@@ -132,14 +135,3 @@ def ascendant(income: Money, ascendant_income: Money) -> Money:
         return €0
     rule "12.1.d" else:
         return €0
-
-
-test child_falls_with_income(x: Money, y: Money, children: Int):
-    """The taper starts above zero. At zero c. 4 denies the credit and there is no gross tax."""
-    assume €0 < x <= y <= x + €1 and 1 <= children <= 10
-    assert child(y, children, 25, False, €0) <= child(x, children, 25, False, €0)
-
-
-test ascendant_falls_with_income(x: Money, y: Money):
-    assume €0 < x <= y
-    assert ascendant(y, €0) <= ascendant(x, €0)

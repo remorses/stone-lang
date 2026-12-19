@@ -1,0 +1,72 @@
+from std.law.it.tulps.giochi import (
+    SlotDeviceKind,
+    aml_cash_limit,
+    awp_max_bet,
+    awp_max_win,
+    bingo_proroga_monthly_fee,
+    bingo_relocation_min_distance_m,
+    comma7a_max_bet,
+    comma7a_max_prize,
+    levy_2015_concessionaire_share,
+    min_payout_rate,
+    preu_rate,
+    receipt_lottery_entry_admitted,
+    small_parcel_customs_contribution,
+    tulps_110_9c_noncompliant_fine,
+)
+
+
+test preu_plus_min_payout_below_100_percent(year: Int, kind: SlotDeviceKind):
+    """For both AWP and VLT, statutory PREU plus minimum payout stays strictly below 100%."""
+    assume year >= 2021
+    p = min_payout_rate(kind)
+    assert preu_rate(year, kind) + p < 100%
+
+
+test small_parcel_contribution_only_non_eu_up_to_150(d: Date, non_eu: Bool, value: Money):
+    """L. 199/2025 cc. 126-127 levies €2 iff the parcel is non-EU and declared value <= €150."""
+    assume d >= date(2026, 1, 1)
+    assume value >= €0
+    fee = small_parcel_customs_contribution(d, non_eu, value)
+    if non_eu and value <= €150:
+        assert fee == €2
+    else:
+        assert fee == €0
+
+
+test bingo_fee_higher_over_15_days(d_low: Int, d_high: Int):
+    """Excluding the statutory 15-day gap, > 15 days pays €7,500 and < 15 days pays €3,500."""
+    assume 1 <= d_low < 15
+    assume 15 < d_high <= 31
+    assert bingo_proroga_monthly_fee(d_low) < bingo_proroga_monthly_fee(d_high)
+
+
+test "TULPS art. 110 and L. 160/2019 PREU rates":
+    assert awp_max_bet() == €1
+    assert awp_max_win() == €100
+    assert comma7a_max_bet() == €1
+    assert comma7a_max_prize(€1) == €20
+    assert preu_rate(2026, SlotDeviceKind.AWP) == 24%
+    assert preu_rate(2026, SlotDeviceKind.VLT) == 8.60%
+    assert min_payout_rate(SlotDeviceKind.AWP) == 65%
+    assert min_payout_rate(SlotDeviceKind.VLT) == 83%
+    assert tulps_110_9c_noncompliant_fine(3) == €12_000
+
+
+test "bingo proroga fee (including 15-day statutory gap) and relocation distance":
+    assert bingo_proroga_monthly_fee(16) == €7_500
+    assert bingo_proroga_monthly_fee(14) == €3_500
+    assert fails(bingo_proroga_monthly_fee(15), "gap")
+    assert bingo_relocation_min_distance_m(True) == 1_000
+    assert bingo_relocation_min_distance_m(False) == 30_000
+
+
+test "2015 €500m levy, L. 199/2025 €2 parcel fee, receipt lottery and AML limit":
+    # 10,000 out of 400,000 devices = 2.5% of €500,000,000 = €12,500,000
+    assert levy_2015_concessionaire_share(10_000, 400_000) == €12_500_000
+    assert small_parcel_customs_contribution(date(2026, 6, 1), True, €150) == €2
+    assert small_parcel_customs_contribution(date(2026, 6, 1), True, €150.01) == €0
+    assert small_parcel_customs_contribution(date(2026, 6, 1), False, €50) == €0
+    assert receipt_lottery_entry_admitted(True, True, True, True, True)
+    assert not receipt_lottery_entry_admitted(True, True, False, True, True)
+    assert aml_cash_limit(date(2026, 12, 16)) == €5_000

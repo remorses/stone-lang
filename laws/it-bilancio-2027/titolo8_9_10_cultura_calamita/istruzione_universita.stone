@@ -13,7 +13,7 @@ Enacted prior statutes verified on Normattiva (vigente al 2026-12-16):
 - L. 29 ottobre 1984, n. 720, Tabella A (Tesoreria unica AFAM)
 
 Coverage & legal notes:
-- Art. 104: `@amends` enacted `buono_scuola_authorized_fund` and `buono_scuola_eligible` to
+- Art. 104: `@amends` enacted `buono_scuola_authorized_fund` and `buono_scuola_max_contribution` to
   extend the €20M/year Buono scuola (ISEE <= €30,000, max €1,500/student) from 2026 to 2027.
 - Art. 105: Explicitly modeled as STRALCIATO on 4 November 2026 into separate bill A.C.
   3174-quater ("Versione digitale stampabile dei libri di testo scolastici e universitari");
@@ -57,7 +57,6 @@ from std.law.it.energia_impresa.fondi import (
 )
 from vigente.energia_impresa_fondi import (
     buono_scuola_authorized_fund,
-    buono_scuola_eligible,
     buono_scuola_max_contribution,
 )
 
@@ -74,10 +73,10 @@ def art104_c1_b_buono_scuola_fund(year: Int) -> Money:
         return €20_000_000
 
 
-@amends(buono_scuola_eligible)
-def art104_c1_a_buono_scuola_eligible(a: BuonoScuolaApplicant) -> Bool:
-    """Art. 104, c. 1, lett. a): extends Buono scuola eligibility (ISEE <= €30,000, paritaria
-    middle school or first biennium of paritaria high school) to FY 2027.
+@amends(buono_scuola_max_contribution)
+def art104_c1_a_buono_scuola_contribution(a: BuonoScuolaApplicant) -> Money:
+    """Art. 104, c. 1, lett. a): extends the Buono scuola contribution (ISEE <= €30,000,
+    paritaria middle school or first biennium of paritaria high school) to FY 2027.
     """
     rule "A.C. 3174-bis, art. 104, c. 1, lett. a) (ammissibile 2027)" if (
         a.year == 2027
@@ -88,7 +87,7 @@ def art104_c1_a_buono_scuola_eligible(a: BuonoScuolaApplicant) -> Bool:
         ]
     ):
         "al primo periodo, le parole: «Per l'anno 2026» sono sostituite dalle seguenti: «Per gli anni 2026 e 2027»"
-        return True
+        return BUONO_SCUOLA_MAX_VOUCHER
 
 
 def buono_scuola_total_2026_2027_fund() -> Money:
@@ -117,10 +116,13 @@ STRALCIO_COMMUNICATION_DATE = date(2026, 11, 4)
 
 
 def art105_stralcio_disposition(d: Date) -> StralcioDisposition:
-    """Art. 105 of original DDL C. 3174 was stralciato on 4 November 2026 into A.C. 3174-quater."""
+    """Art. 105 of original DDL C. 3174 was stralciato on 4 November 2026 into A.C. 3174-quater.
+    Before that communication art. 105 was still part of DDL C. 3174 as presented on
+    30 October 2026.
+    """
     assume d >= date(2026, 10, 30)
-    rule "A.C. 3174-bis, art. 105 (stralciato -> A.C. 3174-quater)" if d >= STRALCIO_COMMUNICATION_DATE:
-        "Art. 105. (Versione digitale stampabile dei libri di testo scolastici e universitari) — stralciato con comunicazione all'Assemblea del 4 novembre 2026 e confluito nell'A.C. 3174-quater"
+    rule "A.C. 3174-bis, Tomo I, frontespizio (stralcio dell'art. 105)" if d >= STRALCIO_COMMUNICATION_DATE:
+        "Testo risultante dallo stralcio, disposto dal Presidente della Camera, ai sensi dell'articolo 120, comma 2, del Regolamento, e comunicato all'Assemblea il 4 novembre 2026, degli articoli 69, comma 8, 105 e 115 del disegno di legge n. 3174"
         return StralcioDisposition(
             article=105,
             status=StralcioStatus.STRALCIATO_INTO_SEPARATE_BILL,
@@ -128,8 +130,7 @@ def art105_stralcio_disposition(d: Date) -> StralcioDisposition:
             target_bill="A.C. 3174-quater",
             has_normative_effect_in_ac3174bis=False,
         )
-    rule "DDL C. 3174, art. 105 (pre-stralcio 30 ott - 3 nov 2026)" else:
-        "Art. 105 originariamente presentato nel DDL C. 3174 il 30 ottobre 2026 prima dello stralcio del 4 novembre 2026"
+    rule "DDL C. 3174, art. 105" else:
         return StralcioDisposition(
             article=105,
             status=StralcioStatus.ACTIVE_IN_AC3174BIS,
@@ -151,6 +152,7 @@ def art105_effective_in_ac3174bis() -> Bool:
 def poverta_educativa_credit_rate(year: Int) -> Percent:
     """L. 208/2015 art. 1 c. 394 as amended by Art. 106 c. 1 lett. a): 75% tax credit for
     2016-2018 and 2024-2029 (extended from 2027 to 2028-2029); 65% for 2019-2023.
+    C. 394 names no year after 2029, so later years get 0%.
     """
     assume year >= 2016
     rule "L. 208/2015, art. 1, c. 394 (2016-2018, 75%)" if 2016 <= year <= 2018:
@@ -162,13 +164,14 @@ def poverta_educativa_credit_rate(year: Int) -> Percent:
     rule "A.C. 3174-bis, art. 106, c. 1, lett. a) (2024-2029, 75%)" if 2024 <= year <= 2029:
         "al primo periodo, le parole: «e 2027» sono sostituite dalle seguenti: «, 2027, 2028 e 2029»"
         return 75%
-    rule "L. 208/2015, art. 1, c. 394 (post-2029)" else:
-        "credito d'imposta non previsto oltre l'anno 2029"
+    rule "L. 208/2015, art. 1, c. 394" else:
         return 0%
 
 
 def poverta_educativa_spending_cap(year: Int) -> Money:
-    """L. 208/2015 art. 1 c. 394 as amended by Art. 106 c. 1 lett. b): annual tax-credit ceiling."""
+    """L. 208/2015 art. 1 c. 394 as amended by Art. 106 c. 1 lett. b): annual tax-credit ceiling.
+    C. 394 sets no ceiling after 2029, so later years return €0.
+    """
     assume year >= 2016
     rule "L. 208/2015, art. 1, c. 394 (2016-2018)" if 2016 <= year <= 2018:
         "pari a 100 milioni di euro annui per ciascuno degli anni 2016, 2017 e 2018"
@@ -188,8 +191,7 @@ def poverta_educativa_spending_cap(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 106, c. 1, lett. b) (2028-2029)" if 2028 <= year <= 2029:
         "e a 6 milioni di euro per ciascuno degli anni 2028 e 2029"
         return €6_000_000
-    rule "L. 208/2015, art. 1, c. 394 (post-2029 cap)" else:
-        "nessuna risorsa autorizzata oltre il 2029"
+    rule "L. 208/2015, art. 1, c. 394" else:
         return €0
 
 
@@ -245,25 +247,26 @@ def dipartimenti_eccellenza_channel(
 
 
 def dipartimenti_eccellenza_repealed(d: Date) -> Bool:
-    """Art. 107, c. 3: L. 232/2016 art. 1 cc. 314-337 are repealed from 1 January 2028."""
+    """Art. 107, c. 3: L. 232/2016 art. 1 cc. 314-337 are repealed from 1 January 2028, so
+    they stay in force before that date.
+    """
     rule "A.C. 3174-bis, art. 107, c. 3 (abrogazione dal 1° gennaio 2028)" if d >= date(2028, 1, 1):
         "A decorrere dal 1° gennaio 2028, i commi da 314 a 337 dell'articolo 1 della legge 11 dicembre 2016, n. 232, sono abrogati"
         return True
-    rule "A.C. 3174-bis, art. 107, c. 3 (vigente fino al 31 dicembre 2027)" else:
-        "commi da 314 a 337 vigenti fino al 31 dicembre 2027"
+    rule "A.C. 3174-bis, art. 107, c. 3" else:
         return False
 
 
 def art107_strategic_ffo_resources(year: Int) -> Money:
     """Annual €271M appropriation redirected from L. 232/2016 c. 314 to FFO strategic projects
     starting 1 Jan 2028 (constructive reading reconciling c. 1 with c. 3's repeal of c. 314).
+    C. 1 applies only from 1 January 2028, so 2027 returns €0.
     """
     assume year >= 2027
     rule "A.C. 3174-bis, art. 107, c. 1 (dal 2028)" if year >= 2028:
         "A decorrere dal 1° gennaio 2028, le risorse di cui all'articolo 1, comma 314, della legge 11 dicembre 2016, n. 232, sono destinate al finanziamento di progetti strategici delle universita'"
         return DIPARTIMENTI_ECCELLENZA_ANNUAL_FUND
-    rule "A.C. 3174-bis, art. 107, c. 2 (2027 resta ai dipartimenti)" else:
-        "per l'anno 2027 le risorse restano destinate al quinquennio 2023-2027 dei dipartimenti di eccellenza"
+    rule "A.C. 3174-bis, art. 107, c. 1" else:
         return €0
 
 
@@ -289,24 +292,36 @@ class TalentCandidate:
 
 
 def programma_talenti_fund(year: Int) -> Money:
-    """Art. 107, c. 4: €15M/year authorized from 2029 for Programma nazionale talenti per la ricerca."""
+    """Art. 107, c. 4: €15M/year authorized from 2029 for Programma nazionale talenti per la
+    ricerca, so 2027 and 2028 return €0.
+    """
     assume year >= 2027
     rule "A.C. 3174-bis, art. 107, c. 4 (dal 2029)" if year >= 2029:
         "Per il Programma di cui al presente comma e' autorizzata la spesa di 15 milioni di euro annui a decorrere dall'anno 2029"
         return PROGRAMMA_TALENTI_ANNUAL_FUND
-    rule "A.C. 3174-bis, art. 107, c. 4 (2027-2028)" else:
-        "programma finanziato a decorrere dall'anno 2029"
+    rule "A.C. 3174-bis, art. 107, c. 4" else:
         return €0
 
 
-def programma_talenti_eligible(c: TalentCandidate) -> Bool:
-    """Art. 107, cc. 4-5: eligible from 2029 for selected 3rd-year PhD students choosing either
-    (a) a 1-year Italian post-doc (art. 22-bis L. 240/2010) within art. 22-ter c. 10 cap, or
-    (b) up to 1-year research stay abroad with pre-approved project.
+def programma_talenti_financed(c: TalentCandidate) -> Bool:
+    """Art. 107, cc. 4-5: from 2029 the Programma finances third-year PhD students selected by
+    the national comparative procedure, for either (a) a 1-year Italian post-doc (art. 22-bis
+    L. 240/2010) within the art. 22-ter c. 10 limits, or (b) a research stay abroad of at most
+    one year on a project approved by the host. A candidate who fails c. 4 or the year of c. 5
+    is not financed; c. 5 finances only lettere a) and b), so any other path is not financed.
     """
-    base_ok = c.year >= 2029 and c.phd_enrollment_year == 3 and c.selected_by_national_eval
+    admitted = c.year >= 2029 and c.phd_enrollment_year == 3 and c.selected_by_national_eval
+    rule "A.C. 3174-bis, art. 107, c. 5 (dal 2029)" if c.year < 2029:
+        "e' finalizzato a finanziare a decorrere dall'anno 2029"
+        return False
+    rule "A.C. 3174-bis, art. 107, c. 4 (terzo anno di dottorato)" if c.phd_enrollment_year != 3:
+        "giovani ricercatori di particolare eccellenza iscritti al terzo anno di corsi di dottorato di ricerca"
+        return False
+    rule "A.C. 3174-bis, art. 107, c. 4 (valutazione comparativa nazionale)" if not c.selected_by_national_eval:
+        "individuati sulla base di una procedura nazionale di valutazione comparativa"
+        return False
     rule "A.C. 3174-bis, art. 107, c. 5, lett. a) (post-doc Italia 1 anno)" if (
-        base_ok
+        admitted
         and c.track == TalentTrack.ITALIAN_POSTDOC_ART22BIS
         and c.duration_months == 12
         and c.italian_host_university_or_epr
@@ -315,35 +330,37 @@ def programma_talenti_eligible(c: TalentCandidate) -> Bool:
         "l'attivazione di uno o piu' incarichi post-doc di cui all'articolo 22-bis della legge 30 dicembre 2010, n. 240, della durata di un anno, presso un'universita' o un ente pubblico di ricerca italiani [...] nei limiti previsti dall'articolo 22-ter, comma 10"
         return True
     rule "A.C. 3174-bis, art. 107, c. 5, lett. b) (ricerca estero max 1 anno)" if (
-        base_ok
+        admitted
         and c.track == TalentTrack.FOREIGN_RESEARCH_STAY
         and 1 <= c.duration_months <= 12
         and c.host_approved_project
     ):
         "lo svolgimento di un periodo di ricerca all'estero, della durata massima di un anno, presso universita', enti o istituzioni di ricerca di elevata qualificazione, sulla base di un progetto di ricerca previamente approvato dall'istituzione ospitante"
         return True
-    rule "A.C. 3174-bis, art. 107, cc. 4-5 (non ammissibile)" else:
-        "requisiti di anno, iscrizione al terzo anno di dottorato, selezione o percorso non soddisfatti"
+    rule "A.C. 3174-bis, art. 107, c. 5" else:
         return False
 
 
 def programma_talenti_host_cofinancing(c: TalentCandidate) -> Money:
-    """Art. 107, c. 5, lett. a): Italian host university/EPR co-finances exactly 50% of post-doc cost."""
-    rule "A.C. 3174-bis, art. 107, c. 5, lett. a) (cofinanziamento 50%)" if programma_talenti_eligible(c) and c.track == TalentTrack.ITALIAN_POSTDOC_ART22BIS:
+    """Art. 107, c. 5, lett. a): Italian host university/EPR co-finances exactly 50% of post-doc
+    cost. Only a financed lett. a) post-doc is co-financed; other cases return €0.
+    """
+    rule "A.C. 3174-bis, art. 107, c. 5, lett. a) (cofinanziamento 50%)" if programma_talenti_financed(c) and c.track == TalentTrack.ITALIAN_POSTDOC_ART22BIS:
         "L'importo del trattamento economico per il predetto incarico post-doc e' cofinanziato, nella misura del 50 per cento, dall'universita' o dall'ente pubblico di ricerca"
         return POSTDOC_HOST_COFINANCING_RATE * c.postdoc_gross_cost
-    rule "A.C. 3174-bis, art. 107, c. 5 (nessun cofinanziamento post-doc)" else:
-        "nessun cofinanziamento post-doc a carico di universita' o EPR italiano"
+    rule "A.C. 3174-bis, art. 107, c. 5, lett. a)" else:
         return €0
 
 
 def programma_talenti_state_postdoc_share(c: TalentCandidate) -> Money:
-    """Remaining 50% of Italian post-doc remuneration financed by the Programma nazionale talenti."""
-    rule "A.C. 3174-bis, art. 107, c. 5, lett. a) (quota programma 50%)" if programma_talenti_eligible(c) and c.track == TalentTrack.ITALIAN_POSTDOC_ART22BIS:
-        "quota residua del 50 per cento a carico del Programma nazionale talenti per la ricerca"
+    """Art. 107, c. 5, lett. a): the Programma finances the post-doc; the host co-finances 50%,
+    so the Programma bears the other 50%. Only a financed lett. a) post-doc has a share;
+    other cases return €0.
+    """
+    rule "A.C. 3174-bis, art. 107, c. 5, lett. a) (quota programma 50%)" if programma_talenti_financed(c) and c.track == TalentTrack.ITALIAN_POSTDOC_ART22BIS:
+        "e' finalizzato a finanziare a decorrere dall'anno 2029: a) l'attivazione di uno o piu' incarichi post-doc [...] L'importo del trattamento economico per il predetto incarico post-doc e' cofinanziato, nella misura del 50 per cento, dall'universita' o dall'ente pubblico di ricerca"
         return c.postdoc_gross_cost - programma_talenti_host_cofinancing(c)
-    rule "A.C. 3174-bis, art. 107, c. 5 (quota post-doc zero)" else:
-        "nessuna quota post-doc statale"
+    rule "A.C. 3174-bis, art. 107, c. 5, lett. a)" else:
         return €0
 
 
@@ -365,13 +382,14 @@ class FfoConsolidatedSource(Enum):
 
 
 def ffo_merged_into_ordinary_fund(year: Int, source: FfoConsolidatedSource) -> Bool:
-    """Art. 108, c. 1: all 10 listed appropriations merge into FFO from FY 2027 (keeping destinations)."""
+    """Art. 108, c. 1: all 10 listed appropriations merge into FFO from FY 2027 (keeping
+    destinations). Before FY 2027 they stay separate.
+    """
     assume year >= 2025
     rule "A.C. 3174-bis, art. 108, c. 1 (confluenza in FFO dal 2027)" if year >= 2027:
         "A decorrere dall'esercizio finanziario 2027, le risorse del fondo di cui all'articolo 3, comma 53, quinto periodo, della legge 24 dicembre 2003, n. 350 [...] ferme restando le destinazioni previste dalle medesime disposizioni, confluiscono nella dotazione del Fondo per il finanziamento ordinario delle universita'"
         return True
-    rule "A.C. 3174-bis, art. 108, c. 1 (ante 2027 separati)" else:
-        "risorse gestite su fondi/stanziamenti separati prima dell'esercizio 2027"
+    rule "A.C. 3174-bis, art. 108, c. 1" else:
         return False
 
 
@@ -402,6 +420,7 @@ def dlgs49_art5_deductible_external_financing(f: UniversityPersonnelFacts) -> Mo
     - pre-2027: requires CdA approval AND 15-year funding lock for permanent chairs;
     - 2027+: annual accrual external financing approved by CdA and certified as a whole by
       Collegio dei revisori dei conti (without the 15-year lock).
+    Financing without the approvals the text in force requires is not deducted (€0).
     """
     rule "A.C. 3174-bis, art. 108, c. 2, lett. c) (2027+ CdA + revisori)" if f.year >= 2027 and f.external_cda_approved and f.external_auditors_certified:
         "Le entrate di competenza dell'anno di riferimento derivanti da finanziamenti esterni di soggetti pubblici e privati destinate al finanziamento delle spese per il personale devono essere supportate da norme, progetti, accordi o convenzioni approvati dal consiglio di amministrazione e complessivamente certificati dal collegio dei revisori dei conti"
@@ -409,8 +428,7 @@ def dlgs49_art5_deductible_external_financing(f: UniversityPersonnelFacts) -> Mo
     rule "D.Lgs. 49/2012, art. 5, c. 5 (ante 2027 vincolo quindicennale)" if f.year < 2027 and f.external_cda_approved and f.external_meets_15yr_permanent_rule:
         "approvati dal consiglio di amministrazione che: a) assicurino un finanziamento non inferiore al relativo costo quindicennale"
         return f.external_financing_accrual
-    rule "D.Lgs. 49/2012, art. 5, c. 5 (non detraibile)" else:
-        "finanziamenti esterni privi dei requisiti di approvazione o certificazione"
+    rule "D.Lgs. 49/2012, art. 5, c. 5" else:
         return €0
 
 
@@ -425,7 +443,7 @@ def dlgs49_art5_personnel_numerator(f: UniversityPersonnelFacts) -> Money:
         "al comma 2, lettera d), dopo le parole: «contrattazione integrativa» sono aggiunte le seguenti: «, ivi compresi quelli destinati alla retribuzione del lavoro straordinario»"
         return max(gross_2027 - ded, €0)
     rule "D.Lgs. 49/2012, art. 5, c. 2 (ante 2027)" else:
-        "fondi destinati alla contrattazione integrativa (testo previgente)"
+        "d) fondi destinati alla contrattazione integrativa"
         return max(gross_pre - ded, €0)
 
 
@@ -442,14 +460,15 @@ def dlgs49_art5_personnel_denominator(f: UniversityPersonnelFacts) -> Money:
 
 
 def dlgs49_art5_within_80pct_cap(f: UniversityPersonnelFacts) -> Bool:
-    """D.Lgs. 49/2012 art. 5 c. 6: personnel indicator <= 80% (exact linear test: 5*num <= 4*den)."""
+    """D.Lgs. 49/2012 art. 5 c. 6: personnel indicator <= 80% (exact linear test: 5*num <= 4*den).
+    An indicator above 80%, or one with no c. 1 denominator, is outside the limit.
+    """
     num = dlgs49_art5_personnel_numerator(f)
     den = dlgs49_art5_personnel_denominator(f)
     rule "D.Lgs. 49/2012, art. 5, c. 6 (entro 80%)" if den > €0 and 5 * num <= 4 * den:
         "Il limite massimo dell'indicatore di cui al comma 1 e' pari all'80 per cento"
         return True
-    rule "D.Lgs. 49/2012, art. 5, c. 6 (oltre 80%)" else:
-        "superamento del limite massimo dell'80 per cento delle spese di personale"
+    rule "D.Lgs. 49/2012, art. 5, c. 6" else:
         return False
 
 
@@ -458,15 +477,15 @@ def dlgs49_art5_post_expiry_permanent_staff_covered(
     annual_permanent_staff_cost: Money,
 ) -> Bool:
     """Art. 108, c. 2, lett. c), second sentence: on expiry of external funding for permanent
-    staff, university must cover cost from available statutory hiring capacity.
+    staff, university must cover cost from available statutory hiring capacity. When that
+    capacity is smaller than the cost, the cost is not covered.
     """
     assume available_hiring_capacity >= €0
     assume annual_permanent_staff_cost >= €0
     rule "A.C. 3174-bis, art. 108, c. 2, lett. c) (copertura risorse assunzionali)" if available_hiring_capacity >= annual_permanent_staff_cost:
         "Resta fermo che alla scadenza dei finanziamenti di cui al primo periodo, destinati alla copertura della spesa per il personale a tempo indeterminato, si provvede a valere sulle risorse assunzionali disponibili a legislazione vigente"
         return True
-    rule "A.C. 3174-bis, art. 108, c. 2, lett. c) (incapienza assunzionale)" else:
-        "risorse assunzionali disponibili insufficienti alla scadenza del finanziamento esterno"
+    rule "A.C. 3174-bis, art. 108, c. 2, lett. c)" else:
         return False
 
 
@@ -489,7 +508,9 @@ class FfoRewardCriteria:
 
 
 def ffo_reward_share_criteria(year: Int) -> FfoRewardCriteria:
-    """Art. 108, c. 4: rewrites D.L. 69/2013 art. 60 c. 01 second sentence (MUR decree criteria)."""
+    """Art. 108, c. 4: rewrites D.L. 69/2013 art. 60 c. 01 second sentence (MUR decree criteria).
+    Before 2027 the replaced sentence applies: VQR results and recruitment policies only.
+    """
     assume year >= 2025
     rule "A.C. 3174-bis, art. 108, c. 4 (criteri quota premiale FFO 2027+)" if year >= 2027:
         "Con decreto del Ministro dell'universita' e della ricerca sono stabiliti i criteri e gli indicatori per il riparto di tale quota sulla base dei risultati conseguiti nella Valutazione della qualita' della ricerca (VQR), anche con riferimento alla qualita' delle politiche di reclutamento, nonche' sulla base dei risultati della didattica e della qualita' dei servizi offerti agli studenti"
@@ -499,8 +520,8 @@ def ffo_reward_share_criteria(year: Int) -> FfoRewardCriteria:
             includes_teaching_results=True,
             includes_student_service_quality=True,
         )
-    rule "D.L. 69/2013, art. 60, c. 01 (ante 2027)" else:
-        "criteri previgenti del comma 01 dell'articolo 60 del decreto-legge n. 69 del 2013"
+    rule "D.L. 69/2013, art. 60, c. 01, secondo periodo (testo previgente)" else:
+        "Di tale quota, almeno tre quinti sono ripartiti tra le universita' sulla base dei risultati conseguiti nella Valutazione della qualita' della ricerca (VQR) e un quinto sulla base della valutazione delle politiche di reclutamento"
         return FfoRewardCriteria(
             includes_vqr_research=True,
             includes_recruitment_policy_quality=True,
@@ -515,18 +536,18 @@ AFAM_DECREE_DEADLINE = date(2027, 4, 1)
 
 def afam_tesoreria_unica_and_siope_required(d: Date, is_state_afam: Bool) -> Bool:
     """Art. 108, c. 5: state AFAM institutions enter L. 720/1984 Tabella A (tesoreria unica)
-    and SIOPE+ starting 1 January 2028.
+    and SIOPE+ starting 1 January 2028. Other institutions, and dates before 2028, are
+    outside c. 5.
     """
     rule "A.C. 3174-bis, art. 108, c. 5 (AFAM statali dal 1° gennaio 2028)" if is_state_afam and d >= AFAM_TESORERIA_START_DATE:
         "A decorrere dal 1° gennaio 2028 le istituzioni statali di alta formazione artistica, musicale e coreutica sono inserite nella Tabella A allegata alla legge 29 ottobre 1984, n. 720, e sono tenute ad operare secondo il sistema di tesoreria unica [...] Contestualmente, le medesime istituzioni aderiscono al sistema SIOPE+"
         return True
-    rule "A.C. 3174-bis, art. 108, c. 5 (non applicabile)" else:
-        "istituzione non statale o data anteriore al 1° gennaio 2028"
+    rule "A.C. 3174-bis, art. 108, c. 5" else:
         return False
 
 
 # ---------------------------------------------------------------------------
-# Module-level financial assertions & Z3 properties
+# Fixed totals
 # ---------------------------------------------------------------------------
 
 assert buono_scuola_total_2026_2027_fund() == €40_000_000, "Art. 104: 2026+2027 Buono scuola total is €40M"
@@ -534,73 +555,3 @@ assert poverta_educativa_spending_cap(2028) + poverta_educativa_spending_cap(202
 assert poverta_educativa_spending_cap(2025) + poverta_educativa_spending_cap(2026) + poverta_educativa_spending_cap(2027) + poverta_educativa_spending_cap(2028) + poverta_educativa_spending_cap(2029) == €21_000_000, "L. 208/2015 c. 394 + Art. 106: 2025-2029 total is €21M"
 assert not art105_effective_in_ac3174bis(), "Art. 105 stralciato into A.C. 3174-quater has no effect in A.C. 3174-bis"
 
-
-test art104_buono_scuola_2026_2027_parity_and_2028_expiry(
-    isee: Money,
-    lvl: ParitariaSchoolLevel,
-):
-    """Art. 104 makes 2027 Buono scuola rules identical to 2026, while 2028+ remains unfunded."""
-    assume isee >= €0
-    a26 = BuonoScuolaApplicant(year=2026, isee=isee, school_level=lvl)
-    a27 = BuonoScuolaApplicant(year=2027, isee=isee, school_level=lvl)
-    a28 = BuonoScuolaApplicant(year=2028, isee=isee, school_level=lvl)
-    assert buono_scuola_eligible(a26) == buono_scuola_eligible(a27)
-    assert buono_scuola_max_contribution(a26) == buono_scuola_max_contribution(a27)
-    assert not buono_scuola_eligible(a28)
-    assert buono_scuola_authorized_fund(2028) == €0
-
-
-test art106_credit_respects_75pct_and_annual_cap(
-    year: Int,
-    donation: Money,
-    rem: Money,
-):
-    """Art. 106 tax credit never exceeds 75% of donation nor the statutory annual cap."""
-    assume 2024 <= year <= 2029
-    assume donation >= €0
-    assume rem >= €0
-    c = poverta_educativa_foundation_credit(year, donation, rem)
-    assert €0 <= c <= 75% * donation
-    assert c <= poverta_educativa_spending_cap(year)
-
-
-test art107_postdoc_split_equals_gross_and_requires_third_year(c: TalentCandidate):
-    """Art. 107: Italian post-doc host + State shares reconstruct 100% of gross cost when
-    eligible, and non-3rd-year PhDs or pre-2029 applicants are never eligible.
-    """
-    if c.year < 2029 or c.phd_enrollment_year != 3:
-        assert not programma_talenti_eligible(c)
-    if programma_talenti_eligible(c) and c.track == TalentTrack.ITALIAN_POSTDOC_ART22BIS:
-        assert programma_talenti_host_cofinancing(c) + programma_talenti_state_postdoc_share(c) == c.postdoc_gross_cost
-        assert programma_talenti_host_cofinancing(c) == 50% * c.postdoc_gross_cost
-
-
-@expect("check-failed", "Art. 107 cc. 1 & 3 self-repealing reference: c. 3 repeals L. 232/2016 art. 1 commi da 314 a 337 (including comma 314 itself, authorizing €271M/yr) on 1 January 2028, the exact date c. 1 redirects 'le risorse di cui all'articolo 1, comma 314' to FFO strategic university projects")
-test art107_redirected_c314_source_still_in_force(year: Int):
-    """Art. 107 c. 1 redirects L. 232/2016 art. 1 c. 314 resources from 2028, yet c. 3 repeals c. 314 on 2028-01-01."""
-    assume 2027 <= year <= 2030
-    if art107_strategic_ffo_resources(year) > €0:
-        assert not dipartimenti_eccellenza_repealed(date(year, 1, 1))
-
-
-test art108_rss_grants_never_worsen_80pct_compliance(f: UniversityPersonnelFacts):
-    """Art. 108 c. 2 lett. a): adding positive stable RSS grants in 2027+ can only improve
-    (never worsen) a university's 80% personnel-cost compliance.
-    """
-    assume f.year >= 2027
-    f_no_rss = replace(f, special_region_stable_grants=€0)
-    if dlgs49_art5_within_80pct_cap(f_no_rss):
-        assert dlgs49_art5_within_80pct_cap(f)
-
-
-@expect("check-failed", "Art. 108 c. 2 lett. b) adds overtime funds to the c. 2 numerator starting in 2027, so a university with positive overtime pay and zero RSS grants can lose 80% compliance in 2027 relative to 2026 even when all underlying figures are unchanged")
-test art108_2027_amendment_always_preserves_2026_compliance(f: UniversityPersonnelFacts):
-    """Testing whether the 2027 D.Lgs. 49/2012 art. 5 rewrite strictly relaxes compliance:
-    FALSE when overtime_pay_fund > €0 and RSS grants/external relaxation do not offset it.
-    """
-    assume f.year == 2026
-    assume f.special_region_stable_grants == €0
-    assume f.external_financing_accrual == €0
-    f27 = replace(f, year=2027)
-    if dlgs49_art5_within_80pct_cap(f):
-        assert dlgs49_art5_within_80pct_cap(f27)

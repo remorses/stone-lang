@@ -1,0 +1,7 @@
+"""Tests of std.law.it.tuf.art116."""
+from std.law.it.tuf.art116 import Issuer, is_widely_distributed
+
+
+test "widely distributed issuer recognized before repeal" at date(2024, 3, 26):
+    i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=True)
+    assert is_widely_distributed(i) == True

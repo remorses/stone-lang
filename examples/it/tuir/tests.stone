@@ -158,7 +158,7 @@ test "Art. 84 c. 3-bis needs revenue of two periods before the sale":
 from std.law.it.tuir.art12 import spouse, child, dependent_child
 from std.law.it.tuir.art13 import Incomes, detraction, employee, pension, self_employed
 from std.law.it.tuir.art15 import rate, medical_base, untapered_credit, taper
-from std.law.it.tuir.art16ter import Taxpayer, CutOrder, RenovationRate, best_order, detraction_by
+from std.law.it.tuir.art16ter import Taxpayer, CutOrder, RenovationRate, most_favourable_detraction, detraction_by
 from std.law.it.tuir.art51 import Fringe, taxable
 
 
@@ -180,23 +180,23 @@ test "art15 taper ends at zero":
 test "art16ter cliff at €75,000: €9,000 of renovation instalments, no children":
     t = Taxpayer(year=2025, income=€75_000, dependent_children=0, disabled_child=False, medical=€0,
                  old_interest=€0, interest=€0, ordinary=€0, renovation=€9_000, renovation_rate=FIFTY)
-    assert best_order(t) == €4_500
-    assert best_order(replace(t, income=€75_001)) == €3_500, "limit 14,000 x 0.5 = 7,000 of expenses"
+    assert most_favourable_detraction(t) == €4_500
+    assert most_favourable_detraction(replace(t, income=€75_001)) == €3_500, "limit 14,000 x 0.5 = 7,000 of expenses"
 
 
 test "art16ter cliff at €100,000: one child, renovation at 36%":
     t = Taxpayer(year=2025, income=€100_000, dependent_children=1, disabled_child=False, medical=€0,
                  old_interest=€0, interest=€0, ordinary=€0, renovation=€9_000, renovation_rate=THIRTY_SIX)
-    assert best_order(t) == €3_240
-    assert best_order(replace(t, income=€100_001)) == €2_016, "limit 8,000 x 0.7 = 5,600 of expenses"
+    assert most_favourable_detraction(t) == €3_240
+    assert most_favourable_detraction(replace(t, income=€100_001)) == €2_016, "limit 8,000 x 0.7 = 5,600 of expenses"
 
 
 test "art16ter c. 5-bis cliff at €200,000 in 2026: €4,000 of interest on a 2025 mortgage":
     t = Taxpayer(year=2026, income=€200_000, dependent_children=0, disabled_child=False, medical=€0,
                  old_interest=€0, interest=€4_000, ordinary=€0, renovation=€0, renovation_rate=FIFTY)
-    assert best_order(t) == €760
-    assert best_order(replace(t, income=€200_001)) == €320
-    assert best_order(replace(t, year=2025, income=€200_001)) == €760, "c. 5-bis starts in 2026"
+    assert most_favourable_detraction(t) == €760
+    assert most_favourable_detraction(replace(t, income=€200_001)) == €320
+    assert most_favourable_detraction(replace(t, year=2025, income=€200_001)) == €760, "c. 5-bis starts in 2026"
 
 
 test "art16ter the expenses the taxpayer picks change the detraction":
@@ -209,8 +209,8 @@ test "art16ter the expenses the taxpayer picks change the detraction":
 test "art16ter c. 5-bis takes nothing back without 19% oneri":
     t = Taxpayer(year=2026, income=€250_000, dependent_children=0, disabled_child=False, medical=€0,
                  old_interest=€0, interest=€0, ordinary=€0, renovation=€0, renovation_rate=FIFTY)
-    assert best_order(t) == €0
-    assert best_order(replace(t, interest=€1_000, medical=€1_129.11)) == €190, "only the medical credit survives"
+    assert most_favourable_detraction(t) == €0
+    assert most_favourable_detraction(replace(t, interest=€1_000, medical=€1_129.11)) == €190, "only the medical credit survives"
 
 
 test "art12 spouse detraction goes up, then down, by €10":

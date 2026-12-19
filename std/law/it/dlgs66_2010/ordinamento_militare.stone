@@ -1,6 +1,5 @@
-"""Enacted Italian Military Code (Codice dell'ordinamento militare, D.Lgs. 15 marzo 2010, n. 66)
-and Strade Sicure (D.L. 23 maggio 2008, n. 92, art. 7-bis) baseline
-(vigente al 2026-12-16, prior to A.C. 3174-bis).
+"""Italian Military Code (Codice dell'ordinamento militare, D.Lgs. 15 marzo 2010, n. 66)
+and Strade Sicure (D.L. 23 maggio 2008, n. 92, art. 7-bis), as in force on 2026-12-16.
 
 Sources read on Normattiva (vigente al 2026-12-16):
 - D.Lgs. 15 marzo 2010, n. 66 (COM), arts. 627, 631, 635, 666, 703, 706-709, 783-785, 878,
@@ -19,13 +18,13 @@ Scope:
 - Ordinary leave and extraordinary convalescence leave limits and sick-pay schedule for
   temporary-service volunteers (COM arts. 1502-1503).
 - Base pay percentages and cadet operational allowances (COM arts. 1791, 1798, 2157).
-- Strade Sicure territorial-control deployment baseline and public-security agent powers
-  (D.L. 92/2008 art. 7-bis, cc. 1-3).
+- Strade Sicure territorial-control deployment and public-security agent functions
+  (D.L. 92/2008 art. 7-bis, c. 3).
 """
 
 
 # ---------------------------------------------------------------------------
-# 1. Categories & recruitment baselines (COM arts. 635, 666, 703, 707, 784, 878)
+# 1. Categories & recruitment (COM arts. 635, 666, 703, 707, 784)
 # ---------------------------------------------------------------------------
 
 class TemporaryServiceCategory(Enum):
@@ -34,9 +33,6 @@ class TemporaryServiceCategory(Enum):
     VFP_TRIENNIAL
     CARABINIERE_EFFETTIVO_FERMA
     ALLIEVO_CARABINIERE
-    CARABINIERE_AUSILIARIO_RISERVA_FERMA
-    CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA
-    ALLIEVO_CARABINIERE_AUSILIARIO_RISERVA
 
 
 class EducationLevel(Enum):
@@ -79,54 +75,46 @@ class ConvalescenceCase:
     assume 1 <= month_of_convalescence <= 24
 
 
-def temporary_service_category_recognized(year: Int, cat: TemporaryServiceCategory) -> Bool:
-    """COM art. 878 c. 1 (enacted): temporary-service military categories prior to
-    the introduction of Carabinieri ausiliari della riserva volontaria.
-    """
-    assume year >= 2010
-    rule "COM, art. 878, c. 1 (categorie vigenti)" if cat in [
-        TemporaryServiceCategory.VFP_INITIAL,
-        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
-        TemporaryServiceCategory.VFP_TRIENNIAL,
-        TemporaryServiceCategory.CARABINIERE_EFFETTIVO_FERMA,
-        TemporaryServiceCategory.ALLIEVO_CARABINIERE,
-    ]:
-        "I militari in servizio temporaneo appartengono a una delle seguenti categorie: a) volontari in ferma prefissata, in prolungamento di ferma e in rafferma; b) carabinieri effettivi in ferma [...] l) allievi carabinieri"
-        return True
-    rule "COM, art. 878, c. 1 (categoria non istituita)" else:
-        "categoria non prevista dall'articolo 878, comma 1, nel testo vigente"
-        return False
-
-
-def carabinieri_effettivi_eligible(a: CarabinieriApplicant) -> Bool:
-    """COM arts. 635 & 707: age <= 24 (<= 25 if VFP art. 703 with >= 12 months service),
-    upper-secondary diploma (or lower-secondary for sports groups under c. 1-bis),
-    and general requirements of art. 635.
+def carabinieri_enlistment_admitted(a: CarabinieriApplicant) -> Bool:
+    """COM arts. 635 & 707: whether the applicant meets the requirements to enlist as carabiniere.
+    One rule per missing requirement; an applicant who meets them all is admitted.
+    `general_requirements_art635` stands for the other letters of art. 635 c. 1.
     """
     vfp_path = a.vfp_eligible_art703 and a.months_vfp_service >= 12 and a.age <= 25
-    age_ok = (18 <= a.age <= 24) or (a.age >= 18 and vfp_path)
-    edu_ok = (
-        a.education == EducationLevel.UPPER_SECONDARY
-        or (a.sports_group_applicant and a.education == EducationLevel.LOWER_SECONDARY)
-    )
-    rule "COM, art. 707, c. 1 (idoneo)" if a.italian_citizen and a.general_requirements_art635 and age_ok and edu_ok:
-        "Gli aspiranti agli arruolamenti volontari di cui all'articolo 706 devono possedere i seguenti requisiti: a) non aver superato il ventiquattresimo anno di eta', salvo quanto previsto dall'articolo 703 per i volontari in ferma prefissata; b) diploma di istruzione secondaria di secondo grado"
-        return True
-    rule "COM, art. 707, c. 1 (non idoneo)" else:
-        "requisiti di reclutamento nell'Arma dei carabinieri non soddisfatti"
+    rule "COM, art. 635, c. 1, lett. a)" if not a.italian_citizen:
+        "a) essere cittadino italiano"
         return False
+    rule "COM, art. 635, c. 1" if not a.general_requirements_art635:
+        "Per il reclutamento nelle Forze armate occorrono i seguenti requisiti generali"
+        return False
+    rule "COM, art. 635, c. 1, lett. m)" if a.age < 18:
+        "m) avere compiuto il 18° anno di eta'"
+        return False
+    rule "COM, art. 707, c. 1, lett. a)" if a.age > 24 and not vfp_path:
+        "a) non aver superato il ventiquattresimo anno di eta', salvo quanto previsto dall'articolo 703 per i volontari in ferma prefissata"
+        return False
+    rule "COM, art. 707, c. 1, lett. b)" if a.education != EducationLevel.UPPER_SECONDARY and not a.sports_group_applicant:
+        "b) diploma di istruzione secondaria di secondo grado che consente l'iscrizione ai corsi per il conseguimento del diploma universitario"
+        return False
+    rule "COM, art. 707, c. 1-bis" if a.sports_group_applicant and a.education == EducationLevel.NONE:
+        "Il titolo di studio richiesto per l'arruolamento nei gruppi sportivi di cui all'articolo 1524 e' il diploma di istruzione secondaria di primo grado."
+        return False
+    rule "COM, art. 707, c. 1" else:
+        "Gli aspiranti agli arruolamenti volontari di cui all'articolo 706 devono possedere i seguenti requisiti"
+        return True
 
 
 def carabinieri_initial_ferma_years(cat: TemporaryServiceCategory) -> Int:
-    """COM art. 784 c. 1: four-year initial voluntary service term for allievi carabinieri."""
+    """COM art. 784 c. 1: four-year initial voluntary service term for allievi carabinieri.
+    Art. 784 sets no ferma for the other categories, so they return 0.
+    """
     rule "COM, art. 784, c. 1 (ferma quadriennale)" if cat in [
         TemporaryServiceCategory.ALLIEVO_CARABINIERE,
         TemporaryServiceCategory.CARABINIERE_EFFETTIVO_FERMA,
     ]:
         "Gli allievi carabinieri, all'atto dell'arruolamento, contraggono una ferma volontaria della durata di anni quattro"
         return 4
-    rule "COM, art. 784, c. 1 (altro)" else:
-        "ferma quadriennale non applicabile ad altre categorie"
+    rule "COM, art. 784, c. 1" else:
         return 0
 
 
@@ -167,16 +155,6 @@ def initial_career_vfp_reserve_share(body: PoliceBody) -> Percent:
         return 45%
 
 
-def carabinieri_auxiliary_reserve_subquota(year: Int) -> Percent:
-    """Sub-quota within COM art. 703 c. 1 lett. a) for Carabinieri ausiliari della riserva
-    volontaria: 0% under enacted COM (prior to A.C. 3174-bis art. 93 / art. 709-sexies).
-    """
-    assume year >= 2010
-    rule "COM, art. 703, c. 1 (vigente senza 709-sexies)":
-        "Nei concorsi relativi all'accesso nelle carriere iniziali [...] le riserve di posti per i volontari in ferma prefissata"
-        return 0%
-
-
 def carabinieri_environmental_min_share() -> Percent:
     """COM art. 708 c. 1-bis: minimum 4% of posts reserved for environmental/forestry training."""
     rule "COM, art. 708, c. 1-bis":
@@ -191,6 +169,7 @@ def carabinieri_environmental_min_share() -> Percent:
 def ordinary_leave_days(cat: TemporaryServiceCategory, workdays_per_week: Int) -> Int:
     """COM art. 1502 cc. 1-2: annual ordinary leave days for VFP personnel
     (28/24 for initial or annual rafferma; 30/26 for triennial; +/- 4 days per week-day delta).
+    Art. 1502 gives these days only to VFP, so other categories return 0.
     """
     assume 5 <= workdays_per_week <= 6
     rule "COM, art. 1502, c. 1, lett. a.1 (6gg VFP iniziale)" if workdays_per_week == 6 and cat in [
@@ -211,14 +190,14 @@ def ordinary_leave_days(cat: TemporaryServiceCategory, workdays_per_week: Int) -
     rule "COM, art. 1502, c. 1, lett. b.2 (5gg VFP triennale)" if workdays_per_week == 5 and cat == TemporaryServiceCategory.VFP_TRIENNIAL:
         "2) ventisei giorni lavorativi, per i volontari in ferma prefissata triennale"
         return 26
-    rule "COM, art. 1502, c. 1 (altre categorie)" else:
-        "articolo 1502 non esteso alla categoria nel testo vigente"
+    rule "COM, art. 1502, c. 1" else:
         return 0
 
 
 def max_convalescence_months(cat: TemporaryServiceCategory) -> Int:
     """COM art. 1503 c. 2: maximum extraordinary convalescence leave months
     (4 months VFP initial / annual rafferma; 12 months VFP triennial).
+    Art. 1503 c. 2 covers only VFP, so other categories return 0.
     """
     rule "COM, art. 1503, c. 2, lett. a-b (4 mesi)" if cat in [
         TemporaryServiceCategory.VFP_INITIAL,
@@ -229,8 +208,7 @@ def max_convalescence_months(cat: TemporaryServiceCategory) -> Int:
     rule "COM, art. 1503, c. 2, lett. c (12 mesi)" if cat == TemporaryServiceCategory.VFP_TRIENNIAL:
         "c) fino a dodici mesi per i volontari in ferma prefissata triennale"
         return 12
-    rule "COM, art. 1503, c. 2 (altre categorie)" else:
-        "articolo 1503, comma 2, non esteso alla categoria nel testo vigente"
+    rule "COM, art. 1503, c. 2" else:
         return 0
 
 
@@ -238,6 +216,7 @@ def convalescence_pay_ratio(c: ConvalescenceCase) -> Percent:
     """COM art. 1503 c. 6: pay ratio during extraordinary convalescence leave.
     Full pay if service-connected or hospitalized; otherwise stepped reduction
     (VFP initial: 100% m1-2, 50% m3, 0% m4+; VFP triennial: 100% m1-6, 50% m7-9, 0% m10+).
+    Art. 1503 c. 6 sets no schedule for other categories, so they return 0%.
     """
     rule "COM, art. 1503, c. 6, lett. a (causa di servizio o ricovero)" if c.service_connected or c.hospitalized:
         "se l'infermita' dipende da causa di servizio, e' dovuto il trattamento economico del pari grado in attivita' di servizio"
@@ -260,8 +239,7 @@ def convalescence_pay_ratio(c: ConvalescenceCase) -> Percent:
     rule "COM, art. 1503, c. 6, lett. b.2 (VFP triennale m10+)" if not c.service_connected and not c.hospitalized and c.category == TemporaryServiceCategory.VFP_TRIENNIAL and c.month_of_convalescence >= 10:
         "e, a decorrere dal decimo mese, non sono piu' dovuti"
         return 0%
-    rule "COM, art. 1503, c. 6 (non disciplinato)" else:
-        "disciplina retributiva di convalescenza non applicabile alla categoria"
+    rule "COM, art. 1503, c. 6" else:
         return 0%
 
 
@@ -271,7 +249,8 @@ def convalescence_pay_ratio(c: ConvalescenceCase) -> Percent:
 
 def temporary_service_pay_ratio(cat: TemporaryServiceCategory) -> Percent:
     """COM arts. 1791, 1798, 2157: statutory base-pay percentage of reference grade
-    (81.50% VFP initial/annual rafferma; 80% VFP triennial; 74% cadets; 100% Carabiniere in ferma).
+    (81.50% VFP initial/annual rafferma; 80% VFP triennial; 74% cadets).
+    These articles set no percentage for other categories, so they return 0%.
     """
     rule "COM, art. 1791, c. 1 (VFP iniziale)" if cat in [
         TemporaryServiceCategory.VFP_INITIAL,
@@ -285,28 +264,16 @@ def temporary_service_pay_ratio(cat: TemporaryServiceCategory) -> Percent:
     rule "COM, art. 1798, c. 1 e art. 2157 (allievi)" if cat == TemporaryServiceCategory.ALLIEVO_CARABINIERE:
         "sono attribuite le paghe nette giornaliere nella misura percentuale del 74 per cento"
         return 74%
-    rule "COM, art. 1791 (carabiniere effettivo)" if cat == TemporaryServiceCategory.CARABINIERE_EFFETTIVO_FERMA:
-        "trattamento intero del parametro del carabiniere in ferma volontaria"
-        return 100%
-    rule "COM, Titolo III (categoria non disciplinata)" else:
-        "trattamento economico non previsto nel testo vigente"
+    rule "COM, art. 1791" else:
         return 0%
 
 
-ALPINE_MONTHLY_ALLOWANCE_ART1791 = €50
-CADET_BASE_OPERATIONAL_ALLOWANCE = €37.18
-CADET_FIELD_OPERATIONAL_ALLOWANCE = €44.62
-CADET_ALPINE_OPERATIONAL_ALLOWANCE = €52.05
-
-
 # ---------------------------------------------------------------------------
-# 4. Strade Sicure baseline (D.L. 92/2008 art. 7-bis, conv. L. 125/2008)
+# 4. Strade Sicure (D.L. 92/2008 art. 7-bis, conv. L. 125/2008)
 # ---------------------------------------------------------------------------
 
-STRADE_SICURE_BASE_CONTINGENT_CAP = 3_000
+# Art. 7-bis c. 1-bis: "un contingente non superiore a 500 militari delle Forze armate"
 STRADE_SICURE_EMERGENCY_ADDON_CAP = 500
-STRADE_SICURE_PLAN_BASE_MONTHS = 6
-STRADE_SICURE_PLAN_MAX_MONTHS = 12
 
 
 class StradeSicureDeployment:
@@ -316,135 +283,32 @@ class StradeSicureDeployment:
     assume contingent_size >= 0
 
 
-def strade_sicure_has_public_security_powers(d: StradeSicureDeployment) -> Bool:
+def strade_sicure_public_security_functions(d: StradeSicureDeployment) -> Bool:
     """D.L. 92/2008 art. 7-bis c. 3: Armed Forces personnel deployed on an authorized plan
-    act with public-security agent powers (identification and search under L. 152/1975 art. 4).
+    act with public-security agent functions (identification and search under L. 152/1975 art. 4).
+    The Carabinieri hold these functions under their own law (COM art. 155 c. 1).
+    Outside an authorized plan art. 7-bis gives no such functions.
     """
-    rule "D.L. 92/2008, art. 7-bis, c. 3 (agente PS)" if d.on_authorized_plan:
-        "Nell'esecuzione dei servizi di cui al comma 1, il personale delle Forze armate non appartenente all'Arma dei carabinieri agisce con le funzioni di agente di pubblica sicurezza"
+    rule "D.L. 92/2008, art. 7-bis, c. 3" if d.on_authorized_plan and not d.is_carabinieri:
+        "Nell'esecuzione dei servizi di cui al comma l, il personale delle Forze armate non appartenente all'Arma dei carabinieri agisce con le funzioni di agente di pubblica sicurezza"
         return True
-    rule "D.L. 92/2008, art. 7-bis, c. 3 (fuori piano)" else:
-        "nessun esercizio delle funzioni di agente di pubblica sicurezza fuori piano autorizzato"
-        return False
-
-
-def strade_sicure_has_judicial_police_powers(d: StradeSicureDeployment) -> Bool:
-    """D.L. 92/2008 art. 7-bis c. 3: judicial police powers are explicitly excluded for
-    non-Carabinieri Armed Forces personnel deployed under Strade Sicure.
-    """
-    rule "D.L. 92/2008, art. 7-bis, c. 3 (esclusione PG)" if d.on_authorized_plan and not d.is_carabinieri:
-        "con esclusione delle funzioni di polizia giudiziaria"
-        return False
-    rule "D.L. 92/2008, art. 7-bis, c. 3 (Carabinieri)" if d.on_authorized_plan and d.is_carabinieri:
-        "il personale dell'Arma dei carabinieri conserva le proprie attribuzioni di polizia giudiziaria"
+    rule "D.Lgs. 66/2010, art. 155, c. 1" if d.on_authorized_plan and d.is_carabinieri:
+        "L'Arma dei carabinieri [...] è forza militare di polizia a competenza generale e in servizio permanente di pubblica sicurezza"
         return True
-    rule "D.L. 92/2008, art. 7-bis, c. 3 (non impiegato)" else:
-        "personale non impiegato in servizio"
+    rule "D.L. 92/2008, art. 7-bis, c. 3" else:
         return False
 
 
-# ---------------------------------------------------------------------------
-# Module-level invariants & Z3 properties
-# ---------------------------------------------------------------------------
-
-assert initial_career_vfp_reserve_share(PoliceBody.CARABINIERI) == 70%
-assert carabinieri_environmental_min_share() == 4%
-assert STRADE_SICURE_BASE_CONTINGENT_CAP == 3_000
-
-
-test carabinieri_auxiliary_subquota_within_vfp_reserve(year: Int):
-    """Any auxiliary reserve sub-quota stays within the 70% Carabinieri VFP reserve."""
-    assume year >= 2010
-    assert 0% <= carabinieri_auxiliary_reserve_subquota(year) <= initial_career_vfp_reserve_share(PoliceBody.CARABINIERI)
-
-
-test carabinieri_effettivi_rejects_over_25(a: CarabinieriApplicant):
-    """No applicant older than 25 qualifies for Carabinieri effettivi under arts. 703/707."""
-    assume a.age > 25
-    assert not carabinieri_effettivi_eligible(a)
-
-
-test ordinary_leave_six_day_exceeds_five_day_by_four(cat: TemporaryServiceCategory):
-    """Under COM art. 1502, a 6-day workweek always gives 4 more leave days than a 5-day week
-    for every covered VFP category.
+def strade_sicure_judicial_police_functions(d: StradeSicureDeployment) -> Bool:
+    """D.L. 92/2008 art. 7-bis c. 3: judicial police functions are excluded for Armed Forces
+    personnel outside the Carabinieri; the Carabinieri are judicial police agents (c.p.p. art. 57 c. 2 lett. b)).
+    Outside an authorized plan art. 7-bis gives no functions.
     """
-    assume cat in [
-        TemporaryServiceCategory.VFP_INITIAL,
-        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
-        TemporaryServiceCategory.VFP_TRIENNIAL,
-    ]
-    assert ordinary_leave_days(cat, 6) == ordinary_leave_days(cat, 5) + 4
-
-
-test convalescence_pay_monotone_nonincreasing(c: ConvalescenceCase, m2: Int):
-    """Convalescence pay percentage never increases as months of non-service-connected
-    convalescence advance.
-    """
-    assume c.month_of_convalescence <= m2 <= 24
-    later = replace(c, month_of_convalescence=m2)
-    assert convalescence_pay_ratio(later) <= convalescence_pay_ratio(c)
-
-
-test strade_sicure_non_carabinieri_never_hold_pg(d: StradeSicureDeployment):
-    """Non-Carabinieri Armed Forces personnel on Strade Sicure never exercise judicial police powers."""
-    assume not d.is_carabinieri
-    assert not strade_sicure_has_judicial_police_powers(d)
-
-
-# ---------------------------------------------------------------------------
-# Hand-computed tests
-# ---------------------------------------------------------------------------
-
-test "COM recruitment, ferma, and officer caps":
-    civ = CarabinieriApplicant(
-        age=23,
-        italian_citizen=True,
-        general_requirements_art635=True,
-        education=EducationLevel.UPPER_SECONDARY,
-        sports_group_applicant=False,
-        vfp_eligible_art703=False,
-        months_vfp_service=0,
-    )
-    assert carabinieri_effettivi_eligible(civ)
-    # Age 25 requires VFP art. 703 with >= 12 months
-    civ25 = replace(civ, age=25)
-    assert not carabinieri_effettivi_eligible(civ25)
-    vfp25 = replace(civ25, vfp_eligible_art703=True, months_vfp_service=12)
-    assert carabinieri_effettivi_eligible(vfp25)
-    # Sports group may enter with lower-secondary diploma (art. 707 c. 1-bis)
-    athlete = replace(civ, education=EducationLevel.LOWER_SECONDARY, sports_group_applicant=True)
-    assert carabinieri_effettivi_eligible(athlete)
-    assert carabinieri_initial_ferma_years(TemporaryServiceCategory.ALLIEVO_CARABINIERE) == 4
-    assert officer_annual_intake_cap(OfficerRole.NORMAL, 130) == 10
-    assert officer_annual_intake_cap(OfficerRole.TECHNICAL, 230) == 10
-    assert officer_annual_intake_cap(OfficerRole.FORESTRY, 90) == 10
-
-test "COM categories, reserves, leave, convalescence, and pay ratios":
-    assert temporary_service_category_recognized(2026, TemporaryServiceCategory.CARABINIERE_EFFETTIVO_FERMA)
-    assert not temporary_service_category_recognized(2026, TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
-    assert initial_career_vfp_reserve_share(PoliceBody.POLIZIA_DI_STATO) == 45%
-    assert initial_career_vfp_reserve_share(PoliceBody.POLIZIA_PENITENZIARIA) == 60%
-    assert ordinary_leave_days(TemporaryServiceCategory.VFP_INITIAL, 6) == 28
-    assert ordinary_leave_days(TemporaryServiceCategory.VFP_TRIENNIAL, 5) == 26
-    assert max_convalescence_months(TemporaryServiceCategory.VFP_INITIAL) == 4
-    assert max_convalescence_months(TemporaryServiceCategory.VFP_TRIENNIAL) == 12
-    assert temporary_service_pay_ratio(TemporaryServiceCategory.VFP_INITIAL) == 81.50%
-    assert temporary_service_pay_ratio(TemporaryServiceCategory.VFP_TRIENNIAL) == 80%
-    assert temporary_service_pay_ratio(TemporaryServiceCategory.ALLIEVO_CARABINIERE) == 74%
-    c3 = ConvalescenceCase(
-        category=TemporaryServiceCategory.VFP_INITIAL,
-        service_connected=False,
-        hospitalized=False,
-        month_of_convalescence=3,
-    )
-    assert convalescence_pay_ratio(c3) == 50%
-    assert convalescence_pay_ratio(replace(c3, month_of_convalescence=4)) == 0%
-    assert convalescence_pay_ratio(replace(c3, service_connected=True)) == 100%
-
-test "Strade Sicure public security vs judicial police powers":
-    army = StradeSicureDeployment(contingent_size=500, is_carabinieri=False, on_authorized_plan=True)
-    assert strade_sicure_has_public_security_powers(army)
-    assert not strade_sicure_has_judicial_police_powers(army)
-    cc = replace(army, is_carabinieri=True)
-    assert strade_sicure_has_public_security_powers(cc)
-    assert strade_sicure_has_judicial_police_powers(cc)
+    rule "D.L. 92/2008, art. 7-bis, c. 3" if d.on_authorized_plan and not d.is_carabinieri:
+        "il personale delle Forze armate non appartenente all'Arma dei carabinieri agisce con le funzioni di agente di pubblica sicurezza [...] con esclusione delle funzioni di polizia giudiziaria"
+        return False
+    rule "c.p.p., art. 57, c. 2, lett. b)" if d.on_authorized_plan and d.is_carabinieri:
+        "Sono agenti di polizia giudiziaria: [...] b) i carabinieri"
+        return True
+    rule "D.L. 92/2008, art. 7-bis, c. 3" else:
+        return False

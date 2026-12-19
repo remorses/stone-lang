@@ -1,25 +1,33 @@
 # Language & Modeling Issues Encountered (`it-bilancio-2027`)
 
-No compiler changes were made from this law-pack task. Notes recorded for future compiler or modeling work:
+No compiler changes were made from this law-pack task. Notes for future compiler or modeling work:
 
 1. **`stone check std --root .` scans `laws/` and merges `@amends(std.*)` globally.**
-   - Because `tests/checks.rs` runs `stone check std --root .` with the repository root as `--root`, `loader::load` walks all `.stone` files under `.` and merges any `@amends(std.*)` inside `laws/` into `std/`.
-   - Workaround used here: `laws/it-bilancio-2027/vigente/` holds local draft-overlay copies of the amendable functions (reusing all types, enums, constants, and unamended functions directly from `std.law.it.*`), so draft `@amends` never leak into `std/`.
+   - `tests/checks.rs` runs `stone check std --root .` with the repository root as `--root`, so `loader::load` would merge any `@amends(std.*)` inside `laws/` into `std/`.
+   - Workaround used here: `laws/it-bilancio-2027/vigente/` holds local copies of the amended std functions; types, enums, constants and unamended functions come from `std.law.it.*`.
 
-2. **Module-level `assert`s in `std/law/it/` run after downstream `@amends` merge.**
-   - When an enacted baseline module in `std/law/it/` places a module-level `assert` calling an amendable function (e.g., checking an enacted multi-year sum), any separate pack root that `@amends` that function fails at compile time with `[assert] Error` inside the stdlib module.
-   - Workaround used here: move enacted-value assertions on amendable functions inside `test "..."` blocks in `std/law/it/` (keeping module-level `assert`s strictly for fixed constants or non-amendable tables).
+2. **An amendment cannot add parameters.**
+   - Some articles add a condition the enacted law does not read: tenant age (art. 5), the financial and energy sectors (art. 19 c. 3), electric or hybrid vehicles (art. 22), employee age (art. 45), the slot payout (art. 23), the order of the child (art. 59), and the year for values the enacted law keeps constant (arts. 23, 24, 27, 36, 37). `std/` keeps the enacted signature; the `vigente/` copy carries the extra parameter and names the bill article that reads it.
 
-2. **`@amends` body restrictions.**
-   - `@amends` functions may contain only `rule` blocks (no local `let` bindings before rules), which requires duplicating small intermediate expressions across rule guards or delegating to a helper function.
+3. **No import aliases.**
+   - Stone imports into one flat namespace with no `as`, so a module cannot import a std function and its `vigente/` copy with the same name. `vigente/dlgs117_2026_forfetario.stone` repeats the enacted caps as `*_income_tax` functions, and a test cannot compare an amended value with the enacted one directly.
 
-3. **Constants cannot use aggregate comprehensions over function calls.**
-   - Writing `TOTAL = sum(f(y) for y in range(...))` at top level triggers `[type] Error: constants cannot use aggregates`. Totals over function-evaluated schedules are checked via module-level `assert` statements or helper functions instead.
+4. **Module-level `assert`s in `std/law/it/` run after downstream `@amends` merge.**
+   - A module-level `assert` in std that calls an amendable function fails at compile time in a pack that amends it. Assertions on amendable functions live in `test` blocks.
 
-4. **Embedded table images in parliamentary PDFs (Allegati 5, 6, 7).**
-   - In A.C. 3174-bis Tomo I (`19PDL0221760`), Allegati 5–7 (PDF pp. 257–302) are embedded raster images rather than selectable PDF text; values were extracted by OCR and visually cross-checked against rendered PDF pages until all 18 columns reconciled to €0 error against printed totals.
+5. **`@amends` bodies allow only `rule` blocks.**
+   - No local bindings before the rules, so small intermediate expressions are repeated in rule guards or moved to a helper function.
 
-5. **Non-formalizable sub-delegations & parliamentary stralci.**
-   - Provisions that delegate criteria, allocation tables, or technical procedures to future ministerial decrees (DPCM / DM MEF / MIMIT / MASE / ADM / MUR / MIC) are modeled down to every statutory cap, deadline, eligibility condition, funding authorization, and governance gate; the delegated decree content itself cannot be formalized before enactment.
-   - Provisions removed by the 4 November 2026 stralcio (Art. 69 c. 8 -> C. 3174-ter; Art. 105 -> C. 3174-quater; Art. 115 -> C. 3174-quinquies) are explicitly modeled as `stralciato` rather than operative in A.C. 3174-bis.
-   - Tomo II (`19PDL0221780`, 854 pp., chapter-by-chapter line items of Tabelle 1–16) is reconciled at the statutory level of Arts. 138–155 and Quadri A & B (all 15 ministries, Sez. I/II, competenza & cassa, current/capital/debt-repayment totals); individual sub-chapter budget lines inside Tomo II's 854 pages are not transcribed line-by-line.
+6. **Constants cannot use aggregate comprehensions over function calls.**
+   - `TOTAL = sum(f(y) for y in range(...))` at top level is `[type] Error: constants cannot use aggregates`. Totals over function schedules are checked with module-level `assert`s or in tests.
+
+7. **`cites()` lists cannot be compared with `==`.**
+   - `cites(x) == ["..."]` is a type error, so tests use `"..." in cites(x)`, which does not catch an extra cite.
+
+8. **Embedded table images in parliamentary PDFs (Allegati 4, 5, 6, 7).**
+   - In A.C. 3174-bis Tomo I (`19PDL0221760`), Allegati 5–7 (PDF pp. 257–302) are raster images; values were extracted by OCR and cross-checked against the rendered pages until all 18 columns reconciled to €0 against the printed totals.
+
+9. **Sub-delegations and stralci.**
+   - Provisions that delegate criteria or procedures to future decrees (DPCM, DM MEF / MIMIT / MASE / ADM / MUR / MIC) are modeled down to every statutory cap, deadline, condition and funding authorization; the decree content itself cannot be formalized before it exists. Where the model uses the bill's criteria in place of the missing decree (art. 34 c. 2), the docstring says so.
+   - Provisions removed by the 4 November 2026 stralcio (Art. 69 c. 8 -> C. 3174-ter; Art. 105 -> C. 3174-quater; Art. 115 -> C. 3174-quinquies) are modeled as `stralciato`.
+   - Tomo II (`19PDL0221780`, 854 pp., Tabelle 1–16) is reconciled at the level of Arts. 138–155 and Quadri A and B; its chapter lines are not transcribed one by one.

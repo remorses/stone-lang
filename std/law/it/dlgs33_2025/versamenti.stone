@@ -1,7 +1,7 @@
 """D.Lgs. 24 marzo 2025, n. 33 (Testo unico in materia di versamenti e di riscossione),
-with enacted baseline references in D.L. 34/2020 art. 121 c. 3 and D.Lgs. 504/1995 art. 24-ter.
+with D.L. 34/2020 art. 121 c. 3 and D.Lgs. 504/1995 art. 24-ter.
 
-Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly before A.C. 3174-bis):
+Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16):
 - D.Lgs. 24 marzo 2025, n. 33 (arts. 3, 5, 38, 52):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-03-24;33!vig=2026-12-16
 - D.L. 19 maggio 2020, n. 34, conv. L. 77/2020, art. 121 c. 3:
@@ -9,20 +9,17 @@ Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly
 - D.Lgs. 26 ottobre 1995, n. 504, art. 24-ter:
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1995-10-26;504!vig=2026-12-16~art24ter
 
-Scope (enacted baseline amended by A.C. 3174-bis Arts. 18 c. 2, 35, 36, 37):
+Scope:
 - Art. 52, cc. 1-2: imposta sulle riserve matematiche dei rami vita (0.50% from tax year 2023;
-  cumulative credit cap 1.25% of reserves from 2025 — amended by A.C. 3174-bis Art. 18 c. 2).
-  Note: A.C. 3174-bis Art. 18 c. 1 amends D.Lgs. 117/2026 (TUIR 2026, arts. 278, 280, 362-bis),
-  not D.Lgs. 33/2025.
+  cumulative credit cap 1.25% of reserves from 2025).
 - Art. 38, c. 1, quinto e sesto periodo: B2B withholding tax on business-to-business payments
   (0.5% for 2028, 1% from 2029; excluded for CPB adherents, cooperative compliance, and art. 41
-  traced payments — amended by A.C. 3174-bis Art. 35).
+  traced payments).
 - Art. 3, cc. 7, 10 & Art. 5, c. 7: F24 horizontal compensation cap (€2,000,000/year), VAT
-  cessation compensation ban, and overdue tax-roll compensation ban above €50,000 (amended by
-  A.C. 3174-bis Art. 36 to €30,000).
+  cessation compensation ban, and overdue tax-roll compensation ban above €50,000.
 - D.L. 34/2020 art. 121 c. 3 & D.Lgs. 504/1995 art. 24-ter c. 5: Superbonus 2023 credit annual
-  installment baseline (4 installments, or 10 under D.L. 176/2022 art. 9 c. 4) and commercial
-  diesel excise credit F24 compensation baseline (amended by A.C. 3174-bis Art. 37).
+  installments (4 installments, or 10 under D.L. 176/2022 art. 9 c. 4) and F24 compensation of
+  the commercial diesel excise credit.
 """
 
 
@@ -109,24 +106,23 @@ def f24_annual_compensation_cap() -> Money:
         return €2_000_000
 
 
-def overdue_tax_roles_ban_threshold(year: Int) -> Money:
+def overdue_tax_roles_ban_threshold() -> Money:
     """Art. 5, c. 7: overdue tax-roll threshold above which F24 horizontal compensation is banned."""
-    assume year >= 2025
     rule "D.Lgs. 33/2025, art. 5, c. 7":
         "per i contribuenti che abbiano iscrizioni a ruolo per imposte erariali e relativi accessori [...] per importi complessivamente superiori a euro 50.000, per i quali i termini di pagamento siano scaduti e non siano in essere provvedimenti di sospensione, e' esclusa la facolta' di avvalersi della compensazione di cui all'articolo 3"
         return €50_000
 
 
-def f24_compensation_blocked_by_roles(
-    year: Int,
+def compensation_excluded_for_overdue_roles(
     overdue_roles: Money,
     suspended_or_active_installment: Bool,
     is_inps_inail_credit: Bool,
 ) -> Bool:
-    """Art. 5, c. 7: whether F24 compensation is excluded due to overdue tax rolls."""
-    assume year >= 2025
+    """Art. 5, c. 7: whether F24 compensation is excluded due to overdue tax rolls.
+    At or below the threshold the art. 3 compensation stays available.
+    """
     assume overdue_roles >= €0
-    threshold = overdue_tax_roles_ban_threshold(year)
+    threshold = overdue_tax_roles_ban_threshold()
     rule "D.Lgs. 33/2025, art. 5, c. 7 (crediti previdenziali/INAIL esclusi)" if is_inps_inail_credit, beats "D.Lgs. 33/2025, art. 5, c. 7 (divieto)":
         "fatta eccezione per i crediti indicati al medesimo articolo 3, comma 5, lettere f), g) e h)."
         return False
@@ -136,32 +132,26 @@ def f24_compensation_blocked_by_roles(
     rule "D.Lgs. 33/2025, art. 5, c. 7 (divieto)" if overdue_roles > threshold:
         "per importi complessivamente superiori a euro 50.000, per i quali i termini di pagamento siano scaduti e non siano in essere provvedimenti di sospensione, e' esclusa la facolta' di avvalersi della compensazione di cui all'articolo 3"
         return True
-    rule "D.Lgs. 33/2025, art. 5, c. 7 (ammesso)" else:
-        "I contribuenti eseguono versamenti unitari delle imposte [...] con eventuale compensazione dei crediti"
+    rule "D.Lgs. 33/2025, art. 5, c. 7" else:
         return False
 
 
-def f24_compensation_blocked_by_vat_cessation(vat_cessation_notified: Bool) -> Bool:
-    """Art. 3, c. 7: full F24 compensation ban after notified VAT number cessation."""
+def compensation_excluded_after_vat_cessation(vat_cessation_notified: Bool) -> Bool:
+    """Art. 3, c. 7: full F24 compensation ban after notified VAT number cessation.
+    Without a notified cessation the c. 7 exclusion does not apply.
+    """
     rule "D.Lgs. 33/2025, art. 3, c. 7 (cessazione partita IVA)" if vat_cessation_notified:
         "per i contribuenti a cui sia stato notificato il provvedimento di cessazione della partita IVA [...] e' esclusa la facolta' di avvalersi, a partire dalla data di notifica del provvedimento, della compensazione dei crediti, ai sensi del comma 1"
         return True
-    rule "D.Lgs. 33/2025, art. 3, c. 7 (partita IVA attiva)" else:
-        "detta esclusione [...] rimane in vigore fino a quando la partita IVA risulti cessata."
+    rule "D.Lgs. 33/2025, art. 3, c. 7" else:
         return False
 
 
-def commercial_diesel_credit_compensable(
-    year: Int,
-    credit_claimed: Money,
-    adm_communicated_available: Money,
-) -> Bool:
-    """D.Lgs. 504/1995 art. 24-ter c. 5 & D.Lgs. 33/2025 art. 3: baseline F24 compensability
-    before A.C. 3174-bis Art. 37 c. 2 adds art. 3-bis ADM automated cap control.
+def commercial_diesel_credit_compensable(credit_claimed: Money) -> Bool:
+    """D.Lgs. 504/1995 art. 24-ter c. 5 & D.Lgs. 33/2025 art. 3: F24 compensability of the
+    commercial diesel excise credit within the annual compensation ceiling.
     """
-    assume year >= 2025
     assume credit_claimed >= €0
-    assume adm_communicated_available >= €0
     rule "D.Lgs. 504/1995, art. 24-ter, c. 5 (compensazione ordinaria)" if credit_claimed <= f24_annual_compensation_cap():
         "Il credito spettante ai sensi del comma 4 del presente articolo e' riconosciuto, mediante la compensazione di cui all'articolo 17 del decreto legislativo 9 luglio 1997, n. 241"
         return True
@@ -170,92 +160,13 @@ def commercial_diesel_credit_compensable(
         return False
 
 
-def superbonus_2023_credit_installments(year: Int, dl176_10yr_option: Bool) -> Int:
+def superbonus_2023_credit_installments(dl176_10yr_option: Bool) -> Int:
     """D.L. 34/2020 art. 121 c. 3 & D.L. 176/2022 art. 9 c. 4: annual installments for 2023
-    Superbonus transfer/discount tax credits (baseline before A.C. 3174-bis Art. 37 c. 1).
+    Superbonus transfer/discount tax credits.
     """
-    assume year >= 2024
     rule "D.L. 176/2022, art. 9, c. 4 (opzione 10 rate)" if dl176_10yr_option:
         "Per gli interventi di cui all'articolo 119 [...] i crediti d'imposta [...] possono essere ripartiti in dieci rate annuali di pari importo"
         return 10
     rule "D.L. 34/2020, art. 121, c. 3 (ripartizione ordinaria 4 rate)" else:
         "Il credito d'imposta e' usufruito con la stessa ripartizione in quote annuali con la quale sarebbe stata utilizzata la detrazione."
         return 4
-
-
-test life_reserves_tax_bounded_by_raw_and_cap(year: Int, reserves: Money, prior_credit: Money):
-    """Art. 52 tax payable is always non-negative, never exceeds raw tax, and keeps total credit <= cap when prior_credit <= cap."""
-    assume year >= 2024
-    assume reserves >= €0
-    assume prior_credit >= €0
-    due = life_reserves_tax_due(year, reserves, prior_credit)
-    assert due >= €0
-    assert due <= life_reserves_tax_rate(year) * reserves
-    if prior_credit <= life_reserves_credit_cap_rate(year) * reserves:
-        assert prior_credit + due <= life_reserves_credit_cap_rate(year) * reserves
-
-
-test b2b_withholding_exemptions_zero(
-    year: Int,
-    consideration: Money,
-    cpb: Bool,
-    coop: Bool,
-    art41: Bool,
-):
-    """CPB adherence, cooperative compliance, art. 41 payment, or years before 2028 yield zero B2B withholding."""
-    assume year >= 2025
-    assume consideration >= €0
-    if cpb or coop or art41 or year < 2028:
-        assert b2b_withholding_due(year, consideration, cpb, coop, art41) == €0
-
-
-test overdue_roles_ban_strictly_above_threshold(
-    year: Int,
-    overdue_roles: Money,
-    suspended: Bool,
-    inps_inail: Bool,
-):
-    """Art. 5 c. 7 bans F24 compensation only strictly above €50,000, and never for INPS/INAIL credits or active installments."""
-    assume year >= 2025
-    assume overdue_roles >= €0
-    blocked = f24_compensation_blocked_by_roles(year, overdue_roles, suspended, inps_inail)
-    if overdue_roles <= €50_000 or suspended or inps_inail:
-        assert not blocked
-    else:
-        assert blocked
-
-
-test "art. 52 life reserves tax and 1.25% cap from 2025":
-    # Reserves €100,000,000 -> raw tax 0.50% = €500,000; cap 1.25% = €1,250,000
-    assert life_reserves_tax_rate(2026) == 0.50%
-    assert life_reserves_credit_cap_rate(2024) == 1.40%
-    assert life_reserves_credit_cap_rate(2025) == 1.25%
-    assert life_reserves_credit_cap_rate(2026) == 1.25%
-    assert life_reserves_tax_due(2026, €100_000_000, €500_000) == €500_000
-    # Prior credit €1,000,000 + €500,000 raw = €1,500,000 > €1,250,000 cap -> excess €250,000 -> due €250,000
-    assert life_reserves_tax_due(2026, €100_000_000, €1_000_000) == €250_000
-    # Prior credit €1,300,000 already exceeds €1,250,000 cap -> due €0
-    assert life_reserves_tax_due(2026, €100_000_000, €1_300_000) == €0
-
-
-test "art. 38 B2B withholding baseline":
-    assert b2b_withholding_rate(2027, False, False, False) == 0%
-    assert b2b_withholding_rate(2028, False, False, False) == 0.5%
-    assert b2b_withholding_rate(2029, False, False, False) == 1%
-    assert b2b_withholding_due(2028, €10_000, False, False, False) == €50
-    assert b2b_withholding_due(2029, €10_000, False, False, False) == €100
-    assert b2b_withholding_due(2029, €10_000, True, False, False) == €0
-    assert b2b_withholding_due(2029, €10_000, False, False, True) == €0
-
-
-test "art. 3 and art. 5 F24 compensation limits":
-    assert f24_annual_compensation_cap() == €2_000_000
-    assert overdue_tax_roles_ban_threshold(2026) == €50_000
-    assert not f24_compensation_blocked_by_roles(2026, €50_000, False, False)
-    assert f24_compensation_blocked_by_roles(2026, €50_000.01, False, False)
-    assert not f24_compensation_blocked_by_roles(2026, €100_000, True, False)
-    assert not f24_compensation_blocked_by_roles(2026, €100_000, False, True)
-    assert f24_compensation_blocked_by_vat_cessation(True)
-    assert commercial_diesel_credit_compensable(2026, €50_000, €10_000)
-    assert superbonus_2023_credit_installments(2027, False) == 4
-    assert superbonus_2023_credit_installments(2027, True) == 10

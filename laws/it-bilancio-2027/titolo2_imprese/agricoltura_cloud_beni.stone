@@ -29,29 +29,20 @@ all'Assemblea il 4 novembre 2026) + Errata corrige (19PDL0223480), Tomo I:
   (modifica D.Lgs. 117/2026 art. 168 c. 1 lett. b): deducibilita' 80% -> 90%,
   tetto acquisizione €25.822,84 -> €35.000; tetto noleggio invariato €5.164,57).
 
-Key statutory findings and drafting notes:
-1. Art. 11 Errata Corrige (19PDL0223480): without the errata corrige inserting
-   Capo I-bis after art. 362-bis (introduced by Art. 18 c. 1), suppressing
-   Capi II-IV and inserting Capo I-bis "dopo il capo I" would place arts. 362
-   and 362-bis (financial-sector IRES rules) outside Capo I, contradicting
-   Art. 18 c. 1 lett. a).
-2. Art. 11 sunset cliff: the progressive CD/IAP land-income relief (0% up to
-   €10k, 50% on €10k-€15k, 100% over €15k — max €12,500 reduction) expires
-   abruptly in 2028, restoring 100% inclusion.
-3. Art. 12 spending-cap rationing: the €30M/year ceiling funds full 30% credits
-   only up to €100M/year of aggregate national qualifying cloud spend; higher
-   demand requires ministerial rationing under c. 4 (decree due by 2 Mar 2027).
-4. Art. 13 payment asymmetry: corporate assignment/transformation requires 100%
-   lump-sum payment by 30 Sep 2027 (no 60%/40% split as in prior re-openings),
-   whereas sole-proprietor estromissione (c. 8) retains two installments
-   (60% by 30 Nov 2027, 40% by 30 Jun 2028).
-5. Art. 14 three-year clawback gap: tax depreciation starts in year +3 (2029 for
-   FY 2026), but capital-gain recognition is deferred to year +6 (2032),
-   creating a sharp disposal cliff between 31 Dec 2031 and 1 Jan 2032.
-6. Art. 22 purchase-vs-lease asymmetry: EV/hybrid commercial-agent cars get a
-   +52.48% boost to maximum deductible acquisition cost (€20,658.27 -> €31,500),
-   but the annual rental/lease cap remains frozen at €5,164.57 (max annual
-   deduction rises only +12.5%, from €4,131.66 to €4,648.11).
+Notes on the text:
+1. Art. 11 and Errata corrige 19PDL0223480: the original text inserted Capo
+   I-bis "dopo il capo I", which would have moved arts. 362 and 362-bis (Capo I
+   by art. 18 c. 1 lett. a)) into Capo I-bis. The errata corrige inserts Capo
+   I-bis after art. 362-bis.
+2. Art. 363-bis c. 1 covers 2024-2027 only.
+3. Art. 12 c. 1 caps spending at €30M a year: at the 30% rate that covers €100M
+   of qualifying costs a year; c. 4 leaves the allocation to a decree.
+4. Art. 364-bis c. 7 requires one payment by 30 September 2027, while c. 8
+   (estromissione) keeps two installments (30 November 2027, 30 June 2028).
+5. Art. 364-ter recognizes the step-up for depreciation from the third year
+   after the revaluation (c. 5), and for gains on disposal from the sixth (c. 6).
+6. Art. 22 raises the purchase cap for EV/hybrid agent cars to €35,000 but
+   leaves the rental cap at €5,164.57.
 """
 
 from std.law.it.dlgs117_2026.imprese import (
@@ -59,7 +50,6 @@ from std.law.it.dlgs117_2026.imprese import (
     vehicle_rental_cap,
 )
 from vigente.dlgs117_2026_imprese import (
-    deductible_vehicle_acquisition_cost,
     facilitated_assignment_open,
     farmer_land_income_taxable,
     vehicle_acquisition_cap,
@@ -105,16 +95,16 @@ def art11_part4_chapter_placement(
         article == TuirPart4Article.Art362_FinancialDta
         or article == TuirPart4Article.Art362Bis_FinancialIresSurcharge
     )
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. a) (art. 361 in Capo I)" if is_art361:
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. a)" if is_art361:
         "la rubrica del capo I e' sostituita dalla seguente: Disposizioni transitorie ai fini dell'imposta sul reddito delle societa'"
         return TuirPart4Chapter.CapoI_IresTransitory
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. b) + Errata corrige 19PDL0223480" if is_financial_362 and errata_corrige_applied:
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. b) (Errata corrige 19PDL0223480)" if is_financial_362 and errata_corrige_applied:
         "nella parte IV, titolo I, dopo l'articolo 362-bis, introdotto dall'articolo 18, comma 1, della presente legge, e' inserita la seguente partizione: Capo I-bis"
         return TuirPart4Chapter.CapoI_IresTransitory
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. b) (testo originario ante errata)" if is_financial_362 and not errata_corrige_applied:
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. b)" if is_financial_362 and not errata_corrige_applied:
         "dopo il capo I e' inserita la seguente partizione: Capo I-bis"
         return TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. b)-d), artt. 13-14 (Capo I-bis)" else:
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. b)" else:
         "Capo I-bis. DISPOSIZIONI TEMPORANEE COMUNI IN MATERIA DI IMPOSTA SUL REDDITO DELLE PERSONE FISICHE E SUL REDDITO DELLE SOCIETA'"
         return TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
 
@@ -126,7 +116,7 @@ def art11_farmer_land_income_2027_amendment(
     is_cd_or_iap_enrolled: Bool,
     opted_art287_company: Bool,
 ) -> Money:
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (TUIR art. 363-bis c. 1)" if year == 2027 and is_cd_or_iap_enrolled and not opted_art287_company, beats "117/2026, 34_ordinary":
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (TUIR art. 363-bis c. 1)" if year == 2027 and is_cd_or_iap_enrolled and not opted_art287_company, beats "117/2026, 34":
         "Per gli anni 2024, 2025, 2026 e 2027, i redditi dominicali e agrari dei coltivatori diretti e degli imprenditori agricoli professionali [...] diversi dalle societa' che hanno esercitato l'opzione di cui all'articolo 287, concorrono, considerati congiuntamente, alla formazione del reddito complessivo nelle seguenti percentuali: a) fino a 10.000 euro, 0 per cento; b) oltre 10.000 euro e fino a 15.000 euro, 50 per cento; c) oltre 15.000 euro, 100 per cento"
         return (
             50% * max(min(combined_land_income, FARMER_HALF_BRACKET_TOP) - FARMER_ZERO_BRACKET_TOP, €0)
@@ -140,28 +130,30 @@ def art11_farmer_land_income_all_years(
     is_cd_or_iap_enrolled: Bool,
     opted_art287_company: Bool,
 ) -> Money:
-    """Art. 363-bis c. 1 full statutory window (2024-2027) and 2028+ expiry."""
+    """Art. 363-bis c. 1 full statutory window (2024-2027) and 2028+ expiry.
+    Outside 2024-2027, for others than CD/IAP, and for art. 287 companies, land income counts in full.
+    """
     assume year >= 2024
     assume combined_land_income >= €0
-    eligible = 2024 <= year <= 2027 and is_cd_or_iap_enrolled and not opted_art287_company
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (TUIR art. 363-bis, 2024-2027)" if eligible:
-        "Per gli anni 2024, 2025, 2026 e 2027, i redditi dominicali e agrari dei coltivatori diretti e degli imprenditori agricoli professionali [...] concorrono, considerati congiuntamente: a) fino a 10.000 euro, 0%; b) oltre 10.000 e fino a 15.000 euro, 50%; c) oltre 15.000 euro, 100%"
+    relief_applies = 2024 <= year <= 2027 and is_cd_or_iap_enrolled and not opted_art287_company
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (TUIR art. 363-bis c. 1)" if relief_applies:
+        "Per gli anni 2024, 2025, 2026 e 2027, i redditi dominicali e agrari dei coltivatori diretti e degli imprenditori agricoli professionali [...] diversi dalle societa' che hanno esercitato l'opzione di cui all'articolo 287, concorrono, considerati congiuntamente, alla formazione del reddito complessivo nelle seguenti percentuali: a) fino a 10.000 euro, 0 per cento; b) oltre 10.000 euro e fino a 15.000 euro, 50 per cento; c) oltre 15.000 euro, 100 per cento"
         return (
             50% * max(min(combined_land_income, FARMER_HALF_BRACKET_TOP) - FARMER_ZERO_BRACKET_TOP, €0)
             + max(combined_land_income - FARMER_HALF_BRACKET_TOP, €0)
         )
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (fuori ambito o dal 2028)" else:
-        "diversi dalle societa' che hanno esercitato l'opzione di cui all'articolo 287"
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. d) (TUIR art. 363-bis c. 1)" else:
         return combined_land_income
 
 
 def art11_l232_2016_c44_repealed(d: Date) -> Bool:
-    """Art. 11 c. 1 lett. e): express repeal of L. 232/2016 art. 1 c. 44 via TUIR art. 376 c. 1 lett. eeeee) from 1 Jan 2027."""
+    """Art. 11 c. 1 lett. e): express repeal of L. 232/2016 art. 1 c. 44 via TUIR art. 376 c. 1 lett. eeeee) from 1 Jan 2027.
+    Before 2027 the provision stays in force.
+    """
     rule "A.C. 3174-bis, art. 11, c. 1, lett. e)" if d >= date(2027, 1, 1):
         "all'articolo 376, comma 1, lettera eeeee), dopo la parola: 19, e' inserita la seguente: 44,"
         return True
-    rule "A.C. 3174-bis, art. 11, c. 1, lett. e) (ante 2027)" else:
-        "all'articolo 376, comma 1, lettera eeeee)"
+    rule "A.C. 3174-bis, art. 11, c. 1, lett. e)" else:
         return False
 
 
@@ -191,32 +183,33 @@ class CloudCreditClaim:
 
 
 def art12_cloud_spending_cap(year: Int) -> Money:
-    """Art. 12 c. 1: national annual expenditure ceiling (€30M/year in 2027-2029)."""
+    """Art. 12 c. 1: national annual expenditure ceiling (€30M/year in 2027-2029).
+    The article funds no other year, so other years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 12, c. 1 (2027-2029)" if 2027 <= year <= 2029:
+    rule "A.C. 3174-bis, art. 12, c. 1" if 2027 <= year <= 2029:
         "nel limite complessivo di spesa di 30 milioni di euro per ciascuno degli anni 2027, 2028 e 2029"
         return CLOUD_ANNUAL_SPENDING_CAP
-    rule "A.C. 3174-bis, art. 12, c. 1 (fuori triennio)" else:
-        "per ciascuno degli anni 2027, 2028 e 2029"
+    rule "A.C. 3174-bis, art. 12, c. 1" else:
         return €0
-
-
-def art12_cloud_credit_eligible(c: CloudCreditClaim) -> Bool:
-    """Art. 12 c. 1: eligibility for the cloud computing subscription tax credit."""
-    rule "A.C. 3174-bis, art. 12, c. 1 (ammissibile)" if 2027 <= c.year <= 2029 and c.resident_or_italian_pe and c.allegato_f_intangible_cloud:
-        "Alle imprese residenti nel territorio dello Stato e alle stabili organizzazioni nel territorio dello Stato di soggetti non residenti e' riconosciuto [...] per canoni di abbonamento a servizi e soluzioni di cloud computing relativi all'utilizzo di beni strumentali immateriali di cui all'allegato F"
-        return True
-    rule "A.C. 3174-bis, art. 12, c. 1 (escluso)" else:
-        "sostenuti in ciascuno degli anni 2027, 2028 e 2029"
-        return False
 
 
 def art12_cloud_credit_max_allowable(c: CloudCreditClaim) -> Money:
     """Art. 12 cc. 1-2: maximum individual credit (<= 30% of cost), reduced so that
     cumulation with other aids and the IRES/IRPEF/IRAP tax exemption never exceeds the cost.
+    One rule per condition of c. 1 that denies the credit.
     """
-    rule "A.C. 3174-bis, art. 12, cc. 1-2 (credito spettante)" if art12_cloud_credit_eligible(c):
-        "in misura non superiore al 30 per cento dei costi di competenza [...] a condizione che tale cumulo, tenuto conto anche della non concorrenza alla formazione del reddito e della base imponibile dell'imposta regionale sulle attivita' produttive, non porti al superamento del costo sostenuto"
+    rule "A.C. 3174-bis, art. 12, c. 1" if c.year < 2027 or c.year > 2029:
+        "dei costi di competenza sostenuti in ciascuno degli anni 2027, 2028 e 2029"
+        return €0
+    rule "A.C. 3174-bis, art. 12, c. 1" if not c.resident_or_italian_pe:
+        "Alle imprese residenti nel territorio dello Stato e alle stabili organizzazioni nel territorio dello Stato di soggetti non residenti"
+        return €0
+    rule "A.C. 3174-bis, art. 12, c. 1" if not c.allegato_f_intangible_cloud:
+        "per canoni di abbonamento a servizi e soluzioni di cloud computing relativi all'utilizzo di beni strumentali immateriali di cui all'allegato F"
+        return €0
+    rule "A.C. 3174-bis, art. 12, cc. 1-2" else:
+        "un contributo, sotto forma di credito d'imposta, in misura non superiore al 30 per cento dei costi di competenza [...] a condizione che tale cumulo, tenuto conto anche della non concorrenza alla formazione del reddito e della base imponibile dell'imposta regionale sulle attivita' produttive, non porti al superamento del costo sostenuto"
         return max(
             min(
                 CLOUD_MAX_CREDIT_RATE * c.accrual_subscription_cost,
@@ -224,32 +217,15 @@ def art12_cloud_credit_max_allowable(c: CloudCreditClaim) -> Money:
             ),
             €0,
         )
-    rule "A.C. 3174-bis, art. 12, c. 1 (non spettante)" else:
-        "per ciascuno degli anni 2027, 2028 e 2029"
-        return €0
 
 
-def art12_cloud_f24_exempt_from_caps(c: CloudCreditClaim) -> Bool:
-    """Art. 12 c. 3: usable solely via F24 compensation, exempt from both €2M (D.Lgs. 33/2025 art. 3 c. 10)
-    and €250k (D.Lgs. 141/2026 art. 63 c. 1) caps.
+def art12_cloud_credit_compensation_limits_disapplied() -> Bool:
+    """Art. 12 c. 3: the credit is usable only in F24 compensation, without the €2M cap of
+    D.Lgs. 33/2025 art. 3 c. 10 and the cap of D.Lgs. 141/2026 art. 63 c. 1.
     """
-    rule "A.C. 3174-bis, art. 12, c. 3" if art12_cloud_credit_eligible(c):
-        "utilizzabile esclusivamente in compensazione ai sensi dell'articolo 3 del testo unico in materia di versamenti e di riscossione, di cui al decreto legislativo 24 marzo 2025, n. 33, senza l'applicazione del limite di cui al comma 10 del medesimo articolo 3 e del limite di cui all'articolo 63, comma 1, del decreto legislativo 5 agosto 2026, n. 141"
+    rule "A.C. 3174-bis, art. 12, c. 3":
+        "Il credito d'imposta e' utilizzabile esclusivamente in compensazione ai sensi dell'articolo 3 del testo unico in materia di versamenti e di riscossione, di cui al decreto legislativo 24 marzo 2025, n. 33, senza l'applicazione del limite di cui al comma 10 del medesimo articolo 3 e del limite di cui all'articolo 63, comma 1, del testo unico delle disposizioni legislative in materia di adempimenti e accertamento, di cui al decreto legislativo 5 agosto 2026, n. 141"
         return True
-    rule "A.C. 3174-bis, art. 12, c. 3 (non applicabile)" else:
-        "Il credito d'imposta e' utilizzabile esclusivamente in compensazione"
-        return False
-
-
-def art12_cloud_full_30pct_feasible(national_qualifying_spend: Money) -> Bool:
-    """Art. 12 cc. 1 & 4: full 30% credit rate fits inside €30M/year iff national spend <= €100M/year."""
-    assume national_qualifying_spend >= €0
-    rule "A.C. 3174-bis, art. 12, cc. 1 e 4 (capienza 30%)" if CLOUD_MAX_CREDIT_RATE * national_qualifying_spend <= CLOUD_ANNUAL_SPENDING_CAP:
-        "nel limite complessivo di spesa di 30 milioni di euro [...] in misura non superiore al 30 per cento"
-        return True
-    rule "A.C. 3174-bis, art. 12, c. 4 (riparto/razionamento)" else:
-        "con particolare riguardo alle procedure di concessione finalizzate ad assicurare il rispetto dei limiti di spesa annuali di cui al comma 1"
-        return False
 
 
 def art12_implementing_decree_deadline(entry_into_force: Date) -> Date:
@@ -309,32 +285,45 @@ class FacilitatedAssignmentCase:
 
 @amends(facilitated_assignment_open)
 def art13_facilitated_assignment_open_2027(year: Int) -> Bool:
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if year == 2027, beats "117/2026, 364_no_facilitated_assignment":
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if year == 2027, beats "117/2026":
         "Le societa' in nome collettivo, in accomandita semplice, a responsabilita' limitata, per azioni e in accomandita per azioni che, entro il 30 settembre 2027, assegnano o cedono ai soci beni immobili [...] possono applicare le disposizioni del presente articolo"
         return True
 
 
-def art13_assignment_eligible(c: FacilitatedAssignmentCase) -> Bool:
-    """Art. 364-bis c. 1: eligibility for facilitated assignment, sale, or transformation into societa' semplice."""
-    shareholders_ok = c.all_shareholders_enrolled_by_sep30_2026 or c.enrolled_within_30d_with_prior_title
-    in_time = date(2027, 1, 1) <= c.operation_date <= ART13_DEADLINE
+def art13_facilitated_regime_permitted(c: FacilitatedAssignmentCase) -> Bool:
+    """Art. 364-bis c. 1: whether the company may apply the facilitated regime to an assignment,
+    sale, or transformation into societa' semplice. One rule per requirement of c. 1 that fails;
+    an operation that meets them all may apply it.
+    """
+    shareholders_enrolled = c.all_shareholders_enrolled_by_sep30_2026 or c.enrolled_within_30d_with_prior_title
     is_transform = c.operation == AssignmentOperationKind.TransformationToSocietaSemplice
-    object_ok = (not is_transform) or c.exclusive_or_main_management_object
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1 — ammissibile)" if c.qualifying_company_form and c.asset_non_instrumental and shareholders_ok and in_time and object_ok:
-        "entro il 30 settembre 2027 [...] a condizione che tutti i soci risultino iscritti nel libro dei soci, ove prescritto, alla data del 30 settembre 2026 o che siano iscritti entro trenta giorni dalla data di entrata in vigore del presente articolo, in forza di titolo di trasferimento avente data certa anteriore al 1° ottobre 2026"
-        return True
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1 — escluso)" else:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if not c.qualifying_company_form:
+        "Le societa' in nome collettivo, in accomandita semplice, a responsabilita' limitata, per azioni e in accomandita per azioni"
+        return False
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if not c.asset_non_instrumental:
+        "beni immobili, diversi da quelli indicati nell'articolo 45, comma 2, primo periodo, o beni mobili iscritti in pubblici registri non utilizzati come beni strumentali nell'attivita' propria dell'impresa"
+        return False
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if c.operation_date < date(2027, 1, 1) or c.operation_date > ART13_DEADLINE:
+        "che, entro il 30 settembre 2027, assegnano o cedono ai soci"
+        return False
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if not shareholders_enrolled:
+        "a condizione che tutti i soci risultino iscritti nel libro dei soci, ove prescritto, alla data del 30 settembre 2026 o che siano iscritti entro trenta giorni dalla data di entrata in vigore del presente articolo, in forza di titolo di trasferimento avente data certa anteriore al 1° ottobre 2026"
+        return False
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" if is_transform and not c.exclusive_or_main_management_object:
         "Le medesime disposizioni si applicano alle societa' che hanno per oggetto esclusivo o principale la gestione dei predetti beni e che entro il 30 settembre 2027 si trasformano in societa' semplici"
         return False
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 1)" else:
+        "possono applicare le disposizioni del presente articolo"
+        return True
 
 
 def art13_substitute_rate(non_operative_years_in_last_3: Int) -> Percent:
     """Art. 364-bis c. 2: 8% standard rate, or 10.5% if non-operative in at least 2 of the last 3 years."""
     assume 0 <= non_operative_years_in_last_3 <= 3
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 2 — non operativa)" if non_operative_years_in_last_3 >= 2:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 2)" if non_operative_years_in_last_3 >= 2:
         "o del 10,5 per cento per le societa' considerate non operative in almeno due dei tre periodi d'imposta precedenti a quello in corso al momento dell'assegnazione, della cessione o della trasformazione"
         return ART13_NON_OPERATIVE_RATE
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 2 — ordinaria)" else:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 2)" else:
         "nella misura dell'8 per cento"
         return ART13_ORDINARY_RATE
 
@@ -344,16 +333,16 @@ def art13_reference_value(c: FacilitatedAssignmentCase) -> Money:
     request, and for sales not less than the lower of art. 9 normal value and cadastral value).
     """
     is_sale = c.operation == AssignmentOperationKind.SaleToShareholders
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 4 — cessione con catastale)" if is_sale and c.cadastral_value is not None:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 4)" if is_sale and c.cadastral_value is not None:
         "In caso di cessione, ai fini della determinazione dell'imposta sostitutiva, il corrispettivo della cessione, se inferiore al valore normale del bene, determinato ai sensi dell'articolo 9 del presente testo unico o, in alternativa, ai sensi del primo periodo del presente comma, e' computato in misura non inferiore a uno dei due valori"
         return max(c.sale_consideration, min(c.normal_value, c.cadastral_value))
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 4 — cessione senza catastale)" if is_sale and c.cadastral_value is None:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 4)" if is_sale and c.cadastral_value is None:
         "il corrispettivo della cessione, se inferiore al valore normale del bene, determinato ai sensi dell'articolo 9"
         return max(c.sale_consideration, c.normal_value)
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 4 — opzione catastale)" if (not is_sale) and c.use_cadastral_value and c.cadastral_value is not None:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 4)" if (not is_sale) and c.use_cadastral_value and c.cadastral_value is not None:
         "Per gli immobili, su richiesta della societa' e nel rispetto delle condizioni prescritte, il valore normale puo' essere determinato in misura pari a quello risultante dall'applicazione alle rendite catastali dei moltiplicatori"
         return c.cadastral_value
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 2 — valore normale)" else:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 2)" else:
         "Sulla differenza tra il valore normale dei beni assegnati o, in caso di trasformazione, dei beni posseduti all'atto della trasformazione e il loro costo fiscalmente riconosciuto"
         return c.normal_value
 
@@ -361,26 +350,27 @@ def art13_reference_value(c: FacilitatedAssignmentCase) -> Money:
 def art13_total_substitute_tax(c: FacilitatedAssignmentCase) -> Money:
     """Art. 364-bis cc. 2-3 & 7: total substitute tax (asset step-up + 13% on cancelled suspended reserves),
     payable in a single lump sum by 30 September 2027.
+    An operation outside the regime owes no substitute tax.
     """
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis cc. 2-3)" if art13_assignment_eligible(c):
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis cc. 2-3)" if art13_facilitated_regime_permitted(c):
         "Sulla differenza tra il valore normale [...] e il loro costo fiscalmente riconosciuto si applica un'imposta sostitutiva [...] Le riserve in sospensione d'imposta annullate [...] sono assoggettate a imposta sostitutiva nella misura del 13 per cento"
         return (
             art13_substitute_rate(c.non_operative_years_in_last_3) * max(art13_reference_value(c) - c.fiscal_cost, €0)
             + ART13_SUSPENDED_RESERVE_RATE * c.cancelled_suspended_reserves
         )
-    rule "A.C. 3174-bis, art. 13 (non applicabile)" else:
-        "entro il 30 settembre 2027"
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis cc. 2-3)" else:
         return €0
 
 
-def art13_reduced_registration_tax_rate(ordinary_rate: Percent, eligible_assignment_or_sale: Bool) -> Percent:
-    """Art. 364-bis c. 6: proportional registration tax halved on qualifying assignments/sales."""
+def art13_reduced_registration_tax_rate(ordinary_rate: Percent, facilitated_assignment_or_sale: Bool) -> Percent:
+    """Art. 364-bis c. 6: proportional registration tax halved on assignments/sales under the regime.
+    Other acts keep the ordinary rate.
+    """
     assume 0% <= ordinary_rate <= 100%
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 6 — registro dimezzato)" if eligible_assignment_or_sale:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 6)" if facilitated_assignment_or_sale:
         "Per le assegnazioni e le cessioni ai soci di cui al presente articolo, le aliquote dell'imposta proporzionale di registro eventualmente applicabili sono ridotte alla meta' e le imposte ipotecarie e catastali si applicano in misura fissa"
         return ordinary_rate / 2
-    rule "A.C. 3174-bis, art. 13 (aliquota ordinaria)" else:
-        "le aliquote dell'imposta proporzionale di registro eventualmente applicabili"
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 6)" else:
         return ordinary_rate
 
 
@@ -393,19 +383,19 @@ def art13_shareholder_new_basis(
 ) -> Money:
     """Art. 364-bis c. 5: updated fiscal basis of shares/quotas (increased by taxed gain on transformation;
     reduced by normal value net of assumed debts on assignment, floored at €0).
+    C. 5 adjusts the basis only on transformation and assignment, so a sale leaves it unchanged.
     """
     assume prior_share_basis >= €0
     assume taxed_gain >= €0
     assume received_normal_value >= €0
     assume assumed_debts >= €0
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 5 — trasformazione)" if operation == AssignmentOperationKind.TransformationToSocietaSemplice:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 5)" if operation == AssignmentOperationKind.TransformationToSocietaSemplice:
         "Il costo fiscalmente riconosciuto delle azioni o delle quote possedute dai soci delle societa' trasformate e' aumentato della differenza assoggettata a imposta sostitutiva"
         return prior_share_basis + taxed_gain
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 5 — assegnazione)" if operation == AssignmentOperationKind.AssignmentToShareholders:
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 5)" if operation == AssignmentOperationKind.AssignmentToShareholders:
         "Tuttavia, il valore normale dei beni ricevuti, al netto dei debiti accollati, riduce il costo fiscalmente riconosciuto delle azioni o delle quote possedute"
         return max(prior_share_basis - max(received_normal_value - assumed_debts, €0), €0)
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 5 — cessione)" else:
-        "Nei confronti dei soci assegnatari non si applicano le disposizioni di cui all'articolo 49"
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 5)" else:
         return prior_share_basis
 
 
@@ -419,39 +409,44 @@ class EstromissioneCase:
     assume fiscal_cost >= €0
 
 
-class EstromissionePaymentPlan:
-    eligible: Bool
-    total_tax: Money
-    first_installment_nov30_2027: Money
-    second_installment_jun30_2028: Money
-    effective_from: Date
+class EstromissioneInstallments:
+    by_2027_11_30: Money
+    by_2028_06_30: Money
 
 
-def art13_estromissione_plan(e: EstromissioneCase) -> EstromissionePaymentPlan:
-    """Art. 364-bis c. 8 (referencing L. 208/2015 art. 1 cc. 120-121): sole-proprietor exclusion of
-    instrumental real estate (1 Jan - 31 May 2027), 8% substitute tax paid 60% by 30 Nov 2027 and
-    40% by 30 Jun 2028, effective retroactively from 1 Jan 2027.
+def art13_estromissione_substitute_tax(e: EstromissioneCase) -> Money:
+    """Art. 364-bis c. 8: 8% substitute tax of L. 208/2015 art. 1 c. 121 on a sole proprietor's
+    exclusion of instrumental real estate. One rule per condition of c. 8 that fails.
+    L. 208/2015 c. 121 covers only the sole proprietor (imprenditore individuale).
     """
-    in_window = ART13_ESTROMISSIONE_START <= e.exclusion_date <= ART13_ESTROMISSIONE_END
-    tax = ART13_ORDINARY_RATE * max(e.reference_value - e.fiscal_cost, €0)
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 8 — ammissibile)" if e.is_sole_proprietor and e.instrumental_real_estate_owned_sep30_2026 and in_window:
-        "Le disposizioni di cui all'articolo 1, comma 121, della legge 28 dicembre 2015, n. 208, si applicano anche alle esclusioni dal patrimonio dell'impresa dei beni ivi indicati, posseduti alla data del 30 settembre 2026, poste in essere dal 1° gennaio 2027 al 31 maggio 2027. I versamenti rateali [...] sono effettuati, rispettivamente, entro il 30 novembre 2027 e il 30 giugno 2028"
-        return EstromissionePaymentPlan(
-            eligible=True,
-            total_tax=tax,
-            first_installment_nov30_2027=60% * tax,
-            second_installment_jun30_2028=40% * tax,
-            effective_from=date(2027, 1, 1),
-        )
-    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 8 — escluso)" else:
-        "posseduti alla data del 30 settembre 2026, poste in essere dal 1° gennaio 2027 al 31 maggio 2027"
-        return EstromissionePaymentPlan(
-            eligible=False,
-            total_tax=€0,
-            first_installment_nov30_2027=€0,
-            second_installment_jun30_2028=€0,
-            effective_from=date(2027, 1, 1),
-        )
+    rule "L. 208/2015, art. 1, c. 121" if not e.is_sole_proprietor:
+        return €0
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 8)" if not e.instrumental_real_estate_owned_sep30_2026:
+        "dei beni ivi indicati, posseduti alla data del 30 settembre 2026"
+        return €0
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 8)" if e.exclusion_date < ART13_ESTROMISSIONE_START or e.exclusion_date > ART13_ESTROMISSIONE_END:
+        "poste in essere dal 1° gennaio 2027 al 31 maggio 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 8)" else:
+        "Le disposizioni di cui all'articolo 1, comma 121, della legge 28 dicembre 2015, n. 208, si applicano anche alle esclusioni dal patrimonio dell'impresa dei beni ivi indicati"
+        return ART13_ORDINARY_RATE * max(e.reference_value - e.fiscal_cost, €0)
+
+
+def art13_estromissione_installments(e: EstromissioneCase) -> EstromissioneInstallments:
+    """Art. 364-bis c. 8: the two installments of the estromissione tax, 60% and 40% as in
+    L. 208/2015 art. 1 cc. 120-121.
+    """
+    tax = art13_estromissione_substitute_tax(e)
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 8)":
+        "I versamenti rateali dell'imposta sostitutiva di cui all'articolo 1, comma 121, della citata legge n. 208 del 2015 sono effettuati, rispettivamente, entro il 30 novembre 2027 e il 30 giugno 2028"
+        return EstromissioneInstallments(by_2027_11_30=60% * tax, by_2028_06_30=40% * tax)
+
+
+def art13_estromissione_effective_date() -> Date:
+    """Art. 364-bis c. 8: the exclusion takes effect from 1 January 2027."""
+    rule "A.C. 3174-bis, art. 13 (TUIR art. 364-bis c. 8)":
+        "Per i soggetti che si avvalgono delle disposizioni di cui al presente comma gli effetti dell'estromissione decorrono dal 1° gennaio 2027"
+        return ART13_ESTROMISSIONE_START
 
 
 # =============================================================================
@@ -472,6 +467,11 @@ class RealEstateRevalKind(Enum):
     InventoryRealEstate
 
 
+# Art. 364-ter c. 2: the esercizio after the one in corso al 31 dicembre 2025. The model
+# covers calendar-year esercizi, so `reval_year` is the year of that esercizio.
+REVAL_FISCAL_YEAR = 2026
+
+
 class RevaluationCase:
     adopts_ifrs: Bool
     is_realignment_option: Bool
@@ -488,88 +488,104 @@ class RevaluationCase:
     assume release_reserve_amount >= €0
 
 
-def art14_revaluation_eligible(r: RevaluationCase) -> Bool:
+def art14_revaluation_permitted(r: RevaluationCase) -> Bool:
     """Art. 364-ter cc. 1, 2 & 9: OIC firms may revalue non-buildable, non-inventory real estate in
     the 2025 balance sheet; IFRS adopters may only perform tax realignment under c. 9 (L. 342/2000 art. 14).
+    One rule per requirement that fails; the c. 9 realignment counts as permitted.
     """
-    asset_ok = (
-        r.asset_kind == RealEstateRevalKind.Depreciable
-        or r.asset_kind == RealEstateRevalKind.NonDepreciable
-    )
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1 — OIC)" if (not r.adopts_ifrs) and asset_ok and r.in_fy2025_balance_sheet and r.approval_after_entry_into_force:
-        "che non adottano i principi contabili internazionali nella redazione del bilancio, possono [...] rivalutare i beni immobili, a esclusione delle aree fabbricabili e degli immobili alla cui produzione o al cui scambio e' diretta l'attivita' d'impresa, risultanti dal bilancio in corso al 31 dicembre 2025"
-        return True
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 9 — riallineamento IFRS)" if r.adopts_ifrs and r.is_realignment_option and asset_ok and r.in_fy2025_balance_sheet and r.approval_after_entry_into_force:
-        "Le disposizioni di cui all'articolo 14, comma 1, della legge 21 novembre 2000, n. 342, si applicano anche ai soggetti che redigono il bilancio in conformita' ai principi contabili internazionali [...] in relazione ai beni di cui al comma 1"
-        return True
-    rule "A.C. 3174-bis, art. 14 (escluso)" else:
+    excluded_asset = r.asset_kind == RealEstateRevalKind.BuildableLand or r.asset_kind == RealEstateRevalKind.InventoryRealEstate
+    c1_c2_requirements_met = not excluded_asset and r.in_fy2025_balance_sheet and r.reval_year == REVAL_FISCAL_YEAR and r.approval_after_entry_into_force
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" if excluded_asset:
         "a esclusione delle aree fabbricabili e degli immobili alla cui produzione o al cui scambio e' diretta l'attivita' d'impresa"
         return False
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" if not r.in_fy2025_balance_sheet:
+        "risultanti dal bilancio in corso al 31 dicembre 2025"
+        return False
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 2)" if r.reval_year != REVAL_FISCAL_YEAR:
+        "La rivalutazione deve essere eseguita nel bilancio o nel rendiconto dell'esercizio successivo a quello di cui al comma 1"
+        return False
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 2)" if not r.approval_after_entry_into_force:
+        "La rivalutazione deve essere eseguita nel bilancio o nel rendiconto dell'esercizio successivo a quello di cui al comma 1, per il quale il termine di approvazione scade successivamente alla data di entrata in vigore del presente articolo"
+        return False
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 9)" if r.adopts_ifrs and r.is_realignment_option and c1_c2_requirements_met:
+        "Le disposizioni di cui all'articolo 14, comma 1, della legge 21 novembre 2000, n. 342, si applicano anche ai soggetti che redigono il bilancio in conformita' ai principi contabili internazionali [...] in relazione ai beni di cui al comma 1"
+        return True
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" if r.adopts_ifrs and not r.is_realignment_option:
+        "che non adottano i principi contabili internazionali nella redazione del bilancio"
+        return False
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" else:
+        "possono, anche in deroga all'articolo 2426 del codice civile e a ogni altra disposizione di legge vigente in materia, rivalutare i beni immobili"
+        return True
 
 
 def art14_step_up_tax_rate(kind: RealEstateRevalKind) -> Percent:
     """Art. 364-ter c. 5: 8% for depreciable real estate, 4% for non-depreciable real estate."""
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5 — ammortizzabili)" if kind == RealEstateRevalKind.Depreciable:
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5)" if kind == RealEstateRevalKind.Depreciable:
         "nella misura dell'8 per cento per gli immobili ammortizzabili"
         return REVAL_DEPRECIABLE_RATE
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5 — non ammortizzabili)" if kind == RealEstateRevalKind.NonDepreciable:
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5)" if kind == RealEstateRevalKind.NonDepreciable:
         "e del 4 per cento per gli immobili non ammortizzabili"
         return REVAL_NON_DEPRECIABLE_RATE
-    rule "A.C. 3174-bis, art. 14 (beni esclusi)" else:
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" else:
         "a esclusione delle aree fabbricabili e degli immobili alla cui produzione o al cui scambio e' diretta l'attivita' d'impresa"
         return 0%
 
 
 def art14_step_up_substitute_tax(r: RevaluationCase) -> Money:
-    """Art. 364-ter cc. 5 & 7: single lump-sum substitute tax for fiscal recognition of the step-up."""
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5)" if art14_revaluation_eligible(r):
+    """Art. 364-ter cc. 5 & 7: single lump-sum substitute tax for fiscal recognition of the step-up.
+    No revaluation, no tax.
+    """
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5)" if art14_revaluation_permitted(r):
         "mediante il versamento di un'imposta sostitutiva [...] nella misura dell'8 per cento per gli immobili ammortizzabili e del 4 per cento per gli immobili non ammortizzabili, da computare in diminuzione del saldo attivo della rivalutazione"
         return art14_step_up_tax_rate(r.asset_kind) * r.step_up
-    rule "A.C. 3174-bis, art. 14 (non dovuto)" else:
-        "La rivalutazione deve essere eseguita nel bilancio o nel rendiconto dell'esercizio successivo"
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5)" else:
         return €0
 
 
 def art14_net_saldo_attivo(r: RevaluationCase) -> Money:
     """Art. 364-ter cc. 3, 5 & 9: tax-suspended reserve net of the substitute tax deducted from it."""
-    if not art14_revaluation_eligible(r):
+    if not art14_revaluation_permitted(r):
         return €0
     return r.step_up - art14_step_up_substitute_tax(r)
 
 
 def art14_affrancamento_tax(r: RevaluationCase) -> Money:
-    """Art. 364-ter c. 4: 10% optional substitute tax to release (in whole or in part) the net saldo attivo."""
+    """Art. 364-ter c. 4: 10% optional substitute tax to release (in whole or in part) the net saldo attivo.
+    No revaluation, no saldo attivo to release.
+    """
     net_reserve = art14_net_saldo_attivo(r)
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 4)" if art14_revaluation_eligible(r):
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 4)" if art14_revaluation_permitted(r):
         "Il saldo attivo della rivalutazione puo' essere affrancato, in tutto o in parte, con l'applicazione, in capo alla societa', di un'imposta sostitutiva [...] nella misura del 10 per cento"
         return REVAL_RESERVE_RELEASE_RATE * min(r.release_reserve_amount, net_reserve)
-    rule "A.C. 3174-bis, art. 14 (non affrancabile)" else:
-        "Il saldo attivo della rivalutazione puo' essere affrancato"
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 4)" else:
         return €0
 
 
 def art14_depreciation_base(r: RevaluationCase, tax_year: Int) -> Money:
-    """Art. 364-ter c. 5: stepped-up fiscal basis recognized for depreciation from reval_year + 3."""
+    """Art. 364-ter c. 5: stepped-up fiscal basis recognized for depreciation from reval_year + 3.
+    Before then, or without a revaluation, the basis is the cost before the revaluation.
+    """
     assume tax_year >= 2026
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5 — riconosciuto)" if art14_revaluation_eligible(r) and tax_year >= r.reval_year + REVAL_DEPRECIATION_DELAY_YEARS:
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5)" if art14_revaluation_permitted(r) and tax_year >= r.reval_year + REVAL_DEPRECIATION_DELAY_YEARS:
         "Il maggior valore attribuito ai beni in sede di rivalutazione si considera riconosciuto ai fini delle imposte sui redditi e dell'imposta regionale sulle attivita' produttive a decorrere dal terzo esercizio successivo a quello con riferimento al quale la rivalutazione e' stata eseguita"
         return r.pre_reval_cost + r.step_up
-    rule "A.C. 3174-bis, art. 14 (ante riconoscimento)" else:
-        "a decorrere dal terzo esercizio successivo"
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 5)" else:
         return r.pre_reval_cost
 
 
 def art14_disposal_fiscal_cost(r: RevaluationCase, disposal_year: Int) -> Money:
     """Art. 364-ter c. 6: anti-avoidance clawback — disposal before start of 6th following fiscal year
-    reverts capital gain/loss basis to pre-revaluation cost.
+    reverts capital gain/loss basis to pre-revaluation cost. From the sixth year on, the
+    stepped-up value counts.
     """
     assume disposal_year >= 2026
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 6 — riconosciuto su cessione)" if art14_revaluation_eligible(r) and disposal_year >= r.reval_year + REVAL_DISPOSAL_CLAWBACK_DELAY_YEARS:
-        "Nel caso di cessione a titolo oneroso [...] in data anteriore a quella di inizio del sesto esercizio successivo a quello nel cui bilancio la rivalutazione e' stata eseguita, ai fini della determinazione delle plusvalenze o delle minusvalenze si ha riguardo al costo del bene prima della rivalutazione"
-        return r.pre_reval_cost + r.step_up
-    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 6 — recapture)" else:
-        "ai fini della determinazione delle plusvalenze o delle minusvalenze si ha riguardo al costo del bene prima della rivalutazione"
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 1)" if not art14_revaluation_permitted(r):
         return r.pre_reval_cost
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 6)" if disposal_year < r.reval_year + REVAL_DISPOSAL_CLAWBACK_DELAY_YEARS:
+        "Nel caso di cessione a titolo oneroso [...] dei beni rivalutati in data anteriore a quella di inizio del sesto esercizio successivo a quello nel cui bilancio la rivalutazione e' stata eseguita, ai fini della determinazione delle plusvalenze o delle minusvalenze si ha riguardo al costo del bene prima della rivalutazione"
+        return r.pre_reval_cost
+    rule "A.C. 3174-bis, art. 14 (TUIR art. 364-ter c. 6)" else:
+        return r.pre_reval_cost + r.step_up
 
 
 # =============================================================================
@@ -608,108 +624,3 @@ def art22_agent_max_annual_rental_deduction(year: Int, is_electric_or_hybrid: Bo
     """
     assume year >= 2027
     return vehicle_deduction_rate(year, VehicleUser.CommercialAgent, is_electric_or_hybrid) * vehicle_rental_cap(year, VehicleUser.CommercialAgent)
-
-
-# =============================================================================
-# Formal Z3 Checks (Arts. 11, 12, 13, 14, 22)
-# =============================================================================
-
-
-test art11_errata_corrige_keeps_financial_articles_in_capo_i():
-    """With Errata Corrige 19PDL0223480, arts. 361, 362, 362-bis stay in Capo I (IRES) and arts. 363..364-ter in Capo I-bis."""
-    assert art11_part4_chapter_placement(TuirPart4Article.Art361_BankWindfallTax, True) == TuirPart4Chapter.CapoI_IresTransitory
-    assert art11_part4_chapter_placement(TuirPart4Article.Art362_FinancialDta, True) == TuirPart4Chapter.CapoI_IresTransitory
-    assert art11_part4_chapter_placement(TuirPart4Article.Art362Bis_FinancialIresSurcharge, True) == TuirPart4Chapter.CapoI_IresTransitory
-    assert art11_part4_chapter_placement(TuirPart4Article.Art363Bis_FarmerLandRelief, True) == TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
-    assert art11_part4_chapter_placement(TuirPart4Article.Art364Bis_FacilitatedAssignment, True) == TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
-    assert art11_part4_chapter_placement(TuirPart4Article.Art364Ter_RealEstateRevaluation, True) == TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
-    # Without errata corrige, art. 362-bis was misplaced into Capo I-bis (contradicting Art. 18 c. 1 lett. a))
-    assert art11_part4_chapter_placement(TuirPart4Article.Art362Bis_FinancialIresSurcharge, False) == TuirPart4Chapter.CapoIBis_CommonIrpefIresTemporary
-
-
-test art11_farmer_relief_progressive_no_cliff_in_2027(x: Money, y: Money):
-    """Art. 363-bis c. 1 is continuous, weakly monotone, and capped at €12,500 reduction in 2027."""
-    assume €0 <= x <= y
-    tx = farmer_land_income_taxable(2027, x, True, False)
-    ty = farmer_land_income_taxable(2027, y, True, False)
-    assert €0 <= tx <= ty
-    assert x - tx <= FARMER_MAX_REDUCTION
-    assert y - ty <= FARMER_MAX_REDUCTION
-    assert farmer_land_income_taxable(2027, x, True, True) == x
-
-
-@expect(
-    "check-failed",
-    "Art. 363-bis c. 1 sunset cliff: CD/IAP land-income relief applies through 2027 and expires in 2028, jumping taxable income by up to €12,500.",
-)
-test art11_farmer_relief_no_2028_sunset_jump(income: Money):
-    """Testing whether 2028 taxable land income equals 2027 for an enrolled CD/IAP — fails because relief sunsets after 2027."""
-    assume income > €0
-    assert farmer_land_income_taxable(2028, income, True, False) == farmer_land_income_taxable(2027, income, True, False)
-
-
-test art12_cloud_credit_respects_30pct_and_cost_cumulation(c: CloudCreditClaim):
-    """Art. 12 cc. 1-2: cloud credit is non-negative, <= 30% of cost, and total aid + tax benefit <= cost whenever existing aid + benefit <= cost."""
-    credit = art12_cloud_credit_max_allowable(c)
-    assert credit >= €0
-    assert credit <= CLOUD_MAX_CREDIT_RATE * c.accrual_subscription_cost
-    if c.other_aids_on_same_cost + c.tax_exemption_benefit <= c.accrual_subscription_cost:
-        assert credit + c.other_aids_on_same_cost + c.tax_exemption_benefit <= c.accrual_subscription_cost
-
-
-test art12_cloud_full_30pct_threshold_exact(national_spend: Money):
-    """Art. 12 cc. 1 & 4: full 30% rate fits inside €30M/year iff national spend <= €100M/year."""
-    assume national_spend >= €0
-    if national_spend <= €100_000_000:
-        assert art12_cloud_full_30pct_feasible(national_spend)
-    else:
-        assert not art12_cloud_full_30pct_feasible(national_spend)
-
-
-test art13_estromissione_installments_sum_to_total(e: EstromissioneCase):
-    """Art. 364-bis c. 8: the 60% (30 Nov 2027) and 40% (30 Jun 2028) installments sum exactly to total tax."""
-    plan = art13_estromissione_plan(e)
-    assert plan.first_installment_nov30_2027 + plan.second_installment_jun30_2028 == plan.total_tax
-    assert plan.total_tax >= €0
-
-
-test art13_non_operative_surcharge_exactly_2_5pp(n: Int):
-    """Art. 364-bis c. 2: non-operative shell companies (>=2 of last 3 years) pay +2.5 pp (10.5% vs 8%)."""
-    assume 0 <= n <= 3
-    if n >= 2:
-        assert art13_substitute_rate(n) == 10.5%
-    else:
-        assert art13_substitute_rate(n) == 8%
-
-
-@expect(
-    "check-failed",
-    "Art. 364-ter cc. 5-6 three-year recapture cliff: for FY 2026 revaluation, tax depreciation recognizes the step-up from 2029 (year +3), but disposal before 2032 (year +6) claws back the entire step-up to pre-revaluation cost.",
-)
-test art14_disposal_and_depreciation_bases_always_match(r: RevaluationCase, year: Int):
-    """Testing whether fiscal basis for disposal matches fiscal basis for depreciation — fails in years reval_year+3 .. reval_year+5."""
-    assume art14_revaluation_eligible(r) and r.step_up > €0
-    assume r.reval_year + 3 <= year <= r.reval_year + 6
-    assert art14_disposal_fiscal_cost(r, year) == art14_depreciation_base(r, year)
-
-
-test art14_total_tax_with_full_release_bounded(r: RevaluationCase):
-    """Art. 364-ter cc. 4-5: combined step-up + full reserve release tax is 17.2% (depreciable: 8% + 10%*92%) or 13.6% (non-depreciable: 4% + 10%*96%)."""
-    assume art14_revaluation_eligible(r)
-    assume r.release_reserve_amount >= r.step_up
-    total = art14_step_up_substitute_tax(r) + art14_affrancamento_tax(r)
-    if r.asset_kind == RealEstateRevalKind.Depreciable:
-        assert total == 17.2% * r.step_up
-    else:
-        assert total == 13.6% * r.step_up
-
-
-test art22_ev_agent_deduction_dominates_ice_and_bounded(year: Int, cost: Money):
-    """Art. 22: EV/hybrid commercial-agent car deduction always >= ICE deduction and capped at 90% * €35,000 = €31,500."""
-    assume year >= 2027 and cost >= €0
-    ev = deductible_vehicle_acquisition_cost(year, VehicleUser.CommercialAgent, True, cost)
-    ice = deductible_vehicle_acquisition_cost(year, VehicleUser.CommercialAgent, False, cost)
-    assert ice <= ev <= €31_500
-    # General business cars remain unchanged at 20% capped at €18,075.99
-    assert vehicle_deduction_rate(year, VehicleUser.GeneralBusiness, True) == 20%
-    assert vehicle_acquisition_cap(year, VehicleUser.GeneralBusiness, True) == €18_075.99

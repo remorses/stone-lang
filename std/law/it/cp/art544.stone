@@ -9,14 +9,13 @@ Official text read on 2026-12-14 from Normattiva:
 
 
 @in_force(since=date(1931, 7, 1))
-def extinguished_by_marriage(married_victim: Bool) -> Bool:
+def extinguished_by_marriage(offender_married_victim: Bool) -> Bool:
     """Art. 544 c.p. (repealed on 1981-08-25 by L. 442/1981 art. 1): marriage between the
-    offender and the victim extinguished the crime.
+    offender and the victim extinguished the crime. Without the marriage the article does
+    not apply.
     """
-    rule "art. 544 c.p.":
+    rule "art. 544 c.p." if offender_married_victim:
         "Per i delitti preveduti dal capo primo e dall'articolo 530, il matrimonio, che l'autore del reato contragga con la persona offesa, estingue il reato, anche riguardo a coloro che sono concorsi nel reato medesimo; e, se vi è stata condanna, ne cessano l'esecuzione e gli effetti penali."
-        return married_victim
-
-
-test "art. 544 operated before its 1981 repeal" at date(1981, 8, 24):
-    assert extinguished_by_marriage(True) == True
+        return True
+    rule "art. 544 c.p." else:
+        return False

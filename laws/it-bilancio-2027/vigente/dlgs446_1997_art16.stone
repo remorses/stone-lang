@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.dlgs446_1997.art16` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dlgs446_1997.art16`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dlgs446_1997.art16 import (
@@ -12,16 +11,16 @@ from std.law.it.dlgs446_1997.art16 import (
     irap_financial_surcharge,
 )
 
+
 def irap_energy_surcharge(year: Int, is_energy_ateco: Bool, kind: IrapTaxpayerKind) -> Percent:
-    """D.L. 21/2026 conv. L. 49/2026, art. 3, c. 1: enacted +2 pp energy-sector IRAP surcharge
-    for 2026 and 2027 (superseded for 2027-2029 by A.C. 3174-bis Art. 21).
+    """D.L. 21/2026 conv. L. 49/2026, art. 3, c. 1: +2 pp energy-sector IRAP surcharge for 2026 and 2027.
+    Other years, other sectors and public bodies get no surcharge.
     """
     assume year >= 2025
     rule "D.L. 21/2026, art. 3, c. 1" if is_energy_ateco and (year == 2026 or year == 2027) and kind != IrapTaxpayerKind.PublicBodyNonCommercial:
         "Per il periodo d'imposta successivo a quello in corso al 31 dicembre 2025 e per quello successivo, l'aliquota di cui all'articolo 16, commi 1 e 1-bis, del decreto legislativo 15 dicembre 1997, n. 446, e' aumentata di due punti percentuali per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO di cui alla tabella 1 allegata al presente decreto."
         return 2%
-    rule "D.L. 21/2026, art. 3, c. 1 (fuori ambito)" else:
-        "per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO di cui alla tabella 1 allegata al presente decreto."
+    rule "D.L. 21/2026, art. 3, c. 1" else:
         return 0%
 
 
@@ -31,7 +30,7 @@ def irap_total_rate(
     is_energy_ateco: Bool,
     regional_variation: Percent,
 ) -> Percent:
-    """Art. 16, cc. 1, 1-bis, 2, 3 plus enacted sector surcharges."""
+    """Art. 16, cc. 1, 1-bis, 2, 3 plus the sector surcharges in force."""
     assume year >= 2025
     assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
     reg = 0% if kind == IrapTaxpayerKind.PublicBodyNonCommercial else regional_variation

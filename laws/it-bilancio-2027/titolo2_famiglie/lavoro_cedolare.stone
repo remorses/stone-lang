@@ -12,44 +12,26 @@ Official sources:
     c. 13 (repealed by Art. 10 c. 2), and cc. 18–20 (amended by Art. 8).
   - L. 15 maggio 2025, n. 76, art. 6, c. 1, terzo periodo (repealed by Art. 10 c. 1 lett. b).
 
-Notable statutory findings, cliffs, and drafting issues:
-1. Art. 5 c. 1 (art. 360-quinquies c. 3) under-36 age cliff: on a 2027 canone
-   concordato lease, a 35-year-old tenant gives 1% cedolare secca while a
-   36-year-old tenant gives 5% (a 5x tax jump on identical rent for 2027–2031!).
-   Moreover, the text refers to `il conduttore` in the singular without stating
-   how multi-tenant leases with mixed ages are treated.
-2. Art. 5 c. 1 (art. 360-quinquies c. 1) C/1 commercial 200 sqm cliff: 200 sqm
-   gets 21% (10% in metropolitan capitals), while 201 sqm loses cedolare secca
-   entirely and falls back to ordinary IRPEF (up to 43% + surtaxes).
-3. Art. 6 (art. 360-sexies) €33,000 prior-year income cliff: €1 above €33,000
-   forfeits the 5% substitute tax on ALL qualifying CCNL renewal increments
-   (which have NO euro cap!), throwing them into ordinary IRPEF (33%+).
-4. Art. 7 (art. 360-septies) €40,000 prior-year income cliff: €1 above €40,000
-   forfeits the 15% substitute tax on up to €1,500 of night/holiday/shift pay.
-5. INTERACTION GAP between Art. 7 and Art. 8 for tourism/hospitality/thermal
-   workers: Art. 7 c. 1 (art. 360-septies c. 2) excludes tourism/hospitality/
-   thermal activities (`escluse le attivita' di cui all'articolo 1, comma 18,
-   L. 199/2025`) for the ENTIRE year and for ALL three pay types (including
-   daytime shift work), whereas Art. 8 (L. 199/2025 c. 18) applies ONLY from
-   1 January to 30 September and ONLY to night work & holiday overtime! As a
-   result, hospitality workers get NEITHER Art. 7 NOR Art. 8 during Oct–Dec
-   (Q4) OR on daytime shift allowances year-round!
-6. Retroactive consolidation quirk in Arts. 7 & 10: D.Lgs. 117/2026 takes
-   effect on 1 January 2027, yet Art. 7 inserts art. 360-septies covering
-   "2026 e 2027" while repealing L. 199/2025 cc. 10–11 (2026), and Art. 10
-   inserts art. 228 c. 10-bis covering "2025, 2026 e 2027" while repealing
-   L. 76/2025 art. 6 c. 1 third period (2025) and L. 199/2025 c. 13 (2026).
+Notes on the text:
+1. Art. 360-quinquies c. 3 refers to "il conduttore" in the singular and does
+   not say how a lease with several tenants of different ages is treated.
+2. Art. 360-septies c. 2 (art. 7) excludes the activities of L. 199/2025 art. 1
+   c. 18 (tourism, hospitality, thermal) for the whole year and for all three pay
+   types, while art. 8 (c. 18) covers those workers only from 1 January to 30
+   September and only for night work and holiday overtime. In October-December,
+   and for shift allowances, these workers get neither regime.
+3. Art. 7 inserts art. 360-septies for "2026 e 2027" and art. 10 inserts art. 228
+   c. 10-bis for "2025, 2026 e 2027" into D.Lgs. 117/2026, which takes effect on
+   1 January 2027, while repealing the earlier laws for those years.
 """
 
 from std.law.it.dlgs117_2026.cedolare_sostitutive import LeaseKind
 from vigente.dlgs117_2026_cedolare_sostitutive import (
     cedolare_rate,
-    cedolare_tax,
     worker_bonus_dividend_cap,
-    worker_bonus_dividend_exempt_amount,
     worker_bonus_dividend_exempt_share,
 )
-from std.law.it.dlgs117_2026.irpef import is_separate_taxation_arrears
+from std.law.it.dlgs117_2026.irpef import arrears_taxed_separately
 
 
 # =============================================================================
@@ -68,10 +50,10 @@ def art5_concordato_2027_2031_rates(year: Int, kind: LeaseKind, tenant_age: Int)
     2027-stipulated canone concordato leases, reduces cedolare secca from 10%
     to 5% (or 1% if the tenant is under 36 at stipulation).
     """
-    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 3, concordato under 36)" if ART5_CONCORDATO_START_YEAR <= year <= ART5_CONCORDATO_END_YEAR and kind == LeaseKind.ResidentialAgreedRent and tenant_age < ART5_YOUNG_TENANT_MAX_AGE_EXCL, beats "117/2026, 203.2_concordato":
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 3)" if ART5_CONCORDATO_START_YEAR <= year <= ART5_CONCORDATO_END_YEAR and kind == LeaseKind.ResidentialAgreedRent and tenant_age < ART5_YOUNG_TENANT_MAX_AGE_EXCL, beats "117/2026, 203.2_concordato":
         "L'aliquota di cui al comma 2 e' ridotta all'1 per cento se, all'atto della stipulazione, il conduttore ha un'eta' inferiore a trentasei anni."
         return 1%
-    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 2, concordato 5%)" if ART5_CONCORDATO_START_YEAR <= year <= ART5_CONCORDATO_END_YEAR and kind == LeaseKind.ResidentialAgreedRent and tenant_age >= ART5_YOUNG_TENANT_MAX_AGE_EXCL, beats "117/2026, 203.2_concordato":
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 2)" if ART5_CONCORDATO_START_YEAR <= year <= ART5_CONCORDATO_END_YEAR and kind == LeaseKind.ResidentialAgreedRent and tenant_age >= ART5_YOUNG_TENANT_MAX_AGE_EXCL, beats "117/2026, 203.2_concordato":
         "Per i canoni di locazione dovuti dal 1° gennaio 2027 al 31 dicembre 2031 in relazione ai contratti di cui all'articolo 203, comma 2, quarto periodo, stipulati nell'anno 2027, l'aliquota dell'imposta sostitutiva ivi prevista e' ridotta al 5 per cento."
         return 5%
 
@@ -90,9 +72,10 @@ class CommercialC1Lease2027:
 def art5_c1_commercial_cedolare_rate(lease: CommercialC1Lease2027) -> Optional[Percent]:
     """Art. 5 c. 1 (art. 360-quinquies cc. 1 & 6): optional cedolare secca on 2027
     C/1 commercial leases <= 200 sqm (21%, or 10% in metropolitan-city capitals).
-    Returns None when ineligible (ordinary IRPEF applies).
+    Returns None when the regime is not available (ordinary IRPEF applies): one rule
+    per condition of cc. 1 and 6 that fails.
     """
-    eligible = (
+    regime_available = (
         lease.stipulated_year == 2027
         and not lease.is_prorogation_or_renewal_in_2027
         and lease.is_category_c1
@@ -100,49 +83,71 @@ def art5_c1_commercial_cedolare_rate(lease: CommercialC1Lease2027) -> Optional[P
         and lease.exclusive_business_or_profession_use
         and not lease.had_early_terminated_lease_on_2026_09_30
     )
-    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1, capoluogo citta' metropolitana)" if eligible and lease.in_metropolitan_capital:
-        "ridotta al 10 per cento per i canoni di locazione di unita' immobiliari ubicate nei comuni capoluogo di citta' metropolitana."
-        return 10%
-    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1, C/1 ordinario 21%)" if eligible and not lease.in_metropolitan_capital:
-        "aventi a oggetto unita' immobiliari classificate nella categoria catastale C/1, con una superficie complessiva, escluse le pertinenze, non superiore a 200 metri quadrati [...] con l'aliquota pari al 21 per cento"
-        return 21%
-    rule "A.C. 3174-bis, art. 5 (360-quinquies cc. 1, 6, non ammesso)" else:
-        "Tale regime non e' applicabile ai contratti stipulati nell'anno 2027, qualora alla data del 30 settembre 2026 risulti in corso un contratto non scaduto [...] Le disposizioni dei commi 1, 2 e 3 non si applicano ai contratti prorogati o rinnovati nell'anno 2027."
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1)" if lease.stipulated_year != 2027:
+        "Il canone di locazione relativo ai contratti stipulati nell'anno 2027"
         return None
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1)" if not lease.is_category_c1 or lease.net_sqm_excluding_appurtenances > ART5_C1_MAX_SQM:
+        "aventi a oggetto unita' immobiliari classificate nella categoria catastale C/1, con una superficie complessiva, escluse le pertinenze, non superiore a 200 metri quadrati"
+        return None
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1)" if lease.had_early_terminated_lease_on_2026_09_30:
+        "Tale regime non e' applicabile ai contratti stipulati nell'anno 2027, qualora alla data del 30 settembre 2026 risulti in corso un contratto non scaduto, tra i medesimi soggetti e per lo stesso immobile, interrotto anticipatamente rispetto alla scadenza naturale"
+        return None
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1)" if not lease.exclusive_business_or_profession_use:
+        "ne' ai contratti stipulati da un conduttore che non utilizza l'immobile locato esclusivamente per l'esercizio di un'arte o una professione o di un'impresa commerciale"
+        return None
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 6)" if lease.is_prorogation_or_renewal_in_2027:
+        "Le disposizioni dei commi 1, 2 e 3 non si applicano ai contratti prorogati o rinnovati nell'anno 2027"
+        return None
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1)" if regime_available and lease.in_metropolitan_capital:
+        "ridotta al 10 per cento per i canoni di locazione di unita' immobiliari ubicate nei comuni capoluogo di citta' metropolitana"
+        return 10%
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 1)" if regime_available and not lease.in_metropolitan_capital:
+        "puo' essere assoggettato, in alternativa al regime ordinario vigente per la tassazione del reddito fondiario ai fini dell'imposta sul reddito delle persone fisiche, al regime della cedolare secca, di cui agli articoli 203, 204 e 206, con l'aliquota pari al 21 per cento"
+        return 21%
 
 
-class ConcordatoLeaseFacts:
-    stipulated_year: Int
+CONCORDATO_ENACTED_RATE = 10%
+
+
+class ConcordatoLease:
+    stipulated_year: Int                          # year the original contract was signed
     rent_year: Int
-    is_prorogation_or_renewal_in_2027: Bool       # c. 6 excludes pre-2027 leases renewed in 2027
-    is_first_renewal_of_2027_lease: Bool          # c. 4 includes first renewal within 2027-2031
+    renewals: Int                                 # 0 for the original term, 1 for the first renewal (c. 4)
+    is_prorogation_or_renewal_in_2027: Bool       # c. 6: a pre-2027 lease extended or renewed in 2027
     tenant_age_at_stipulation: Int
-    same_parties_early_term_on_2026_09_30: Bool   # c. 5 anti-abuse part 1
-    same_household_or_resident_after_early_term: Bool  # c. 5 anti-abuse part 2
-    assume stipulated_year >= 2020 and rent_year >= 2027
+    same_parties_early_term_on_2026_09_30: Bool   # c. 5, first case
+    new_tenant_lived_there_or_same_household: Bool  # c. 5, second case: after that early termination, the new tenant lived there or is the prior tenant's household
+    assume stipulated_year >= 2020 and rent_year >= 2027 and renewals >= 0
     assume tenant_age_at_stipulation >= 18
 
 
-def art5_concordato_effective_rate(f: ConcordatoLeaseFacts) -> Percent:
-    """Art. 5 c. 1 (art. 360-quinquies cc. 2–6): full concordato rate including
-    stipulation-year, first-renewal, and c. 5 anti-abuse checks (falls back to 10%).
+def art5_concordato_effective_rate(f: ConcordatoLease) -> Percent:
+    """Art. 5 c. 1 (art. 360-quinquies cc. 2–6): cedolare secca rate on a canone concordato lease.
+    One rule per condition of cc. 2, 4, 5 and 6 that excludes the reduced rate; the lease then
+    keeps the enacted 10% of D.Lgs. 117/2026 art. 203 c. 2 (CONCORDATO_ENACTED_RATE).
+    A lease that meets them all gets the rate of cc. 2-3 for its rent year (`cedolare_rate`).
     """
-    anti_abuse_triggered = (
-        f.same_parties_early_term_on_2026_09_30
-        or f.same_household_or_resident_after_early_term
-    )
-    qualifies_reduced = (
-        f.stipulated_year == 2027
-        and not f.is_prorogation_or_renewal_in_2027
-        and ART5_CONCORDATO_START_YEAR <= f.rent_year <= ART5_CONCORDATO_END_YEAR
-        and not anti_abuse_triggered
-    )
-    rule "A.C. 3174-bis, art. 5 (360-quinquies cc. 2-4, agevolato)" if qualifies_reduced:
-        "Le disposizioni dei commi 2 e 3 si applicano anche ai canoni di locazione dovuti in ragione del primo rinnovo dei contratti di cui al comma 2 stipulati nell'anno 2027, fermo restando il limite temporale previsto dal medesimo comma 2."
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 2)" if f.stipulated_year != 2027:
+        "in relazione ai contratti di cui all'articolo 203, comma 2, quarto periodo, stipulati nell'anno 2027"
+        return CONCORDATO_ENACTED_RATE
+    rule "A.C. 3174-bis, art. 5 (360-quinquies cc. 2-3)" if f.rent_year > ART5_CONCORDATO_END_YEAR:
+        "Per i canoni di locazione dovuti dal 1° gennaio 2027 al 31 dicembre 2031"
+        return CONCORDATO_ENACTED_RATE
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 4)" if f.renewals > 1:
+        "Le disposizioni dei commi 2 e 3 si applicano anche ai canoni di locazione dovuti in ragione del primo rinnovo dei contratti di cui al comma 2 stipulati nell'anno 2027"
+        return CONCORDATO_ENACTED_RATE
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 5)" if f.same_parties_early_term_on_2026_09_30:
+        "Le disposizioni dei commi da 2 a 4 non sono applicabili ai contratti stipulati nell'anno 2027, qualora alla data del 30 settembre 2026 risulti in corso un contratto non scaduto tra le stesse parti e per lo stesso immobile, interrotto anticipatamente rispetto alla scadenza naturale"
+        return CONCORDATO_ENACTED_RATE
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 5)" if f.new_tenant_lived_there_or_same_household:
+        "e nel caso in cui, a seguito dell'interruzione anticipata del predetto contratto, il locatore stipuli, nell'anno 2027, un nuovo contratto per lo stesso immobile, con uno o piu' soggetti che, alla data del 30 settembre 2026, erano residenti o domiciliati nell'immobile o che appartengono al medesimo nucleo familiare del precedente conduttore"
+        return CONCORDATO_ENACTED_RATE
+    rule "A.C. 3174-bis, art. 5 (360-quinquies c. 6)" if f.is_prorogation_or_renewal_in_2027:
+        "Le disposizioni dei commi 1, 2 e 3 non si applicano ai contratti prorogati o rinnovati nell'anno 2027"
+        return CONCORDATO_ENACTED_RATE
+    rule "A.C. 3174-bis, art. 5 (360-quinquies cc. 2-3)" else:
+        "Per i canoni di locazione dovuti dal 1° gennaio 2027 al 31 dicembre 2031 in relazione ai contratti di cui all'articolo 203, comma 2, quarto periodo, stipulati nell'anno 2027, l'aliquota dell'imposta sostitutiva ivi prevista e' ridotta al 5 per cento"
         return cedolare_rate(f.rent_year, LeaseKind.ResidentialAgreedRent, f.tenant_age_at_stipulation)
-    rule "A.C. 3174-bis, art. 5 (360-quinquies cc. 5-6, ordinario 10%)" else:
-        "Le disposizioni dei commi da 2 a 4 non sono applicabili ai contratti stipulati nell'anno 2027, qualora alla data del 30 settembre 2026 risulti in corso un contratto non scaduto [...] Le disposizioni dei commi 1, 2 e 3 non si applicano ai contratti prorogati o rinnovati nell'anno 2027."
-        return 10%
 
 
 # =============================================================================
@@ -171,43 +176,50 @@ class CcnlRenewalIncrementFacts:
 def art6_ccnl_renewal_substitute_tax(f: CcnlRenewalIncrementFacts) -> Optional[Money]:
     """Art. 6 c. 1 (art. 360-sexies): 5% substitute tax on 2027 CCNL renewal increments
     (decorrenza 2025–2027, signed 2024–2027, private sector, 2026 income <= €33,000).
-    Returns None when ordinary IRPEF or art. 19 c. 1 lett. b) separate taxation applies.
+    Returns None when ordinary IRPEF or art. 19 c. 1 lett. b) separate taxation applies:
+    one rule per condition of c. 1 that fails.
     """
-    arrear_excluded = is_separate_taxation_arrears(
+    arrear_excluded = arrears_taxed_separately(
         f.payment_year, f.is_prior_year_ccnl_arrear, True
     )
-    eligible = (
+    in_period = (
         f.payment_year == 2027
         and 2025 <= f.decorrenza_year <= 2027
         and ART6_RENEWAL_SIGN_MIN <= f.renewal_signed_date <= ART6_RENEWAL_SIGN_MAX
-        and f.private_sector
-        and f.income_2026 <= ART6_INCOME_CAP_2026
-        and not f.opted_out_in_writing
-        and not arrear_excluded
     )
-    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1, sostitutiva 5%)" if eligible:
-        "gli incrementi retributivi corrisposti ai lavoratori dipendenti nell'anno 2027, aventi una decorrenza fissata negli anni 2025, 2026 e 2027, in attuazione di rinnovi contrattuali sottoscritti dal 1° gennaio 2024 al 31 dicembre 2027, sono assoggettati, salva espressa rinuncia scritta del prestatore di lavoro, a un'imposta sostitutiva [...] pari al 5 per cento."
-        return ART6_RATE * f.increment_amount
-    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1, escluso)" else:
-        "L'imposta sostitutiva di cui al primo periodo si applica soltanto ai lavoratori del settore privato con un reddito di lavoro dipendente, nell'anno 2026, non superiore a euro 33.000. [...] Restano esclusi gli emolumenti arretrati riferibili ad anni precedenti"
+    worker_covered = f.private_sector and f.income_2026 <= ART6_INCOME_CAP_2026
+    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1)" if not in_period:
+        "gli incrementi retributivi corrisposti ai lavoratori dipendenti nell'anno 2027, aventi una decorrenza fissata negli anni 2025, 2026 e 2027, in attuazione di rinnovi contrattuali sottoscritti dal 1° gennaio 2024 al 31 dicembre 2027"
         return None
+    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1)" if f.opted_out_in_writing:
+        "salva espressa rinuncia scritta del prestatore di lavoro"
+        return None
+    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1)" if not worker_covered:
+        "L'imposta sostitutiva di cui al primo periodo si applica soltanto ai lavoratori del settore privato con un reddito di lavoro dipendente, nell'anno 2026, non superiore a euro 33.000"
+        return None
+    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1)" if arrear_excluded:
+        "Restano esclusi gli emolumenti arretrati riferibili ad anni precedenti, percepiti per effetto di contratti collettivi sopravvenuti, ai quali continua ad applicarsi l'articolo 19, comma 1, lettera b)"
+        return None
+    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1)" if in_period and not f.opted_out_in_writing and worker_covered and not arrear_excluded:
+        "sono assoggettati, salva espressa rinuncia scritta del prestatore di lavoro, a un'imposta sostitutiva dell'imposta sul reddito delle persone fisiche e delle addizionali regionali e comunali con un'aliquota pari al 5 per cento"
+        return ART6_RATE * f.increment_amount
 
 
-def art6_pro_quota_2027_eligible_increment(
+def art6_pro_quota_2027_taxable_increment(
     prior_contract_annual_increment: Money,
     new_contract_annual_increment: Money,
     months_prior_contract: Int,
     months_new_contract: Int,
 ) -> Money:
-    """Art. 6 c. 1 third period: when a second CCNL renewal is signed during 2027,
-    applies the 5% tax pro quota across the months of each contract without cumulating
-    two full annual shares for 2027.
+    """Art. 6 c. 1 third period: when a second CCNL renewal is signed during 2027, the 5% tax
+    applies pro quota to the increments of each contract for its months, without cumulating
+    two full annual shares for 2027. Returns the increment the tax applies to.
     """
     assume prior_contract_annual_increment >= €0 and new_contract_annual_increment >= €0
     assume months_prior_contract >= 0 and months_new_contract >= 0
     assume months_prior_contract + months_new_contract <= 12
-    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1, pro quota 2027)":
-        "nel caso in cui nel corso del 2027 sia sottoscritto un nuovo rinnovo contrattuale, l'imposta sostitutiva di cui al presente articolo si applica pro quota agli incrementi retributivi con riferimento ai mesi di applicazione dei due contratti, escludendo il cumulo delle quote annuali riferite al periodo d'imposta 2027."
+    rule "A.C. 3174-bis, art. 6 (360-sexies c. 1)":
+        "nel caso in cui nel corso del 2027 sia sottoscritto un nuovo rinnovo contrattuale, l'imposta sostitutiva di cui al presente articolo si applica pro quota agli incrementi retributivi con riferimento ai mesi di applicazione dei due contratti, escludendo il cumulo delle quote annuali riferite al periodo d'imposta 2027"
         return (
             months_prior_contract * prior_contract_annual_increment
             + months_new_contract * new_contract_annual_increment
@@ -248,22 +260,34 @@ def art7_accessory_substitute_tax(f: AccessoryPayFacts) -> Optional[Money]:
     """Art. 7 c. 1 (art. 360-septies): 15% substitute tax up to €1,500/yr in 2026–2027
     on night, holiday/rest-day, and shift allowances (private sector, prior-year income
     <= €40,000, excluding tourism/hospitality/thermal sector and disguised ordinary pay).
-    Returns None when ineligible (ordinary IRPEF applies).
+    Returns None when ordinary IRPEF applies: one rule per condition of cc. 1-2 that fails.
     """
-    eligible = (
-        (f.year == 2026 or f.year == 2027)
-        and f.pay_kind != AccessoryPayKind.DisguisedOrdinary
-        and f.private_sector
+    worker_covered = (
+        f.private_sector
         and not f.is_tourism_hospitality_thermal
         and f.prior_year_employment_income <= ART7_PRIOR_INCOME_CAP
-        and not f.opted_out_in_writing
     )
-    rule "A.C. 3174-bis, art. 7 (360-septies c. 1, sostitutiva 15%)" if eligible:
-        "Per gli anni 2026 e 2027, salva espressa rinuncia scritta del prestatore di lavoro, sono assoggettate a un'imposta sostitutiva [...] con un'aliquota pari al 15 per cento le somme corrisposte, entro il limite annuo di euro 1.500"
-        return ART7_RATE * min(f.accessory_amount, ART7_ANNUAL_CAP)
-    rule "A.C. 3174-bis, art. 7 (360-septies c. 2, escluso)" else:
-        "Le disposizioni del comma 1 sono applicate dai sostituti d'imposta del settore privato, escluse le attivita' di cui all'articolo 1, comma 18, della legge 30 dicembre 2025, n. 199, nei confronti dei titolari di reddito di lavoro dipendente di importo non superiore, nell'anno precedente quello di riferimento, a euro 40.000."
+    tax_applies = (
+        (f.year == 2026 or f.year == 2027)
+        and not f.opted_out_in_writing
+        and worker_covered
+        and f.pay_kind != AccessoryPayKind.DisguisedOrdinary
+    )
+    rule "A.C. 3174-bis, art. 7 (360-septies c. 1)" if f.year != 2026 and f.year != 2027:
+        "Per gli anni 2026 e 2027"
         return None
+    rule "A.C. 3174-bis, art. 7 (360-septies c. 1)" if f.opted_out_in_writing:
+        "salva espressa rinuncia scritta del prestatore di lavoro"
+        return None
+    rule "A.C. 3174-bis, art. 7 (360-septies c. 2)" if not worker_covered:
+        "Le disposizioni del comma 1 sono applicate dai sostituti d'imposta del settore privato, escluse le attivita' di cui all'articolo 1, comma 18, della legge 30 dicembre 2025, n. 199, nei confronti dei titolari di reddito di lavoro dipendente di importo non superiore, nell'anno precedente quello di riferimento, a euro 40.000"
+        return None
+    rule "A.C. 3174-bis, art. 7 (360-septies c. 2)" if f.pay_kind == AccessoryPayKind.DisguisedOrdinary:
+        "Non rientrano nell'ambito di applicazione dell'imposta sostitutiva i compensi che, ancorche' denominati come maggiorazioni o indennita', sostituiscono in tutto o in parte la retribuzione ordinaria"
+        return None
+    rule "A.C. 3174-bis, art. 7 (360-septies c. 1)" if tax_applies:
+        "sono assoggettate a un'imposta sostitutiva dell'imposta sul reddito delle persone fisiche e delle addizionali regionali e comunali con un'aliquota pari al 15 per cento le somme corrisposte, entro il limite annuo di euro 1.500"
+        return ART7_RATE * min(f.accessory_amount, ART7_ANNUAL_CAP)
 
 
 # =============================================================================
@@ -277,7 +301,7 @@ ART8_PRIOR_INCOME_CAP = €40_000
 class TourismPayKind(Enum):
     NightWork
     HolidayOvertime
-    DaytimeShiftOnly   # NOT covered by L. 199/2025 art. 1 c. 18!
+    DaytimeShiftOnly   # not covered by L. 199/2025 art. 1 c. 18
 
 
 class TourismBenefitFacts:
@@ -296,11 +320,12 @@ def art8_tourism_integrative_benefit(f: TourismBenefitFacts) -> Money:
     """Art. 8 (modifying L. 199/2025 art. 1 cc. 18–20): 15% tax-free integrative
     benefit on gross night work and holiday overtime pay from 1 Jan to 30 Sep in
     2026 and 2027, for private-sector tourism/hospitality/thermal workers with
-    prior-year employment income <= €40,000.
+    prior-year employment income <= €40,000. Other work gets no benefit; the c. 18-20 text
+    on pay kind, sector and request is not in the bill, so that rule has no quote.
     """
     in_2026_window = date(2026, 1, 1) <= f.work_date <= date(2026, 9, 30)
     in_2027_window = date(2027, 1, 1) <= f.work_date <= date(2027, 9, 30)
-    eligible = (
+    benefit_due = (
         (in_2026_window or in_2027_window)
         and f.pay_kind in [TourismPayKind.NightWork, TourismPayKind.HolidayOvertime]
         and f.in_tourism_hospitality_thermal
@@ -308,11 +333,16 @@ def art8_tourism_integrative_benefit(f: TourismBenefitFacts) -> Money:
         and f.prior_year_employment_income <= ART8_PRIOR_INCOME_CAP
         and f.worker_requested_with_attestation
     )
-    rule "A.C. 3174-bis, art. 8 (L. 199/2025 c. 18-20, 15% esente)" if eligible:
+    rule "A.C. 3174-bis, art. 8, lett. a) (L. 199/2025, art. 1, c. 18)" if not in_2026_window and not in_2027_window:
+        "per il periodo dal 1° gennaio al 30 settembre 2026 » sono inserite le seguenti: « e per il periodo dal 1° gennaio al 30 settembre 2027"
+        return €0
+    rule "A.C. 3174-bis, art. 8, lett. b) (L. 199/2025, art. 1, c. 19)" if f.prior_year_employment_income > ART8_PRIOR_INCOME_CAP:
+        "le parole: « nel periodo d'imposta 2025 » sono sostituite dalle seguenti: « nel periodo d'imposta precedente quello dell'erogazione »"
+        return €0
+    rule "A.C. 3174-bis, art. 8 (L. 199/2025, art. 1, cc. 18-20)" if benefit_due:
         "per il periodo dal 1° gennaio al 30 settembre 2026 e per il periodo dal 1° gennaio al 30 settembre 2027 [...] e' riconosciuto un trattamento integrativo speciale, che non concorre alla formazione del reddito, pari al 15 per cento delle retribuzioni lorde corrisposte in relazione al lavoro notturno e alle prestazioni di lavoro straordinario [...] effettuate nei giorni festivi."
         return ART8_RATE * f.gross_qualifying_pay
-    rule "A.C. 3174-bis, art. 8 (fuori finestra o escluso)" else:
-        "nel periodo d'imposta precedente quello dell'erogazione [...] non superiore [...] a 40.000 euro"
+    rule "A.C. 3174-bis, art. 8 (L. 199/2025, art. 1, cc. 18-20)" else:
         return €0
 
 
@@ -322,13 +352,12 @@ def art8_tourism_integrative_benefit(f: TourismBenefitFacts) -> Money:
 
 ART10_EXEMPT_SHARE = 50%
 ART10_ANNUAL_DIVIDEND_CAP = €1_500
-DIVIDEND_ORDINARY_WITHHOLDING_RATE = 26%
 
 
 @amends(worker_bonus_dividend_exempt_share)
 def art10_worker_dividend_exempt_share_2027(year: Int) -> Percent:
     """Art. 10 c. 1 lett. a) n. 2 (art. 228 c. 10-bis): 50% exemption in 2027."""
-    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis, quota esente 50%)" if year == 2027, beats "117/2026, 228_dividends_ordinary":
+    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis)" if year == 2027, beats "117/2026, 228":
         "per gli anni 2025, 2026 e 2027 i dividendi corrisposti ai lavoratori e derivanti dalle azioni attribuite in sostituzione di premi di risultato [...] per un importo non superiore a euro 1.500 annui, sono esenti dalle imposte sui redditi per il 50 per cento del loro ammontare"
         return ART10_EXEMPT_SHARE
 
@@ -336,131 +365,6 @@ def art10_worker_dividend_exempt_share_2027(year: Int) -> Percent:
 @amends(worker_bonus_dividend_cap)
 def art10_worker_dividend_cap_2027(year: Int) -> Money:
     """Art. 10 c. 1 lett. a) n. 2 (art. 228 c. 10-bis): €1,500 annual dividend cap in 2027."""
-    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis, limite 1.500 euro)" if year == 2027, beats "117/2026, 228_dividends_cap":
+    rule "A.C. 3174-bis, art. 10 (228 c. 10-bis)" if year == 2027, beats "117/2026, 228":
         "per un importo non superiore a euro 1.500 annui, sono esenti dalle imposte sui redditi per il 50 per cento del loro ammontare"
         return ART10_ANNUAL_DIVIDEND_CAP
-
-
-def art10_worker_dividend_tax_saving(year: Int, dividends: Money) -> Money:
-    """Art. 10: cash tax saving under standard 26% dividend withholding tax."""
-    assume year >= 2027 and dividends >= €0
-    return DIVIDEND_ORDINARY_WITHHOLDING_RATE * worker_bonus_dividend_exempt_amount(year, dividends)
-
-
-# =============================================================================
-# Z3 Formal Checks (Properties, Cliffs, and Arts. 7–8 Interaction Gap)
-# =============================================================================
-
-
-test art5_concordato_rate_hierarchy_2027_2031(year: Int, age_young: Int, age_older: Int):
-    """Art. 5 c. 1: during 2027–2031, under-36 concordato (1%) < 36+ concordato (5%)
-    < post-2031 enacted concordato (10%) < ordinary residential (21%).
-    """
-    assume ART5_CONCORDATO_START_YEAR <= year <= ART5_CONCORDATO_END_YEAR
-    assume 18 <= age_young < 36 and age_older >= 36
-    assert cedolare_rate(year, LeaseKind.ResidentialAgreedRent, age_young) == 1%
-    assert cedolare_rate(year, LeaseKind.ResidentialAgreedRent, age_older) == 5%
-    assert cedolare_rate(2032, LeaseKind.ResidentialAgreedRent, age_young) == 10%
-    assert cedolare_rate(year, LeaseKind.ResidentialOrdinary, age_young) == 21%
-
-
-@expect("check-failed", "Art. 5 c. 1 (art. 360-quinquies c. 3) creates a sharp under-36 age cliff: turning 36 before stipulation multiplies the cedolare secca tax by 5x (from 1% to 5%) for 2027-2031.")
-test art5_no_under_36_age_cliff(age_a: Int, age_b: Int):
-    assume 18 <= age_a <= age_b <= age_a + 1
-    assert (
-        cedolare_tax(2027, LeaseKind.ResidentialAgreedRent, €10_000, age_b)
-        - cedolare_tax(2027, LeaseKind.ResidentialAgreedRent, €10_000, age_a)
-        <= €100
-    )
-
-
-@expect("check-failed", "Art. 5 c. 1 (art. 360-quinquies c. 1) creates a hard 200 sqm cliff for C/1 commercial leases: 200 sqm qualifies for 10%/21% cedolare secca, while 201 sqm loses the regime completely (returns None).")
-test art5_c1_no_200sqm_cliff(sqm: Int):
-    assume 1 <= sqm <= 201
-    lease = CommercialC1Lease2027(
-        stipulated_year=2027,
-        is_prorogation_or_renewal_in_2027=False,
-        is_category_c1=True,
-        net_sqm_excluding_appurtenances=sqm,
-        in_metropolitan_capital=True,
-        exclusive_business_or_profession_use=True,
-        had_early_terminated_lease_on_2026_09_30=False,
-    )
-    assert art5_c1_commercial_cedolare_rate(lease) is not None
-
-
-test art6_pro_quota_never_exceeds_higher_annual_share(inc1: Money, inc2: Money, m1: Int, m2: Int):
-    """Art. 6 c. 1 third period: pro-quota allocation across 12 months prevents cumulation
-    and never exceeds the larger of the two annual increments.
-    """
-    assume inc1 >= €0 and inc2 >= €0
-    assume m1 >= 0 and m2 >= 0 and m1 + m2 <= 12
-    pq = art6_pro_quota_2027_eligible_increment(inc1, inc2, m1, m2)
-    assert €0 <= pq <= max(inc1, inc2)
-
-
-@expect("check-failed", "Art. 6 c. 1 (art. 360-sexies) creates a sharp €33,000 prior-year income cliff: earning €33,001 in 2026 forfeits the 5% substitute tax on the entire uncapped CCNL renewal increment (which instead falls into ordinary 33%+ IRPEF).")
-test art6_no_33k_income_cliff(inc_2026: Money):
-    assume €32_999 <= inc_2026 <= €33_001
-    f = CcnlRenewalIncrementFacts(
-        payment_year=2027, decorrenza_year=2027, renewal_signed_date=date(2026, 6, 1),
-        private_sector=True, income_2026=inc_2026, opted_out_in_writing=False,
-        is_prior_year_ccnl_arrear=False, increment_amount=€2_000,
-    )
-    assert art6_ccnl_renewal_substitute_tax(f) is not None
-
-
-test art7_substitute_tax_bounded_and_independent_of_art228(f: AccessoryPayFacts):
-    """Art. 7 c. 1-2: substitute tax, when applicable, never exceeds €225 (15% of €1,500)
-    and is completely unaffected by art. 228 productivity bonuses.
-    """
-    t = art7_accessory_substitute_tax(f)
-    if t is not None:
-        assert €0 <= t <= €225
-        assert t <= 15% * f.accessory_amount
-    f_with_bonus = replace(f, productivity_bonus_art228=€5_000)
-    assert art7_accessory_substitute_tax(f) == art7_accessory_substitute_tax(f_with_bonus)
-
-
-@expect("check-failed", "Art. 7 c. 1 (art. 360-septies c. 2) creates a sharp €40,000 prior-year income cliff: earning €40,001 forfeits the 15% substitute tax on up to €1,500 of night/holiday/shift pay.")
-test art7_no_40k_income_cliff(prior_inc: Money):
-    assume €39_999 <= prior_inc <= €40_001
-    f = AccessoryPayFacts(
-        year=2027, pay_kind=AccessoryPayKind.NightWork, private_sector=True,
-        is_tourism_hospitality_thermal=False, prior_year_employment_income=prior_inc,
-        opted_out_in_writing=False, accessory_amount=€1_500, productivity_bonus_art228=€0,
-    )
-    assert art7_accessory_substitute_tax(f) is not None
-
-
-@expect("check-failed", "Interaction gap between Art. 7 and Art. 8: Art. 7 excludes tourism/hospitality/thermal workers for the ENTIRE year, whereas Art. 8 covers only 1 Jan - 30 Sep (and only night/holiday-overtime pay). Thus in Oct-Dec 2027, a qualifying tourism night worker receives NEITHER Art. 7 (None) NOR Art. 8 (€0).")
-test arts7_8_no_q4_hospitality_coverage_gap(d: Date, prior_inc: Money, night_pay: Money):
-    assume date(2027, 1, 1) <= d <= date(2027, 12, 31)
-    assume €0 <= prior_inc <= €40_000 and night_pay > €0
-    f7 = AccessoryPayFacts(
-        year=2027, pay_kind=AccessoryPayKind.NightWork, private_sector=True,
-        is_tourism_hospitality_thermal=True, prior_year_employment_income=prior_inc,
-        opted_out_in_writing=False, accessory_amount=night_pay, productivity_bonus_art228=€0,
-    )
-    f8 = TourismBenefitFacts(
-        work_date=d, pay_kind=TourismPayKind.NightWork,
-        in_tourism_hospitality_thermal=True, private_sector=True,
-        prior_year_employment_income=prior_inc, worker_requested_with_attestation=True,
-        gross_qualifying_pay=night_pay,
-    )
-    assert art7_accessory_substitute_tax(f7) is not None or art8_tourism_integrative_benefit(f8) > €0
-
-
-test art10_worker_dividends_2027_and_2028_sunset(year: Int, dividends: Money):
-    """Art. 10 c. 1: in 2027, exempt share is 50% up to €1,500 (max €750 exempt,
-    max €195 tax saving at 26%); in 2028+, reverts to €0.
-    """
-    assume year >= 2027 and dividends >= €0
-    exempt = worker_bonus_dividend_exempt_amount(year, dividends)
-    saving = art10_worker_dividend_tax_saving(year, dividends)
-    if year == 2027:
-        assert €0 <= exempt <= €750
-        assert €0 <= saving <= €195
-    if year >= 2028:
-        assert exempt == €0
-        assert saving == €0

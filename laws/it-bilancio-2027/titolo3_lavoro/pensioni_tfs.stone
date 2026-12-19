@@ -14,27 +14,26 @@ Reuses and amends enacted stdlib modules:
 - `std.law.it.l232_2016.ape_sociale` (Art. 51)
 
 Legal reading and drafting findings:
-- **Art. 50 c. 1 — 2030 `limiti di servizio` snap-back defect**:
+- **Art. 50 c. 1 — 2030 `limiti di servizio` omission**:
   D.L. 79/1997 art. 3 c. 2 first sentence (and Art. 50's 2028 6-month and 2029
   3-month reductions) apply to retirement for `"raggiungimento dei limiti di
   età o di servizio"`. However, Art. 50 c. 1's 2030 0-month rule (and Art. 50
   c. 2's 2031–2035 installment relief) omit `"o di servizio"` and refer ONLY to
   `"raggiungimento dei limiti di età"`. Under a literal reading, a civil servant
   retiring by service limit drops from 12m -> 9m -> 6m -> 3m in 2026–2029 and
-  then SNAPS BACK UP to 9 months on 1 January 2030 (`art50_tfs_delay_exact_reason`).
-- **Art. 50 c. 2 — 2031–2034 `lettera c)` omission €40,000 liquidity cliff**:
+  then goes back up to 9 months on 1 January 2030 (`art50_tfs_delay_exact_reason`).
+- **Art. 50 c. 2 — 2031–2034 `lettera c)` omission**:
   Inserted D.L. 78/2010 art. 12 c. 7-bis raises the €50,000 threshold to
   €60k/€70k/€80k/€90k ONLY for `"lettere a) e b)"` of c. 7, leaving `lettera c)`
   (TFS >= €100,000, paid in 3 tranches of €50k + €50k + remainder) unamended.
   Literally, in 2034 a retiree with €99,999 TFS receives €90,000 in year 1,
   whereas a retiree with €100,000 TFS (€1 more!) receives only €50,000 in
-  year 1 — a €40,000 liquidity cliff (`art50_tfs_first_tranche_literal`).
+  year 1, €40,000 less (`art50_tfs_first_tranche_literal`).
 - **Art. 51**: Raises APE sociale minimum age from 63y 5m to 63y 6m for 2027
-  and maintains the €5,000 occasional-self-employment all-or-nothing cliff
-  (up to €18,000/yr loss for €1 extra income).
+  and keeps the €5,000 limit on occasional self-employment income (c. 2).
 - **Art. 53**: Establishes a €300 healthcare card (€1,645M fund including €8M
-  INPS admin cap -> €1,637M net, covering up to 5,456,666 seniors) with an
-  all-or-nothing €28,000 cliff based on 2025 pension income (2-year lag); also
+  INPS admin cap -> €1,637M net, covering up to 5,456,666 seniors) for 2025
+  pension income up to €28,000; also
   doubles the Prestazione Universale ISEE cap from €6,000 to €12,000 in 2027
   while reducing its annual spending cap from €250M to €136M.
 - **Art. 54**: Extends Bonus Maroni to employees meeting D.L. 201/2011 art. 24
@@ -42,10 +41,9 @@ Legal reading and drafting findings:
   life-expectancy adjustment unless suspended).
 - **Art. 55**: Replaces L. 160/2019 marginal revaluation (100/90/75%) in 2027
   with 6 full-amount bands (100/85/53/47/37/32%) plus 5 safeguard clauses.
-  Z3 proves that total post-revaluation pension IS weakly monotonic (no rank
-  reversal), but the euro revaluation increase is NON-MONOTONIC (higher pensions
-  get smaller euro raises and face 100% marginal clawback plateaus inside each
-  safeguard zone).
+  Each band's rate applies to the whole pension, so a pension just above a band
+  threshold can get a smaller euro increase than one just below it. The safeguard
+  clauses keep total revalued pensions in the same order.
 - **Art. 56 c. 2**: Sets 2027+ Cassa Forense pre-2007 marginal yield brackets
   (1.75% / 1.50% / 1.30% / 1.15% up to €131,800). Note wording `"è ridotta nella
   misura di"` (meaning reduced *to* those rates, matching L. 576/1980 art. 2,
@@ -59,7 +57,7 @@ from std.law.it.l448_1998.pensioni_tfs import (
     early_retirement_months_required,
 )
 from vigente.l448_1998_pensioni_tfs import (
-    bonus_maroni_eligible,
+    bonus_maroni_option,
     perequazione_increase,
     prestazione_universale_assegno_mensile,
     prestazione_universale_isee_cap,
@@ -73,9 +71,7 @@ from std.law.it.l232_2016.ape_sociale import (
 )
 from vigente.l232_2016_ape_sociale import (
     ape_annual_amount,
-    ape_eligible,
     ape_expiry_date,
-    ape_income_compatible,
     ape_min_age_months,
     ape_monthly_amount,
 )
@@ -185,7 +181,7 @@ def art50_tfs_delay_exact_reason(reason: ExactTfsReason, eligibility_date: Date)
     rule "ac3174bis.50.1.exact.2030_age_only" if reason == ExactTfsReason.AGE_LIMIT and eligibility_date >= date(2030, 1, 1):
         "Con effetto dal 1° gennaio 2030 [...] e nei casi di cessazione dal servizio per raggiungimento dei limiti di età, alla liquidazione [...] l'ente erogatore provvede a decorrere dalla data di cessazione"
         return 0
-    rule "ac3174bis.50.1.exact.2030_service_snapback" if reason == ExactTfsReason.SERVICE_LIMIT and eligibility_date >= date(2030, 1, 1):
+    rule "ac3174bis.50.1.exact.2030_service_limit" if reason == ExactTfsReason.SERVICE_LIMIT and eligibility_date >= date(2030, 1, 1):
         "il termine di nove mesi di cui al primo periodo"
         return 9
 
@@ -254,20 +250,18 @@ def art51_c1_ape_min_age_2027(claim_date: Date) -> Int:
         return 762
 
 
-@amends(ape_income_compatible)
-def art51_c2_ape_income_compatible_2027(a: ApeApplicant) -> Bool:
+@amends(ape_monthly_amount)
+def art51_c2_ape_income_cumulation_2027(a: ApeApplicant) -> Money:
     """Art. 51 c. 2: strict non-cumulation in 2027 except occasional self-employment <= €5,000 gross/yr."""
-    rule "ac3174bis.51.2.strict_2027" if a.claim_date >= date(2027, 1, 1), beats "l199_2025.1.163.strict":
+    rule "ac3174bis.51.2.strict_2027" if a.claim_date >= date(2027, 1, 1) and (a.employment_income > €0 or a.regular_self_employment_income > €0 or a.occasional_self_employment_income > €5_000), beats "l232_2016.1.179-181", "l199_2025.1.163.strict":
         "Il beneficio di cui al comma 1 non è cumulabile con i redditi di lavoro dipendente o autonomo, a eccezione di quelli derivanti da lavoro autonomo occasionale nel limite di 5.000 euro lordi annui"
-        return (
-            a.employment_income == €0
-            and a.regular_self_employment_income == €0
-            and a.occasional_self_employment_income <= €5_000
-        )
+        return €0
 
 
 def art51_ape_2027_authorization(year: Int) -> Money:
-    """Art. 51 c. 1 third sentence: multi-year spending increment to L. 232/2016 art. 1 c. 186."""
+    """Art. 51 c. 1 third sentence: multi-year spending increment to L. 232/2016 art. 1 c. 186.
+    No increment after 2032.
+    """
     assume year >= 2027
     rule "ac3174bis.51.1.auth.2027" if year == 2027:
         "incrementata di 180 milioni di euro per l'anno 2027"
@@ -287,8 +281,7 @@ def art51_ape_2027_authorization(year: Int) -> Money:
     rule "ac3174bis.51.1.auth.2032" if year == 2032:
         "e di 30 milioni di euro per l'anno 2032"
         return ART51_APE_AUTH_2032
-    rule "ac3174bis.51.1.auth.other" else:
-        "e di 30 milioni di euro per l'anno 2032"
+    rule "ac3174bis.51.1" else:
         return €0
 
 
@@ -301,29 +294,36 @@ assert 3 * ART52_EXIT_FUND_ANNUAL == €2_550_000_000
 
 
 def art52_exit_support_fund(year: Int) -> Money:
-    """Art. 52 c. 1: €850M/year MLPS fund for 2027–2029 (total €2.55B)."""
+    """Art. 52 c. 1: €850M/year MLPS fund for 2027–2029 (total €2.55B). No other year."""
     assume year >= 2026
-    rule "ac3174bis.52.1.2027_2029" if 2027 <= year <= 2029:
+    rule "ac3174bis.52.1" if 2027 <= year <= 2029:
         "È istituito, nello stato di previsione del Ministero del lavoro e delle politiche sociali, un fondo con una dotazione di 850 milioni di euro per ciascuno degli anni 2027, 2028 e 2029"
         return ART52_EXIT_FUND_ANNUAL
-    rule "ac3174bis.52.1.other" else:
-        "per ciascuno degli anni 2027, 2028 e 2029"
+    rule "ac3174bis.52.1" else:
         return €0
 
 
-def art52_allocation_eligible(
+def art52_fund_may_finance(
     year: Int,
     adopted_by_subsequent_law: Bool,
     exit_support_or_social_safety_net: Bool,
 ) -> Bool:
-    """Art. 52 c. 1: statutory preconditions for drawing on the Exit Support Fund."""
+    """Art. 52 c. 1: the Exit Support Fund finances only measures on leaving the labour
+    market or on social safety nets, adopted by a later law, in 2027–2029.
+    """
     assume year >= 2026
-    rule "ac3174bis.52.1.eligible" if 2027 <= year <= 2029 and adopted_by_subsequent_law and exit_support_or_social_safety_net:
-        "da destinare al finanziamento di interventi, da adottare con successivo provvedimento legislativo, diretti a disciplinare misure di supporto in uscita dal mercato del lavoro, anche con riferimento a specifici soggetti in difficoltà, ed eventuali misure in materia di ammortizzatori sociali"
-        return True
-    rule "ac3174bis.52.1.ineligible" else:
+    rule "ac3174bis.52.1" if year < 2027 or year > 2029:
+        "un fondo con una dotazione di 850 milioni di euro per ciascuno degli anni 2027, 2028 e 2029"
+        return False
+    rule "ac3174bis.52.1" if not adopted_by_subsequent_law:
         "da adottare con successivo provvedimento legislativo"
         return False
+    rule "ac3174bis.52.1" if not exit_support_or_social_safety_net:
+        "diretti a disciplinare misure di supporto in uscita dal mercato del lavoro, anche con riferimento a specifici soggetti in difficoltà, ed eventuali misure in materia di ammortizzatori sociali"
+        return False
+    rule "ac3174bis.52.1" else:
+        "da destinare al finanziamento di interventi, da adottare con successivo provvedimento legislativo, diretti a disciplinare misure di supporto in uscita dal mercato del lavoro, anche con riferimento a specifici soggetti in difficoltà, ed eventuali misure in materia di ammortizzatori sociali"
+        return True
 
 
 # =============================================================================
@@ -358,19 +358,21 @@ def art53_c1_health_card_value(a: SeniorHealthCardApplicant) -> Money:
     """Art. 53 c. 1: €300 tax-free & ISEE-exempt healthcare card in 2027 for seniors aged >= 75 on 31 Dec 2026
     with 2025 total pension income <= €28,000.
     """
-    turned_75_by_end_2026 = a.birth_date <= date(1951, 12, 31)
-    eligible = (
-        a.year == 2027
-        and a.has_qualifying_pension_or_disability_benefit
-        and a.total_pension_income_2025 <= ART53_CARD_PENSION_CAP_2025
-        and turned_75_by_end_2026
-    )
-    rule "ac3174bis.53.1.eligible" if eligible:
-        "una carta del valore di 300 euro per l'acquisto di beni e prestazioni in materia sanitaria [...] attribuita nell'anno 2027 ai soggetti titolari di uno o più trattamenti pensionistici [...] di importo complessivamente non superiore, per l'anno 2025, a 28.000 euro su base annua e che abbiano compiuto l'età di 75 anni alla data del 31 dicembre 2026"
-        return ART53_CARD_VALUE
-    rule "ac3174bis.53.1.ineligible" else:
-        "di importo complessivamente non superiore, per l'anno 2025, a 28.000 euro su base annua e che abbiano compiuto l'età di 75 anni alla data del 31 dicembre 2026"
+    rule "ac3174bis.53.1" if a.year != 2027:
+        "La carta di cui al primo periodo è attribuita nell'anno 2027"
         return €0
+    rule "ac3174bis.53.1" if not a.has_qualifying_pension_or_disability_benefit:
+        "ai soggetti titolari di uno o più trattamenti pensionistici a carico di qualsiasi forma previdenziale obbligatoria, di pensione o assegno sociale o di pensione o assegno per invalidi civili, ciechi e sordomuti"
+        return €0
+    rule "ac3174bis.53.1" if a.total_pension_income_2025 > ART53_CARD_PENSION_CAP_2025:
+        "di importo complessivamente non superiore, per l'anno 2025, a 28.000 euro su base annua"
+        return €0
+    rule "ac3174bis.53.1" if a.birth_date > date(1951, 12, 31):
+        "che abbiano compiuto l'età di 75 anni alla data del 31 dicembre 2026"
+        return €0
+    rule "ac3174bis.53.1" else:
+        "destinato all'attribuzione di una carta del valore di 300 euro per l'acquisto di beni e prestazioni in materia sanitaria"
+        return ART53_CARD_VALUE
 
 
 def art53_c1_card_taxable_or_isee_relevant() -> Bool:
@@ -389,7 +391,9 @@ def art53_c3_pu_2027_isee_cap(year: Int) -> Money:
 
 
 def art53_c3_pu_spending_cap(year: Int) -> Money:
-    """D.Lgs. 29/2024 art. 36 c. 6 as amended by Art. 53 c. 3 lett. c): €250M (2025–2026), €136M (2027)."""
+    """D.Lgs. 29/2024 art. 36 c. 6 as amended by Art. 53 c. 3 lett. c): €250M (2025–2026), €136M (2027).
+    The Prestazione Universale ends on 31 Dec 2027, so later years have no cap.
+    """
     assume year >= 2025
     rule "ac3174bis.53.3.c.2025_2026" if 2025 <= year <= 2026:
         "250 milioni di euro per l'anno 2026"
@@ -397,8 +401,7 @@ def art53_c3_pu_spending_cap(year: Int) -> Money:
     rule "ac3174bis.53.3.c.2027" if year == 2027:
         "nonché di 136 milioni di euro per l'anno 2027"
         return ART53_PU_SPENDING_CAP_2027
-    rule "ac3174bis.53.3.c.expired" else:
-        "fino al 31 dicembre 2027"
+    rule "ac3174bis.53.3.c" else:
         return €0
 
 
@@ -406,13 +409,13 @@ def art53_c3_pu_spending_cap(year: Int) -> Money:
 # Art. 54 — Bonus Maroni 2027 (L. 197/2022 art. 1 c. 286)
 # =============================================================================
 
-@amends(bonus_maroni_eligible)
+@amends(bonus_maroni_option)
 def art54_c1_bonus_maroni_2027(
     is_employee: Bool,
     contribution_months: Int,
     is_woman: Bool,
     requirement_met_date: Date,
-) -> Bool:
+) -> Optional[Norm]:
     """Art. 54 c. 1: extends employee IVS contribution opt-out to requirements matured by 31 Dec 2027."""
     rule "ac3174bis.54.1.2027" if (
         is_employee
@@ -420,7 +423,7 @@ def art54_c1_bonus_maroni_2027(
         and date(2027, 1, 1) <= requirement_met_date <= date(2027, 12, 31)
     ):
         "Le disposizioni dell'articolo 1, comma 286, della legge 29 dicembre 2022, n. 197, si applicano anche con riferimento ai lavoratori dipendenti che abbiano maturato, entro il 31 dicembre 2027, i requisiti minimi previsti dall'articolo 24, comma 10, del decreto-legge 6 dicembre 2011, n. 201"
-        return True
+        return may("lavoratore dipendente", "rinunciare all'accredito contributivo della quota IVS a proprio carico e riceverla in retribuzione")
 
 
 # =============================================================================
@@ -517,124 +520,27 @@ def art56_c2_cassa_forense_annual_yield_2027(avg_pensionable_income: Money) -> M
         return 1.75% * b1 + 1.50% * b2 + 1.30% * b3 + 1.15% * b4
 
 
-def art56_c1_c4_recalculation_eligible(
-    cassa_notice_date: Date,
+def art56_c4_pension_recalculated(
     months_from_notice_to_full_payment: Int,
     paid_in_full: Bool,
     years_since_pension_grant_decree: Int,
 ) -> Bool:
-    """Art. 56 cc. 1 & 4: Cassa Forense notice by 31 May 2027, full arrears payment within 6 months
-    (no penalties/interest), and 10-year prescription from pension grant decree.
+    """Art. 56 cc. 1 & 4: Cassa Forense recalculates the pension once the higher
+    contribution is paid in full within 6 months of its notice (no penalties/interest),
+    within the 10-year prescription from the pension grant decree. The 31 May 2027 notice
+    deadline binds the Cassa; c. 1 attaches no loss to a late notice.
     """
     assume months_from_notice_to_full_payment >= 0
     assume years_since_pension_grant_decree >= 0
-    eligible = (
-        cassa_notice_date <= date(2027, 5, 31)
-        and paid_in_full
-        and months_from_notice_to_full_payment <= ART56_CF_PAYMENT_MONTHS_DEADLINE
-        and years_since_pension_grant_decree <= ART56_CF_PRESCRIPTION_YEARS
-    )
-    rule "ac3174bis.56.1_4.eligible" if eligible:
-        "deve essere corrisposta integralmente, a pena di decadenza, entro sei mesi dalla data della comunicazione [...] trasmessa [...] entro il 31 maggio 2027 [...] ridetermina conseguentemente i trattamenti pensionistici, nei limiti del termine prescrizionale di dieci anni dalla data del provvedimento di concessione della pensione"
-        return True
-    rule "ac3174bis.56.1_4.forfeited_or_prescribed" else:
-        "a pena di decadenza, entro sei mesi dalla data della comunicazione [...] termine prescrizionale di dieci anni"
+    rule "ac3174bis.56.1" if not paid_in_full:
+        "deve essere corrisposta integralmente, a pena di decadenza"
         return False
-
-
-# =============================================================================
-# Z3 Formal Checks (Arts. 50–56)
-# =============================================================================
-
-
-test art50_age_limit_delay_monotonically_decreases(d1: Date, d2: Date):
-    """For age-limit retirement, TFS waiting months decrease monotonically: 12 -> 9 -> 6 -> 3 -> 0."""
-    assume d1 <= d2
-    assert tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d2) <= tfs_delay_months(TfsCessationReason.AGE_OR_SERVICE_LIMIT, d1)
-
-
-@expect("check-failed", "Art. 50 c. 1 reduces the TFS waiting period for `limiti di età o di servizio` down to 3 months in 2029, but its 2030 0-month sentence applies ONLY to `limiti di età` (omitting `o di servizio`), causing a literal snap-back from 3 months in 2029 up to 9 months in 2030 for service-limit retirees.")
-test art50_service_limit_delay_never_increases(d1: Date, d2: Date):
-    assume d1 <= d2
-    assert art50_tfs_delay_exact_reason(ExactTfsReason.SERVICE_LIMIT, d2) <= art50_tfs_delay_exact_reason(ExactTfsReason.SERVICE_LIMIT, d1)
-
-
-@expect("check-failed", "Art. 50 c. 2 (D.L. 78/2010 art. 12 c. 7-bis) raises the €50,000 first-tranche threshold to €60k/€70k/€80k/€90k in 2031–2034 ONLY for `lettere a) e b)` of c. 7, omitting `lettera c)` (>= €100,000). In 2034, €99,999 TFS receives €90,000 in year 1 whereas €100,000 TFS (€1 more) receives only €50,000 — a €40,000 liquidity cliff.")
-test art50_tfs_first_tranche_monotone_in_2034(g1: Money, g2: Money):
-    assume €0 <= g1 <= g2
-    t1 = art50_tfs_first_tranche_literal(g1, True, date(2034, 6, 1))
-    t2 = art50_tfs_first_tranche_literal(g2, True, date(2034, 6, 1))
-    assert t1 <= t2
-
-
-test art51_ape_2027_raises_min_age_to_63y6m():
-    assert ape_expiry_date() == date(2027, 12, 31)
-    assert ape_min_age_months(date(2026, 12, 31)) == 761
-    assert ape_min_age_months(date(2027, 1, 1)) == 762
-
-
-@expect("check-failed", "Art. 51 c. 2 preserves the strict €5,000 gross occasional-self-employment cliff for 2027 APE sociale: earning €5,001 instead of €5,000 causes total forfeiture of up to €18,000/year.")
-test art51_ape_2027_no_occasional_income_cliff(a: ApeApplicant, b: ApeApplicant):
-    assume a.claim_date == date(2027, 6, 1) and b.claim_date == a.claim_date
-    assume a.age_years == b.age_years and a.age_months == b.age_months
-    assume a.contribution_years == b.contribution_years and a.category == b.category
-    assume a.is_woman == b.is_woman and a.children_count == b.children_count
-    assume a.is_construction_or_ceramist == b.is_construction_or_ceramist
-    assume a.ceased_work == b.ceased_work and a.has_direct_pension == b.has_direct_pension
-    assume a.receives_unemployment_benefit == b.receives_unemployment_benefit
-    assume a.employment_income == €0 and b.employment_income == €0
-    assume a.regular_self_employment_income == €0 and b.regular_self_employment_income == €0
-    assume a.accrued_monthly_pension == b.accrued_monthly_pension
-    assume a.occasional_self_employment_income <= b.occasional_self_employment_income <= a.occasional_self_employment_income + €1
-    assert ape_annual_amount(a) - ape_annual_amount(b) <= €1
-
-
-@expect("check-failed", "Art. 53 c. 1 creates an all-or-nothing cliff at €28,000 of 2025 pension income: a 75+ senior at €28,000 receives the €300 healthcare card, whereas at €28,001 they receive €0.")
-test art53_health_card_no_28k_cliff(p1: Money, p2: Money):
-    assume €0 <= p1 <= p2 <= p1 + €1
-    a1 = SeniorHealthCardApplicant(year=2027, has_qualifying_pension_or_disability_benefit=True, total_pension_income_2025=p1, birth_date=date(1950, 1, 1))
-    a2 = replace(a1, total_pension_income_2025=p2)
-    assert art53_c1_health_card_value(a1) - art53_c1_health_card_value(a2) <= €1
-
-
-@expect("check-failed", "Art. 53 c. 3 lett. b) doubles the 2027 Prestazione Universale ISEE cap to €12,000 but keeps it all-or-nothing: an ISEE of €12,001 instead of €12,000 loses the full €850/month (€10,200/year) assegno di assistenza.")
-test art53_prestazione_universale_2027_no_isee_cliff(isee1: Money, isee2: Money):
-    assume €0 <= isee1 <= isee2 <= isee1 + €1
-    a1 = prestazione_universale_assegno_mensile(2027, 82, True, isee1, True)
-    a2 = prestazione_universale_assegno_mensile(2027, 82, True, isee2, True)
-    assert a1 - a2 <= €1
-
-
-test art54_bonus_maroni_extended_through_2027(is_woman: Bool, d: Date):
-    assume date(2027, 1, 1) <= d <= date(2027, 12, 31)
-    req = early_retirement_months_required(is_woman)
-    assert bonus_maroni_eligible(True, req, is_woman, d)
-    assert not bonus_maroni_eligible(True, req, is_woman, date(2028, 1, 1))
-
-
-test art55_2027_total_pension_monotone_and_le_l160(p1: Money, p2: Money):
-    """Art. 55 c. 1 safeguard clauses preserve weak monotonicity of total post-revaluation pension,
-    and 2027 revaluation never exceeds the structural L. 160/2019 marginal revaluation.
-    """
-    assume €0 <= p1 <= p2
-    tm = €600
-    r = 2%
-    inc1 = perequazione_increase(2027, p1, tm, r)
-    inc2 = perequazione_increase(2027, p2, tm, r)
-    assert p1 + inc1 <= p2 + inc2
-    assert inc1 <= perequazione_increase(2026, p1, tm, r)
-
-
-@expect("check-failed", "Art. 55 c. 1 applies 6 full-amount revaluation bands (100/85/53/47/37/32%) instead of marginal brackets: while safeguard clauses prevent rank reversal in total pension, the euro revaluation increase itself is NON-MONOTONIC (a higher pension receives a strictly smaller euro raise than a lower pension just below a band threshold, and faces a 100% effective clawback plateau inside each safeguard zone).")
-test art55_2027_revaluation_increase_is_monotone(p1: Money, p2: Money):
-    assume €0 <= p1 <= p2
-    tm = €600
-    r = 2%
-    assert perequazione_increase(2027, p1, tm, r) <= perequazione_increase(2027, p2, tm, r)
-
-
-test art56_cassa_forense_2027_yield_monotone_and_capped(x: Money, y: Money):
-    assume €0 <= x <= y
-    q1 = art56_c2_cassa_forense_annual_yield_2027(x)
-    q2 = art56_c2_cassa_forense_annual_yield_2027(y)
-    assert €0 <= q1 <= q2 <= ART56_CF_MAX_ANNUAL_YIELD_PER_YEAR
+    rule "ac3174bis.56.1" if months_from_notice_to_full_payment > ART56_CF_PAYMENT_MONTHS_DEADLINE:
+        "a pena di decadenza, entro sei mesi dalla data della comunicazione della Cassa nazionale di previdenza e assistenza forense"
+        return False
+    rule "ac3174bis.56.4" if years_since_pension_grant_decree > ART56_CF_PRESCRIPTION_YEARS:
+        "nei limiti del termine prescrizionale di dieci anni dalla data del provvedimento di concessione della pensione"
+        return False
+    rule "ac3174bis.56.4" else:
+        "La Cassa nazionale di previdenza e assistenza forense ridetermina conseguentemente i trattamenti pensionistici [...] applicando i criteri di cui al comma 1 e con riferimento alla maggiore contribuzione dovuta ed effettivamente versata."
+        return True

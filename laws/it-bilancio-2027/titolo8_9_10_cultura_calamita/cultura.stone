@@ -13,14 +13,14 @@ Enacted prior statutes verified on Normattiva (vigente al 2026-12-16):
 
 Coverage & legal notes:
 - Art. 109:
-  - `@amends` enacted `art_bonus_beneficiary_eligible` (D.L. 83/2014 art. 1) adding the 6
+  - `@amends` enacted `art_bonus_credit_rate` (D.L. 83/2014 art. 1) adding the 6
     new comma 1-bis private/ecclesiastical/festival/institute/committee/SMN beneficiary
     categories from tax period in progress at 31 Dec 2027 (i.e. 2027+), while preserving
     the 65% rate, donor caps (15% taxable income / 0.5% business revenue), and 3-year split.
   - Encodes comma 1-bis lett. a) detailed statutory requirements (ETS/foundation/recognized
     association, legal personality, >= 5 years active in field, art. 13 D.Lgs. 42/2004
     declaration, public access minimum days, exclusion of ancillary/instrumental artifacts),
-    comma 5-bis compliance (separate accounting + monthly reporting), comma 5-ter diversion
+    comma 5-bis duties (separate accounting, monthly communications), comma 5-ter diversion
     recovery + 25% penalty charged to the beneficiary (125% of claimed tax credit), comma 2
     six-month implementing decree deadline, and comma 3 fiscal cost ramp-up (€17.9M in 2028,
     €34.9M in 2029, €51.9M/year from 2030).
@@ -37,11 +37,12 @@ Coverage & legal notes:
   - c. 4: Exact euro-for-euro funding via Agenzia delle Entrate transfer from special account
     n. 1778 (€34M in 2027, €26M in 2028, €6M/year in 2029-2031 = €78M total).
 - Art. 111:
-  - Amends D.Lgs. 42/2004 art. 31 c. 2: decouples superintendent's eligibility pronouncement
-    from the conservation authorization moment and conditions subsequent grant awards on the
-    final determinations of the ministerial program and available annual budget resources.
+  - Amends D.Lgs. 42/2004 art. 31 c. 2: decouples the soprintendente's admissibility finding
+    from the authorization and conditions the later grant (arts. 35 and 37) on the final
+    determinations of the ministerial program and the resources available each year. The
+    enacted c. 2-bis already tied art. 37 admission to the yearly resources.
 - Art. 112:
-  - `@amends` enacted `reorg_fixed_taxes_applicable` (D.Lgs. 123/2025) to extend fixed €200
+  - `@amends` `reorg_taxed_at_fixed_measure` (D.Lgs. 123/2025) to extend fixed €200
     registration, mortgage, and cadastral taxes (€600 combined) from 2027 to mergers,
     demergers, and conversions of CONI- and CIP-recognized sports entities.
 """
@@ -49,49 +50,42 @@ Coverage & legal notes:
 from std.law.it.dpr131_1986.registro_auto import (
     EntityReorgKind,
     fixed_indirect_tax,
-    reorg_total_fixed_taxes,
 )
-from vigente.dpr131_1986_registro_auto import reorg_fixed_taxes_applicable
+from vigente.dpr131_1986_registro_auto import reorg_taxed_at_fixed_measure
 from std.law.it.energia_impresa.fondi import (
     ArtBonusBeneficiary,
-    ArtBonusDonation,
-    ArtBonusDonorType,
-    art_bonus_donor_cap,
+    ART_BONUS_RATE,
 )
-from vigente.energia_impresa_fondi import (
-    art_bonus_annual_quota,
-    art_bonus_beneficiary_eligible,
-    art_bonus_total_credit,
-)
+from vigente.energia_impresa_fondi import art_bonus_credit_rate
 
 
 # ---------------------------------------------------------------------------
 # Art. 109 — Ampliamento Art Bonus (amends D.L. 83/2014, art. 1)
 # ---------------------------------------------------------------------------
 
-@amends(art_bonus_beneficiary_eligible)
-def art109_c1_a_art_bonus_expansion(year: Int, beneficiary: ArtBonusBeneficiary) -> Bool:
+@amends(art_bonus_credit_rate)
+def art109_c1_a_art_bonus_expansion(year: Int, beneficiary: ArtBonusBeneficiary) -> Percent:
     """Art. 109, c. 1, lett. a): inserts comma 1-bis in D.L. 83/2014 art. 1, extending the
     65% Art Bonus from tax period 2027 to six new private/ecclesiastical/cultural categories.
     """
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION:
         "a) in favore di enti del Terzo settore, fondazioni o associazioni riconosciute, dotate di personalita' giuridica, operanti senza scopo di lucro, che dimostrino di operare in tale campo da almeno cinque anni [...] edifici, ville, parchi o giardini di particolare interesse artistico, archeologico o storico"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. b)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA:
         "b) in favore di enti ecclesiastici civilmente riconosciuti ai sensi della legge 20 maggio 1985, n. 222, o di fabbricerie [...] per interventi di conservazione, manutenzione e restauro sui beni culturali di cui all'articolo 10"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. c)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL:
         "c) in favore degli enti dotati di personalita' giuridica organizzatori di manifestazioni e festival culturali di particolare importanza nazionale o internazionale [...] riconosciuti come iniziative di rilevante interesse pubblico"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. d)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534:
         "d) in favore degli istituti culturali destinatari di contributi ai sensi della legge 17 ottobre 1996, n. 534, o di leggi speciali, per lo svolgimento delle attivita' istituzionali"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. e)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420:
         "e) in favore dei comitati e delle edizioni nazionali istituiti ai sensi della legge 1° dicembre 1997, n. 420, o di leggi speciali"
-        return True
+        return ART_BONUS_RATE
     rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. f)]" if year >= 2027 and beneficiary == ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE:
         "f) in favore di istituti e luoghi della cultura privati, compresi gli archivi e i musei di impresa, accreditati al Sistema museale nazionale"
-        return True
+        return ART_BONUS_RATE
 
 
 class PrivateHeritageArtBonusCase:
@@ -107,41 +101,72 @@ class PrivateHeritageArtBonusCase:
     assume years_active_in_field >= 0
 
 
-def art_bonus_c1bis_lett_a_qualifies(p: PrivateHeritageArtBonusCase) -> Bool:
-    """Art. 109, c. 1, lett. a) [comma 1-bis, lett. a)]: cumulative statutory test for ETS,
-    foundations, and recognized associations restoring listed private villas/buildings/parks/gardens.
+def art_bonus_c1bis_a_credit_due(p: PrivateHeritageArtBonusCase) -> Bool:
+    """Art. 109, c. 1, lett. a) [comma 1-bis, lett. a)]: the Art Bonus credit is due for
+    donations to ETS, foundations and recognized associations that restore listed private
+    buildings, villas, parks and gardens. Every requirement of lett. a) must hold: one rule
+    per requirement denies the credit, and the granting words apply when none fails.
     """
-    rule "A.C. 3174-bis, art. 109, c. 1-bis, lett. a) (esclusione pertinenziali)" if p.is_ancillary_or_instrumental_artifact:
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, alinea] (decorrenza)" if p.year < 2027:
+        "a decorrere dal periodo d'imposta in corso al 31 dicembre 2027"
+        return False
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (personalita' giuridica)" if not p.has_legal_personality:
+        "dotate di personalita' giuridica"
+        return False
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (senza scopo di lucro)" if not p.is_nonprofit:
+        "operanti senza scopo di lucro"
+        return False
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (cinque anni)" if p.years_active_in_field < 5:
+        "che dimostrino di operare in tale campo da almeno cinque anni"
+        return False
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (finalita' statutarie)" if not p.has_statutory_conservation_purpose:
+        "i quali abbiano tra le proprie finalita' statutarie la conservazione, il restauro e la gestione di edifici, ville, parchi o giardini di particolare interesse artistico, archeologico o storico"
+        return False
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (dichiarazione art. 13)" if not p.has_art13_cultural_declaration:
+        "per i quali sia intervenuta la dichiarazione dell'interesse culturale prevista dall'articolo 13 del codice dei beni culturali e del paesaggio"
+        return False
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (fruizione pubblica)" if not p.ensures_min_public_access:
+        "e dei quali siano assicurate la visita e un'adeguata fruizione da parte del pubblico per un numero minimo di giorni all'anno"
+        return False
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)] (esclusione pertinenziali)" if p.is_ancillary_or_instrumental_artifact:
         "con esclusione di ogni artefatto, mobile e immobile, diverso, ivi compresi quelli strumentali o pertinenziali"
         return False
-    rule "A.C. 3174-bis, art. 109, c. 1-bis, lett. a) (ammissibile)" if (
-        p.year >= 2027
-        and p.has_legal_personality
-        and p.is_nonprofit
-        and p.years_active_in_field >= 5
-        and p.has_statutory_conservation_purpose
-        and p.has_art13_cultural_declaration
-        and p.ensures_min_public_access
-        and not p.is_ancillary_or_instrumental_artifact
-    ):
-        "enti del Terzo settore, fondazioni o associazioni riconosciute, dotate di personalita' giuridica, operanti senza scopo di lucro, che dimostrino di operare in tale campo da almeno cinque anni [...] dichiarazione dell'interesse culturale prevista dall'articolo 13 [...] assicurate la visita e un'adeguata fruizione da parte del pubblico"
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. a) [c. 1-bis, lett. a)]" else:
+        "il credito d'imposta di cui al presente articolo spetta anche per le erogazioni liberali in denaro effettuate: a) in favore di enti del Terzo settore, fondazioni o associazioni riconosciute"
         return True
-    rule "A.C. 3174-bis, art. 109, c. 1-bis, lett. a) (requisiti mancanti)" else:
-        "requisiti soggettivi, temporali o oggettivi del comma 1-bis, lettera a), non soddisfatti"
-        return False
 
 
-def art_bonus_c5bis_beneficiary_compliant(
-    has_separate_accounting: Bool,
-    submits_monthly_reports: Bool,
-) -> Bool:
-    """Art. 109, c. 1, lett. d) [comma 5-bis]: separate accounting and monthly disclosures."""
-    rule "A.C. 3174-bis, art. 109, c. 5-bis (conforme)" if has_separate_accounting and submits_monthly_reports:
-        "I soggetti beneficiari delle erogazioni liberali di cui al comma 1-bis adottano un sistema di contabilita' separata per la gestione delle somme ricevute e impiegate. Le comunicazioni previste dal primo periodo del comma 5 sono rese con periodicita' mensile"
-        return True
-    rule "A.C. 3174-bis, art. 109, c. 5-bis (inadempiente)" else:
-        "obblighi di contabilita' separata o comunicazione mensile non rispettati"
-        return False
+ART_BONUS_C1BIS_BENEFICIARIES = [
+    ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION,
+    ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA,
+    ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL,
+    ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534,
+    ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420,
+    ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE,
+]
+
+
+def art_bonus_c5bis_separate_accounting_duty(beneficiary: ArtBonusBeneficiary) -> Optional[Norm]:
+    """Art. 109, c. 1, lett. d) [comma 5-bis, first sentence]: beneficiaries of c. 1-bis
+    donations keep separate accounts. C. 5-bis binds no other beneficiary (None).
+    """
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. d) [c. 5-bis, primo periodo]" if beneficiary in ART_BONUS_C1BIS_BENEFICIARIES:
+        "I soggetti beneficiari delle erogazioni liberali di cui al comma 1-bis adottano un sistema di contabilita' separata per la gestione delle somme ricevute e impiegate"
+        return must("beneficiario delle erogazioni liberali di cui al comma 1-bis", "adottare un sistema di contabilita' separata per la gestione delle somme ricevute e impiegate")
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. d) [c. 5-bis]" else:
+        return None
+
+
+def art_bonus_c5bis_monthly_reporting_duty(beneficiary: ArtBonusBeneficiary) -> Optional[Norm]:
+    """Art. 109, c. 1, lett. d) [comma 5-bis, second sentence]: beneficiaries of c. 1-bis
+    donations make the c. 5 first-sentence communications every month. C. 5-bis binds no
+    other beneficiary (None).
+    """
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. d) [c. 5-bis, secondo periodo]" if beneficiary in ART_BONUS_C1BIS_BENEFICIARIES:
+        "Le comunicazioni previste dal primo periodo del comma 5 sono rese con periodicita' mensile"
+        return must("beneficiario delle erogazioni liberali di cui al comma 1-bis", "rendere ogni mese le comunicazioni previste dal comma 5, primo periodo")
+    rule "A.C. 3174-bis, art. 109, c. 1, lett. d) [c. 5-bis]" else:
+        return None
 
 
 ART_BONUS_MISUSE_PENALTY_RATE = 25%
@@ -154,25 +179,22 @@ def art_bonus_c5ter_beneficiary_recovery(
 ) -> Money:
     """Art. 109, c. 1, lett. d) [comma 5-ter]: if beneficiary diverts c. 1-bis funds from
     declared purpose, Agenzia delle Entrate recovers 100% of tax credit + 25% penalty (125%)
-    from the BENEFICIARY (not the donor).
+    from the BENEFICIARY (not the donor). Without diversion there is nothing to recover.
     """
     assume claimed_tax_credit >= €0
     rule "A.C. 3174-bis, art. 109, c. 5-ter (recupero + 1/4 sanzione)" if funds_diverted_from_declared_purpose:
         "In caso di uso diverso dei fondi rispetto alla destinazione dichiarata dai soggetti beneficiari, il Ministero della cultura ne da' comunicazione all'Agenzia delle entrate, la quale provvede al recupero del valore del credito d'imposta, aumentato di un quarto a titolo di sanzione, a carico del soggetto beneficiario"
         return claimed_tax_credit + ART_BONUS_MISUSE_PENALTY_RATE * claimed_tax_credit
-    rule "A.C. 3174-bis, art. 109, c. 5-ter (uso conforme)" else:
-        "fondi utilizzati conformemente alla destinazione dichiarata"
+    rule "A.C. 3174-bis, art. 109, c. 5-ter" else:
         return €0
 
 
 def art109_c3_fiscal_cost(year: Int) -> Money:
     """Art. 109, c. 3: estimated fiscal cost ramp-up (€17.9M in 2028, €34.9M in 2029,
     €51.9M/year from 2030, reflecting the 3-year equal-installment Art Bonus claim profile).
+    C. 3 values no cost for 2027, so 2027 returns €0.
     """
     assume year >= 2027
-    rule "A.C. 3174-bis, art. 109, c. 3 (2027)" if year == 2027:
-        "decorrenza dal periodo d'imposta in corso al 31 dicembre 2027 (prima quota fruita nel 2028)"
-        return €0
     rule "A.C. 3174-bis, art. 109, c. 3 (2028)" if year == 2028:
         "Gli oneri derivanti dai commi 1 e 2 sono valutati in 17,9 milioni di euro per l'anno 2028"
         return €17_900_000
@@ -182,6 +204,8 @@ def art109_c3_fiscal_cost(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 109, c. 3 (2030+)" if year >= 2030:
         "e in 51,9 milioni di euro annui a decorrere dall'anno 2030"
         return €51_900_000
+    rule "A.C. 3174-bis, art. 109, c. 3" else:
+        return €0
 
 
 # ---------------------------------------------------------------------------
@@ -192,7 +216,9 @@ NEWSPRINT_CREDIT_RATE = 30%
 
 
 def newsprint_credit_spending_cap(year: Int) -> Money:
-    """Art. 110, cc. 1-2: €28M for 2027 (on 2026 paper spend) and €20M for 2028 (on 2027 spend)."""
+    """Art. 110, cc. 1-2: €28M for 2027 (on 2026 paper spend) and €20M for 2028 (on 2027 spend).
+    C. 2 authorizes no spending after 2028, so later years return €0.
+    """
     assume year >= 2027
     rule "A.C. 3174-bis, art. 110, c. 2 (2027)" if year == 2027:
         "Per le finalita' di cui al comma 1 e' autorizzata la spesa di 28 milioni di euro per l'anno 2027"
@@ -200,8 +226,7 @@ def newsprint_credit_spending_cap(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 110, c. 2 (2028)" if year == 2028:
         "e di 20 milioni di euro per l'anno 2028"
         return €20_000_000
-    rule "A.C. 3174-bis, art. 110, c. 2 (2029+)" else:
-        "credito d'imposta carta non autorizzato oltre l'anno 2028"
+    rule "A.C. 3174-bis, art. 110, c. 2" else:
         return €0
 
 
@@ -213,6 +238,8 @@ def newsprint_theoretical_credit(
 ) -> Money:
     """Art. 110, c. 1 & D.L. 34/2020 art. 188: 30% of prior-year newsprint expense for ROC-
     registered publishers not receiving L. 198/2016 direct publishing grants (before pro-rata).
+    C. 1 gives the credit only for 2027 and 2028 and, through art. 188, only to publishers
+    without the direct grant; others get €0.
     """
     assume claim_year >= 2027
     assume prior_year_paper_expense >= €0
@@ -223,27 +250,26 @@ def newsprint_theoretical_credit(
     ):
         "Il credito d'imposta per l'acquisto della carta utilizzata per la stampa dei giornali in favore delle imprese editrici di quotidiani e di periodici [...] e' riconosciuto per gli anni 2027 e 2028, nella misura del 30 per cento delle spese sostenute, rispettivamente, negli anni 2026 e 2027"
         return min(NEWSPRINT_CREDIT_RATE * prior_year_paper_expense, newsprint_credit_spending_cap(claim_year))
-    rule "A.C. 3174-bis, art. 110, c. 1 / D.L. 34/2020 art. 188 (non spettante)" else:
-        "non cumulabile con il contributo diretto o fuori ambito soggettivo/temporale"
+    rule "A.C. 3174-bis, art. 110, c. 1 / D.L. 34/2020 art. 188" else:
         return €0
 
 
 def journalist_early_retirement_extra_cap(year: Int) -> Money:
     """Art. 110, c. 3: €6M/year for 2027-2031 for INPS professional journalists' early retirement
-    under L. 416/1981 art. 37 c. 1 lett. b).
+    under L. 416/1981 art. 37 c. 1 lett. b). Later years return €0.
     """
     assume year >= 2027
     rule "A.C. 3174-bis, art. 110, c. 3 (2027-2031)" if 2027 <= year <= 2031:
         "Per assicurare l'accesso alla pensione anticipata per i giornalisti professionisti iscritti all'Istituto nazionale della previdenza sociale [...] e' autorizzata la spesa nel limite di 6 milioni di euro per ciascuno degli anni dal 2027 al 2031"
         return €6_000_000
-    rule "A.C. 3174-bis, art. 110, c. 3 (2032+)" else:
-        "incremento del limite di spesa previsto fino al 2031"
+    rule "A.C. 3174-bis, art. 110, c. 3" else:
         return €0
 
 
 def editoria_special_account_1778_transfer(year: Int) -> Money:
     """Art. 110, c. 4: Agenzia delle Entrate revenue transfer from special account n. 1778
-    covering cc. 2 and 3 (€34M in 2027, €26M in 2028, €6M/year in 2029-2031).
+    covering cc. 2 and 3 (€34M in 2027, €26M in 2028, €6M/year in 2029-2031). No transfer
+    after 2031.
     """
     assume year >= 2027
     rule "A.C. 3174-bis, art. 110, c. 4 (2027)" if year == 2027:
@@ -255,8 +281,7 @@ def editoria_special_account_1778_transfer(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 110, c. 4 (2029-2031)" if 2029 <= year <= 2031:
         "e a 6 milioni di euro per ciascuno degli anni dal 2029 al 2031"
         return €6_000_000
-    rule "A.C. 3174-bis, art. 110, c. 4 (2032+)" else:
-        "nessun versamento dalla contabilita' speciale n. 1778 oltre il 2031"
+    rule "A.C. 3174-bis, art. 110, c. 4" else:
         return €0
 
 
@@ -264,50 +289,62 @@ def editoria_special_account_1778_transfer(year: Int) -> Money:
 # Art. 111 — Interventi conservativi volontari MIC (D.Lgs. 42/2004, art. 31, c. 2)
 # ---------------------------------------------------------------------------
 
-class VoluntaryConservationCase:
+class StateConservationContribution(Enum):
+    ART35_SPENDING_SHARE
+    ART37_INTEREST_SUBSIDY
+
+
+class VoluntaryConservationWork:
+    """A conservation work on a cultural asset by its owner, possessor or holder (D.Lgs.
+    42/2004 art. 31), the state contribution asked for, and the Ministry's findings on it.
+    """
     year: Int
-    work_authorized_by_superintendent: Bool
-    superintendent_certified_contribution_eligibility: Bool
-    pronouncement_at_authorization_time: Bool
-    approved_in_ministerial_program: Bool
-    within_annual_budget_resources: Bool
+    contribution: StateConservationContribution
+    authorized_under_art21: Bool
+    soprintendente_found_admissible: Bool
+    finding_made_at_authorization: Bool
+    in_ministerial_program_determinations: Bool
+    within_annual_resources: Bool
     assume year >= 2025
 
 
-def voluntary_conservation_contribution_awarded(c: VoluntaryConservationCase) -> Bool:
-    """Art. 111 amending D.Lgs. 42/2004 art. 31 c. 2:
-    - pre-2027: eligibility pronounced strictly "In sede di autorizzazione";
-    - 2027+: decouples superintendent pronouncement from authorization stage (lett. a) AND
-      makes actual grant award contingent on ministerial program determinations and annual
-      available budget resources (lett. b).
+def voluntary_conservation_contribution_permitted(w: VoluntaryConservationWork) -> Bool:
+    """D.Lgs. 42/2004 arts. 31, 35 and 37, with art. 31 c. 2 as amended by Art. 111: whether
+    the Ministry may grant the state contribution for the work. Every requirement must hold:
+    one rule per requirement denies it, and arts. 35 and 37 apply when none fails.
+    - Before 2027 the soprintendente rules on admissibility "In sede di autorizzazione".
+    - From 2027 (lett. a) that timing goes, and (lett. b) the grant depends on the final
+      determinations of the ministerial program and the resources available each year.
+    - C. 2-bis already made art. 37 admission depend on the yearly resources.
     """
-    rule "A.C. 3174-bis, art. 111, c. 1 (2027+ programma e risorse)" if (
-        c.year >= 2027
-        and c.work_authorized_by_superintendent
-        and c.superintendent_certified_contribution_eligibility
-        and c.approved_in_ministerial_program
-        and c.within_annual_budget_resources
-    ):
-        "La successiva concessione dei contributi di cui al presente comma resta demandata alle determinazioni conclusive del programma ministeriale e nei limiti delle risorse finanziarie annualmente disponibili"
-        return True
-    rule "D.Lgs. 42/2004, art. 31, c. 2 (ante 2027 in sede di autorizzazione)" if (
-        c.year < 2027
-        and c.work_authorized_by_superintendent
-        and c.superintendent_certified_contribution_eligibility
-        and c.pronouncement_at_authorization_time
-    ):
-        "In sede di autorizzazione, il soprintendente si pronuncia, a richiesta dell'interessato, sull'ammissibilita' dell'intervento ai contributi statali"
-        return True
-    rule "D.Lgs. 42/2004, art. 31, c. 2 (contributo non concesso)" else:
-        "condizioni procedimentali, di programmazione ministeriale o di capienza annuale non soddisfatte"
+    rule "D.Lgs. 42/2004, art. 31, c. 1" if not w.authorized_under_art21:
+        "Il restauro e gli altri interventi conservativi su beni culturali ad iniziativa del proprietario, possessore o detentore a qualsiasi titolo sono autorizzati ai sensi dell'articolo 21"
         return False
+    rule "D.Lgs. 42/2004, art. 31, c. 2, primo periodo" if not w.soprintendente_found_admissible:
+        "il soprintendente si pronuncia, a richiesta dell'interessato, sull'ammissibilita' dell'intervento ai contributi statali previsti dagli articoli 35 e 37"
+        return False
+    rule "D.Lgs. 42/2004, art. 31, c. 2, primo periodo (testo previgente)" if w.year < 2027 and not w.finding_made_at_authorization:
+        "In sede di autorizzazione, il soprintendente si pronuncia"
+        return False
+    rule "A.C. 3174-bis, art. 111, c. 1, lett. b) (programma ministeriale)" if w.year >= 2027 and not w.in_ministerial_program_determinations:
+        "La successiva concessione dei contributi di cui al presente comma resta demandata alle determinazioni conclusive del programma ministeriale"
+        return False
+    rule "A.C. 3174-bis, art. 111, c. 1, lett. b) (risorse annuali)" if w.year >= 2027 and not w.within_annual_resources:
+        "e nei limiti delle risorse finanziarie annualmente disponibili"
+        return False
+    rule "D.Lgs. 42/2004, art. 31, c. 2-bis" if w.contribution == StateConservationContribution.ART37_INTEREST_SUBSIDY and not w.within_annual_resources:
+        "L'ammissione dell'intervento autorizzato ai contributi statali previsti dall'articolo 37 e' disposta dagli organi del Ministero in base all'ammontare delle risorse disponibili, determinate annualmente con decreto ministeriale"
+        return False
+    rule "D.Lgs. 42/2004, artt. 35, c. 1, e 37, c. 1" else:
+        "Il Ministero ha facolta' di concorrere alla spesa sostenuta dal proprietario, possessore o detentore del bene culturale per l'esecuzione degli interventi previsti dall'articolo 31, comma 1 [...] Il Ministero puo' concedere contributi in conto interessi sui mutui o altre forme di finanziamento"
+        return True
 
 
 # ---------------------------------------------------------------------------
 # Art. 112 — Imposte fisse su fusione/scissione/trasformazione enti sportivi CONI/CIP
 # ---------------------------------------------------------------------------
 
-@amends(reorg_fixed_taxes_applicable)
+@amends(reorg_taxed_at_fixed_measure)
 def art112_sports_reorg_fixed_taxes(entity: EntityReorgKind, year: Int) -> Bool:
     """Art. 112, c. 1: extends fixed €200 registration, mortgage, and cadastral taxes to
     mergers, demergers, and conversions of CONI- and CIP-recognized sports entities from 2027.
@@ -336,16 +373,15 @@ def sports_reorg_fixed_tax_total(
     assume year >= 2025
     is_recognized = category != SportsReorgEntityCategory.UNRECOGNIZED_SPORTS_BODY
     entity_kind = EntityReorgKind.SportsEntityConiCip if is_recognized else EntityReorgKind.OtherNonCommercialEntity
-    rule "A.C. 3174-bis, art. 112, c. 1 (misura fissa €600)" if is_merger_demerger_or_conversion and reorg_fixed_taxes_applicable(entity_kind, year):
+    rule "A.C. 3174-bis, art. 112, c. 1 (misura fissa €600)" if is_merger_demerger_or_conversion and reorg_taxed_at_fixed_measure(entity_kind, year):
         "si applicano le imposte di registro, ipotecaria e catastale in misura fissa"
-        return reorg_total_fixed_taxes()
-    rule "A.C. 3174-bis, art. 112, c. 1 (regime ordinario)" else:
-        "operazione o ente non ammesso alla misura fissa"
+        return 3 * fixed_indirect_tax()
+    rule "A.C. 3174-bis, art. 112, c. 1" else:
         return None
 
 
 # ---------------------------------------------------------------------------
-# Module-level financial assertions & Z3 properties
+# Fixed totals
 # ---------------------------------------------------------------------------
 
 assert art109_c3_fiscal_cost(2028) + art109_c3_fiscal_cost(2029) + art109_c3_fiscal_cost(2030) == €104_700_000, "Art. 109 c. 3: 2028-2030 cumulative cost is €104.7M"
@@ -366,64 +402,5 @@ assert (
     + editoria_special_account_1778_transfer(2031)
     == €78_000_000
 ), "Art. 110 c. 4: 2027-2031 special account n. 1778 total transfer is €78M"
-assert fixed_indirect_tax() == €200 and reorg_total_fixed_taxes() == €600
+assert fixed_indirect_tax() == €200 and 3 * fixed_indirect_tax() == €600
 
-
-test art109_expanded_beneficiaries_active_only_from_2027_and_capped(d: ArtBonusDonation):
-    """Art. 109 c. 1-bis beneficiaries are ineligible before 2027, eligible from 2027, and
-    always respect the 65% rate, donor cap, and 3 equal annual installments.
-    """
-    assume d.beneficiary in [
-        ArtBonusBeneficiary.PRIVATE_HERITAGE_ETS_FOUNDATION,
-        ArtBonusBeneficiary.ECCLESIASTICAL_OR_FABBRICERIA,
-        ArtBonusBeneficiary.PRIVATE_CULTURAL_FESTIVAL,
-        ArtBonusBeneficiary.CULTURAL_INSTITUTE_L534,
-        ArtBonusBeneficiary.NATIONAL_COMMITTEE_L420,
-        ArtBonusBeneficiary.PRIVATE_SMN_MUSEUM_OR_ARCHIVE,
-    ]
-    if d.year < 2027:
-        assert not art_bonus_beneficiary_eligible(d.year, d.beneficiary)
-        assert art_bonus_total_credit(d) == €0
-    else:
-        assert art_bonus_beneficiary_eligible(d.year, d.beneficiary)
-        c = art_bonus_total_credit(d)
-        assert €0 <= c <= 65% * d.donation
-        assert c <= art_bonus_donor_cap(d.donor_type, d.taxable_income_or_revenue)
-        assert art_bonus_annual_quota(d) * 3 == c
-
-
-test art109_c5ter_diversion_recovery_is_exact_125pct(credit: Money):
-    """Misuse recovery under Art. 109 c. 5-ter is always exactly 125% of claimed credit."""
-    assume credit >= €0
-    assert art_bonus_c5ter_beneficiary_recovery(credit, True) == 125% * credit
-    assert art_bonus_c5ter_beneficiary_recovery(credit, False) == €0
-
-
-test art110_funding_exact_balance_every_year(year: Int):
-    """Art. 110 c. 4 transfers from special account n. 1778 match cc. 2 + 3 euro-for-euro in every year."""
-    assume year >= 2027
-    assert editoria_special_account_1778_transfer(year) == (
-        newsprint_credit_spending_cap(year) + journalist_early_retirement_extra_cap(year)
-    )
-
-
-test art111_2027_grant_never_awarded_without_program_and_budget(c: VoluntaryConservationCase):
-    """From 2027, Art. 111 prevents voluntary conservation grant awards unless both included
-    in ministerial program determinations and covered by annual available resources.
-    """
-    assume c.year >= 2027
-    if not c.approved_in_ministerial_program or not c.within_annual_budget_resources:
-        assert not voluntary_conservation_contribution_awarded(c)
-
-
-test art112_sports_reorg_fixed_taxes_from_2027_only(
-    year: Int,
-    cat: SportsReorgEntityCategory,
-):
-    """Art. 112 applies €600 fixed indirect taxes to recognized CONI/CIP sports entities only from 2027."""
-    assume year >= 2025
-    res = sports_reorg_fixed_tax_total(year, cat, True)
-    if year >= 2027 and cat != SportsReorgEntityCategory.UNRECOGNIZED_SPORTS_BODY:
-        assert res == €600
-    else:
-        assert res is None

@@ -2,20 +2,19 @@
 (sugar tax / bevande analcoliche edulcorate), as last deferred by L. 30 dicembre 2025, n. 199,
 art. 1, c. 125.
 
-Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly before A.C. 3174-bis):
+Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16):
 - L. 27 dicembre 2019, n. 160, art. 1, cc. 634-652 and cc. 661-676:
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160~art1!vig=2026-12-16
 - L. 30 dicembre 2025, n. 199, art. 1, c. 125 (deferred both taxes to 1 January 2027):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199~art1!vig=2026-12-16
 
-Scope (enacted baseline amended by A.C. 3174-bis Art. 40, which defers both cc. 652 and 676
-from 1 January 2027 to 1 July 2027):
+Scope:
 - Plastic tax (MACSI): €0.45/kg of non-recycled synthetic plastic (c. 640); excludes compostable
   UNI EN 13432:2002, medical devices, medicine packaging (c. 634), exports/intra-EU supplies,
-  and recycled plastic (c. 642); collection floor > €10 (c. 648); effective 1 January 2027 (c. 652).
+  and recycled plastic (c. 642); no collection of €10 or less (c. 648); effective 1 January 2027 (c. 652).
 - Sugar tax (bevande edulcorate): €10.00/hl for finished drinks and €0.25/kg for dilution
   concentrates (c. 665); exempt if exports/intra-EU or sweetener content <= 25 g/l (finished) or
-  <= 125 g/kg (concentrate) (c. 666); collection floor > €30 (c. 673); effective 1 January 2027 (c. 676).
+  <= 125 g/kg (concentrate) (c. 666); no collection of €30 or less (c. 673); effective 1 January 2027 (c. 676).
 """
 
 PLASTIC_TAX_RATE_PER_KG = €0.45
@@ -34,7 +33,7 @@ class SweetenedBeverageKind(Enum):
 
 def plastic_tax_effective_date() -> Date:
     """L. 160/2019, art. 1, c. 652 (as amended by L. 199/2025 art. 1 c. 125 lett. a)):
-    enacted effective date of the MACSI plastic tax (deferred to 1 Jul 2027 by A.C. 3174-bis Art. 40).
+    effective date of the MACSI plastic tax.
     """
     rule "L. 160/2019, art. 1, c. 652":
         "Le disposizioni di cui ai commi da 634 a 650 hanno effetto a decorrere dal 1° gennaio 2027."
@@ -71,20 +70,22 @@ def plastic_tax_due(
         return virgin_plastic_kg * plastic_tax_rate_per_kg()
 
 
-def plastic_tax_collectible(amount: Money) -> Bool:
-    """L. 160/2019, art. 1, c. 648: no collection for amounts <= €10."""
+def plastic_tax_amount_to_collect(amount: Money) -> Money:
+    """L. 160/2019, art. 1, c. 648: the amount due (tax, penalties and interest) that the
+    Agency enrolls and collects by coercive collection; nothing when it is €10 or less.
+    """
     assume amount >= €0
-    rule "L. 160/2019, art. 1, c. 648 (sotto soglia 10 euro)" if amount <= PLASTIC_MIN_COLLECTION:
+    rule "L. 160/2019, art. 1, c. 648, terzo periodo" if amount <= PLASTIC_MIN_COLLECTION:
         "Non si procede all'iscrizione a ruolo e alla riscossione del credito relativo all'imposta di cui al comma 634, qualora l'ammontare dovuto, comprensivo di sanzioni amministrative e interessi, non superi, per ciascun credito, l'importo di euro 10."
-        return False
-    rule "L. 160/2019, art. 1, c. 648 (riscuotibile)" else:
-        "Per l'imposta di cui al comma 634, trovano applicazione le disposizioni in materia di riscossione coattiva"
-        return True
+        return €0
+    rule "L. 160/2019, art. 1, c. 648, primo periodo" if amount > PLASTIC_MIN_COLLECTION:
+        "Per l'imposta di cui al comma 634, trovano applicazione le disposizioni in materia di riscossione coattiva di cui al decreto legislativo 13 aprile 1999, n. 112."
+        return amount
 
 
 def sugar_tax_effective_date() -> Date:
     """L. 160/2019, art. 1, c. 676 (as amended by L. 199/2025 art. 1 c. 125 lett. b)):
-    enacted effective date of the sugar tax (deferred to 1 Jul 2027 by A.C. 3174-bis Art. 40).
+    effective date of the sugar tax.
     """
     rule "L. 160/2019, art. 1, c. 676":
         "Le disposizioni di cui ai commi da 661 a 674 hanno effetto a decorrere dal 1° gennaio 2027."
@@ -122,61 +123,14 @@ def sugar_tax_due(
         return quantity * SUGAR_TAX_CONCENTRATE_PER_KG
 
 
-def sugar_tax_collectible(amount: Money) -> Bool:
-    """L. 160/2019, art. 1, c. 673: no collection for amounts <= €30."""
+def sugar_tax_amount_to_collect(amount: Money) -> Money:
+    """L. 160/2019, art. 1, cc. 672-673: the amount the Agency collects by coercive collection;
+    nothing when it is €30 or less.
+    """
     assume amount >= €0
-    rule "L. 160/2019, art. 1, c. 673 (sotto soglia 30 euro)" if amount <= SUGAR_MIN_COLLECTION:
+    rule "L. 160/2019, art. 1, c. 673, terzo periodo" if amount <= SUGAR_MIN_COLLECTION:
         "Non si provvede alla riscossione di somme inferiori o pari ad euro 30."
-        return False
-    rule "L. 160/2019, art. 1, c. 673 (riscuotibile)" else:
-        "Le somme dovute per l'imposta di cui al comma 661 si esigono con la procedura di riscossione coattiva"
-        return True
-
-
-test both_taxes_zero_before_effective_date(
-    d: Date,
-    kg: Number,
-    qty: Number,
-    sweetener: Number,
-    kind: SweetenedBeverageKind,
-):
-    """Both plastic tax and sugar tax are strictly €0 before their enacted effective date (1 Jan 2027)."""
-    assume d < date(2027, 1, 1)
-    assume kg >= 0
-    assume qty >= 0
-    assume sweetener >= 0
-    assert plastic_tax_due(d, kg, False, False) == €0
-    assert sugar_tax_due(d, kind, qty, sweetener, False) == €0
-
-
-test sugar_tax_has_cliff_at_sweetener_threshold(d: Date, qty: Number):
-    """Above the sweetener threshold (25 g/l), the full €10/hl applies to the entire volume (not just excess sweetener)."""
-    assume d >= date(2027, 1, 1)
-    assume qty > 0
-    below = sugar_tax_due(d, SweetenedBeverageKind.FinishedProduct, qty, 25, False)
-    above = sugar_tax_due(d, SweetenedBeverageKind.FinishedProduct, qty, 26, False)
-    assert below == €0
-    assert above == qty * €10.00
-
-
-test "plastic tax (MACSI) enacted baseline":
-    assert plastic_tax_effective_date() == date(2027, 1, 1)
-    assert plastic_tax_due(date(2026, 12, 31), 1000, False, False) == €0
-    assert plastic_tax_due(date(2027, 1, 1), 1000, False, False) == €450
-    assert plastic_tax_due(date(2027, 3, 1), 1000, True, False) == €0
-    assert plastic_tax_due(date(2027, 3, 1), 1000, False, True) == €0
-    assert not plastic_tax_collectible(€10)
-    assert plastic_tax_collectible(€10.01)
-
-
-test "sugar tax (bevande edulcorate) enacted baseline":
-    assert sugar_tax_effective_date() == date(2027, 1, 1)
-    assert sugar_tax_due(date(2026, 12, 31), SweetenedBeverageKind.FinishedProduct, 50, 100, False) == €0
-    # 50 hl * €10/hl = €500
-    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.FinishedProduct, 50, 26, False) == €500
-    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.FinishedProduct, 50, 25, False) == €0
-    # 200 kg concentrate * €0.25/kg = €50
-    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.DilutionConcentrate, 200, 126, False) == €50
-    assert sugar_tax_due(date(2027, 1, 1), SweetenedBeverageKind.DilutionConcentrate, 200, 125, False) == €0
-    assert not sugar_tax_collectible(€30)
-    assert sugar_tax_collectible(€30.01)
+        return €0
+    rule "L. 160/2019, art. 1, c. 672" if amount > SUGAR_MIN_COLLECTION:
+        "Le somme dovute per l'imposta di cui al comma 661 si esigono con la procedura di riscossione coattiva prevista dal decreto legislativo 13 aprile 1999, n. 112."
+        return amount

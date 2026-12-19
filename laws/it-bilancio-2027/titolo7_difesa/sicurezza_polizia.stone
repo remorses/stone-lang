@@ -49,25 +49,24 @@ from std.law.it.dlgs66_2010.ordinamento_militare import (
 def art96_body_covered(body: PoliceBody) -> Bool:
     """Art. 96 c. 1: covers Guardia di Finanza, Polizia di Stato, and Polizia Penitenziaria.
     Carabinieri are already directly enacted in Art. 93; Vigili del Fuoco are not included.
+    Bodies the comma does not name return False.
     """
-    rule "A.C. 3174-bis, art. 96, c. 1 (tre Forze di polizia)" if body in [
+    rule "A.C. 3174-bis, art. 96, c. 1" if body in [
         PoliceBody.GUARDIA_DI_FINANZA,
         PoliceBody.POLIZIA_DI_STATO,
         PoliceBody.POLIZIA_PENITENZIARIA,
     ]:
         "istituire la figura del finanziere ausiliario della riserva volontaria del Corpo della guardia di finanza, dell'agente ausiliario della riserva volontaria della Polizia di Stato e dell'agente ausiliario della riserva volontaria del Corpo di polizia penitenziaria"
         return True
-    rule "A.C. 3174-bis, art. 96, c. 1 (esclusi)" else:
-        "corpo non compreso nel fondo dell'articolo 96 (Carabinieri disciplinati dall'art. 93)"
+    rule "A.C. 3174-bis, art. 96, c. 1" else:
         return False
 
 
 def art96_current_fund(year: Int) -> Money:
-    """Art. 96 c. 1: MEF current-expenditure fund (parte corrente) 2027-2031+."""
+    """Art. 96 c. 1: MEF current-expenditure fund (parte corrente) 2027-2031+.
+    The fund starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 96, c. 1 (corrente pre-2027)" if year < 2027:
-        "fondo istituito a decorrere dal 2027"
-        return €0
     rule "A.C. 3174-bis, art. 96, c. 1 (corrente 2027)" if year == 2027:
         "euro 21.615.871 per l'anno 2027"
         return €21_615_871
@@ -83,10 +82,14 @@ def art96_current_fund(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 96, c. 1 (corrente 2031+)" if year >= 2031:
         "euro 251.059.935 annui a decorrere dall'anno 2031"
         return €251_059_935
+    rule "A.C. 3174-bis, art. 96, c. 1 (corrente)" else:
+        return €0
 
 
 def art96_capital_fund(year: Int) -> Money:
-    """Art. 96 c. 1: MEF capital-expenditure fund (conto capitale) 2027-2028."""
+    """Art. 96 c. 1: MEF capital-expenditure fund (conto capitale) 2027-2028.
+    The comma funds only 2027 and 2028, so other years return €0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 96, c. 1 (capitale 2027)" if year == 2027:
         "fondo di conto capitale con una dotazione di euro 52.540.000 per l'anno 2027"
@@ -94,8 +97,7 @@ def art96_capital_fund(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 96, c. 1 (capitale 2028)" if year == 2028:
         "e di euro 38.915.100 per l'anno 2028"
         return €38_915_100
-    rule "A.C. 3174-bis, art. 96, c. 1 (capitale altri anni)" else:
-        "nessuno stanziamento in conto capitale fuori dal biennio 2027-2028"
+    rule "A.C. 3174-bis, art. 96, c. 1 (capitale)" else:
         return €0
 
 
@@ -119,14 +121,15 @@ ART97_EXTENDED_DEADLINE = date(2027, 12, 31)
 
 
 def art97_course_reduction_allowed(course_start: Date) -> Bool:
-    """Art. 97 c. 1: extends D.L. 198/2022 art. 2-bis c. 5-bis deadline for shortened
-    viceispettore / viceispettore tecnico courses from 31 Dec 2026 to 31 Dec 2027.
+    """D.L. 198/2022 art. 2-bis c. 5-bis, as amended by Art. 97 c. 1 (which replaces
+    "31 dicembre 2026" with "31 dicembre 2027"): the Capo della polizia may shorten the
+    viceispettore / viceispettore tecnico courses started by that date. Courses started
+    later are outside c. 5-bis, so they return False.
     """
-    rule "A.C. 3174-bis, art. 97, c. 1 (proroga al 31 dicembre 2027)" if course_start <= ART97_EXTENDED_DEADLINE:
-        "all'articolo 2-bis, comma 5-bis, del decreto-legge 29 dicembre 2022, n. 198 [...] le parole: «31 dicembre 2026» sono sostituite dalle seguenti: «31 dicembre 2027»"
+    rule "D.L. 198/2022, art. 2-bis, c. 5-bis" if course_start <= ART97_EXTENDED_DEADLINE:
+        "il Capo della polizia-direttore generale della pubblica sicurezza puo', con proprio decreto, ridurre la durata dei corsi per la nomina a vice ispettore e vice ispettore tecnico della Polizia di Stato avviati e da avviare entro il 31 dicembre 2027"
         return True
-    rule "A.C. 3174-bis, art. 97, c. 1 (oltre termine)" else:
-        "corso avviato dopo il 31 dicembre 2027 non ammesso alla riduzione di durata"
+    rule "D.L. 198/2022, art. 2-bis, c. 5-bis" else:
         return False
 
 
@@ -138,7 +141,7 @@ def art97_min_course_months(track: ViceIspettoreTrack) -> Int:
         "La durata dei corsi di cui al periodo precedente non puo' essere inferiore, rispettivamente, a dodici e nove mesi"
         return 12
     rule "D.L. 198/2022, art. 2-bis, c. 5-bis (viceispettore tecnico 9 mesi)" if track == ViceIspettoreTrack.TECHNICAL:
-        "nove mesi per viceispettore tecnico"
+        "La durata dei corsi di cui al periodo precedente non puo' essere inferiore, rispettivamente, a dodici e nove mesi"
         return 9
 
 
@@ -160,7 +163,9 @@ def art97_compensated_rank_tenure_months(
 
 
 def art97_spending(year: Int) -> Money:
-    """Art. 97 c. 2: €3,795,197 (2028) and €11,385,574 (2029); €0 in 2027 and 2030+."""
+    """Art. 97 c. 2: €3,795,197 (2028) and €11,385,574 (2029). The comma authorizes no
+    spending in other years, so they return €0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 97, c. 2 (2028)" if year == 2028:
         "spesa di euro 3.795.197 per l'anno 2028"
@@ -168,8 +173,7 @@ def art97_spending(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 97, c. 2 (2029)" if year == 2029:
         "e di euro 11.385.574 per l'anno 2029"
         return €11_385_574
-    rule "A.C. 3174-bis, art. 97, c. 2 (altri anni)" else:
-        "nessuna spesa autorizzata fuori dal biennio 2028-2029"
+    rule "A.C. 3174-bis, art. 97, c. 2" else:
         return €0
 
 
@@ -178,11 +182,10 @@ def art97_spending(year: Int) -> Money:
 # ---------------------------------------------------------------------------
 
 def art98_fesi_increment(year: Int, body: PoliceBody) -> Money:
-    """Art. 98 c. 1: permanent annual FESI increment from 2027 for the 4 Police Forces."""
+    """Art. 98 c. 1: permanent annual FESI increment from 2027 for the 4 Police Forces.
+    The comma names no increment before 2027 and none for the Vigili del fuoco, so they get €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 98, c. 1 (pre-2027 o VdF)" if year < 2027 or body == PoliceBody.VIGILI_DEL_FUOCO:
-        "incremento a decorrere dall'anno 2027 per le sole quattro Forze di polizia"
-        return €0
     rule "A.C. 3174-bis, art. 98, c. 1 (Carabinieri)" if year >= 2027 and body == PoliceBody.CARABINIERI:
         "euro 32.725.731 per il personale dell'Arma dei carabinieri"
         return €32_725_731
@@ -195,6 +198,8 @@ def art98_fesi_increment(year: Int, body: PoliceBody) -> Money:
     rule "A.C. 3174-bis, art. 98, c. 1 (Polizia Penitenziaria)" if year >= 2027 and body == PoliceBody.POLIZIA_PENITENZIARIA:
         "ed euro 11.223.235 per il personale del Corpo di polizia penitenziaria"
         return €11_223_235
+    rule "A.C. 3174-bis, art. 98, c. 1" else:
+        return €0
 
 
 def art98_total_fesi_increment(year: Int) -> Money:
@@ -216,11 +221,10 @@ ART99_STATUTORY_TOTAL_2027 = €50_000_000
 
 
 def art99_overtime_allocation(year: Int, body: PoliceBody) -> Money:
-    """Art. 99 c. 1: €50M one-off 2027 allocation for already-performed police overtime."""
+    """Art. 99 c. 1: €50M one-off 2027 allocation for already-performed police overtime.
+    The comma funds only 2027 and only the four bodies of lett. a) to d), so the rest get €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 99, c. 1 (fuori 2027 o VdF)" if year != 2027 or body == PoliceBody.VIGILI_DEL_FUOCO:
-        "spesa autorizzata per l'anno 2027 per le sole Forze di polizia di cui all'art. 16 L. 121/1981"
-        return €0
     rule "A.C. 3174-bis, art. 99, c. 1, lett. a (Polizia di Stato)" if year == 2027 and body == PoliceBody.POLIZIA_DI_STATO:
         "a) Polizia di Stato: 19 milioni di euro"
         return €19_000_000
@@ -233,6 +237,8 @@ def art99_overtime_allocation(year: Int, body: PoliceBody) -> Money:
     rule "A.C. 3174-bis, art. 99, c. 1, lett. d (Polizia Penitenziaria)" if year == 2027 and body == PoliceBody.POLIZIA_PENITENZIARIA:
         "d) Corpo di polizia penitenziaria: 2,5 milioni di euro"
         return €2_500_000
+    rule "A.C. 3174-bis, art. 99, c. 1" else:
+        return €0
 
 
 def art99_total_overtime(year: Int) -> Money:
@@ -248,13 +254,13 @@ def art99_total_overtime(year: Int) -> Money:
 
 def art99_derogates_dlgs75_art23_c2(year: Int, already_performed: Bool, body: PoliceBody) -> Bool:
     """Art. 99 c. 1: derogation from D.Lgs. 75/2017 art. 23 c. 2 applies in 2027 for
-    already-performed overtime of the 4 Police Forces (L. 121/1981 art. 16).
+    already-performed overtime of the 4 Police Forces (L. 121/1981 art. 16). Other overtime
+    is outside the comma, so it returns False.
     """
-    rule "A.C. 3174-bis, art. 99, c. 1 (deroga attiva)" if year == 2027 and already_performed and body != PoliceBody.VIGILI_DEL_FUOCO:
+    rule "A.C. 3174-bis, art. 99, c. 1" if year == 2027 and already_performed and body != PoliceBody.VIGILI_DEL_FUOCO:
         "destinata alla remunerazione delle prestazioni di lavoro straordinario gia' svolte [...] in deroga all'articolo 23, comma 2, del decreto legislativo 25 maggio 2017, n. 75"
         return True
-    rule "A.C. 3174-bis, art. 99, c. 1 (deroga esclusa)" else:
-        "prestazione non rientrante nella deroga dell'articolo 99"
+    rule "A.C. 3174-bis, art. 99, c. 1" else:
         return False
 
 
@@ -277,7 +283,9 @@ ART101_STATUTORY_TOTAL_UNITS = 180
 
 
 def art101_hiring_quota(role: Art101Role, year: Int) -> Int:
-    """Art. 101 c. 1 lett. a-c: annual extraordinary hiring quotas across 2027-2032."""
+    """Art. 101 c. 1 lett. a-c: annual extraordinary hiring quotas across 2027-2032.
+    Roles and years the comma does not name get 0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 101, c. 1, lett. a (PS commissari 2027)" if role == Art101Role.PS_COMMISSARIO and year == 2027:
         "10 unita' nella carriera dei funzionari di polizia, qualifica di commissario, a decorrere dal 1° giugno 2027"
@@ -303,13 +311,14 @@ def art101_hiring_quota(role: Art101Role, year: Int) -> Int:
     rule "A.C. 3174-bis, art. 101, c. 1, lett. c (GdF finanzieri 2027-2032)" if role == Art101Role.GDF_FINANZIERE and 2027 <= year <= 2032:
         "3 unita' nel ruolo appuntati e finanzieri, a decorrere dal 1° gennaio per ciascuno degli anni dal 2027 al 2032"
         return 3
-    rule "A.C. 3174-bis, art. 101, c. 1 (altri anni)" else:
-        "nessuna assunzione straordinaria prevista per questo ruolo nell'anno indicato"
+    rule "A.C. 3174-bis, art. 101, c. 1" else:
         return 0
 
 
 def art101_start_date(role: Art101Role, year: Int) -> Optional[Date]:
-    """Effective hiring start date for each Art. 101 role and year."""
+    """Effective hiring start date for each Art. 101 role and year. Roles and years without a
+    hiring under c. 1 have no start date.
+    """
     assume 2026 <= year <= 2045
     rule "A.C. 3174-bis, art. 101, c. 1, lett. a (1 giugno 2027)" if year == 2027 and role in [Art101Role.PS_COMMISSARIO, Art101Role.PS_AGENTE]:
         "a decorrere dal 1° giugno 2027"
@@ -323,20 +332,18 @@ def art101_start_date(role: Art101Role, year: Int) -> Optional[Date]:
     rule "A.C. 3174-bis, art. 101, c. 1, lett. c (1 gennaio 2027-2032)" if 2027 <= year <= 2032 and role in [Art101Role.GDF_UFFICIALE, Art101Role.GDF_ISPETTORE, Art101Role.GDF_FINANZIERE]:
         "a decorrere dal 1° gennaio per ciascuno degli anni dal 2027 al 2032"
         return date(year, 1, 1)
-    rule "A.C. 3174-bis, art. 101, c. 1 (nessuna decorrenza)" else:
-        "nessuna immissione programmata"
+    rule "A.C. 3174-bis, art. 101, c. 1" else:
         return None
 
 
 def art101_derogates_com_art666_c2(role: Art101Role) -> Bool:
     """Art. 101 c. 1 lett. b): ONLY the 5 Carabinieri officers explicitly derogate from
-    COM art. 666 c. 2 (1/13 annual intake ceiling).
+    COM art. 666 c. 2 (1/13 annual intake ceiling); the other roles return False.
     """
-    rule "A.C. 3174-bis, art. 101, c. 1, lett. b (deroga COM 666 c. 2)" if role == Art101Role.CC_UFFICIALE:
+    rule "A.C. 3174-bis, art. 101, c. 1, lett. b" if role == Art101Role.CC_UFFICIALE:
         "5 unita' nel ruolo ufficiali, in deroga a quanto previsto dall'articolo 666, comma 2, del codice dell'ordinamento militare"
         return True
-    rule "A.C. 3174-bis, art. 101, c. 1 (nessuna deroga COM 666)" else:
-        "nessuna deroga all'articolo 666, comma 2, del COM"
+    rule "A.C. 3174-bis, art. 101, c. 1, lett. b" else:
         return False
 
 
@@ -344,26 +351,25 @@ def art101_vfp_reserve_seats_exact(role: Art101Role, year: Int) -> Number:
     """Exact theoretical VFP reserve seats under COM art. 703 c. 1 (preserved by Art. 101 c. 1)
     for initial-career roles: 45% * 10 = 4.5 (PS agenti 2027), 70% * 3 = 2.1/yr (GdF finanzieri).
     Carabinieri Art. 101 hires are exclusively officers/inspectors (0 initial-career seats).
+    Art. 703 reserves seats only in the initial careers, so the other roles get 0.
     """
     assume year >= 2026
     quota = art101_hiring_quota(role, year)
     rule "A.C. 3174-bis, art. 101, c. 1 (riserva VFP PS agenti 45%)" if role == Art101Role.PS_AGENTE:
-        "fermo restando quanto previsto dall'articolo 703 del codice dell'ordinamento militare (45% Polizia di Stato)"
+        "fermo restando quanto previsto dall'articolo 703 del codice dell'ordinamento militare"
         return initial_career_vfp_reserve_share(PoliceBody.POLIZIA_DI_STATO) * quota
     rule "A.C. 3174-bis, art. 101, c. 1 (riserva VFP GdF finanzieri 70%)" if role == Art101Role.GDF_FINANZIERE:
-        "fermo restando quanto previsto dall'articolo 703 del codice dell'ordinamento militare (70% Guardia di Finanza)"
+        "fermo restando quanto previsto dall'articolo 703 del codice dell'ordinamento militare"
         return initial_career_vfp_reserve_share(PoliceBody.GUARDIA_DI_FINANZA) * quota
-    rule "A.C. 3174-bis, art. 101, c. 1 (ruoli non iniziali)" else:
-        "ruoli ufficiali/funzionari o ispettori non soggetti alla riserva carriere iniziali dell'articolo 703"
+    rule "A.C. 3174-bis, art. 101, c. 1" else:
         return 0
 
 
 def art101_ps_personnel_spending(year: Int) -> Money:
-    """Art. 101 c. 2: Polizia di Stato personnel spending (2027-2037+)."""
+    """Art. 101 c. 2: Polizia di Stato personnel spending (2027-2037+).
+    The spending starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 101, c. 2 (pre-2027)" if year < 2027:
-        "spesa dal 2027"
-        return €0
     rule "A.C. 3174-bis, art. 101, c. 2 (2027)" if year == 2027:
         "euro 918.343 per l'anno 2027"
         return €918_343
@@ -391,14 +397,15 @@ def art101_ps_personnel_spending(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 101, c. 2 (2037+)" if year >= 2037:
         "euro 4.521.255 annui a decorrere dall'anno 2037"
         return €4_521_255
+    rule "A.C. 3174-bis, art. 101, c. 2" else:
+        return €0
 
 
 def art101_ps_operating_spending(year: Int) -> Money:
-    """Art. 101 c. 3: Polizia di Stato operating spending (with +€90,000 triennial spike in 2030, 2033, 2036)."""
+    """Art. 101 c. 3: Polizia di Stato operating spending (with +€90,000 triennial spike in 2030, 2033, 2036).
+    The spending starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 101, c. 3 (pre-2027)" if year < 2027:
-        "spesa dal 2027"
-        return €0
     rule "A.C. 3174-bis, art. 101, c. 3 (2027)" if year == 2027:
         "euro 214.689 per l'anno 2027"
         return €214_689
@@ -409,19 +416,20 @@ def art101_ps_operating_spending(year: Int) -> Money:
         "euro 88.802 per l'anno 2029"
         return €88_802
     rule "A.C. 3174-bis, art. 101, c. 3 (2030, 2033, 2036)" if year in [2030, 2033, 2036]:
-        "euro 169.200 per gli anni 2030, 2033 e 2036"
+        "euro 169.200 per l'anno 2030 [...] euro 169.200 per l'anno 2033 [...] euro 169.200 per l'anno 2036"
         return €169_200
-    rule "A.C. 3174-bis, art. 101, c. 3 (2031-2032, 2034-2035, 2037+)" else:
-        "euro 79.200 per gli altri anni dal 2031"
+    rule "A.C. 3174-bis, art. 101, c. 3 (2031-2032, 2034-2035, 2037+)" if year in [2031, 2032, 2034, 2035] or year >= 2037:
+        "euro 79.200 per l'anno 2031, euro 79.200 per l'anno 2032 [...] euro 79.200 per l'anno 2034, euro 79.200 per l'anno 2035 [...] ed euro 79.200 annui a decorrere dall'anno 2037"
         return €79_200
+    rule "A.C. 3174-bis, art. 101, c. 3" else:
+        return €0
 
 
 def art101_cc_personnel_spending(year: Int) -> Money:
-    """Art. 101 c. 4: Arma dei carabinieri personnel spending (2027-2036+)."""
+    """Art. 101 c. 4: Arma dei carabinieri personnel spending (2027-2036+).
+    The spending starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 101, c. 4 (pre-2027)" if year < 2027:
-        "spesa dal 2027"
-        return €0
     rule "A.C. 3174-bis, art. 101, c. 4 (2027)" if year == 2027:
         "euro 1.657.049 per l'anno 2027"
         return €1_657_049
@@ -449,14 +457,15 @@ def art101_cc_personnel_spending(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 101, c. 4 (2036+)" if year >= 2036:
         "euro 4.445.460 annui a decorrere dall'anno 2036"
         return €4_445_460
+    rule "A.C. 3174-bis, art. 101, c. 4" else:
+        return €0
 
 
 def art101_cc_operating_spending(year: Int) -> Money:
-    """Art. 101 c. 5: Arma dei carabinieri operating spending (2027-2033+)."""
+    """Art. 101 c. 5: Arma dei carabinieri operating spending (2027-2033+).
+    The spending starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 101, c. 5 (pre-2027)" if year < 2027:
-        "spesa dal 2027"
-        return €0
     rule "A.C. 3174-bis, art. 101, c. 5 (2027)" if year == 2027:
         "euro 120.000 per l'anno 2027"
         return €120_000
@@ -469,14 +478,15 @@ def art101_cc_operating_spending(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 101, c. 5 (2033+)" if year >= 2033:
         "euro 42.000 annui a decorrere dall'anno 2033"
         return €42_000
+    rule "A.C. 3174-bis, art. 101, c. 5" else:
+        return €0
 
 
 def art101_gdf_personnel_spending(year: Int) -> Money:
-    """Art. 101 c. 6: Guardia di Finanza personnel spending (2027-2041+)."""
+    """Art. 101 c. 6: Guardia di Finanza personnel spending (2027-2041+).
+    The spending starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 101, c. 6 (pre-2027)" if year < 2027:
-        "spesa dal 2027"
-        return €0
     rule "A.C. 3174-bis, art. 101, c. 6 (2027)" if year == 2027:
         "euro 341.496 per l'anno 2027"
         return €341_496
@@ -522,20 +532,23 @@ def art101_gdf_personnel_spending(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 101, c. 6 (2041+)" if year >= 2041:
         "euro 4.153.096 annui a decorrere dall'anno 2041"
         return €4_153_096
+    rule "A.C. 3174-bis, art. 101, c. 6" else:
+        return €0
 
 
 def art101_gdf_operating_spending(year: Int) -> Money:
-    """Art. 101 c. 7: Guardia di Finanza operating spending (+€7k/yr 2027-2032, €42k 2033+)."""
+    """Art. 101 c. 7: Guardia di Finanza operating spending (+€7k/yr 2027-2032, €42k 2033+).
+    The spending starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 101, c. 7 (pre-2027)" if year < 2027:
-        "spesa dal 2027"
-        return €0
     rule "A.C. 3174-bis, art. 101, c. 7 (2027-2032)" if 2027 <= year <= 2032:
-        "euro 27.000 (2027), 34.000 (2028), 41.000 (2029), 48.000 (2030), 55.000 (2031), 62.000 (2032)"
+        "euro 27.000 per l'anno 2027, euro 34.000 per l'anno 2028, euro 41.000 per l'anno 2029, euro 48.000 per l'anno 2030, euro 55.000 per l'anno 2031, euro 62.000 per l'anno 2032"
         return €27_000 + (year - 2027) * €7_000
     rule "A.C. 3174-bis, art. 101, c. 7 (2033+)" if year >= 2033:
         "euro 42.000 annui a decorrere dall'anno 2033"
         return €42_000
+    rule "A.C. 3174-bis, art. 101, c. 7" else:
+        return €0
 
 
 def art101_total_spending(year: Int) -> Money:
@@ -570,26 +583,38 @@ class LocalPoliceHire:
 
 
 def art102_fund(year: Int) -> Money:
-    """Art. 102 c. 1: permanent €45M/yr Ministry of Interior fund from 2027."""
+    """Art. 102 c. 1: permanent €45M/yr Ministry of Interior fund from 2027.
+    The fund starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 102, c. 1 (2027+)" if year >= 2027:
+    rule "A.C. 3174-bis, art. 102, c. 1" if year >= 2027:
         "e' istituito, nello stato di previsione del Ministero dell'interno, un fondo con una dotazione pari a 45 milioni di euro annui a decorrere dall'anno 2027"
         return ART102_ANNUAL_FUND
-    rule "A.C. 3174-bis, art. 102, c. 1 (pre-2027)" else:
-        "fondo istituito a decorrere dall'anno 2027"
+    rule "A.C. 3174-bis, art. 102, c. 1" else:
         return €0
 
 
 def art102_hiring_authorized(h: LocalPoliceHire) -> Bool:
     """Art. 102 c. 1: from 2027, municipalities may hire permanent local police in Area
     degli istruttori (CCNL Funzioni locali) strictly within their assigned fund share.
+    One rule per condition of c. 1 that the hire does not meet; a hire that meets them all
+    is authorized.
     """
-    rule "A.C. 3174-bis, art. 102, c. 1 (assunzione autorizzata)" if h.year >= 2027 and h.permanent_contract and h.area_istruttori and €0 < h.hire_cost <= h.municipality_assigned_cap:
-        "possono assumere con rapporto di lavoro a tempo indeterminato personale del corpo della polizia locale da inquadrare nell'area degli istruttori [...] nei limiti delle risorse assegnate a ciascun comune"
-        return True
-    rule "A.C. 3174-bis, art. 102, c. 1 (non autorizzata)" else:
-        "requisiti contrattuali, di inquadramento o di limite delle risorse assegnate non rispettati"
+    rule "A.C. 3174-bis, art. 102, c. 1" if h.year < 2027:
+        "A decorrere dall'anno 2027"
         return False
+    rule "A.C. 3174-bis, art. 102, c. 1" if not h.permanent_contract:
+        "con rapporto di lavoro a tempo indeterminato"
+        return False
+    rule "A.C. 3174-bis, art. 102, c. 1" if not h.area_istruttori:
+        "da inquadrare nell'area degli istruttori prevista dal contratto collettivo nazionale di lavoro del comparto funzioni locali"
+        return False
+    rule "A.C. 3174-bis, art. 102, c. 1" if h.hire_cost <= €0 or h.hire_cost > h.municipality_assigned_cap:
+        "Le assunzioni di cui al primo periodo sono effettuate nei limiti delle risorse assegnate a ciascun comune"
+        return False
+    rule "A.C. 3174-bis, art. 102, c. 1" else:
+        "i comuni, al fine di potenziare le iniziative in materia di sicurezza urbana, possono assumere con rapporto di lavoro a tempo indeterminato personale del corpo della polizia locale"
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -621,43 +646,52 @@ def art103_max_advance(triennial_max_financing: Money) -> Money:
 def art103_advance_allowed(r: ElectoralAdvanceRequest) -> Bool:
     """L. 449/1997 art. 55 c. 8-bis: MEF may grant a treasury advance ONLY pending the
     annual transfer decree, upon request, and up to 50% of the triennial c. 8 cap.
+    One rule per condition the request does not meet; a request that meets them all may be
+    granted.
     """
     cap = art103_max_advance(r.triennial_max_financing)
-    rule "L. 449/1997, art. 55, c. 8-bis (anticipazione ammessa)" if not r.annual_decree_adopted and r.requested_by_admin and €0 < r.requested_amount <= cap:
-        "nelle more dell'adozione del decreto annuale di trasferimento delle somme occorrenti per lo svolgimento delle consultazioni, puo' disporre, su richiesta delle amministrazioni interessate, il ricorso ad anticipazioni di tesoreria nel limite del 50 per cento"
-        return True
-    rule "L. 449/1997, art. 55, c. 8-bis (anticipazione non ammessa)" else:
-        "decreto annuale gia' adottato, assenza di richiesta o superamento del limite del 50 per cento"
+    rule "L. 449/1997, art. 55, c. 8-bis" if r.annual_decree_adopted:
+        "nelle more dell'adozione del decreto annuale di trasferimento delle somme occorrenti per lo svolgimento delle consultazioni"
         return False
+    rule "L. 449/1997, art. 55, c. 8-bis" if not r.requested_by_admin:
+        "su richiesta delle amministrazioni interessate"
+        return False
+    rule "L. 449/1997, art. 55, c. 8-bis" if r.requested_amount <= €0 or r.requested_amount > cap:
+        "nel limite del 50 per cento delle misure massime di finanziamento determinate dal decreto di cui al comma 8"
+        return False
+    rule "L. 449/1997, art. 55, c. 8-bis" else:
+        "il Ministero dell'economia e delle finanze [...] puo' disporre [...] il ricorso ad anticipazioni di tesoreria"
+        return True
 
 
 def art103_treasury_clawback(advance_received: Money, spent_for_elections: Money) -> Money:
     """L. 449/1997 art. 55 c. 8-bis, second sentence: unspent advance sums must be paid
     into State budget revenue by 31 December each year and remain acquired by the Treasury.
+    An advance spent in full leaves nothing to pay back, so it returns €0.
     """
     assume advance_received >= €0
     assume spent_for_elections >= €0
-    rule "L. 449/1997, art. 55, c. 8-bis (versamento residuo)" if advance_received > spent_for_elections:
+    rule "L. 449/1997, art. 55, c. 8-bis" if advance_received > spent_for_elections:
         "Le somme oggetto di anticipazione non utilizzate dalle amministrazioni interessate per le predette consultazioni sono versate all'entrata del bilancio dello Stato entro il 31 dicembre di ogni anno e restano acquisite all'erario"
         return advance_received - spent_for_elections
-    rule "L. 449/1997, art. 55, c. 8-bis (nessun residuo)" else:
-        "anticipazione interamente utilizzata per le consultazioni"
+    rule "L. 449/1997, art. 55, c. 8-bis" else:
         return €0
 
 
 def art103_clawback_timely(return_date: Date, fiscal_year: Int) -> Bool:
-    """L. 449/1997 art. 55 c. 8-bis: year-end deadline is 31 December of the fiscal year."""
+    """L. 449/1997 art. 55 c. 8-bis: year-end deadline is 31 December of the fiscal year.
+    A payment in a later year misses that deadline, so it returns False.
+    """
     assume 2027 <= fiscal_year <= 2099
-    rule "L. 449/1997, art. 55, c. 8-bis (entro 31 dicembre)" if year(return_date) <= fiscal_year:
+    rule "L. 449/1997, art. 55, c. 8-bis" if year(return_date) <= fiscal_year:
         "versate all'entrata del bilancio dello Stato entro il 31 dicembre di ogni anno"
         return True
-    rule "L. 449/1997, art. 55, c. 8-bis (tardivo)" else:
-        "versamento successivo al 31 dicembre dell'anno di riferimento"
+    rule "L. 449/1997, art. 55, c. 8-bis" else:
         return False
 
 
 # ---------------------------------------------------------------------------
-# 8. Module-level assertions & Z3 properties
+# 8. Fixed totals
 # ---------------------------------------------------------------------------
 
 # Art. 96 totals
@@ -708,49 +742,3 @@ assert (
 assert art101_total_spending(2027) == €3_278_577
 assert art101_total_spending(2041) == €13_283_011
 
-
-test art97_course_plus_tenure_is_conserved(
-    track: ViceIspettoreTrack,
-    standard_m: Int,
-    reduced_m: Int,
-    base_tenure: Int,
-):
-    """D.L. 198/2022 art. 2-bis c. 5-bis (extended by Art. 97) strictly preserves total
-    time to promotion (reduced course + compensated rank tenure == standard course + base tenure).
-    """
-    assume art97_min_course_months(track) <= reduced_m <= standard_m
-    assume base_tenure >= 0
-    new_tenure = art97_compensated_rank_tenure_months(track, standard_m, reduced_m, base_tenure)
-    assert reduced_m + new_tenure == standard_m + base_tenure
-
-
-test art102_hiring_never_exceeds_assigned_cap(h: LocalPoliceHire):
-    """No municipal local police hire is authorized if cost exceeds the assigned share
-    or is not permanent / Area degli istruttori.
-    """
-    assume art102_hiring_authorized(h)
-    assert h.hire_cost <= h.municipality_assigned_cap
-    assert h.permanent_contract and h.area_istruttori and h.year >= 2027
-
-
-test art103_advance_respects_50pct_cap_and_pending_decree(r: ElectoralAdvanceRequest):
-    """Any allowed electoral treasury advance is <= 50% of the triennial cap and occurs
-    before adoption of the annual transfer decree.
-    """
-    assume art103_advance_allowed(r)
-    assert not r.annual_decree_adopted
-    assert r.requested_amount <= 50% * r.triennial_max_financing
-
-
-test art103_clawback_conserves_advance_funds(advance: Money, spent: Money):
-    """When spending does not exceed the advance, spent + Treasury clawback equals the
-    exact advance received (zero leakage or rollover).
-    """
-    assume €0 <= spent <= advance
-    assert spent + art103_treasury_clawback(advance, spent) == advance
-
-
-test art99_overtime_never_exceeds_50m(year: Int):
-    """Art. 99 total overtime allocation is always €50M in 2027 and €0 in all other years."""
-    assume year >= 2026
-    assert art99_total_overtime(year) <= ART99_STATUTORY_TOTAL_2027

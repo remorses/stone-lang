@@ -1,0 +1,143 @@
+from std.law.it.enti_finanza.finanza_pubblica import (
+    BudgetTransferProposal,
+    CompartmentResults,
+    ContributionMethod,
+    DebtInstrument,
+    LepEnforcementMode,
+    LocalEntity,
+    MunicipalityFalProfile,
+    TerritorialTier,
+    adi_benefit_spending_cap_dl48_2023,
+    anagrafe_antimafia_duty,
+    bdap_late_filing_surcharge_c793,
+    compartment_objective_missed_c792,
+    compensatory_variation_permitted,
+    constitutes_indebtedness_art119,
+    excluded_from_contribution_c784,
+    fal_municipality_c645,
+    fsc_cash_limit_l199_2025,
+    fund_increment_penalty_c792,
+    l213_2023_contribution_amount,
+    l213_2023_contribution_method,
+    lep_enforcement_mechanism_l199_c703,
+    litigation_fund_l199_c785,
+    mef_current_fund_l199_c757,
+    seismic_cdp_loan_deferral_offset_years,
+    territorial_contribution_l207_2024,
+    territorial_contribution_total_l207,
+)
+
+
+test capital_never_finances_current_under_l196(p: BudgetTransferProposal):
+    """L. 196/2009 art. 33 strictly prohibits using capital appropriations for current spending."""
+    assume p.from_capital_to_current
+    assert not compensatory_variation_permitted(p)
+
+
+test territorial_contribution_l207_nondecreasing(y1: Int, y2: Int, tier: TerritorialTier):
+    """Annual L. 207/2024 cc. 786-788 contributions never decrease over 2025-2029."""
+    assume 2025 <= y1 <= y2 <= 2029
+    assert territorial_contribution_l207_2024(y1, tier) <= territorial_contribution_l207_2024(y2, tier)
+
+
+test entity_in_balance_and_fully_provisioned_owes_no_c792_increment(c: CompartmentResults):
+    """An entity with non-negative c. 785 balance and full c. 789 provision pays €0."""
+    assume c.entity_balance_c785 >= €0 and c.entity_provisioned_c789 == c.entity_required_contribution
+    assert fund_increment_penalty_c792(c) == €0
+
+
+test suspended_deadline_blocks_c793_increase(c: CompartmentResults):
+    """C. 793, second period: no 10% increase when the law suspends the approval deadlines."""
+    assume c.statutory_deadline_suspended
+    assert bdap_late_filing_surcharge_c793(c) == €0
+
+
+test anagrafe_duty_for_every_positive_crater_contract(v: Money):
+    """D.L. 189/2016 art. 30 requires Anagrafe enrollment for any positive crater contract."""
+    assume v > €0
+    assert anagrafe_antimafia_duty(True, v) is not None
+
+
+test adi_benefit_cap_strictly_increasing_from_2026_to_2033(y1: Int, y2: Int):
+    """D.L. 48/2023 art. 13 c. 8 lett. a): the ADI cap increases every year from 2026 to 2033."""
+    assume 2026 <= y1 < y2 <= 2033
+    assert adi_benefit_spending_cap_dl48_2023(y1) < adi_benefit_spending_cap_dl48_2023(y2)
+
+
+test "L. 196/2009 compensatory variations and L. 350/2003 indebtedness":
+    ok = BudgetTransferProposal(
+        net_balance_effect=€0,
+        from_capital_to_current=False,
+        touches_legislative_factor=False,
+        respects_mandatory_obligations=True,
+    )
+    assert compensatory_variation_permitted(ok)
+    capital = replace(ok, from_capital_to_current=True)
+    assert not compensatory_variation_permitted(capital)
+    assert "L. 196/2009, art. 33, cc. 4-bis e 4-ter (conto capitale)" in cites(compensatory_variation_permitted(capital))
+    assert constitutes_indebtedness_art119(2026, DebtInstrument.LOAN_MUTUO)
+    assert not constitutes_indebtedness_art119(2026, DebtInstrument.LIQUIDITY_ADVANCE_DL35_DL34)
+    assert not constitutes_indebtedness_art119(2026, DebtInstrument.PPP_OR_CONCESSION_WORKS)
+    assert "L. 350/2003, art. 3, c. 17 (rinegoziazione)" in cites(constitutes_indebtedness_art119(2026, DebtInstrument.DEBT_REFINANCING_NPV_REDUCING))
+
+
+test "L. 207/2024 cc. 784-793 & L. 213/2023 territorial contributions and increases":
+    assert territorial_contribution_total_l207(2025) == €570_000_000
+    assert territorial_contribution_total_l207(2026) == €1_570_000_000
+    assert territorial_contribution_total_l207(2027) == €1_570_000_000
+    assert territorial_contribution_total_l207(2028) == €1_570_000_000
+    assert territorial_contribution_total_l207(2029) == €2_500_000_000
+    assert l213_2023_contribution_amount(2027, TerritorialTier.ORDINARY_REGION) == €350_000_000
+    assert l213_2023_contribution_amount(2027, TerritorialTier.MUNICIPALITY) == €200_000_000
+    assert l213_2023_contribution_amount(2027, TerritorialTier.SPECIAL_AUTONOMY) == €0
+    assert l213_2023_contribution_method(2027, TerritorialTier.MUNICIPALITY) == ContributionMethod.DIRECT_WITHHOLDING_L213
+    dissesto = LocalEntity(
+        declared_dissesto_art244=True,
+        under_riequilibrio_procedure_art243bis=False,
+        signed_agreement_l234_c572_or_dl50_art43=False,
+    )
+    assert excluded_from_contribution_c784(dissesto)
+    assert "L. 207/2024, art. 1, c. 784 (dissesto)" in cites(excluded_from_contribution_c784(dissesto))
+    assert not excluded_from_contribution_c784(replace(dissesto, declared_dissesto_art244=False))
+    # Compartment algebraic sum = €10M - €25M = -€15M (missed); entity has -€2M balance and €1M missed provision -> €3M increment
+    # Plus late BDAP on €5M required -> €500k increase
+    results = CompartmentResults(
+        compartment_balance_c785=€10_000_000,
+        compartment_missed_provision_c789=€25_000_000,
+        entity_balance_c785=-€2_000_000,
+        entity_required_contribution=€5_000_000,
+        entity_provisioned_c789=€4_000_000,
+        bdap_submitted_by_may31=False,
+        statutory_deadline_suspended=False,
+    )
+    assert compartment_objective_missed_c792(results)
+    assert fund_increment_penalty_c792(results) == €3_000_000
+    assert bdap_late_filing_surcharge_c793(results) == €500_000
+    suspended = replace(results, statutory_deadline_suspended=True)
+    assert bdap_late_filing_surcharge_c793(suspended) == €0
+    assert "L. 207/2024, art. 1, c. 793, secondo periodo" in cites(bdap_late_filing_surcharge_c793(suspended))
+
+
+test "FAL municipalities, LEP enforcement, seismic antimafia/deferral, and spending ceilings":
+    # Pop 25,000, deficit €10M, FAL €4M (40% >= 30%), current+loans €12M (33.3% >= 30%) -> within c. 645
+    m = MunicipalityFalProfile(
+        population=25_000,
+        deficit_2025=€10_000_000,
+        fal_provision_2025=€4_000_000,
+        current_plus_loan_repayment_expenditure=€12_000_000,
+        applied_dl115_2022_art16=False,
+    )
+    assert fal_municipality_c645(m)
+    assert not fal_municipality_c645(replace(m, population=9_500))
+    assert fal_municipality_c645(replace(m, population=9_500, applied_dl115_2022_art16=True))
+    assert lep_enforcement_mechanism_l199_c703(2027) == LepEnforcementMode.SOSE_AND_INTERIOR_COMMISSIONER_L213
+    assert anagrafe_antimafia_duty(True, €1) == must("operatore economico", "essere iscritto all'Anagrafe antimafia degli esecutori")
+    assert anagrafe_antimafia_duty(False, €1) is None
+    assert seismic_cdp_loan_deferral_offset_years(2026) == 9
+    assert seismic_cdp_loan_deferral_offset_years(2027) == 0
+    assert fsc_cash_limit_l199_2025(2027) == €8_684_000_000
+    assert mef_current_fund_l199_c757(2027) == €0
+    assert mef_current_fund_l199_c757(2028) == €98_900_000
+    assert litigation_fund_l199_c785(2026) == €2_200_000_000
+    assert litigation_fund_l199_c785(2027) == €0
+    assert adi_benefit_spending_cap_dl48_2023(2027) == €5_775_200_000

@@ -8,14 +8,15 @@ from vigente.dlgs165_2001_pubblico_impiego import (
     turnover_rate,
     school_docenti_reduction,
     school_ata_reduction,
-    pending_dpcm_age_retirement_replacement_allowed,
-    art24_c1_annual_adjustment_covered,
-    art24_excludes_arrears_and_weights_by_headcount,
+    replacement_pending_dpcm_permitted,
+    annual_pay_adjustment_due,
+    pay_adjustment_weighted_net_of_arrears,
     technical_incentives_irap_included_in_fund,
     public_lawyer_distributable_fees,
 )
 from std.law.it.sanita.ssn import (
     FrontalieroCategory,
+    innovative_drugs_fund_total,
     innovative_drugs_reserve_antibiotics_cap,
 )
 from vigente.sanita_ssn import (
@@ -32,7 +33,7 @@ from vigente.sanita_ssn import (
 )
 from titolo4_5_pa_sanita.pubblico_impiego import (
     AccessoryPayTaxCase,
-    art65_eligible,
+    art65_substitute_tax_applies,
     art65_taxable_base,
     art65_substitute_tax,
     art65_stacks_with_ssn_overtime_relief,
@@ -41,8 +42,9 @@ from titolo4_5_pa_sanita.pubblico_impiego import (
     Art66C6Case,
     art66_c6_cut_rate,
     art66_c6_hiring_budget,
-    art66_c7_compensation_valid,
-    art66_c8_staffing_adjustment_compliant,
+    art66_c7_compensation_permitted,
+    art66_c8_staffing_adjustment_duty,
+    art66_c8_certification_duty,
     art66_c9_treasury_remittance_deadline,
     AgeRetirementReplacementCase,
     art66_c10_replacement_permitted,
@@ -54,9 +56,12 @@ from titolo4_5_pa_sanita.pubblico_impiego import (
     art67_weighted_net_increment_two_groups,
     art67_effective_on_publication_day,
     art68_c1_technical_incentives_net_to_staff,
-    art68_irap_clawback_allowed,
+    art68_irap_recovery_barred,
 )
 from titolo4_5_pa_sanita.allegato3 import (
+    ART69_C4_DOCTORS_PRINTED_TOTAL,
+    ART69_C4_NATIONAL_TOTAL,
+    ART69_C4_STAFF_PRINTED_TOTAL,
     RegionId,
     allegato3_doctors_sum,
     allegato3_staff_sum,
@@ -76,21 +81,19 @@ from titolo4_5_pa_sanita.sanita import (
     art69_c3_alzheimer_dementia_quota,
     art69_c4_overtime_national_cap,
     art69_c5_mensa_litigation_fund,
-    art69_c5_mensa_claim_eligible,
+    art69_c5_mensa_fund_covers_claim,
     art69_c5_regional_transfer_deadline,
     art69_c6_pronto_soccorso_increment,
     pronto_soccorso_cumulative_post_l207,
     art69_c7_free_regional_quota,
     art69_c1_explicit_earmarks_sum,
-    art70_regional_fixed_fee_valid,
+    art70_c1_a_regional_fee_floor,
     Frontaliero2027Case,
     art70_administrative_sanction,
-    art70_total_obligation_with_sanction,
     art70_c2_dm2025_proportional_formula_repealed,
     PharmaInvestmentDomain,
     PharmaPaybackRewardCase,
-    art71_reward_eligible,
-    art71_effective_regional_reduction,
+    art71_payback_reduction,
     art71_net_regional_payback,
     art71_c6_compensation_fund,
     art71_c4_decree_deadline,
@@ -98,7 +101,7 @@ from titolo4_5_pa_sanita.sanita import (
     art71_c6_mef_payout_deadline,
     art71_c6_company_notice_deadline,
     art72_c1_early_access_cap,
-    art72_c1_drug_eligible,
+    art72_c1_early_access_covers_drug,
     art72_c2_binds_aifa_cse,
     art72_c3_decree_deadline,
     EarlyAccessAction,
@@ -125,7 +128,7 @@ from titolo4_5_pa_sanita.sanita import (
 # TITOLO IV — PUBBLICO IMPIEGO (Arts. 65–68)
 # ---------------------------------------------------------------------------
 
-test "Art. 65: 15% substitute tax on 2027 PA accessory pay, €50k cliff and SSN stacking":
+test "Art. 65: 15% substitute tax on 2027 PA accessory pay, €50,000 income limit and SSN stacking":
     ssn_nurse = AccessoryPayTaxCase(
         year=2027,
         is_public_admin_art1_c2=True,
@@ -136,22 +139,24 @@ test "Art. 65: 15% substitute tax on 2027 PA accessory pay, €50k cliff and SSN
         accessory_pay=€1_200,
         is_ssn_employee=True,
     )
-    assert art65_eligible(ssn_nurse)
+    assert art65_substitute_tax_applies(ssn_nurse)
     assert art65_taxable_base(ssn_nurse) == €800
     assert art65_substitute_tax(ssn_nurse) == €120
     assert art65_stacks_with_ssn_overtime_relief(ssn_nurse)
 
-    # €1 over the €50,000 2026 threshold loses the entire benefit (cliff)
-    over_cliff = replace(ssn_nurse, prior_2026_employment_income=€50_001)
-    assert not art65_eligible(over_cliff)
-    assert art65_taxable_base(over_cliff) == €0
-    assert art65_substitute_tax(over_cliff) == €0
+    # 2026 income above €50,000: the second period excludes the employee
+    over_limit = replace(ssn_nurse, prior_2026_employment_income=€50_001)
+    assert not art65_substitute_tax_applies(over_limit)
+    assert "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, secondo periodo)" in cites(art65_substitute_tax_applies(over_limit))
+    assert art65_taxable_base(over_limit) == €0
+    assert art65_substitute_tax(over_limit) == €0
 
     # Excluded categories: managers, police/military receiving art. 214, written opt-out, non-2027
-    assert not art65_eligible(replace(ssn_nurse, is_manager=True))
-    assert not art65_eligible(replace(ssn_nurse, receives_art214_police_military_relief=True))
-    assert not art65_eligible(replace(ssn_nurse, written_opt_out=True))
-    assert not art65_eligible(replace(ssn_nurse, year=2028))
+    assert not art65_substitute_tax_applies(replace(ssn_nurse, is_manager=True))
+    assert not art65_substitute_tax_applies(replace(ssn_nurse, receives_art214_police_military_relief=True))
+    assert "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, terzo periodo)" in cites(art65_substitute_tax_applies(replace(ssn_nurse, receives_art214_police_military_relief=True)))
+    assert not art65_substitute_tax_applies(replace(ssn_nurse, written_opt_out=True))
+    assert not art65_substitute_tax_applies(replace(ssn_nurse, year=2028))
 
     # Below €800 cap: €500 * 15% = €75
     partial = replace(ssn_nurse, accessory_pay=€500, is_ssn_employee=False)
@@ -210,16 +215,18 @@ test "Art. 66 cc. 6-13: c. 6 entities, compensation, D.Lgs. 165 art. 35 c. 4 and
     assert art66_c6_cut_rate(replace(port_auth, exemption=Art66C6Exemption.ONLUS)) == 0%
 
     # cc. 7, 8, 9
-    assert art66_c7_compensation_valid(True, -€200_000, €200_000)
-    assert not art66_c7_compensation_valid(False, -€200_000, €200_000)
-    assert not art66_c7_compensation_valid(True, -€200_000, €150_000)
-    assert art66_c8_staffing_adjustment_compliant(True, True)
-    assert not art66_c8_staffing_adjustment_compliant(True, False)
+    assert art66_c7_compensation_permitted(True, -€200_000, €200_000)
+    assert not art66_c7_compensation_permitted(False, -€200_000, €200_000)
+    assert not art66_c7_compensation_permitted(True, -€200_000, €150_000)
+    assert "A.C. 3174-bis, art. 66, c. 7 (invarianza dei risparmi)" in cites(art66_c7_compensation_permitted(True, -€200_000, €150_000))
+    assert art66_c8_staffing_adjustment_duty(True) == must("amministrazione", "adeguare la dotazione organica, anche in termini finanziari, nel piano triennale dei fabbisogni di personale")
+    assert art66_c8_staffing_adjustment_duty(False) == must("amministrazione", "adeguare la dotazione organica secondo il proprio ordinamento")
+    assert art66_c8_certification_duty() == must("organo di controllo", "asseverare l'adeguamento della dotazione organica")
     assert art66_c9_treasury_remittance_deadline(2027) == date(2027, 4, 30)
 
     # c. 10 pending-DPCM age-retirement replacement
-    assert not pending_dpcm_age_retirement_replacement_allowed(2026)
-    assert pending_dpcm_age_retirement_replacement_allowed(2027)
+    assert not replacement_pending_dpcm_permitted(2026)
+    assert replacement_pending_dpcm_permitted(2027)
     ministry_rep = AgeRetirementReplacementCase(
         year=2027,
         is_police_or_fire_brigade=False,
@@ -233,6 +240,8 @@ test "Art. 66 cc. 6-13: c. 6 entities, compensation, D.Lgs. 165 art. 35 c. 4 and
     assert art66_c10_replacement_permitted(ministry_rep)
     # Police / Fire Brigade: blocked because replacement_units (12) > retired_units (10)
     assert not art66_c10_replacement_permitted(replace(ministry_rep, is_police_or_fire_brigade=True))
+    assert "A.C. 3174-bis, art. 66, c. 10 (limite di unita')" in cites(art66_c10_replacement_permitted(replace(ministry_rep, is_police_or_fire_brigade=True)))
+    assert not art66_c10_replacement_permitted(replace(ministry_rep, year=2026))
     assert art66_c10_replacement_permitted(replace(ministry_rep, is_police_or_fire_brigade=True, replacement_units=10))
     assert art66_c10_reporting_deadline(2028) == date(2028, 1, 31)
 
@@ -242,15 +251,16 @@ test "Art. 66 cc. 6-13: c. 6 entities, compensation, D.Lgs. 165 art. 35 c. 4 and
     assert art66_c12_economic_financial_admin_funding(2027) == €25_000_000
     assert art66_c13_ministerial_health_insurance_allowed(True, True)
     assert not art66_c13_ministerial_health_insurance_allowed(True, False)
+    assert not art66_c13_ministerial_health_insurance_allowed(False, True)
 
 
 test "Art. 67: L. 448/1998 art. 24 scope removal, headcount weighting and net of arrears":
-    assert art24_c1_annual_adjustment_covered(NonContractualCategory.DOCENTI_RICERCATORI)
-    assert art24_c1_annual_adjustment_covered(NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI)
-    assert not art24_c1_annual_adjustment_covered(NonContractualCategory.PREFETTIZIA)
-    assert not art24_c1_annual_adjustment_covered(NonContractualCategory.DIPLOMATICA)
-    assert not art24_c1_annual_adjustment_covered(NonContractualCategory.MAGISTRATI_AVVOCATURA)
-    assert art24_excludes_arrears_and_weights_by_headcount()
+    assert annual_pay_adjustment_due(NonContractualCategory.DOCENTI_RICERCATORI)
+    assert annual_pay_adjustment_due(NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI)
+    assert not annual_pay_adjustment_due(NonContractualCategory.PREFETTIZIA)
+    assert not annual_pay_adjustment_due(NonContractualCategory.DIPLOMATICA)
+    assert not annual_pay_adjustment_due(NonContractualCategory.MAGISTRATI_AVVOCATURA)
+    assert pay_adjustment_weighted_net_of_arrears()
     assert art67_effective_on_publication_day()
 
     # Triennial judicial adjustment pool excludes c. 1 recipients (docenti, police/military managers)
@@ -273,8 +283,8 @@ test "Art. 68: authentic interpretation on IRAP in technical incentives and lawy
     # Public lawyers recovered fees €10,000 - €2,400 social - €850 IRAP = €6,750
     assert public_lawyer_distributable_fees(€10_000, €2_400, €850) == €6_750
     assert public_lawyer_distributable_fees(€1_000, €800, €400) == €0
-    assert not art68_irap_clawback_allowed(True)
-    assert art68_irap_clawback_allowed(False)
+    assert art68_irap_recovery_barred(True)
+    assert not art68_irap_recovery_barred(False)
 
 
 # ---------------------------------------------------------------------------
@@ -323,8 +333,9 @@ test "Art. 69: SSN refinancing, earmarks, mensa, pronto soccorso and c. 8 stralc
     assert art69_c3_alzheimer_dementia_quota(2028) == €0
     assert art69_c4_overtime_national_cap(2027) == €300_000_000
     assert art69_c5_mensa_litigation_fund(2027) == €100_000_000
-    assert art69_c5_mensa_claim_eligible(True, 361)
-    assert not art69_c5_mensa_claim_eligible(True, 360)
+    assert art69_c5_mensa_fund_covers_claim(True, 361)
+    assert not art69_c5_mensa_fund_covers_claim(True, 360)
+    assert not art69_c5_mensa_fund_covers_claim(False, 480)
     assert art69_c5_regional_transfer_deadline() == date(2027, 3, 31)
     assert art69_c6_pronto_soccorso_increment(2027, True) == €114_000_000
     assert art69_c6_pronto_soccorso_increment(2027, False) == €266_000_000
@@ -344,15 +355,11 @@ test "Art. 70: frontalieri 2027 fixed-fee caps and 100% unpaid-only sanction":
     assert frontaliero_monthly_cap(2027, FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND) == €150
     assert frontaliero_monthly_cap(2027, FrontalieroCategory.OLD_FRONTALIERO_OPTING_SSN) == €150
     assert frontaliero_monthly_cap(2027, FrontalieroCategory.DEPENDENT_FAMILY_MEMBER) == €50
-    assert art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €30)
-    assert not art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €29)
-    assert art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €120)
-    assert not art70_regional_fixed_fee_valid(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND, €160)
+    # Regional fixed fee range: €30-€150 for comma 237 lett. a) and b)
+    assert art70_c1_a_regional_fee_floor(FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND) == €30
+    assert art70_c1_a_regional_fee_floor(FrontalieroCategory.OLD_FRONTALIERO_OPTING_SSN) == €30
     # Art. 70 c. 1 lett. a) sets a €50 ceiling for comma 237 lett. c) dependents with no €30 floor
-    assert art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €0)
-    assert art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €29)
-    assert art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €50)
-    assert not art70_regional_fixed_fee_valid(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER, €51)
+    assert art70_c1_a_regional_fee_floor(FrontalieroCategory.DEPENDENT_FAMILY_MEMBER) == €0
     assert art70_c2_dm2025_proportional_formula_repealed(2027)
 
     # Partial payment: €100/mo x 12 = €1,200, paid €700 -> unpaid €500 -> sanction €500 -> total €1,700
@@ -365,7 +372,8 @@ test "Art. 70: frontalieri 2027 fixed-fee caps and 100% unpaid-only sanction":
         omitted_notice_only=False,
     )
     assert art70_administrative_sanction(partial) == €500
-    assert art70_total_obligation_with_sanction(partial) == €1_700
+    # Quota €1,200 + sanction €500 = €1,700 due in total
+    assert partial.regional_fixed_monthly_fee * partial.months_due + art70_administrative_sanction(partial) == €1_700
     # Paid in full with omitted notice -> €0 sanction
     paid_no_notice = replace(partial, paid_amount=€1_200, omitted_notice_only=True)
     assert art70_administrative_sanction(paid_no_notice) == €0
@@ -392,13 +400,14 @@ test "Art. 71: pharma 9.00% direct ceiling (2028+) and payback investment reward
         mimit_allocated_reduction=€3_000_000,
         regional_payback_due=€2_200_000,
     )
-    assert art71_reward_eligible(reward)
-    assert art71_effective_regional_reduction(reward) == €2_200_000
+    assert art71_payback_reduction(reward) == €2_200_000
     assert art71_net_regional_payback(reward) == €0
-    # No additional investment (flat spend) -> ineligible
+    # No additional investment (flat spend) -> no reduction under c. 3
     flat = replace(reward, current_year_investment=€10_000_000)
-    assert not art71_reward_eligible(flat)
+    assert art71_payback_reduction(flat) == €0
+    assert "A.C. 3174-bis, art. 71, c. 3 (investimenti addizionali)" in cites(art71_payback_reduction(flat))
     assert art71_net_regional_payback(flat) == €2_200_000
+    assert art71_payback_reduction(replace(reward, strengthens_italian_system=False)) == €0
 
 
 test "Art. 72: innovative drugs early access, exact €1,160M fund balance and 110% breach sanction":
@@ -415,8 +424,9 @@ test "Art. 72: innovative drugs early access, exact €1,160M fund balance and 1
         + art72_c1_early_access_cap(2027)
         == €1_160_000_000
     )
-    assert art72_c1_drug_eligible(2027, True, True, True, False)
-    assert not art72_c1_drug_eligible(2027, True, True, True, True)
+    assert art72_c1_early_access_covers_drug(2027, True, True, True, False)
+    assert not art72_c1_early_access_covers_drug(2027, True, True, True, True)
+    assert not art72_c1_early_access_covers_drug(2030, True, True, True, False)
     assert not art72_c2_binds_aifa_cse()
     assert art72_c3_decree_deadline() == date(2027, 2, 28)
 
@@ -471,3 +481,142 @@ test "Art. 73, Art. 74, Art. 75: medical devices, private accredited providers a
     assert art75_c3_l140_2026_fund(2026) == €0
     assert art75_c3_l140_2026_fund(2027) == €20_563_750
     assert art75_total_anti_drug_funding(2027) == €55_563_750
+
+
+# ---------------------------------------------------------------------------
+# Properties over all inputs
+# ---------------------------------------------------------------------------
+
+test art65_tax_bounded_at_120_euro(c: AccessoryPayTaxCase):
+    """Art. 65 substitute tax is always in [€0, €120] (= 15% * €800)."""
+    t = art65_substitute_tax(c)
+    assert €0 <= t <= €120
+
+
+test art66_turnover_reverts_to_100_from_2028(e: PublicSectorEntity, y: Int, n: Int):
+    """Every public-sector entity in Art. 66 cc. 1–5 returns to 100% turnover from 2028."""
+    assume y >= 2028 and n >= 0
+    assert turnover_rate(e, y, n) == 100%
+
+
+test art66_university_researchers_100_in_2027(n: Int):
+    """Art. 66 c. 2 lett. b): university researchers retain 100% turnover in 2027."""
+    assume n >= 0
+    assert turnover_rate(PublicSectorEntity.UNIVERSITA_RICERCATORI, 2027, n) == 100%
+
+
+test art66_c10_police_cannot_exceed_retired_units(c: AgeRetirementReplacementCase):
+    """Art. 66 c. 10: Police Corps and Fire Brigade cannot replace more units than retired."""
+    assume c.is_police_or_fire_brigade and c.replacement_units > c.retired_units_same_year
+    assert not art66_c10_replacement_permitted(c)
+
+
+test art67_only_docenti_and_police_military_remain_in_c1(cat: NonContractualCategory):
+    """After Art. 67 c. 1 lett. a) n. 1, only DOCENTI_RICERCATORI and DIRIGENTI_POLIZIA_MILITARI
+    receive the annual automatic adjustment under L. 448/1998 art. 24 c. 1.
+    """
+    covered = annual_pay_adjustment_due(cat)
+    expected = (
+        cat == NonContractualCategory.DOCENTI_RICERCATORI
+        or cat == NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI
+    )
+    assert covered == expected
+
+
+test art67_triennial_pool_excludes_all_annual_recipients(cat: NonContractualCategory):
+    """Art. 67 c. 1 lett. b) n. 2: no c. 1 annual-adjustment recipient enters the c. 4 triennial pool."""
+    assume annual_pay_adjustment_due(cat)
+    assert not art67_c4_triennial_source_included(cat, False)
+
+
+test art68_lawyer_distributable_fees_bounded(recovered: Money, social: Money, irap: Money):
+    """After Art. 68 c. 2, distributable public-lawyer fees never exceed recovered fees and are >= €0."""
+    assume recovered >= €0 and social >= €0 and irap >= €0
+    net = public_lawyer_distributable_fees(recovered, social, irap)
+    assert €0 <= net <= recovered
+    assert net <= max(recovered - irap, €0)
+
+
+test allegato3_doctors_column_matches_printed_total():
+    """Column 1 (dirigenti medici) sums exactly to the printed TOTALE €213,000,000."""
+    assert allegato3_doctors_sum() == ART69_C4_DOCTORS_PRINTED_TOTAL
+
+
+@expect("check-failed", "Allegato 3 (Art. 69 c. 4): the 21 regional ceilings for personale sanitario comparto sum to €86,999,999, which is €1 below the printed TOTALE and Art. 69 c. 4 cap of €87,000,000 (whole-euro rounding shortfall).")
+test allegato3_staff_column_matches_printed_total():
+    """Column 2 (personale sanitario comparto) vs printed TOTALE €87,000,000."""
+    assert allegato3_staff_sum() == ART69_C4_STAFF_PRINTED_TOTAL
+
+
+@expect("check-failed", "Allegato 3 (Art. 69 c. 4): combined 21-region ceilings sum to €299,999,999 (€213,000,000 doctors + €86,999,999 comparto), €1 below the €300,000,000 national ceiling.")
+test allegato3_combined_matches_art69_c4_total():
+    """Combined Allegato 3 regional ceilings vs Art. 69 c. 4 national cap €300,000,000."""
+    assert allegato3_combined_sum() == ART69_C4_NATIONAL_TOTAL
+
+
+test allegato3_every_region_strictly_positive_and_doctors_gt_staff(region: RegionId):
+    """Every region/PA receives strictly positive ceilings with doctors > staff (71% vs 29%)."""
+    d = regional_doctors_cap(region)
+    s = regional_staff_cap(region)
+    assert d > s > €0
+
+
+test art69_c1_covers_all_explicit_earmarks(year: Int):
+    """Art. 69 c. 1 SSN increment always exceeds all explicitly quantified earmarks in 2027+."""
+    assume year >= 2027
+    assert art69_c1_explicit_earmarks_sum(year) <= art69_c1_ssn_increment(year)
+
+
+test art70_omitted_notice_alone_incurs_no_sanction(c: Frontaliero2027Case):
+    """Art. 70 c. 1 lett. b): full payment incurs €0 sanction even if notice was omitted."""
+    assume c.paid_amount == c.regional_fixed_monthly_fee * c.months_due and c.omitted_notice_only
+    assert art70_administrative_sanction(c) == €0
+
+
+test art71_net_payback_never_negative(c: PharmaPaybackRewardCase):
+    """Art. 71 cc. 4–5: regional pharma payback reduction never produces a negative net payback."""
+    net = art71_net_regional_payback(c)
+    assert €0 <= net <= c.regional_payback_due
+
+
+test art72_innovative_drugs_fund_disjoint_caps_balance(year: Int):
+    """Art. 72 c. 1: all four disjoint Innovative Drugs Fund slices (c. 288 + c. 289 + c. 290 + Art. 72)
+    sum to the exact €1,160M Fund total in every year from 2026 onward (proving the €17.5M suspicion is a false alarm).
+    """
+    assume year >= 2026
+    total_allocated = (
+        innovative_drugs_conditional_cap(year)
+        + innovative_drugs_reserve_antibiotics_cap(year)
+        + innovative_drugs_general_cap(year)
+        + art72_c1_early_access_cap(year)
+    )
+    assert total_allocated == innovative_drugs_fund_total(year)
+
+
+test art72_c8_sanction_only_on_lett_a_or_b_revocation(
+    action: EarlyAccessAction,
+    breached: Bool,
+    cost: Money,
+):
+    """Art. 72 cc. 7–8: market withdrawal (lett. c), suspension, or active status never triggers the 110% continuity penalty."""
+    assume cost >= €0
+    assume action != EarlyAccessAction.REVOKED_LATE_FILING and action != EarlyAccessAction.REVOKED_NO_REIMBURSEMENT_10M
+    assert art72_c8_breach_sanction(action, breached, cost) == €0
+
+
+@expect("check-failed", "Art. 73 cc. 2–3 vs c. 6(a) mismatch: cc. 2–3 include 2019 in the 2019–2023 scope and regional allocation weights of the €350M/yr (2028–2031) State contribution, yet c. 6 lett. a) requires suppliers to pay 2019 in full by 30 July 2027 without deducting the State contribution.")
+test art73_every_2019_2023_overrun_year_nets_state_contribution(overrun_year: Int):
+    """Check whether every year in the 2019–2023 scope benefits from netting in c. 6."""
+    assume 2019 <= overrun_year <= 2023
+    assert art73_c6_netted_against_state_contribution(overrun_year)
+
+
+test art74_earmarked_tranches_exhaust_3pp_increment(spending_2011: Money):
+    """Art. 74 c. 1: the +2 pp (rehab/long-term) and +1 pp (outpatient/prosthetics) tranches exactly equal the 2027 cap increase."""
+    assume spending_2011 >= €0
+    inc = private_accredited_spending_cap(2027, spending_2011) - private_accredited_spending_cap(2026, spending_2011)
+    tranches = (
+        art74_c1_earmarked_headroom(PrivateAccreditedTariffTranche.REHAB_LONG_TERM_DM_2026_05_12, spending_2011)
+        + art74_c1_earmarked_headroom(PrivateAccreditedTariffTranche.OUTPATIENT_PROSTHETICS_DM_2026_08_07, spending_2011)
+    )
+    assert inc == tranches

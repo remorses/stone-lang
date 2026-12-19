@@ -7,21 +7,26 @@ stone check \
   std/law/it/cc/art540.stone \
   std/law/it/cc/art2625.stone \
   std/law/it/cc/art2409_octiesdecies.stone \
+  std/law/it/cc/tests.stone \
   std/law/it/cp/art81.stone \
   std/law/it/cp/art649.stone \
   std/law/it/cp/art646.stone \
   std/law/it/cp/art573.stone \
   std/law/it/cp/art517ter.stone \
   std/law/it/cp/art131bis.stone \
+  std/law/it/cp/tests.stone \
   std/law/it/cds/art186.stone \
   std/law/it/cds/art203.stone \
+  std/law/it/cds/tests.stone \
   std/law/it/l689_1981/art14.stone \
-  std/law/it/l241_1990/art20.stone
-# 199 queries: 189 proved, 10 failed, 0 unknown; 10 expected, 0 unexpected
+  std/law/it/l689_1981/tests.stone \
+  std/law/it/l241_1990/art20.stone \
+  std/law/it/l241_1990/tests.stone
+# 229 queries: 219 proved, 10 failed, 0 unknown; 10 expected, 0 unexpected
 
 stone test std/law/it/cc/*.stone std/law/it/cp/*.stone std/law/it/cds/*.stone \
   std/law/it/l241_1990/*.stone std/law/it/l689_1981/*.stone
-# 45 passed, 0 failed
+# 46 passed, 0 failed
 ```
 
 ## Codice penale art. 649: pending dissolution is a specific exception
@@ -50,10 +55,10 @@ expected repealed-reference in `replace_committee_member` (std/law/it/cc/art2409
 **Two textual references, not two available defenses.** [Art. 573](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art573!vig=2026-12-14) and [art. 574](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art574!vig=2026-12-14) both end with “Si applicano le disposizioni degli articoli 525 e 544.” Stone checks each shared target once. [L. 442/1981 art. 1](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-08-05;442~art1!vig=2026-12-14) repealed [art. 544](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art544!vig=2026-12-14) (extinction by marriage). [L. 66/1996 art. 1](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-02-15;66~art1!vig=2026-12-14) repealed the chapter containing [art. 525](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art525!vig=2026-12-14) (mitigation on qualifying return). [Commentary on art. 573](https://www.brocardi.it/codice-penale/libro-secondo/titolo-xi/capo-iv/art573.html) treats the final clause as obsolete.
 
 ```text
-expected repealed-reference in `extinguished_under_573_c3` (std/law/it/cp/art573.stone:54): Art. 573 c. 3 and art. 574 c. 3 c.p. still state 'Si applicano le disposizioni degli articoli 525 e 544', citing the abolished matrimonio riparatore (art. 544 c.p., repealed on 1981-08-25 by L. 442/1981).
-  witness: a = MinorAbduction(age=0, minor_consents=False, purpose=OTHER, married_victim=False, qualifying_return=False), today() = 1981-08-25
-expected repealed-reference in `mitigated_under_573_c3` (std/law/it/cp/art573.stone:63): Art. 573 c. 3 and art. 574 c. 3 c.p. still cite art. 525 c.p., repealed on 1996-03-06 by L. 66/1996.
-  witness: a = MinorAbduction(age=0, minor_consents=False, purpose=OTHER, married_victim=False, qualifying_return=False), today() = 1996-03-06
+expected repealed-reference in `extinguished_under_573_c3` (std/law/it/cp/art573.stone:55): Art. 573 c. 3 and art. 574 c. 3 c.p. still state 'Si applicano le disposizioni degli articoli 525 e 544', citing the abolished matrimonio riparatore (art. 544 c.p., repealed on 1981-08-25 by L. 442/1981).
+  witness: a = MinorAbduction(age=0, minor_consents=False, purpose=OTHER, offender_married_victim=False, release=Release(before_conviction=False, lewd_act_committed=False, spontaneous=False, taken_home_or_safe_place=False)), today() = 1981-08-25
+expected repealed-reference in `mitigated_under_573_c3` (std/law/it/cp/art573.stone:64): Art. 573 c. 3 and art. 574 c. 3 c.p. still cite art. 525 c.p., repealed on 1996-03-06 by L. 66/1996.
+  witness: a = MinorAbduction(age=0, minor_consents=False, purpose=OTHER, offender_married_victim=False, release=Release(before_conviction=False, lewd_act_committed=False, spontaneous=False, taken_home_or_safe_place=False)), today() = 1996-03-06
 ```
 
 **Withdrawn (one gap).** A nonconsenting 14–17-year-old taken for marriage or sexual purposes falls outside these two provisions, assuming no mental infirmity. That does not establish impunity. [Art. 605](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1930-10-19;1398:1~art605!vig=2026-12-14) separately requires deprivation of personal liberty. [Cass. pen. 38438/2001](https://www.brocardi.it/codice-penale/libro-secondo/titolo-xi/capo-iv/art574.html) distinguishes that interest from custody. `abduction_max_months` returns `None` outside its scope.
@@ -65,13 +70,13 @@ expected repealed-reference in `mitigated_under_573_c3` (std/law/it/cp/art573.st
 [Art. 2625 c. 3](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art2625), [art. 2635 c. 4](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art2635) and [art. 2638 c. 3](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art2638) cite art. 116 for doubling penalties. [Art. 2629-bis](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art2629bis) cites it to identify covered issuers. Stone now requires damage where relevant and skips the citation when listing or supervision independently suffices. The witnesses show a failed lookup, not that anyone qualifies or escapes liability. The tests also exercise issuers that met the former Consob criteria.
 
 ```text
-expected repealed-reference in `art2625_max_imprisonment_months` (std/law/it/cc/art2625.stone:29): Art. 2625 c. 3 still cites repealed TUF art. 116 for doubling imprisonment when shareholders suffer damage.
+expected repealed-reference in `art2625_max_imprisonment_months` (std/law/it/cc/art2625.stone:30): Art. 2625 c. 3 still cites repealed TUF art. 116 for doubling imprisonment when shareholders suffer damage.
   witness: i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=False), damage_to_shareholders = True, today() = 2024-03-27
-expected repealed-reference in `art2629bis_is_crime` (std/law/it/cc/art2625.stone:47): Art. 2629-bis still cites repealed TUF art. 116 for one route to coverage when nondisclosure causes damage.
+expected repealed-reference in `art2629bis_frame_months` (std/law/it/cc/art2625.stone:49): Art. 2629-bis still cites repealed TUF art. 116 for one route to coverage when nondisclosure causes damage.
   witness: i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=False), supervised_entity = False, damage_caused = True, today() = 2024-03-27
-expected repealed-reference in `art2635_frame_months` (std/law/it/cc/art2625.stone:58): Art. 2635 c. 4 still cites repealed TUF art. 116 for doubling private bribery penalties.
+expected repealed-reference in `art2635_frame_months` (std/law/it/cc/art2625.stone:60): Art. 2635 c. 4 still cites repealed TUF art. 116 for doubling private bribery penalties.
   witness: i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=False), today() = 2024-03-27
-expected repealed-reference in `art2638_frame_months` (std/law/it/cc/art2625.stone:71): Art. 2638 c. 3 still cites repealed TUF art. 116 for doubling penalties for obstruction of supervision.
+expected repealed-reference in `art2638_frame_months` (std/law/it/cc/art2625.stone:73): Art. 2638 c. 3 still cites repealed TUF art. 116 for doubling penalties for obstruction of supervision.
   witness: i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=False), today() = 2024-03-27
 ```
 
@@ -80,7 +85,7 @@ expected repealed-reference in `art2638_frame_months` (std/law/it/cc/art2625.sto
 **One textual ambiguity, not an overpayment.** [Art. 540 c. 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art540) charges habitation and furniture use first to the disposable share, then to the spouse’s reserve and finally to the children’s reserve. With ascendants but no children, [art. 544](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art544) reserves half for the spouse and a quarter for ascendants. The list ends with “ed eventualmente sulla quota riservata ai figli.” It does not name ascendants. On €200,000 with no lifetime gifts, the named shares cover €150,000 of €160,000 in rights. The model records €10,000 as unassigned, not as extra money distributed. It does not decide whether to extend the rule for children to ascendants.
 
 ```text
-expected check-failed in `named_shares_cover_home_rights` (std/law/it/cc/art540.stone:161): Art. 540 c. 2 names no charge against ascendants. With art. 544 and no children, the named shares cover only three quarters of the estate.
+expected check-failed in `named_shares_cover_home_rights` (std/law/it/cc/tests.stone:23): Art. 540 c. 2 names no charge against ascendants. With art. 544 and no children, the named shares cover only three quarters of the estate.
   witness: e = SpouseEstate(net_estate=€0.01, home_rights=€0.01, children=0, ascendants=1, siblings=0)
 proved: reserve_accounting_balances
 proved: su_4847_2013_balances_when_rights_fit_estate
@@ -110,7 +115,7 @@ The witness tests whether the citation resolves, not whether a court would impos
 **Repealed reference.** For residents abroad whose address is unknown, [art. 14 c. 5](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-11-24;689!vig=2026-12-14~art14) preserves reduced payment until the opposition deadline in [former art. 22 c. 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1981-11-24;689!vig=2011-01-01~art22). [D.Lgs. 150/2011 art. 34 c. 1(a)-(b)](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2011-09-01;150!vig=2026-12-14~art34) replaced paragraph 1 and repealed paragraphs 2–7. It left art. 14 unchanged.
 
 ```text
-expected repealed-reference in `literal_reduced_payment_deadline_days` (std/law/it/l689_1981/art14.stone:42): Art. 14 c. 5 still cites art. 22 c. 2, repealed by D.Lgs. 150/2011 art. 34 c. 1(b). Current art. 22 c. 1 points to art. 6 of that decree; c. 6 retains 60 days from notice of the order for residents abroad.
+expected repealed-reference in `literal_reduced_payment_deadline_days` (std/law/it/l689_1981/art14.stone:43): Art. 14 c. 5 still cites art. 22 c. 2, repealed by D.Lgs. 150/2011 art. 34 c. 1(b). Current art. 22 c. 1 points to art. 6 of that decree; c. 6 retains 60 days from notice of the order for residents abroad.
   witness: resides_abroad = True, address_known = False, today() = 2011-10-06
 ```
 

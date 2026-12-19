@@ -1,0 +1,159 @@
+from std.law.it.sanita.ssn import (
+    FrontalieroCase,
+    FrontalieroCategory,
+    MedicalDeviceOverrun,
+    anti_drug_fund_l213_2023,
+    border_staff_accessory_limit,
+    drg_acute_tariff_funding,
+    drg_post_acute_tariff_funding,
+    frontaliero_annual_due,
+    frontaliero_monthly_contribution,
+    innovative_drugs_conditional_cap,
+    innovative_drugs_fund_total,
+    innovative_drugs_general_cap,
+    innovative_drugs_reserve_antibiotics_cap,
+    medical_device_national_ceiling,
+    medical_device_regional_overrun,
+    medical_device_supplier_payback,
+    pharma_convenzionata_ceiling,
+    pharma_direct_purchase_ceiling,
+    pharma_total_ceiling,
+    private_accredited_spending_cap,
+    pronto_soccorso_indemnity_increment_l207,
+    residential_addiction_quota,
+    ssn_cumulative_enacted_increment,
+    ssn_funding_increment_l207_2024,
+    ssn_priority_objectives_quota_l207_2024,
+)
+
+
+test ssn_priority_quota_within_l207_increment(year: Int):
+    """L. 207/2024 c. 275 priority quota never exceeds the c. 273 total increment."""
+    assume year >= 2026
+    assert ssn_priority_objectives_quota_l207_2024(year) <= ssn_funding_increment_l207_2024(year)
+
+
+test frontaliero_monthly_always_bounded(c: FrontalieroCase):
+    """Monthly frontaliero contribution always lies within [€30, €200]."""
+    m = frontaliero_monthly_contribution(c)
+    assert €30 <= m <= €200
+
+
+test frontaliero_omission_doubles_bill(c: FrontalieroCase):
+    """Omitting payment or notice exactly doubles the annual frontaliero contribution."""
+    normal = replace(c, omitted_payment_or_notice=False)
+    omitted = replace(c, omitted_payment_or_notice=True)
+    assert frontaliero_annual_due(omitted) == frontaliero_annual_due(normal) * 2
+
+
+test pharma_ceiling_nondecreasing_from_2024(y1: Int, y2: Int):
+    """Total pharmaceutical spending ceiling does not decrease from 2024 onwards."""
+    assume 2024 <= y1 <= y2
+    assert pharma_total_ceiling(y1) <= pharma_total_ceiling(y2)
+
+
+test medical_device_payback_bounded_by_half_overrun(
+    year: Int,
+    ssn: Money,
+    spending: Money,
+    supplier: Money,
+):
+    """No individual supplier pays more than 50% of the regional overrun."""
+    assume year >= 2015 and ssn > €0 and €0 <= supplier <= spending
+    m = MedicalDeviceOverrun(
+        year=year,
+        regional_ssn_funding=ssn,
+        regional_device_spending=spending,
+        supplier_revenue=supplier,
+    )
+    overrun = medical_device_regional_overrun(m, 4.4%)
+    payback = medical_device_supplier_payback(m, 4.4%)
+    assert €0 <= payback <= 50% * overrun
+
+
+test private_accredited_cap_monotone_from_2024(y1: Int, y2: Int, base_2011: Money):
+    """From 2024 onwards, the private accredited provider cap never decreases."""
+    assume 2024 <= y1 <= y2 and base_2011 >= €0
+    assert private_accredited_spending_cap(y1, base_2011) <= private_accredited_spending_cap(y2, base_2011)
+
+
+test "SSN enacted funding increments 2026-2028":
+    # 2026: €5,015.4M + €2,382.2M = €7,397.6M
+    assert ssn_cumulative_enacted_increment(2026) == €7_397_600_000
+    # 2027: €5,734.4M + €2,631.0M = €8,365.4M
+    assert ssn_cumulative_enacted_increment(2027) == €8_365_400_000
+    # 2028: €6,605.7M + €2,633.1M = €9,238.8M
+    assert ssn_cumulative_enacted_increment(2028) == €9_238_800_000
+    assert pronto_soccorso_indemnity_increment_l207(2026, True) == €30_000_000
+    assert pronto_soccorso_indemnity_increment_l207(2026, False) == €70_000_000
+    assert residential_addiction_quota(2026) == €15_000_000
+    assert anti_drug_fund_l213_2023(2026) == €5_000_000
+    assert anti_drug_fund_l213_2023(2027) == €0
+
+test "frontalieri contribution floor, middle, cap and omission doubling":
+    # Low salary: 3% * €800 = €24 -> clamped to €30 * 12 = €360
+    low = FrontalieroCase(
+        year=2026,
+        category=FrontalieroCategory.RESIDENT_WORKING_SWITZERLAND,
+        monthly_net_salary=€800,
+        regional_rate=3%,
+        months_worked=12,
+        omitted_payment_or_notice=False,
+    )
+    assert frontaliero_monthly_contribution(low) == €30
+    assert frontaliero_annual_due(low) == €360
+    # Middle salary: 4% * €3,000 = €120 * 10 = €1,200; omitted -> €2,400
+    mid = FrontalieroCase(
+        year=2026,
+        category=FrontalieroCategory.OLD_FRONTALIERO_OPTING_SSN,
+        monthly_net_salary=€3_000,
+        regional_rate=4%,
+        months_worked=10,
+        omitted_payment_or_notice=True,
+    )
+    assert frontaliero_monthly_contribution(mid) == €120
+    assert frontaliero_annual_due(mid) == €2_400
+    # High salary: 6% * €5,000 = €300 -> clamped to €200 * 12 = €2,400
+    high = FrontalieroCase(
+        year=2026,
+        category=FrontalieroCategory.DEPENDENT_FAMILY_MEMBER,
+        monthly_net_salary=€5_000,
+        regional_rate=6%,
+        months_worked=12,
+        omitted_payment_or_notice=False,
+    )
+    assert frontaliero_monthly_contribution(high) == €200
+    assert frontaliero_annual_due(high) == €2_400
+    assert border_staff_accessory_limit(€40_000) == €8_000
+
+test "pharmaceutical and medical-device ceilings and payback":
+    assert pharma_direct_purchase_ceiling(2023) == 6.89%
+    assert pharma_direct_purchase_ceiling(2024) == 8.50%
+    assert pharma_direct_purchase_ceiling(2026) == 8.80%
+    assert pharma_convenzionata_ceiling(2026) == 6.85%
+    assert pharma_total_ceiling(2026) == 15.65%
+    assert drg_acute_tariff_funding(2026) + drg_post_acute_tariff_funding(2026) == €1_000_000_000
+    assert drg_acute_tariff_funding(2027) + drg_post_acute_tariff_funding(2027) == €1_350_000_000
+    # Innovative Drugs Fund: 3 disjoint slices (c. 288 + c. 289 + c. 290)
+    assert innovative_drugs_conditional_cap(2025) + innovative_drugs_reserve_antibiotics_cap(2025) + innovative_drugs_general_cap(2025) == innovative_drugs_fund_total(2025)
+    assert innovative_drugs_fund_total(2025) == €1_300_000_000
+    assert innovative_drugs_conditional_cap(2026) + innovative_drugs_reserve_antibiotics_cap(2026) + innovative_drugs_general_cap(2026) == innovative_drugs_fund_total(2026)
+    assert innovative_drugs_fund_total(2026) == €1_160_000_000
+    assert medical_device_national_ceiling(2026) == 4.4%
+    # Regional SSN €1,000M -> 4.4% cap = €44M; spending €54M -> overrun €10M
+    # 2022 payback rate = 50% -> €5M total suppliers; 10% market share -> €500,000
+    case = MedicalDeviceOverrun(
+        year=2022,
+        regional_ssn_funding=€1_000_000_000,
+        regional_device_spending=€54_000_000,
+        supplier_revenue=€5_400_000,
+    )
+    assert medical_device_regional_overrun(case, 4.4%) == €10_000_000
+    assert medical_device_supplier_payback(case, 4.4%) == €500_000
+
+test "private accredited provider cap progression":
+    # On €100M 2011 baseline: 2014 = €98M, 2024 = €101M, 2025 = €103.5M, 2026 = €106.5M
+    assert private_accredited_spending_cap(2014, €100_000_000) == €98_000_000
+    assert private_accredited_spending_cap(2024, €100_000_000) == €101_000_000
+    assert private_accredited_spending_cap(2025, €100_000_000) == €103_500_000
+    assert private_accredited_spending_cap(2026, €100_000_000) == €106_500_000

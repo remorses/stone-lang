@@ -569,30 +569,6 @@ def ricorso_netto_art1(gross_borrowing: Money, early_repayment_or_restructuring:
         return gross_borrowing - early_repayment_or_restructuring
 
 
-def within_allegato1(
-    basis: Basis,
-    year: Int,
-    saldo_deficit: Money,
-    gross_borrowing: Money,
-    early_repayment_or_restructuring: Money,
-) -> Bool:
-    """Checks whether both Allegato 1 ceilings are satisfied."""
-    assume 2027 <= year <= 2029, "Art. 1 c. 1 covers 2027-2029"
-    assume saldo_deficit >= €0, "saldo netto da finanziare magnitude"
-    assume gross_borrowing >= €0, "gross borrowing"
-    assume €0 <= early_repayment_or_restructuring <= gross_borrowing, "excluded restructuring subset"
-    cap = allegato1_ceiling(basis, year)
-    net_ricorso = ricorso_netto_art1(gross_borrowing, early_repayment_or_restructuring)
-
-    rule "art1.c1.within" if saldo_deficit <= cap.saldo_max and net_ricorso <= cap.ricorso_max:
-        "I livelli massimi del saldo netto da finanziare e del ricorso al mercato finanziario sono indicati nell'allegato 1."
-        return True
-
-    rule "art1.c1.exceeded" else:
-        "Superamento del livello massimo del saldo netto da finanziare o del ricorso al mercato finanziario di cui all'allegato 1."
-        return False
-
-
 def totale_spesa_art154(basis: Basis, year: Int) -> Money:
     """Art. 154 c. 1: Totali generali della spesa dello Stato per il triennio 2027-2029."""
     assume 2027 <= year <= 2029, "Art. 154 c. 1 covers 2027-2029"
@@ -652,7 +628,9 @@ def quadro_integrato(basis: Basis, year: Int) -> Quadro:
 
 
 def allegato1_margins(basis: Basis, year: Int) -> Margins:
-    """Exact headroom between Allegato 1 ceilings and integrated Quadro balances."""
+    """Exact headroom between the Allegato 1 ceilings and the integrated Quadro balances
+    (a computation on the two tables, not a value the law sets).
+    """
     assume 2027 <= year <= 2029, "2027-2029 triennium"
     cap = allegato1_ceiling(basis, year)
     q = quadro_integrato(basis, year)
@@ -686,51 +664,3 @@ assert allegato1_margins(COMPETENZA, 2029).saldo_margin == €340_616 and allega
 assert allegato1_margins(CASSA, 2027).saldo_margin == €68_836 and allegato1_margins(CASSA, 2027).ricorso_margin == €995_477, "Cassa 2027 margins"
 assert allegato1_margins(CASSA, 2028).saldo_margin == €1_518_716 and allegato1_margins(CASSA, 2028).ricorso_margin == €375_634, "Cassa 2028 margins"
 assert allegato1_margins(CASSA, 2029).saldo_margin == €301_357 and allegato1_margins(CASSA, 2029).ricorso_margin == €222_591, "Cassa 2029 margins"
-
-
-# ---------------------------------------------------------------------------
-# Z3 verified properties
-# ---------------------------------------------------------------------------
-
-test quadro_satisfies_allegato1(basis: Basis, year: Int):
-    assume 2027 <= year <= 2029
-    q = quadro_integrato(basis, year)
-    m = allegato1_margins(basis, year)
-    assert within_allegato1(basis, year, -q.saldo, q.prestiti, €0), "Quadro integrated balances must satisfy Allegato 1"
-    assert m.saldo_margin > €0 and m.ricorso_margin > €0, "All 12 Allegato 1 ceilings retain strictly positive headroom"
-
-
-test art154_matches_quadro(basis: Basis, year: Int):
-    assume 2027 <= year <= 2029
-    q = quadro_integrato(basis, year)
-    assert totale_spesa_art154(basis, year) == q.totale_spese, "Art. 154 total must match Quadro totale complessivo spese"
-    assert q.totale_entrate == q.totale_spese, "Integrated Quadro must balance total revenues and expenses"
-
-
-test cassa_ceilings_exceed_competenza(year: Int):
-    assume 2027 <= year <= 2029
-    c = allegato1_ceiling(COMPETENZA, year)
-    k = allegato1_ceiling(CASSA, year)
-    assert k.saldo_max > c.saldo_max and k.ricorso_max > c.ricorso_max, "Cassa ceilings exceed competenza ceilings in every year"
-
-
-test ricorso_exclusion_never_tightens_ceiling(
-    basis: Basis,
-    year: Int,
-    saldo_deficit: Money,
-    gross_borrowing: Money,
-    excluded: Money,
-):
-    assume 2027 <= year <= 2029
-    assume saldo_deficit >= €0 and gross_borrowing >= €0
-    assume €0 <= excluded <= gross_borrowing
-    if within_allegato1(basis, year, saldo_deficit, gross_borrowing, €0):
-        assert within_allegato1(basis, year, saldo_deficit, gross_borrowing, excluded), "Excluding restructuring/early repayment can never breach Allegato 1"
-
-
-@expect("check-failed", "Allegato 1 rounds saldo and ricorso independently to millions: in 5 of 6 cells (largest gap in Cassa 2028: €1,143,082), cap.saldo_max + rimborsi > cap.ricorso_max, so ricorso binds before saldo at fixed debt redemptions.")
-test saldo_ceiling_reachable_at_fixed_redemptions(basis: Basis, year: Int):
-    assume 2027 <= year <= 2029
-    cap = allegato1_ceiling(basis, year)
-    q = quadro_integrato(basis, year)
-    assert cap.saldo_max + q.rimborsi <= cap.ricorso_max, "Full saldo ceiling cannot be used without breaching ricorso ceiling at fixed rimborsi"

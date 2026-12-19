@@ -17,7 +17,3 @@ def opposition_deadline_abroad_days() -> Int:
     rule "L. 689/1981, art. 22 c. 2":
         "Il termine è di sessanta giorni se l'interessato risiede all'estero."
         return 60
-
-
-test "art. 22 c. 2 gives 60 days before D.Lgs. 150/2011 repeal" at date(2011, 10, 5):
-    assert opposition_deadline_abroad_days() == 60

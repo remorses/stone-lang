@@ -8,15 +8,32 @@ Official text read on 2026-12-14 from Normattiva:
 """
 
 
+class Release:
+    """How the abductor gave the person back."""
+    before_conviction: Bool
+    lewd_act_committed: Bool
+    spontaneous: Bool
+    taken_home_or_safe_place: Bool  # her home, her family's home, or another safe place at the family's disposal
+
+
 @in_force(since=date(1931, 7, 1))
-def spontaneous_return_mitigation(qualifying_return: Bool) -> Bool:
-    """Art. 525 c.p. (repealed on 1996-03-06 by L. 66/1996 art. 1): penalty reduction when the
-    abductor met all the return conditions below.
+def penalty_reduced_525(r: Release) -> Bool:
+    """Art. 525 c.p. (repealed on 1996-03-06 by L. 66/1996 art. 1): whether the penalties of
+    arts. 522-524 are reduced. Each rule that applies bars the reduction; otherwise the
+    article reduces them.
     """
-    rule "art. 525 c.p.":
-        "Le pene stabilite nei tre articoli precedenti sono diminuite se il colpevole, prima della condanna, senza aver commesso alcun atto di libidine in danno della persona rapita, la restituisce spontaneamente in libertà, riconducendola alla casa donde la tolse o a quella della famiglia di lei, o collocandola in un altro luogo sicuro, a disposizione della famiglia stessa."
-        return qualifying_return
-
-
-test "art. 525 operated before its 1996 repeal" at date(1996, 3, 5):
-    assert spontaneous_return_mitigation(True) == True
+    rule "art. 525 c.p." if not r.before_conviction:
+        "se il colpevole, prima della condanna"
+        return False
+    rule "art. 525 c.p." if r.lewd_act_committed:
+        "senza aver commesso alcun atto di libidine in danno della persona rapita"
+        return False
+    rule "art. 525 c.p." if not r.spontaneous:
+        "la restituisce spontaneamente in libertà"
+        return False
+    rule "art. 525 c.p." if not r.taken_home_or_safe_place:
+        "riconducendola alla casa donde la tolse o a quella della famiglia di lei, o collocandola in un altro luogo sicuro, a disposizione della famiglia stessa."
+        return False
+    rule "art. 525 c.p." else:
+        "Le pene stabilite nei tre articoli precedenti sono diminuite"
+        return True

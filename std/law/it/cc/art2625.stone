@@ -10,8 +10,9 @@ Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
 All four criminal provisions still refer to issuers with securities "diffusi tra il pubblico in
 misura rilevante ai sensi dell'articolo 116 del testo unico di cui al decreto legislativo 24 febbraio
 1998, n. 58". L. 21/2024 art. 4 c. 1 lett. d repealed TUF art. 116 on 2024-03-27 without updating
-these four articles. This checks literal references, not criminal liability after repeal.
-It assumes the underlying conduct and other elements. For art. 2629-bis, supervised_entity
+these four articles. Each function follows the reference as printed: after the repeal, a
+branch that needs TUF art. 116 fails. Whether criminal liability survives the repeal is not
+modeled. The functions assume the underlying conduct and other elements. For art. 2629-bis, supervised_entity
 means supervision under one of the statutes listed there. An EU listing independently suffices.
 """
 from std.law.it.tuf.art116 import Issuer, is_widely_distributed
@@ -40,15 +41,16 @@ def art2625_max_imprisonment_months(i: Issuer, damage_to_shareholders: Bool) -> 
 
 @expect("repealed-reference", "Art. 2629-bis still cites repealed TUF art. 116 for one route to coverage when nondisclosure causes damage.")
 @in_force(since=date(2007, 1, 25))
-def art2629bis_is_crime(i: Issuer, supervised_entity: Bool, damage_caused: Bool) -> Bool:
-    """Whether failure to disclose a director's conflict (art. 2391 c. 1) constitutes the crime
-    of art. 2629-bis c.c. (1 to 3 years imprisonment).
+def art2629bis_frame_months(i: Issuer, supervised_entity: Bool, damage_caused: Bool) -> Optional[SentenceMonths]:
+    """Imprisonment range (months) for failing to disclose a director's conflict (art. 2391 c. 1)
+    under art. 2629-bis c.c. None: no damage, or a company the article does not name, so the
+    article gives no penalty.
     """
     rule "art. 2629-bis" if damage_caused and (i.listed_regulated_market or supervised_entity or is_widely_distributed(i)):
         "L'amministratore o il componente del consiglio di gestione di una società con titoli quotati in mercati regolamentati italiani o di altro Stato dell'Unione europea o diffusi tra il pubblico in misura rilevante ai sensi dell'articolo 116 del testo unico di cui al decreto legislativo 24 febbraio 1998, n. 58 [...] è punito con la reclusione da uno a tre anni, se dalla violazione siano derivati danni alla società o a terzi."
-        return True
-    rule "art. 2629-bis (outside scope)" else:
-        return False
+        return SentenceMonths(min_months=12, max_months=36)
+    rule "art. 2629-bis" else:
+        return None
 
 
 @expect("repealed-reference", "Art. 2635 c. 4 still cites repealed TUF art. 116 for doubling private bribery penalties.")
@@ -75,25 +77,3 @@ def art2638_frame_months(i: Issuer) -> SentenceMonths:
     rule "art. 2638 c. 3" if doubled:
         "La pena è raddoppiata se si tratta di società con titoli quotati in mercati regolamentati italiani o di altri Stati dell'Unione europea o diffusi tra il pubblico in misura rilevante ai sensi dell'articolo 116 del testo unico di cui al decreto legislativo 24 febbraio 1998, n. 58."
         return SentenceMonths(min_months=24, max_months=96)
-
-
-test "widely distributed issuer doubles art. 2625 and triggers art. 2629-bis before repeal" at date(2024, 3, 26):
-    i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=True)
-    assert art2625_max_imprisonment_months(i, True) == 24
-    assert art2629bis_is_crime(i, False, True) == True
-    f2635 = art2635_frame_months(i)
-    assert f2635.min_months == 24 and f2635.max_months == 72
-    f2638 = art2638_frame_months(i)
-    assert f2638.min_months == 24 and f2638.max_months == 96
-
-
-test "after repeal only branches requiring the art. 116 citation fail" at date(2024, 3, 27):
-    i = Issuer(listed_regulated_market=False, meets_consob_widely_distributed_criteria=True)
-    assert art2625_max_imprisonment_months(i, False) == 0
-    assert not art2629bis_is_crime(i, False, False)
-    assert art2629bis_is_crime(i, True, True)
-    assert art2625_max_imprisonment_months(replace(i, listed_regulated_market=True), True) == 24
-    assert fails(art2625_max_imprisonment_months(i, True), "repealed")
-    assert fails(art2629bis_is_crime(i, False, True), "repealed")
-    assert fails(art2635_frame_months(i), "repealed")
-    assert fails(art2638_frame_months(i), "repealed")

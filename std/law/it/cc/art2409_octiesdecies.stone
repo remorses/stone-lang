@@ -5,14 +5,14 @@ D.Lgs. 27 marzo 2026, n. 47 (in vigore dal 29 aprile 2026).
 Official text read on 2026-12-14 from Normattiva (!vig=2026-12-14):
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art2409octiesdecies
 
-This tests the printed citation, not whether replacement is legally impossible. Art. 9 lett. bbb)
-also added a one-tier replacement procedure requiring committee approval for co-option:
+`replace_committee_member` follows the printed citation; it does not say that replacement is
+legally impossible. Art. 9 lett. bbb) also added a one-tier replacement procedure requiring committee approval for co-option:
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262!vig=2026-12-14:2~art2409septiesdecies.1
 """
 from std.law.it.cc.art2386 import BoardVacancy, ReplacementMode, replace_director
 
 
-class AuditCommitteeReplacement(Enum):
+class CommitteeReplacement(Enum):
     INTERNAL_QUALIFIED_DIRECTOR
     EXTERNAL_BOARD_COOPTATION
     EXTERNAL_SHAREHOLDERS_MEETING
@@ -23,7 +23,7 @@ class AuditCommitteeReplacement(Enum):
 def replace_committee_member(
     qualified_director_available: Bool,
     vacancy: BoardVacancy,
-) -> AuditCommitteeReplacement:
+) -> CommitteeReplacement:
     """One vacancy on an assembly-appointed board with at least three remaining directors,
     a functioning committee and no charter provision terminating the board.
     """
@@ -32,21 +32,11 @@ def replace_committee_member(
     assume not vacancy.simul_stabunt_clause
     rule "art. 2409-octiesdecies c. 4 (internal)" if qualified_director_available:
         "In caso di morte, rinunzia revoca o decadenza di un componente del comitato per il controllo sulla gestione, il consiglio di amministrazione provvede senza indugio a sostituirlo scegliendolo tra gli altri amministratori in possesso dei requisiti previsti dai commi precedenti"
-        return AuditCommitteeReplacement.INTERNAL_QUALIFIED_DIRECTOR
+        return CommitteeReplacement.INTERNAL_QUALIFIED_DIRECTOR
     rule "art. 2409-octiesdecies c. 4 (via art. 2386)" if not qualified_director_available:
         "se ciò non è possibile, provvede senza indugio a norma dell'articolo 2386 scegliendo persona provvista dei suddetti requisiti."
         match replace_director(vacancy):
             case ReplacementMode.BOARD_COOPTATION:
-                return AuditCommitteeReplacement.EXTERNAL_BOARD_COOPTATION
+                return CommitteeReplacement.EXTERNAL_BOARD_COOPTATION
             case ReplacementMode.SHAREHOLDERS_MEETING_BY_BOARD | ReplacementMode.SHAREHOLDERS_MEETING_BY_AUDITORS:
-                return AuditCommitteeReplacement.EXTERNAL_SHAREHOLDERS_MEETING
-
-
-test "internal qualified director works on entry into force" at date(2026, 4, 29):
-    v = BoardVacancy(board_size=5, remaining_shareholder_appointed=4, simul_stabunt_clause=False)
-    assert replace_committee_member(True, v) == AuditCommitteeReplacement.INTERNAL_QUALIFIED_DIRECTOR
-
-
-test "fallback via art. 2386 fails on day one (2026-04-29) because the same decree repealed art. 2386" at date(2026, 4, 29):
-    v = BoardVacancy(board_size=5, remaining_shareholder_appointed=4, simul_stabunt_clause=False)
-    assert fails(replace_committee_member(False, v), "repealed")
+                return CommitteeReplacement.EXTERNAL_SHAREHOLDERS_MEETING

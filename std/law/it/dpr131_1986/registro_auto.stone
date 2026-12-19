@@ -1,24 +1,22 @@
 """D.Lgs. 1° agosto 2025, n. 123 (Testo unico imposta di registro e altri tributi indiretti,
 recodifying D.P.R. 131/1986 and D.Lgs. 347/1990), D.P.R. 5 febbraio 1953, n. 39 / L. 296/2006
-art. 1 c. 321 / D.L. 17 settembre 2026, n. 162 art. 2 (tassa automobilistica & enacted 2027-only
+art. 1 c. 321 / D.L. 17 settembre 2026, n. 162 art. 2 (tassa automobilistica & 2027
 exemption), D.Lgs. 30 aprile 1992, n. 285 art. 100 c. 8 (targhe personalizzate), and
 D.Lgs. 7 settembre 2005, n. 209 arts. 122 & 122-bis (RCA mandatory motor insurance).
 
-Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly before A.C. 3174-bis):
+Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16):
 - D.Lgs. 1° agosto 2025, n. 123 (Allegato 1 Tariffa Parte I art. 1 Nota I, art. 4, art. 12;
   Allegato 2 art. 5; art. 79 c. 2):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-08-01;123!vig=2026-12-16
 - D.P.R. 5 febbraio 1953, n. 39 & L. 27 dicembre 2006, n. 296, art. 1, c. 321, Tabella 2:
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1953-02-05;39!vig=2026-12-16
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2006-12-27;296~art1!vig=2026-12-16
-- D.L. 17 settembre 2026, n. 162, art. 2 (2027-only vehicle tax exemption, repealed by Art. 3 c. 9):
+- D.L. 17 settembre 2026, n. 162, art. 2 (2027 vehicle tax exemption):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2026-09-17;162~art2!vig=2026-12-16
 - D.Lgs. 30 aprile 1992, n. 285 (Codice della strada), art. 100, c. 8:
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285~art100!vig=2026-12-16
 - D.Lgs. 7 settembre 2005, n. 209 (Codice delle assicurazioni private), arts. 122, 122-bis:
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2005-09-07;209~art122!vig=2026-12-16
-
-Baseline amended by A.C. 3174-bis Arts. 3, 38, 41, and 112.
 """
 
 FIXED_INDIRECT_TAX = €200
@@ -53,22 +51,19 @@ class FuelKind(Enum):
     ElectricOrOther
 
 
-def prima_casa_residence_deadline_months(d: Date) -> Int:
+def prima_casa_residence_deadline_months() -> Int:
     """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 1, lett. a):
-    18 months from purchase to establish residence (amended to 24 months by Art. 41 c. 1 lett. a)).
+    18 months from purchase to establish residence.
     """
-    assume d >= date(2025, 1, 1)
     rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 1, lett. a)":
         "che l'immobile sia ubicato nel territorio del comune in cui l'acquirente ha o stabilisca entro diciotto mesi dall'acquisto la propria residenza"
         return 18
 
 
-def prima_casa_repurchase_deadline_months(d: Date) -> Int:
+def prima_casa_repurchase_deadline_months() -> Int:
     """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 4, quarto periodo:
-    12 months (1 year) to buy another principal home after selling within 5 years without forfeiture
-    (amended to 24 months by Art. 41 c. 1 lett. b)).
+    12 months (1 year) to buy another principal home after selling within 5 years without forfeiture.
     """
-    assume d >= date(2025, 1, 1)
     rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 4":
         "Le predette disposizioni non si applicano nel caso in cui il contribuente, entro un anno dall'alienazione dell'immobile acquistato con i benefici di cui al presente articolo, proceda all'acquisto di altro immobile da adibire a propria abitazione principale."
         return 12
@@ -83,26 +78,13 @@ def prima_casa_prior_sale_deadline_months() -> Int:
         return 24
 
 
-def prima_casa_credit_repurchase_months(d: Date) -> Int:
+def prima_casa_credit_repurchase_months() -> Int:
     """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 7, primo periodo:
-    12 months (1 year) from sale to acquire a new home and claim the prima casa tax credit
-    (amended to 24 months by Art. 41 c. 1 lett. c) n. 1).
+    12 months (1 year) from sale to acquire a new home and claim the prima casa tax credit.
     """
-    assume d >= date(2025, 1, 1)
     rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7":
         "Ai contribuenti che provvedono ad acquisire, a qualsiasi titolo, entro un anno dall'alienazione dell'immobile per il quale si e' fruito dell'aliquota agevolata [...] e' attribuito un credito d'imposta"
         return 12
-
-
-def prima_casa_credit_after_purchase_allowed(d: Date) -> Bool:
-    """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 7:
-    explicit statutory text before Art. 41 c. 1 lett. c) n. 2 covers only repurchase after sale,
-    not sale occurring after the new purchase within the c. 5 two-year window.
-    """
-    assume d >= date(2025, 1, 1)
-    rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7 (alienazione successiva non codificata)":
-        "Ai contribuenti che provvedono ad acquisire, a qualsiasi titolo, entro un anno dall'alienazione dell'immobile"
-        return False
 
 
 def prima_casa_registration_tax(
@@ -125,18 +107,17 @@ def prima_casa_repurchase_tax_credit(
     new_tax_due: Money,
     months_between: Int,
     sold_after_new_purchase: Bool,
-    d: Date,
 ) -> Money:
-    """D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7: tax credit capped at min(prior_tax_paid, new_tax_due)."""
-    assume d >= date(2025, 1, 1)
+    """D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7: tax credit capped at min(prior_tax_paid, new_tax_due).
+    C. 7 gives the credit only for a home acquired within one year after the sale, so a sale
+    after the new purchase gives no credit.
+    """
     assume prior_tax_paid >= €0
     assume new_tax_due >= €0
     assume months_between >= 0
     if sold_after_new_purchase:
-        if prima_casa_credit_after_purchase_allowed(d) and months_between <= prima_casa_prior_sale_deadline_months():
-            return min(prior_tax_paid, new_tax_due)
         return €0
-    if months_between <= prima_casa_credit_repurchase_months(d):
+    if months_between <= prima_casa_credit_repurchase_months():
         return min(prior_tax_paid, new_tax_due)
     return €0
 
@@ -148,23 +129,16 @@ def fixed_indirect_tax() -> Money:
         return FIXED_INDIRECT_TAX
 
 
-def reorg_fixed_taxes_applicable(entity: EntityReorgKind, year: Int) -> Bool:
-    """D.Lgs. 123/2025, All. 1 art. 4 lett. b)-c), All. 2 art. 5, art. 79 c. 2:
-    fixed €200 registration, mortgage, and cadastral taxes on mergers, demergers, and conversions.
-    Enacted baseline covers companies; CONI/CIP recognized sports entities are added by Art. 112.
+def reorg_taxed_at_fixed_measure(entity: EntityReorgKind) -> Bool:
+    """D.Lgs. 123/2025, All. 1 art. 4 lett. b)-c), All. 2 art. 5, art. 79 c. 2: whether mergers,
+    demergers, and conversions pay the fixed €200 registration, mortgage, and cadastral taxes.
+    Art. 4 covers companies only, so other entities return False.
     """
-    assume year >= 2025
-    rule "D.Lgs. 123/2025, All. 1 art. 4, All. 2 art. 5, art. 79 c. 2 (societa')" if entity == EntityReorgKind.CompanyOrCommercialEntity:
+    rule "D.Lgs. 123/2025, All. 1 art. 4, All. 2 art. 5, art. 79 c. 2" if entity == EntityReorgKind.CompanyOrCommercialEntity:
         "fusione tra societa', scissione delle stesse [...] altre modifiche statutarie, comprese le trasformazioni [...] euro 200,00"
         return True
-    rule "D.Lgs. 123/2025, All. 1 art. 4 (enti non commerciali esclusi)" else:
-        "Per gli atti propri delle societa' ed enti diversi da quelli indicati nel presente articolo si applica l'articolo 9 della tabella"
+    rule "D.Lgs. 123/2025, All. 1 art. 4" else:
         return False
-
-
-def reorg_total_fixed_taxes() -> Money:
-    """Combined fixed registration (€200) + mortgage (€200) + cadastral (€200) tax = €600."""
-    return 3 * fixed_indirect_tax()
 
 
 def bollo_auto_rate_up_to_100kw(euro: EuroClass) -> Money:
@@ -222,8 +196,8 @@ def dl162_2026_bollo_exempt(
     kw: Int,
     owns_eligible_car: Bool,
 ) -> Bool:
-    """D.L. 17 settembre 2026, n. 162, art. 2, cc. 1-3: enacted 2027-only bollo exemption
-    for one insured vehicle per natural person (repealed and made permanent by A.C. 3174-bis Art. 3).
+    """D.L. 17 settembre 2026, n. 162, art. 2, cc. 1-3: 2027 bollo exemption for one insured
+    vehicle per natural person. Vehicles outside cc. 2-3 are not exempt.
     """
     assume year >= 2026
     assume kw >= 0
@@ -233,114 +207,30 @@ def dl162_2026_bollo_exempt(
     rule "D.L. 162/2026, art. 2, c. 3 (motociclo/ciclomotore benzina)" if year == 2027 and is_natural_person and insured and category in [VehicleCategory.Motorcycle, VehicleCategory.Moped] and fuel == FuelKind.PetrolOrHybrid and not owns_eligible_car:
         "Per i motocicli ed i ciclomotori l'esenzione spetta alle persone fisiche [...] relativamente a uno o piu' motocicli o ciclomotori alimentati, anche in combinazione con altra fonte di propulsione, a benzina, a condizione che non risultino soggetti passivi della tassa automobilistica relativamente ad alcuna autovettura con potenza pari o inferiore a 80 kW."
         return True
-    rule "D.L. 162/2026, art. 2 (non esente)" else:
-        "Per l'anno 2027, le persone fisiche in possesso dei requisiti di cui ai commi 2 e 3 sono esentate dal pagamento della tassa automobilistica relativa a un solo veicolo regolarmente assicurato."
+    rule "D.L. 162/2026, art. 2, c. 1" else:
         return False
 
 
-def rca_insurance_required(
+def rca_insurance_duty(
     used_as_transport: Bool,
     unfit_or_missing_essential_parts: Bool,
     voluntarily_suspended_months: Int,
     is_historic_vehicle: Bool,
-) -> Bool:
-    """D.Lgs. 209/2005, arts. 122 & 122-bis (as amended by D.Lgs. 184/2023):
-    mandatory motor third-party liability insurance (RCA) and statutory suspension derogations
-    (cross-referenced by A.C. 3174-bis Art. 38 cc. 1-2).
+) -> Norm:
+    """D.Lgs. 209/2005, arts. 122 & 122-bis (as amended by D.Lgs. 184/2023): the duty to insure a
+    motor vehicle for third-party liability (RCA), and the 122-bis derogations. A vehicle not used
+    as a means of transport is outside art. 122 c. 1, so it may stay uninsured.
     """
     assume 0 <= voluntarily_suspended_months <= 12
     max_suspension = 11 if is_historic_vehicle else 10
-    rule "D.Lgs. 209/2005, art. 122-bis, c. 2 (inidoneo all'uso)" if unfit_or_missing_essential_parts, beats "D.Lgs. 209/2005, art. 122-bis, c. 2 (sospensione volontaria)", "D.Lgs. 209/2005, art. 122, c. 1 (obbligo RCA)":
+    rule "D.Lgs. 209/2005, art. 122-bis, c. 2" if unfit_or_missing_essential_parts, beats "D.Lgs. 209/2005, art. 122-bis, c. 2 (sospensione volontaria)", "D.Lgs. 209/2005, art. 122, c. 1":
         "La deroga di cui al comma 1 si applica anche quando il veicolo non e' idoneo all'uso come mezzo di trasporto, inclusa l'ipotesi in cui il veicolo sia privo di parti essenziali"
-        return False
-    rule "D.Lgs. 209/2005, art. 122-bis, c. 2 (sospensione volontaria)" if 1 <= voluntarily_suspended_months <= max_suspension, beats "D.Lgs. 209/2005, art. 122, c. 1 (obbligo RCA)":
+        return may("vehicle owner", "keep the vehicle without RCA insurance")
+    rule "D.Lgs. 209/2005, art. 122-bis, c. 2 (sospensione volontaria)" if 1 <= voluntarily_suspended_months <= max_suspension, beats "D.Lgs. 209/2005, art. 122, c. 1":
         "Tale deroga trova applicazione anche quando l'utilizzo del veicolo e' stato volontariamente sospeso [...] non puo' avere una durata superiore a dieci mesi, rispetto all'annualita'. Per i veicoli di cui all'articolo 60 [...] non puo' avere una durata superiore a undici mesi"
-        return False
-    rule "D.Lgs. 209/2005, art. 122, c. 1 (obbligo RCA)" if used_as_transport:
+        return may("vehicle owner", "keep the vehicle without RCA insurance")
+    rule "D.Lgs. 209/2005, art. 122, c. 1" if used_as_transport:
         "Sono soggetti all'obbligo di assicurazione per la responsabilita' civile verso i terzi prevista dall'articolo 2054 del codice civile i veicoli [...] qualora utilizzati conformemente alla funzione del veicolo in quanto mezzo di trasporto"
-        return True
-    rule "D.Lgs. 209/2005, art. 122, c. 1 (fuori ambito)" else:
-        "qualora utilizzati conformemente alla funzione del veicolo in quanto mezzo di trasporto"
-        return False
-
-
-def personalized_plate_statutory_fee(d: Date, is_legal_entity: Bool) -> Money:
-    """D.Lgs. 285/1992 (Codice della strada), art. 100, c. 8:
-    enacted baseline has no statutory surcharge beyond IPZS/MIT decree production costs
-    (A.C. 3174-bis Art. 38 c. 5 introduces €10,000/€5,000 for entities and €1,000/€500 for individuals from 1 Mar 2027).
-    """
-    assume d >= date(2025, 1, 1)
-    rule "D.Lgs. 285/1992, art. 100, c. 8":
-        "Ferma restando la sequenza alfanumerica fissata dal regolamento, l'intestatario della carta di circolazione puo' chiedere, per le targhe di cui ai commi 1 e 2, ai costi fissati con il decreto di cui all'articolo 101, comma 1 [...] una specifica combinazione alfanumerica."
-        return €0
-
-
-test prima_casa_tax_never_exceeds_ordinary_and_at_least_1000(v: Money, lux: Bool):
-    """Prima casa registration tax is always >= €1,000 and never exceeds the ordinary 9% tax."""
-    assume v >= €0
-    pc = prima_casa_registration_tax(v, lux, True)
-    ord_tax = prima_casa_registration_tax(v, lux, False)
-    assert pc >= €1_000
-    assert pc <= ord_tax
-
-
-test bollo_monotone_in_power_and_over_100_is_150_percent_of_base(euro: EuroClass, k1: Int, k2: Int):
-    """Bollo auto is weakly increasing in kW, and the >100 kW rate is exactly 1.5x the <=100 kW rate."""
-    assume 0 <= k1 <= k2
-    assert bollo_auto_standard_tax(euro, k1) <= bollo_auto_standard_tax(euro, k2)
-    assert 2 * bollo_auto_rate_over_100kw(euro) == 3 * bollo_auto_rate_up_to_100kw(euro)
-
-
-test dl162_exemption_only_2027_and_requires_insurance(
-    year: Int,
-    nat: Bool,
-    ins: Bool,
-    cat: VehicleCategory,
-    fuel: FuelKind,
-    kw: Int,
-    owns_car: Bool,
-):
-    """Enacted D.L. 162/2026 art. 2 exemption applies only in 2027 and requires both a natural person and active insurance."""
-    assume year >= 2026
-    assume kw >= 0
-    if year != 2027 or not nat or not ins:
-        assert not dl162_2026_bollo_exempt(year, nat, ins, cat, fuel, kw, owns_car)
-
-
-test "D.Lgs. 123/2025 prima casa deadlines, tax and fixed €200 reorg taxes":
-    assert prima_casa_residence_deadline_months(date(2026, 12, 16)) == 18
-    assert prima_casa_repurchase_deadline_months(date(2026, 12, 16)) == 12
-    assert prima_casa_prior_sale_deadline_months() == 24
-    assert prima_casa_credit_repurchase_months(date(2026, 12, 16)) == 12
-    assert not prima_casa_credit_after_purchase_allowed(date(2026, 12, 16))
-    # €200,000 non-luxury home: 2% = €4,000 vs 9% = €18,000; €30,000 -> min €1,000
-    assert prima_casa_registration_tax(€200_000, False, True) == €4_000
-    assert prima_casa_registration_tax(€200_000, False, False) == €18_000
-    assert prima_casa_registration_tax(€30_000, False, True) == €1_000
-    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 10, False, date(2026, 12, 16)) == €3_500
-    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 15, False, date(2026, 12, 16)) == €0
-    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 10, True, date(2026, 12, 16)) == €0
-    assert fixed_indirect_tax() == €200
-    assert reorg_total_fixed_taxes() == €600
-    assert reorg_fixed_taxes_applicable(EntityReorgKind.CompanyOrCommercialEntity, 2026)
-    assert not reorg_fixed_taxes_applicable(EntityReorgKind.SportsEntityConiCip, 2026)
-
-
-test "bollo auto Tabella 2 tariffs, D.L. 162/2026 exemption, RCA and personalized plates":
-    # 80 kW Euro 4+: 80 * €2.58 = €206.40
-    assert bollo_auto_standard_tax(EuroClass.Euro4OrHigher, 80) == €206.40
-    # 133 kW Euro 4+: 100 * €2.58 + 33 * €3.87 = €258.00 + €127.71 = €385.71 (exact A.C. 3174-bis Art. 3 c. 10 cap!)
-    assert bollo_auto_standard_tax(EuroClass.Euro4OrHigher, 133) == €385.71
-    # D.L. 162/2026 enacted 2027-only exemption
-    assert dl162_2026_bollo_exempt(2027, True, True, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 80, False)
-    assert not dl162_2026_bollo_exempt(2028, True, True, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 80, False)
-    assert not dl162_2026_bollo_exempt(2027, True, False, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 80, False)
-    assert dl162_2026_bollo_exempt(2027, True, True, VehicleCategory.Motorcycle, FuelKind.PetrolOrHybrid, 50, False)
-    assert not dl162_2026_bollo_exempt(2027, True, True, VehicleCategory.Motorcycle, FuelKind.PetrolOrHybrid, 50, True)
-    # RCA mandatory insurance & suspension limits (10 months ordinary, 11 months historic)
-    assert rca_insurance_required(True, False, 0, False)
-    assert not rca_insurance_required(True, False, 10, False)
-    assert rca_insurance_required(True, False, 11, False)
-    assert not rca_insurance_required(True, False, 11, True)
-    assert not rca_insurance_required(True, True, 0, False)
-    assert personalized_plate_statutory_fee(date(2026, 12, 16), True) == €0
+        return must("vehicle owner", "insure the vehicle for third-party civil liability (RCA)")
+    rule "D.Lgs. 209/2005, art. 122, c. 1" else:
+        return may("vehicle owner", "keep the vehicle without RCA insurance")

@@ -1,0 +1,89 @@
+from std.law.it.dlgs33_2025.versamenti import (
+    b2b_withholding_due,
+    b2b_withholding_rate,
+    commercial_diesel_credit_compensable,
+    compensation_excluded_after_vat_cessation,
+    compensation_excluded_for_overdue_roles,
+    f24_annual_compensation_cap,
+    life_reserves_credit_cap_rate,
+    life_reserves_tax_due,
+    life_reserves_tax_rate,
+    overdue_tax_roles_ban_threshold,
+    superbonus_2023_credit_installments,
+)
+
+
+test life_reserves_tax_bounded_by_raw_and_cap(year: Int, reserves: Money, prior_credit: Money):
+    """Art. 52 tax payable is always non-negative, never exceeds raw tax, and keeps total credit <= cap when prior_credit <= cap."""
+    assume year >= 2024
+    assume reserves >= €0
+    assume prior_credit >= €0
+    due = life_reserves_tax_due(year, reserves, prior_credit)
+    assert due >= €0
+    assert due <= life_reserves_tax_rate(year) * reserves
+    if prior_credit <= life_reserves_credit_cap_rate(year) * reserves:
+        assert prior_credit + due <= life_reserves_credit_cap_rate(year) * reserves
+
+
+test b2b_withholding_exemptions_zero(
+    year: Int,
+    consideration: Money,
+    cpb: Bool,
+    coop: Bool,
+    art41: Bool,
+):
+    """CPB adherence, cooperative compliance, art. 41 payment, or years before 2028 yield zero B2B withholding."""
+    assume year >= 2025
+    assume consideration >= €0
+    if cpb or coop or art41 or year < 2028:
+        assert b2b_withholding_due(year, consideration, cpb, coop, art41) == €0
+
+
+test overdue_roles_ban_strictly_above_threshold(
+    overdue_roles: Money,
+    suspended: Bool,
+    inps_inail: Bool,
+):
+    """Art. 5 c. 7 bans F24 compensation only strictly above €50,000, and never for INPS/INAIL credits or active installments."""
+    assume overdue_roles >= €0
+    blocked = compensation_excluded_for_overdue_roles(overdue_roles, suspended, inps_inail)
+    if overdue_roles <= €50_000 or suspended or inps_inail:
+        assert not blocked
+    else:
+        assert blocked
+
+
+test "art. 52 life reserves tax and 1.25% cap from 2025":
+    # Reserves €100,000,000 -> raw tax 0.50% = €500,000; cap 1.25% = €1,250,000
+    assert life_reserves_tax_rate(2026) == 0.50%
+    assert life_reserves_credit_cap_rate(2024) == 1.40%
+    assert life_reserves_credit_cap_rate(2025) == 1.25%
+    assert life_reserves_credit_cap_rate(2026) == 1.25%
+    assert life_reserves_tax_due(2026, €100_000_000, €500_000) == €500_000
+    # Prior credit €1,000,000 + €500,000 raw = €1,500,000 > €1,250,000 cap -> excess €250,000 -> due €250,000
+    assert life_reserves_tax_due(2026, €100_000_000, €1_000_000) == €250_000
+    # Prior credit €1,300,000 already exceeds €1,250,000 cap -> due €0
+    assert life_reserves_tax_due(2026, €100_000_000, €1_300_000) == €0
+
+
+test "art. 38 B2B withholding from 2028":
+    assert b2b_withholding_rate(2027, False, False, False) == 0%
+    assert b2b_withholding_rate(2028, False, False, False) == 0.5%
+    assert b2b_withholding_rate(2029, False, False, False) == 1%
+    assert b2b_withholding_due(2028, €10_000, False, False, False) == €50
+    assert b2b_withholding_due(2029, €10_000, False, False, False) == €100
+    assert b2b_withholding_due(2029, €10_000, True, False, False) == €0
+    assert b2b_withholding_due(2029, €10_000, False, False, True) == €0
+
+
+test "art. 3 and art. 5 F24 compensation limits":
+    assert f24_annual_compensation_cap() == €2_000_000
+    assert overdue_tax_roles_ban_threshold() == €50_000
+    assert not compensation_excluded_for_overdue_roles(€50_000, False, False)
+    assert compensation_excluded_for_overdue_roles(€50_000.01, False, False)
+    assert not compensation_excluded_for_overdue_roles(€100_000, True, False)
+    assert not compensation_excluded_for_overdue_roles(€100_000, False, True)
+    assert compensation_excluded_after_vat_cessation(True)
+    assert commercial_diesel_credit_compensable(€50_000)
+    assert superbonus_2023_credit_installments(False) == 4
+    assert superbonus_2023_credit_installments(True) == 10

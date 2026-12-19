@@ -1,17 +1,21 @@
-"""Draft-pack overlay of `std.law.it.dlgs117_2026.cedolare_sostitutive` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
+"""Local copy of `std.law.it.dlgs117_2026.cedolare_sostitutive` (enacted law, vigente
+al 2026-12-16) for the functions that A.C. 3174-bis amends, so its `@amends(...)` rules
+apply only inside `laws/it-bilancio-2027/` and never change `std/`.
 Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+The `worker_bonus_dividend_*` functions exist only in this copy: the enacted art. 228
+has no exemption for dividends on shares received in place of productivity bonuses,
+so they return 0% and €0 until A.C. 3174-bis art. 10 (art. 228 c. 10-bis) amends them.
 """
 
-from std.law.it.dlgs117_2026.cedolare_sostitutive import (
-    LeaseKind,
-    in_scope_2027,
-)
+from std.law.it.dlgs117_2026.cedolare_sostitutive import LeaseKind
+from std.law.it.dlgs117_2026.irpef import dlgs117_2026_applies
+
 
 def cedolare_rate(year: Int, kind: LeaseKind, tenant_age: Int) -> Percent:
-    """Arts. 203 c. 2 and 207 c. 2: cedolare secca rate (`tenant_age` supports age-targeted amendments)."""
-    assume in_scope_2027(year)
+    """Arts. 203 c. 2 and 207 c. 2: cedolare secca rate.
+    A.C. 3174-bis art. 5 (art. 360-quinquies c. 3) reads `tenant_age`.
+    """
+    assume dlgs117_2026_applies(year)
     assume tenant_age >= 18
     rule "117/2026, 203.2_ordinary" if kind == LeaseKind.ResidentialOrdinary:
         "Sul canone di locazione annuo stabilito dalle parti la cedolare secca si applica in ragione di un'aliquota del 21 per cento"
@@ -28,31 +32,35 @@ def cedolare_rate(year: Int, kind: LeaseKind, tenant_age: Int) -> Percent:
 
 
 def cedolare_tax(year: Int, kind: LeaseKind, annual_rent: Money, tenant_age: Int) -> Money:
-    """Arts. 203 and 207: cedolare secca due on annual rent."""
-    assume in_scope_2027(year)
+    """Arts. 203 and 207: cedolare secca due on annual rent.
+    Passes on `tenant_age`, which A.C. 3174-bis art. 5 reads in `cedolare_rate`.
+    """
+    assume dlgs117_2026_applies(year)
     assume annual_rent >= €0 and tenant_age >= 18
     return cedolare_rate(year, kind, tenant_age) * annual_rent
 
 
 def worker_bonus_dividend_exempt_share(year: Int) -> Percent:
-    """Art. 228 baseline: no income-tax exemption on dividends from worker bonus shares from 2027."""
-    assume in_scope_2027(year)
-    rule "117/2026, 228_dividends_ordinary":
-        "il valore delle azioni di cui all'articolo 53, comma 2, lettera l), ricevute, per scelta del lavoratore, in sostituzione, in tutto o in parte, delle somme di cui al comma 1"
+    """Only in this copy: exempt share of dividends on shares received in place of
+    productivity bonuses. The enacted law exempts none.
+    """
+    assume dlgs117_2026_applies(year)
+    rule "117/2026, 228" else:
         return 0%
 
 
 def worker_bonus_dividend_cap(year: Int) -> Money:
-    """Art. 228 baseline: €0 exempt dividend cap prior to any temporary extension."""
-    assume in_scope_2027(year)
-    rule "117/2026, 228_dividends_cap":
-        "il valore delle azioni di cui all'articolo 53, comma 2, lettera l), ricevute, per scelta del lavoratore, in sostituzione, in tutto o in parte, delle somme di cui al comma 1"
+    """Only in this copy: annual cap on those exempt dividends. The enacted law sets none."""
+    assume dlgs117_2026_applies(year)
+    rule "117/2026, 228" else:
         return €0
 
 
 def worker_bonus_dividend_exempt_amount(year: Int, dividends: Money) -> Money:
-    """Art. 228: exempt portion of dividends from shares received in lieu of productivity bonuses."""
-    assume in_scope_2027(year)
+    """Only in this copy: exempt portion of dividends on shares received in place of
+    productivity bonuses.
+    """
+    assume dlgs117_2026_applies(year)
     assume dividends >= €0
     return worker_bonus_dividend_exempt_share(year) * min(
         dividends, worker_bonus_dividend_cap(year)

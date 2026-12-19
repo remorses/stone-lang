@@ -1,0 +1,75 @@
+from std.law.it.dlgs504_1995.tabacchi import (
+    CIGARETTE_ABSOLUTE_MIN_EXCISE,
+    TobaccoProduct,
+    cigarette_excise_per_1000,
+    cigarette_min_fiscal_burden_per_1000,
+    cigarette_specific_fixed_per_1000,
+    cigarillo_min_excise_per_kg,
+    eliquid_equivalence_rate,
+    eu_fiscal_representative_permitted,
+    fine_cut_min_excise_per_kg,
+    heated_tobacco_equivalence_rate,
+    nicotine_pouches_tax,
+    rolling_papers_filters_tax,
+    tobacco_base_rate,
+)
+
+
+test cigarette_excise_meets_minimum_floors(d: Date, price: Money):
+    """Cigarette excise is always >= €90/1000 and excise + VAT >= minimum fiscal burden."""
+    assume d >= date(2026, 1, 1)
+    assume price >= €0
+    vat = (price * 22) / 122
+    exc = cigarette_excise_per_1000(d, price)
+    assert exc >= CIGARETTE_ABSOLUTE_MIN_EXCISE
+    assert exc + vat >= cigarette_min_fiscal_burden_per_1000(d)
+
+
+test tobacco_schedule_monotone_in_time(d1: Date, d2: Date, nic: Bool):
+    """The 2026->2027->2028 step-ups are weakly increasing for specific, min burden, heated, and e-liquid rates."""
+    assume date(2026, 1, 1) <= d1 <= d2
+    assert cigarette_specific_fixed_per_1000(d1) <= cigarette_specific_fixed_per_1000(d2)
+    assert cigarette_min_fiscal_burden_per_1000(d1) <= cigarette_min_fiscal_burden_per_1000(d2)
+    assert cigarillo_min_excise_per_kg(d1) <= cigarillo_min_excise_per_kg(d2)
+    assert fine_cut_min_excise_per_kg(d1) <= fine_cut_min_excise_per_kg(d2)
+    assert heated_tobacco_equivalence_rate(d1) <= heated_tobacco_equivalence_rate(d2)
+    assert eliquid_equivalence_rate(d1, nic) <= eliquid_equivalence_rate(d2, nic)
+
+
+test eliquid_nicotine_always_five_points_above_zero_nicotine(d: Date):
+    """Art. 62-quater c. 1-bis maintains a 5 percentage-point gap between nicotine and nicotine-free e-liquids."""
+    assume d >= date(2026, 1, 1)
+    assert eliquid_equivalence_rate(d, True) - eliquid_equivalence_rate(d, False) == 5%
+
+
+test "2026, 2027, 2028 tobacco excise schedules (L. 199/2025)":
+    assert cigarette_specific_fixed_per_1000(date(2026, 6, 1)) == €32.00
+    assert cigarette_specific_fixed_per_1000(date(2027, 8, 1)) == €35.50
+    assert cigarette_specific_fixed_per_1000(date(2028, 1, 1)) == €38.50
+    assert cigarette_min_fiscal_burden_per_1000(date(2026, 6, 1)) == €216.00
+    assert cigarette_min_fiscal_burden_per_1000(date(2027, 8, 1)) == €221.00
+    assert cigarette_min_fiscal_burden_per_1000(date(2028, 1, 1)) == €227.00
+    assert cigarillo_min_excise_per_kg(date(2027, 8, 1)) == €49.00
+    assert fine_cut_min_excise_per_kg(date(2027, 8, 1)) == €165.50
+    assert tobacco_base_rate(TobaccoProduct.Cigarettes, date(2027, 8, 1)) == 48.50%
+    assert tobacco_base_rate(TobaccoProduct.FineCut, date(2028, 1, 1)) == 61.1%
+    assert heated_tobacco_equivalence_rate(date(2026, 6, 1)) == 40.50%
+    assert heated_tobacco_equivalence_rate(date(2027, 8, 1)) == 41%
+    assert heated_tobacco_equivalence_rate(date(2028, 1, 1)) == 42%
+    assert eliquid_equivalence_rate(date(2027, 8, 1), True) == 20%
+    assert eliquid_equivalence_rate(date(2027, 8, 1), False) == 15%
+
+
+test "cigarette excise calculation and nicotine pouch / rolling paper taxes":
+    # Retail price €305 per 1,000 (€6.10/pack of 20) in 2026:
+    # VAT = 305 * 22 / 122 = €55.00 exactly!
+    # Standard excise = €32.00 + 49.23% * €305 = €32.00 + €150.1515 = €182.1515
+    # VAT + standard = €237.1515 >= €216.00 min burden -> standard applies.
+    assert cigarette_excise_per_1000(date(2026, 6, 1), €305.00) == €32.00 + 49.23% * €305.00
+    # Cheap pack €244 per 1,000 -> VAT = 244 * 22 / 122 = €44.00 exactly;
+    # Standard = €32 + 49.23% * 244 = €152.1212; VAT + standard = €196.1212 < €216 -> excise = €216 - €44 = €172.00
+    assert cigarette_excise_per_1000(date(2026, 6, 1), €244.00) == €172.00
+    assert nicotine_pouches_tax(0.5) == €11.00
+    assert rolling_papers_filters_tax(1000) == €3.60
+    assert rolling_papers_filters_tax(50) == €0.18
+    assert eu_fiscal_representative_permitted()

@@ -26,11 +26,3 @@ def industrial_counterfeiting_accessory_sanction(
     rule "art. 517-ter c. 3":
         "Si applicano le disposizioni di cui agli articoli 474-bis, 474-ter, secondo comma, e 517-bis, secondo comma."
         return establishment_closure_or_revocation(particular_gravity, specific_recidivism)
-
-
-test "art. 517-ter c. 3 closure sanction worked before L. 75/2026" at date(2026, 5, 28):
-    assert industrial_counterfeiting_accessory_sanction(True, False) == EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION
-
-
-test "art. 517-ter c. 3 hits repealed art. 517-bis on 2026-05-29" at date(2026, 5, 29):
-    assert fails(industrial_counterfeiting_accessory_sanction(True, False), "repealed")

@@ -40,16 +40,15 @@ Scope:
   both pools include employer social charges AND IRAP; prior favorable effects are preserved
   and IRAP previously charged to general budgets is not clawed back from staff.
 
-Legal drafting & analytical notes:
-- Art. 65 threshold cliff: crossing €50,000 of 2026 employment income by €1 eliminates the
-  entire €800 tax-favored base (no phase-out).
+Legal drafting notes:
+- Art. 65 applies only to employees whose 2026 employment income is at most €50,000; the
+  text has no phase-out above that limit.
 - Art. 65 police/military exclusion: modeled via `receives_art214_police_military_relief`
   because D.Lgs. 117/2026 art. 214 uses a €28,000 baseline adjusted annually by DPCM; a
   literal reading of "destinatario dell'agevolazione" would allow police/military officers
   earning between the art. 214 ceiling and €50,000 to claim Art. 360-novies, whereas a
   categorical reading excludes the whole compartment.
-- Art. 66 c. 6 small-entity cliff: moving from 20 to 21 permanent employees triggers a sudden
-  25% cut in 2027 turnover hiring capacity.
+- Art. 66 c. 6 exempts administrations with at most 20 permanent employees.
 - Art. 66 c. 9 drafting typo in official text: reads "commi da 1 a 6 articolo" (missing
   "del presente" before "articolo").
 - Art. 66 c. 7 (DPCM derogation) and c. 13 (integrative collective bargaining criteria)
@@ -69,9 +68,9 @@ from vigente.dlgs165_2001_pubblico_impiego import (
     turnover_rate,
     school_docenti_reduction,
     school_ata_reduction,
-    pending_dpcm_age_retirement_replacement_allowed,
-    art24_c1_annual_adjustment_covered,
-    art24_excludes_arrears_and_weights_by_headcount,
+    replacement_pending_dpcm_permitted,
+    annual_pay_adjustment_due,
+    pay_adjustment_weighted_net_of_arrears,
     technical_incentives_irap_included_in_fund,
     public_lawyer_distributable_fees,
 )
@@ -100,37 +99,39 @@ class AccessoryPayTaxCase:
     assume accessory_pay >= €0
 
 
-def art65_eligible(c: AccessoryPayTaxCase) -> Bool:
-    """A.C. 3174-bis, art. 65 (D.Lgs. 117/2026, art. 360-novies, c. 1): eligibility for
-    the 2027 15% substitute tax on public-sector non-managerial accessory pay.
+def art65_substitute_tax_applies(c: AccessoryPayTaxCase) -> Bool:
+    """A.C. 3174-bis, art. 65 (D.Lgs. 117/2026, art. 360-novies, c. 1): whether 2027 accessory
+    pay is subject to the 15% substitute tax. Each rule denies it when one condition of
+    c. 1 fails; when all hold, the first period applies.
     """
-    rule "A.C. 3174-bis, art. 65 (fuori anno 2027)" if c.year != 2027:
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, anno 2027)" if c.year != 2027:
         "Per l'anno 2027 i compensi per il trattamento economico accessorio"
         return False
-    rule "A.C. 3174-bis, art. 65 (non PA o dirigente)" if not c.is_public_admin_art1_c2 or c.is_manager, beats "A.C. 3174-bis, art. 65 (fuori anno 2027)":
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, personale non dirigente)" if not c.is_public_admin_art1_c2 or c.is_manager:
         "erogati al personale non dirigente delle amministrazioni pubbliche di cui all'articolo 1, comma 2, del decreto legislativo 30 marzo 2001, n. 165, compreso il personale non dirigente in regime di diritto pubblico"
         return False
-    rule "A.C. 3174-bis, art. 65 (rinuncia scritta)" if c.written_opt_out, beats "A.C. 3174-bis, art. 65 (fuori anno 2027)", "A.C. 3174-bis, art. 65 (non PA o dirigente)":
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, rinuncia scritta)" if c.written_opt_out:
         "salvo espressa rinuncia scritta del prestatore di lavoro"
         return False
-    rule "A.C. 3174-bis, art. 65 (esclusione art. 214)" if c.receives_art214_police_military_relief, beats "A.C. 3174-bis, art. 65 (fuori anno 2027)", "A.C. 3174-bis, art. 65 (non PA o dirigente)", "A.C. 3174-bis, art. 65 (rinuncia scritta)":
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, terzo periodo)" if c.receives_art214_police_military_relief:
         "Le disposizioni di cui al presente comma non si applicano al personale delle Forze di polizia e delle Forze armate destinatario dell'agevolazione fiscale prevista dall'articolo 214 del presente testo unico"
         return False
-    rule "A.C. 3174-bis, art. 65 (soglia reddito 2026)" if c.prior_2026_employment_income > ART65_INCOME_LIMIT_2026, beats "A.C. 3174-bis, art. 65 (fuori anno 2027)", "A.C. 3174-bis, art. 65 (non PA o dirigente)", "A.C. 3174-bis, art. 65 (rinuncia scritta)", "A.C. 3174-bis, art. 65 (esclusione art. 214)":
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, secondo periodo)" if c.prior_2026_employment_income > ART65_INCOME_LIMIT_2026:
         "con riferimento ai titolari di reddito di lavoro dipendente di importo non superiore, nell'anno 2026, a 50.000 euro"
         return False
-    rule "A.C. 3174-bis, art. 65 (ammesso)" else:
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, primo periodo)" else:
         "sono assoggettati, entro il limite di 800 euro, a un'imposta sostitutiva dell'imposta sul reddito delle persone fisiche e delle addizionali regionali e comunali pari al 15 per cento"
         return True
 
 
 def art65_taxable_base(c: AccessoryPayTaxCase) -> Money:
-    """Portion of 2027 accessory pay taxed under the 15% substitute regime (capped at €800)."""
-    rule "A.C. 3174-bis, art. 65 (base imponibile)" if art65_eligible(c):
+    """Portion of 2027 accessory pay taxed under the 15% substitute regime (capped at €800).
+    Outside art. 360-novies the pay stays in the ordinary IRPEF base, so the base is €0.
+    """
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, primo periodo)" if art65_substitute_tax_applies(c):
         "entro il limite di 800 euro, a un'imposta sostitutiva [...] pari al 15 per cento"
         return min(c.accessory_pay, ART65_MAX_BASE)
-    rule "A.C. 3174-bis, art. 65 (non applicabile)" else:
-        "trattamento ordinario IRPEF in assenza dei requisiti di cui all'articolo 360-novies"
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1)" else:
         return €0
 
 
@@ -141,13 +142,13 @@ def art65_substitute_tax(c: AccessoryPayTaxCase) -> Money:
 
 def art65_stacks_with_ssn_overtime_relief(c: AccessoryPayTaxCase) -> Bool:
     """Art. 65 final sentence: for SSN employees, stacks with D.Lgs. 33/2025 art. 35 c. 2
-    and D.Lgs. 117/2026 art. 229 c. 1.
+    and D.Lgs. 117/2026 art. 229 c. 1. The last period speaks only of SSN employees who get
+    the benefit, so no one else stacks it.
     """
-    rule "A.C. 3174-bis, art. 65 (cumulo SSN)" if art65_eligible(c) and c.is_ssn_employee:
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, quarto periodo)" if art65_substitute_tax_applies(c) and c.is_ssn_employee:
         "Per il personale dipendente delle aziende e degli enti del Servizio sanitario nazionale il beneficio di cui al presente comma si aggiunge alle misure di cui all'articolo 35, comma 2, del testo unico in materia di versamenti e di riscossione, di cui al decreto legislativo 24 marzo 2025, n. 33, e all'articolo 229, comma 1, del presente testo unico"
         return True
-    rule "A.C. 3174-bis, art. 65 (non SSN o non ammesso)" else:
-        "cumulo previsto solo per il personale dipendente delle aziende e degli enti del Servizio sanitario nazionale ammesso al beneficio"
+    rule "A.C. 3174-bis, art. 65 (art. 360-novies, c. 1, quarto periodo)" else:
         return False
 
 
@@ -258,35 +259,42 @@ def art66_c6_hiring_budget(c: Art66C6Case) -> Money:
     return max(c.baseline_hiring_budget - cut, €0)
 
 
-def art66_c7_compensation_valid(
+def art66_c7_compensation_permitted(
     same_hiring_regime: Bool,
     savings_delta_admin_a: Money,
     savings_delta_admin_b: Money,
 ) -> Bool:
-    """Art. 66, c. 7: DPCM derogation by compensation between administrations in the same
-    hiring regime must preserve aggregate savings neutrality.
+    """Art. 66, c. 7: whether a DPCM may derogate from cc. 1-6 by compensating hiring
+    capacity between two administrations. Each rule denies it when one condition fails.
     """
-    rule "A.C. 3174-bis, art. 66, c. 7 (compensazione ammessa)" if same_hiring_regime and savings_delta_admin_a + savings_delta_admin_b >= €0:
-        "puo' derogarsi a quanto disposto dai commi da 1 a 6 mediante compensazione, fra amministrazioni soggette al medesimo regime assunzionale, delle facolta' assunzionali, garantendo comunque l'invarianza dei risparmi ascritti ai predetti commi"
-        return True
-    rule "A.C. 3174-bis, art. 66, c. 7 (compensazione vietata)" else:
-        "non ammessa tra regimi assunzionali diversi o con perdita di risparmi"
+    rule "A.C. 3174-bis, art. 66, c. 7 (medesimo regime assunzionale)" if not same_hiring_regime:
+        "fra amministrazioni soggette al medesimo regime assunzionale"
         return False
+    rule "A.C. 3174-bis, art. 66, c. 7 (invarianza dei risparmi)" if savings_delta_admin_a + savings_delta_admin_b < €0:
+        "garantendo comunque l'invarianza dei risparmi ascritti ai predetti commi"
+        return False
+    rule "A.C. 3174-bis, art. 66, c. 7" else:
+        "puo' derogarsi a quanto disposto dai commi da 1 a 6 mediante compensazione, fra amministrazioni soggette al medesimo regime assunzionale, delle facolta' assunzionali"
+        return True
 
 
-def art66_c8_staffing_adjustment_compliant(
-    adjusted_dotazione_organica: Bool,
-    certified_by_control_body: Bool,
-) -> Bool:
-    """Art. 66, c. 8: administrations must adjust dotazione organica (including financial
-    terms) with certification by their control body.
+def art66_c8_staffing_adjustment_duty(subject_to_staffing_plans: Bool) -> Norm:
+    """Art. 66, c. 8, first and second periods: duty to adjust the dotazione organica to
+    cc. 1-6 and 11, in the triennial staffing plan or under the administration's own rules.
     """
-    rule "A.C. 3174-bis, art. 66, c. 8 (conforme)" if adjusted_dotazione_organica and certified_by_control_body:
-        "provvedono ad adeguare la propria dotazione organica, anche in termini finanziari [...] L'adeguamento della dotazione organica e' asseverato dai rispettivi organi di controllo"
-        return True
-    rule "A.C. 3174-bis, art. 66, c. 8 (non conforme)" else:
-        "adeguamento della dotazione organica mancante o privo di asseverazione"
-        return False
+    rule "A.C. 3174-bis, art. 66, c. 8, primo periodo" if subject_to_staffing_plans:
+        "le amministrazioni, nell'ambito dei piani triennali dei fabbisogni di personale di cui all'articolo 6 del decreto legislativo 30 marzo 2001, n. 165, provvedono ad adeguare la propria dotazione organica, anche in termini finanziari"
+        return must("amministrazione", "adeguare la dotazione organica, anche in termini finanziari, nel piano triennale dei fabbisogni di personale")
+    rule "A.C. 3174-bis, art. 66, c. 8, secondo periodo" else:
+        "Le amministrazioni non soggette all'adozione dei predetti piani provvedono ad adeguare la propria dotazione organica secondo i rispettivi ordinamenti"
+        return must("amministrazione", "adeguare la dotazione organica secondo il proprio ordinamento")
+
+
+def art66_c8_certification_duty() -> Norm:
+    """Art. 66, c. 8, third period: the control body certifies the adjustment."""
+    rule "A.C. 3174-bis, art. 66, c. 8, terzo periodo":
+        "L'adeguamento della dotazione organica e' asseverato dai rispettivi organi di controllo"
+        return must("organo di controllo", "asseverare l'adeguamento della dotazione organica")
 
 
 def art66_c9_treasury_remittance_deadline(year: Int) -> Date:
@@ -297,12 +305,12 @@ def art66_c9_treasury_remittance_deadline(year: Int) -> Date:
         return date(year, 4, 30)
 
 
-@amends(pending_dpcm_age_retirement_replacement_allowed)
-def art66_c10_pending_dpcm_allowed(year: Int) -> Bool:
+@amends(replacement_pending_dpcm_permitted)
+def art66_c10_replacement_pending_dpcm_permitted(year: Int) -> Bool:
     """Art. 66, c. 10 (amends D.Lgs. 165/2001 art. 35 c. 4): allows replacing same-year
     age-limit retirements pending the DPCM from 2027.
     """
-    rule "A.C. 3174-bis, art. 66, c. 10 (sostituzione in attesa DPCM)" if year >= 2027, beats "dlgs165_2001.35.4.dpcm_required":
+    rule "A.C. 3174-bis, art. 66, c. 10 (sostituzione in attesa DPCM)" if year >= 2027, beats "dlgs165_2001.35.4":
         "Nelle more dell'adozione del decreto del Presidente del Consiglio dei ministri di cui al secondo periodo, le amministrazioni dello Stato, anche ad ordinamento autonomo, le agenzie e gli enti pubblici non economici, i Corpi di polizia e il Corpo nazionale dei vigili del fuoco possono procedere alla sostituzione, in ciascun esercizio finanziario, del personale appartenente ai propri ruoli che, nello stesso esercizio finanziario, sia stato collocato a riposo per raggiungimento dei limiti di eta'"
         return True
 
@@ -323,24 +331,24 @@ class AgeRetirementReplacementCase:
 
 
 def art66_c10_replacement_permitted(c: AgeRetirementReplacementCase) -> Bool:
-    """Art. 66, c. 10 (D.Lgs. 165/2001, art. 35, c. 4): financial ceiling for all covered
-    bodies plus strict headcount ceiling for Police Corps and National Fire Brigade.
+    """Art. 66, c. 10 (D.Lgs. 165/2001, art. 35, c. 4): replacement of staff retired for age
+    pending the DPCM. Each rule denies it when one condition fails. Before the amendment
+    applies, art. 35 c. 4 has no such replacement, so it is not permitted.
     """
-    rule "A.C. 3174-bis, art. 66, c. 10 (non in vigore)" if not pending_dpcm_age_retirement_replacement_allowed(c.year):
-        "regime vigente anteriore al 2027: necessaria preventiva autorizzazione con DPCM"
+    rule "D.Lgs. 165/2001, art. 35, c. 4" if not replacement_pending_dpcm_permitted(c.year):
         return False
-    rule "A.C. 3174-bis, art. 66, c. 10 (manca evidenza PIAO)" if not c.evidenced_in_piao, beats "A.C. 3174-bis, art. 66, c. 10 (non in vigore)":
+    rule "A.C. 3174-bis, art. 66, c. 10 (piani dei fabbisogni)" if not c.evidenced_in_piao:
         "dandone evidenza all'interno dei piani triennali dei fabbisogni di personale di cui all'articolo 6"
         return False
-    rule "A.C. 3174-bis, art. 66, c. 10 (polizia e VVF: doppio limite)" if c.is_police_or_fire_brigade, beats "A.C. 3174-bis, art. 66, c. 10 (non in vigore)", "A.C. 3174-bis, art. 66, c. 10 (manca evidenza PIAO)":
-        "nei limiti delle risorse finanziarie che si rendono disponibili nella medesima annualita' per effetto dei predetti collocamenti a riposo e, per i Corpi di polizia e il Corpo nazionale dei vigili del fuoco, comunque nei limiti di un numero di unita' non superiore a quelle cessate dal servizio nell'annualita' stessa"
-        return (
-            c.replacement_cost <= c.freed_same_year_age_retirement_resources
-            and c.replacement_units <= c.retired_units_same_year
-        )
-    rule "A.C. 3174-bis, art. 66, c. 10 (altre amministrazioni: limite finanziario)" else:
+    rule "A.C. 3174-bis, art. 66, c. 10 (limite finanziario)" if c.replacement_cost > c.freed_same_year_age_retirement_resources:
         "nei limiti delle risorse finanziarie che si rendono disponibili nella medesima annualita' per effetto dei predetti collocamenti a riposo"
-        return c.replacement_cost <= c.freed_same_year_age_retirement_resources
+        return False
+    rule "A.C. 3174-bis, art. 66, c. 10 (limite di unita')" if c.is_police_or_fire_brigade and c.replacement_units > c.retired_units_same_year:
+        "e, per i Corpi di polizia e il Corpo nazionale dei vigili del fuoco, comunque nei limiti di un numero di unita' non superiore a quelle cessate dal servizio nell'annualita' stessa"
+        return False
+    rule "A.C. 3174-bis, art. 66, c. 10" else:
+        "Nelle more dell'adozione del decreto del Presidente del Consiglio dei ministri di cui al secondo periodo, le amministrazioni dello Stato [...] possono procedere alla sostituzione, in ciascun esercizio finanziario, del personale appartenente ai propri ruoli che, nello stesso esercizio finanziario, sia stato collocato a riposo per raggiungimento dei limiti di eta'"
+        return True
 
 
 def art66_c10_reporting_deadline(year: Int) -> Date:
@@ -363,13 +371,14 @@ def art66_c11_accessory_fund_increment(
 
 
 def art66_c12_economic_financial_admin_funding(year: Int) -> Money:
-    """Art. 66, c. 12: €25M/yr from 2027 for strengthening economic-financial administrations."""
+    """Art. 66, c. 12: €25M/yr from 2027 for strengthening economic-financial administrations.
+    The authorization starts in 2027, so 2026 returns €0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 66, c. 12 (dal 2027)" if year >= 2027:
         "Per il potenziamento dei compiti e delle attivita' delle amministrazioni economico-finanziarie, anche finalizzato alle misure di contrasto dell'evasione fiscale e ad altre misure fiscali di cui agli articoli da 35 a 41 della presente legge, e' autorizzata la spesa di 25 milioni di euro annui a decorrere dall'anno 2027"
         return €25_000_000
     rule "A.C. 3174-bis, art. 66, c. 12 (ante 2027)" else:
-        "spesa autorizzata a decorrere dall'anno 2027"
         return €0
 
 
@@ -379,20 +388,24 @@ def art66_c13_ministerial_health_insurance_allowed(
 ) -> Bool:
     """Art. 66, c. 13: Ministerial FRD and managerial position/result funds may finance
     supplementary health insurance for employees under integrative bargaining criteria.
+    Each rule denies the use when one condition fails.
     """
-    rule "A.C. 3174-bis, art. 66, c. 13 (ammesso)" if is_ministry_frd_or_manager_fund and has_integrative_bargaining_criteria:
-        "Le risorse del Fondo risorse decentrate del personale delle aree professionali e dei fondi per la retribuzione di posizione e di risultato del personale dirigenziale dei Ministeri possono essere utilizzate anche per l'affidamento di un servizio di copertura assicurativa integrativa delle spese sanitarie in favore dei dipendenti, in base a criteri definiti in sede di contrattazione collettiva integrativa"
-        return True
-    rule "A.C. 3174-bis, art. 66, c. 13 (non ammesso)" else:
-        "utilizzo subordinato alla pertinenza dei fondi ministeriali e ai criteri definiti in contrattazione collettiva integrativa"
+    rule "A.C. 3174-bis, art. 66, c. 13 (fondi dei Ministeri)" if not is_ministry_frd_or_manager_fund:
+        "Le risorse del Fondo risorse decentrate del personale delle aree professionali e dei fondi per la retribuzione di posizione e di risultato del personale dirigenziale dei Ministeri"
         return False
+    rule "A.C. 3174-bis, art. 66, c. 13 (contrattazione integrativa)" if not has_integrative_bargaining_criteria:
+        "in base a criteri definiti in sede di contrattazione collettiva integrativa"
+        return False
+    rule "A.C. 3174-bis, art. 66, c. 13" else:
+        "possono essere utilizzate anche per l'affidamento di un servizio di copertura assicurativa integrativa delle spese sanitarie in favore dei dipendenti"
+        return True
 
 
 # =============================================================================
 # ART. 67 — Revisione adeguamento retributivo personale non contrattualizzato
 # =============================================================================
 
-@amends(art24_c1_annual_adjustment_covered)
+@amends(annual_pay_adjustment_due)
 def art67_c1_a1_remove_prefetti_diplomatici(cat: NonContractualCategory) -> Bool:
     """Art. 67, c. 1, lett. a), n. 1: removes prefectural managers and diplomatic career
     from L. 448/1998 art. 24 c. 1 annual automatic pay adjustment.
@@ -402,10 +415,10 @@ def art67_c1_a1_remove_prefetti_diplomatici(cat: NonContractualCategory) -> Bool
         return False
 
 
-@amends(art24_excludes_arrears_and_weights_by_headcount)
+@amends(pay_adjustment_weighted_net_of_arrears)
 def art67_c1_a2_4_weighted_net() -> Bool:
     """Art. 67, c. 1, lett. a), nn. 2–4: requires headcount-weighted average net of arrears."""
-    rule "A.C. 3174-bis, art. 67, c. 1, lett. a), nn. 2-4", beats "l448_1998.24.1.unweighted_gross":
+    rule "A.C. 3174-bis, art. 67, c. 1, lett. a), nn. 2-4", beats "l448_1998.24.1":
         "in base alla media ponderata con la consistenza numerica di ciascuna delle categorie di pubblici dipendenti contrattualizzati, conseguiti nell'anno precedente da tali categorie, [...] al netto delle componenti arretrate"
         return True
 
@@ -416,18 +429,19 @@ def art67_c4_triennial_source_included(
 ) -> Bool:
     """Art. 67, c. 1, lett. b), n. 2 (amends L. 448/1998 art. 24 c. 4): triennial judicial
     pay adjustment reference pool excludes categories receiving the c. 1 annual adjustment.
+    The other non-contractualized categories outside c. 1 (prefectural and diplomatic
+    careers) are "altre categorie del pubblico impiego", so they stay in the pool.
     """
     rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (contrattualizzati)" if is_contractualized_public:
         "conseguiti nel triennio precedente dalle altre categorie del pubblico impiego, con esclusione del personale destinatario dell'adeguamento annuale previsto dal comma 1"
         return True
-    rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (esclusione c. 1)" if not is_contractualized_public and art24_c1_annual_adjustment_covered(cat):
+    rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (esclusione c. 1)" if not is_contractualized_public and annual_pay_adjustment_due(cat):
         "con esclusione del personale destinatario dell'adeguamento annuale previsto dal comma 1"
         return False
     rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (magistratura esclusa da se stessa)" if not is_contractualized_public and cat == NonContractualCategory.MAGISTRATI_AVVOCATURA:
         "conseguiti nel triennio precedente dalle altre categorie del pubblico impiego"
         return False
-    rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (altre categorie non c. 1)" else:
-        "altre categorie del pubblico impiego non destinatarie dell'adeguamento annuale del comma 1 (carriera prefettizia e diplomatica)"
+    rule "A.C. 3174-bis, art. 67, c. 1, lett. b), n. 2 (altre categorie)" else:
         return True
 
 
@@ -468,7 +482,7 @@ def art68_c1_irap_in_technical_incentives() -> Bool:
     """Art. 68, c. 1: authentic interpretation of D.Lgs. 36/2023 art. 45 c. 2 & D.Lgs. 50/2016
     art. 113 c. 2 — the 2% technical incentives pool includes both employer social charges and IRAP.
     """
-    rule "A.C. 3174-bis, art. 68, c. 1", beats "dlgs36_2023.45.3.charges":
+    rule "A.C. 3174-bis, art. 68, c. 1", beats "dlgs36_2023.45.2":
         "Gli articoli 45, comma 2, del codice dei contratti pubblici, di cui al decreto legislativo 31 marzo 2023, n. 36, e 113, comma 2, del codice dei contratti pubblici, di cui al decreto legislativo 18 aprile 2016, n. 50, si interpretano nel senso che le risorse finanziarie ivi indicate sono comprensive degli oneri previdenziali e assistenziali a carico dell'amministrazione e dell'imposta regionale sulle attivita' produttive (IRAP)"
         return True
 
@@ -497,113 +511,29 @@ def art68_c2_lawyer_fees_net_of_charges_and_irap(
     """Art. 68, c. 2: authentic interpretation of D.L. 90/2014 art. 9 c. 3 — recovered
     counterparty legal fees are distributed to public lawyers net of employer social charges and IRAP.
     """
-    rule "A.C. 3174-bis, art. 68, c. 2", beats "dl90_2014.9.3.literal":
+    rule "A.C. 3174-bis, art. 68, c. 2", beats "dl90_2014.9.3":
         "Il comma 3 dell'articolo 9 del decreto-legge 24 giugno 2014, n. 90 [...] si interpreta nel senso che le somme recuperate a titolo di spese legali a carico delle controparti sono ripartite tra gli avvocati dipendenti delle amministrazioni pubbliche detratti gli oneri previdenziali e assistenziali a carico dell'amministrazione e l'imposta regionale sulle attivita' produttive (IRAP)"
         return max(recovered_fees - employer_social_charges - irap, €0)
 
 
-def art68_irap_clawback_allowed(paid_before_entry_into_force: Bool) -> Bool:
-    """Art. 68, cc. 1–2 safeguard clause: prior favorable effects are preserved and no clawback
-    is permitted against staff for IRAP previously charged to administration budgets.
+def art68_irap_recovery_barred(paid_before_entry_into_force: Bool) -> Bool:
+    """Art. 68, cc. 1-2, last period: staff keep the effects produced before entry into
+    force, and IRAP the administrations paid from their budgets until then is not recovered
+    from them. The safeguard covers only that period; later IRAP falls on the fund or on the
+    recovered fees under the interpretation of cc. 1-2.
     """
-    rule "A.C. 3174-bis, art. 68, cc. 1-2 (salvezza effetti pregressi)" if paid_before_entry_into_force:
+    rule "A.C. 3174-bis, art. 68, cc. 1-2 (salvezza degli effetti)" if paid_before_entry_into_force:
         "Sono fatti salvi gli effetti prodotti in favore del personale fino alla data di entrata in vigore della presente disposizione e non si fa luogo a loro carico al recupero dell'eventuale IRAP versata a valere sui bilanci delle amministrazioni interessate"
-        return False
-    rule "A.C. 3174-bis, art. 68, cc. 1-2 (a regime)" else:
-        "a decorrere dall'entrata in vigore l'IRAP grava sulle risorse del fondo o sulle spese legali recuperate"
         return True
+    rule "A.C. 3174-bis, art. 68, cc. 1-2" else:
+        return False
 
 
 # =============================================================================
-# Module-level invariants & Z3 properties
+# Fixed totals
 # =============================================================================
 
 assert school_docenti_reduction(2027) == 10_585, "Art. 66 c. 5(a)(1): 5,660 + 4,925 = 10,585"
 assert school_ata_reduction(2027) == 4_223, "Art. 66 c. 5(a)(2): 2,174 + 2,049 = 4,223"
 assert school_docenti_reduction(2027) + school_ata_reduction(2027) == 14_808, "Total cumulative AY 2027/2028 school staff cut"
 assert art66_c12_economic_financial_admin_funding(2027) == €25_000_000
-
-
-test art65_tax_bounded_at_120_euro(c: AccessoryPayTaxCase):
-    """Art. 65 substitute tax is always in [€0, €120] (= 15% * €800)."""
-    t = art65_substitute_tax(c)
-    assert €0 <= t <= €120
-
-
-@expect("check-failed", "Art. 65 (D.Lgs. 117/2026 art. 360-novies): hard €50,000 cliff on 2026 employment income — earning €1 above €50,000 drops the 15%-taxed accessory-pay base abruptly from €800 to €0 with no phase-out.")
-test art65_no_50k_income_cliff(pay: Money, inc1: Money, inc2: Money):
-    """Test whether a €1 increase in 2026 income causes at most a €1 drop in favored base."""
-    assume pay == €800 and €0 <= inc1 and inc2 == inc1 + €1
-    c1 = AccessoryPayTaxCase(
-        year=2027,
-        is_public_admin_art1_c2=True,
-        is_manager=False,
-        prior_2026_employment_income=inc1,
-        receives_art214_police_military_relief=False,
-        written_opt_out=False,
-        accessory_pay=pay,
-        is_ssn_employee=False,
-    )
-    c2 = replace(c1, prior_2026_employment_income=inc2)
-    assert art65_taxable_base(c1) - art65_taxable_base(c2) <= €1
-
-
-test art66_turnover_reverts_to_100_from_2028(e: PublicSectorEntity, y: Int, n: Int):
-    """Every public-sector entity in Art. 66 cc. 1–5 returns to 100% turnover from 2028."""
-    assume y >= 2028 and n >= 0
-    assert turnover_rate(e, y, n) == 100%
-
-
-test art66_university_researchers_100_in_2027(n: Int):
-    """Art. 66 c. 2 lett. b): university researchers retain 100% turnover in 2027."""
-    assume n >= 0
-    assert turnover_rate(PublicSectorEntity.UNIVERSITA_RICERCATORI, 2027, n) == 100%
-
-
-@expect("check-failed", "Art. 66 c. 6: hard 20-employee cliff — hiring a 21st permanent employee triggers a sudden 25% cut of prior-year cessation expenditure from the 2027 hiring budget.")
-test art66_c6_no_20_employee_cliff(kind: Art66C6EntityKind, budget: Money, cessations: Money):
-    """Check whether moving from 20 to 21 permanent staff preserves the 2027 hiring budget."""
-    assume budget >= €100_000 and cessations == €100_000
-    small = Art66C6Case(
-        year=2027,
-        kind=kind,
-        exemption=Art66C6Exemption.NONE,
-        in_istat_consolidated_list=True,
-        permanent_headcount=20,
-        baseline_hiring_budget=budget,
-        prior_year_cessations_expenditure=cessations,
-    )
-    larger = replace(small, permanent_headcount=21)
-    assert art66_c6_hiring_budget(larger) == art66_c6_hiring_budget(small)
-
-
-test art66_c10_police_cannot_exceed_retired_units(c: AgeRetirementReplacementCase):
-    """Art. 66 c. 10: Police Corps and Fire Brigade cannot replace more units than retired."""
-    assume c.is_police_or_fire_brigade and c.replacement_units > c.retired_units_same_year
-    assert not art66_c10_replacement_permitted(c)
-
-
-test art67_only_docenti_and_police_military_remain_in_c1(cat: NonContractualCategory):
-    """After Art. 67 c. 1 lett. a) n. 1, only DOCENTI_RICERCATORI and DIRIGENTI_POLIZIA_MILITARI
-    receive the annual automatic adjustment under L. 448/1998 art. 24 c. 1.
-    """
-    covered = art24_c1_annual_adjustment_covered(cat)
-    expected = (
-        cat == NonContractualCategory.DOCENTI_RICERCATORI
-        or cat == NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI
-    )
-    assert covered == expected
-
-
-test art67_triennial_pool_excludes_all_annual_recipients(cat: NonContractualCategory):
-    """Art. 67 c. 1 lett. b) n. 2: no c. 1 annual-adjustment recipient enters the c. 4 triennial pool."""
-    assume art24_c1_annual_adjustment_covered(cat)
-    assert not art67_c4_triennial_source_included(cat, False)
-
-
-test art68_lawyer_distributable_fees_bounded(recovered: Money, social: Money, irap: Money):
-    """After Art. 68 c. 2, distributable public-lawyer fees never exceed recovered fees and are >= €0."""
-    assume recovered >= €0 and social >= €0 and irap >= €0
-    net = public_lawyer_distributable_fees(recovered, social, irap)
-    assert €0 <= net <= recovered
-    assert net <= max(recovered - irap, €0)

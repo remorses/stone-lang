@@ -1,6 +1,6 @@
-"""Enacted Italian public employment turnover caps, staffing rules, non-contractualized automatic
+"""Italian public employment turnover caps, staffing rules, non-contractualized automatic
 pay adjustment (L. 448/1998 art. 24), and technical incentives / public-lawyer fee allocation
-as in force on 2026-12-16 (before A.C. 3174-bis Arts. 65-68).
+as in force on 2026-12-16.
 
 Official Normattiva sources (vigente al 2026-12-16):
 - D.Lgs. 30 marzo 2001, n. 165, arts. 1, 6, 35, c. 4:
@@ -23,14 +23,10 @@ Official Normattiva sources (vigente al 2026-12-16):
 - D.L. 24 giugno 2014, n. 90 (conv. L. 11 agosto 2014, n. 114), art. 9, cc. 3-4 (public lawyers recovered fees):
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2014-06-24;90!vig=2026-12-16~art9
 
-Legal reading notes:
-- Under enacted L. 448/1998 art. 24 c. 1 (before A.C. 3174-bis Art. 67), the annual automatic ISTAT
-  adjustment covers university professors/researchers, police/armed forces senior officers, prefectural
-  managers, AND diplomatic career staff, using prior-year contractual pay increments without explicit
-  headcount weighting or exclusion of arrears.
-- Under enacted D.Lgs. 36/2023 art. 45 c. 3 and D.L. 90/2014 art. 9 c. 3, the literal text did not
-  explicitly deduct IRAP from the technical incentive pool / recovered legal fees (leading to litigation
-  addressed by A.C. 3174-bis Art. 68 authentic interpretation).
+Legal reading note: L. 448/1998 art. 24 c. 1 gives the annual automatic ISTAT adjustment to
+university professors and researchers, police and armed forces senior officers, prefectural
+managers and diplomatic career staff, from the average increases of contractualized staff in
+the prior year.
 """
 
 
@@ -57,7 +53,7 @@ def turnover_rate(
     year: Int,
     permanent_headcount: Int,
 ) -> Percent:
-    """Enacted hiring turnover percentage of prior-year cessation expenditure by entity type and year."""
+    """Hiring turnover percentage of prior-year cessation expenditure by entity type and year."""
     assume year >= 2024
     assume permanent_headcount >= 0
     rule "l56_2019.3.1.small" if entity == PublicSectorEntity.STATO_AGENZIE_EPNE and permanent_headcount <= 20:
@@ -133,14 +129,6 @@ def hiring_authorization_validity_years() -> Int:
         return 3
 
 
-def pending_dpcm_age_retirement_replacement_allowed(year: Int) -> Bool:
-    """Whether age-limit retirements can be replaced before DPCM authorization (D.Lgs. 165/2001 art. 35 c. 4)."""
-    assume year >= 2024
-    rule "dlgs165_2001.35.4.dpcm_required":
-        "Con decreto del Presidente del Consiglio dei ministri di concerto con il Ministro dell'economia e delle finanze, sono autorizzati l'avvio delle procedure concorsuali e le relative assunzioni"
-        return False
-
-
 def turnover_savings_accessory_fund_increment(
     fund_2016_net_overtime: Money,
     permanent_turnover_savings: Money,
@@ -153,8 +141,8 @@ def turnover_savings_accessory_fund_increment(
         return min(permanent_turnover_savings, 10% * fund_2016_net_overtime)
 
 
-def art24_c1_annual_adjustment_covered(cat: NonContractualCategory) -> Bool:
-    """Categories receiving annual automatic ISTAT pay adjustment under enacted L. 448/1998 art. 24 c. 1."""
+def annual_pay_adjustment_due(cat: NonContractualCategory) -> Bool:
+    """Whether the category gets the annual automatic ISTAT pay adjustment of L. 448/1998 art. 24 c. 1."""
     rule "l448_1998.24.1.core" if cat == NonContractualCategory.DOCENTI_RICERCATORI or cat == NonContractualCategory.DIRIGENTI_POLIZIA_MILITARI:
         "dei docenti e dei ricercatori universitari, del personale dirigente della Polizia di Stato e gradi di qualifiche corrispondenti, dei Corpi di polizia civili e militari, dei colonnelli e generali delle Forze armate"
         return True
@@ -163,13 +151,6 @@ def art24_c1_annual_adjustment_covered(cat: NonContractualCategory) -> Bool:
         return True
     rule "l448_1998.24.4.magistrati" if cat == NonContractualCategory.MAGISTRATI_AVVOCATURA:
         "Il criterio previsto dal comma 1 si applica anche al personale di magistratura ed agli avvocati e procuratori dello Stato ai fini del calcolo dell'adeguamento triennale"
-        return False
-
-
-def art24_excludes_arrears_and_weights_by_headcount() -> Bool:
-    """Whether L. 448/1998 art. 24 explicitly weights by headcount and nets out arrears (False pre-Art. 67)."""
-    rule "l448_1998.24.1.unweighted_gross":
-        "sono adeguati di diritto annualmente in ragione degli incrementi medi, calcolati dall'ISTAT, conseguiti nell'anno precedente dalle categorie di pubblici dipendenti contrattualizzati sulle voci retributive [...] utilizzate dal medesimo Istituto per l'elaborazione degli indici delle retribuzioni contrattuali"
         return False
 
 
@@ -189,24 +170,10 @@ def technical_incentives_staff_share(fund: Money) -> Money:
         return 80% * fund
 
 
-def technical_incentives_irap_included_in_fund() -> Bool:
-    """Whether enacted art. 45 c. 3 expressly states IRAP is charged inside the 2% fund (False before Art. 68)."""
-    rule "dlgs36_2023.45.3.charges":
-        "Gli importi sono comprensivi anche degli oneri previdenziali e assistenziali a carico dell'amministrazione"
-        return False
-
-
-def public_lawyer_distributable_fees(
-    recovered_fees: Money,
-    employer_social_charges: Money,
-    irap: Money,
-) -> Money:
-    """Distributable share of recovered counterparty legal fees under enacted D.L. 90/2014 art. 9 c. 3
-    (before Art. 68 c. 2 authentic interpretation requiring deduction of employer social charges and IRAP)."""
+def public_lawyer_distributable_fees(recovered_fees: Money) -> Money:
+    """Recovered counterparty legal fees shared among public lawyers under D.L. 90/2014 art. 9 c. 3."""
     assume recovered_fees >= €0
-    assume employer_social_charges >= €0
-    assume irap >= €0
-    rule "dl90_2014.9.3.literal":
+    rule "dl90_2014.9.3":
         "Nelle ipotesi di sentenza favorevole con recupero delle spese legali a carico delle controparti, le somme recuperate sono ripartite tra gli avvocati dipendenti delle amministrazioni di cui al comma 1"
         return recovered_fees
 
@@ -217,65 +184,3 @@ def avvocatura_stato_share(recovered_fees: Money) -> Money:
     rule "dl90_2014.9.4":
         "il 75 per cento delle somme recuperate e' ripartito tra gli avvocati e procuratori dello Stato"
         return 75% * recovered_fees
-
-
-test turnover_rate_is_always_75_or_100(e: PublicSectorEntity, y: Int, n: Int):
-    assume y >= 2024 and n >= 0
-    r = turnover_rate(e, y, n)
-    assert r == 75% or r == 100%
-
-
-test small_state_admin_always_100_turnover(y: Int, n: Int):
-    assume y >= 2024 and 0 <= n <= 20
-    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, y, n) == 100%
-
-
-test technical_incentives_staff_share_is_1_6_pct_of_tender(tender: Money):
-    assume tender >= €0
-    assert technical_incentives_staff_share(technical_incentives_max_fund(tender)) == 1.6% * tender
-
-
-test accessory_fund_increment_capped_at_10pct(fund2016: Money, savings: Money):
-    assume fund2016 >= €0 and savings >= €0
-    inc = turnover_savings_accessory_fund_increment(fund2016, savings)
-    assert €0 <= inc <= savings
-    assert inc <= 10% * fund2016
-
-
-test "public sector turnover rates across entities and years":
-    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, 2025, 20) == 100%
-    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, 2025, 21) == 75%
-    assert turnover_rate(PublicSectorEntity.STATO_AGENZIE_EPNE, 2026, 500) == 100%
-    assert turnover_rate(PublicSectorEntity.MAGISTRATI_AVVOCATURA, 2025, 500) == 100%
-    assert turnover_rate(PublicSectorEntity.UNIVERSITA_PERSONALE, 2025, 300) == 75%
-    assert turnover_rate(PublicSectorEntity.UNIVERSITA_PERSONALE, 2026, 300) == 100%
-    assert turnover_rate(PublicSectorEntity.UNIVERSITA_RICERCATORI, 2025, 300) == 100%
-    assert turnover_rate(PublicSectorEntity.UNIVERSITA_RICERCATORI, 2026, 300) == 75%
-    assert turnover_rate(PublicSectorEntity.ENTI_RICERCA_EPR, 2026, 100) == 75%
-    assert turnover_rate(PublicSectorEntity.AFAM, 2025, 100) == 75%
-    assert turnover_rate(PublicSectorEntity.AFAM, 2026, 100) == 100%
-    assert turnover_rate(PublicSectorEntity.AUTORITA_INDIPENDENTI, 2025, 100) == 75%
-    assert turnover_rate(PublicSectorEntity.AUTORITA_INDIPENDENTI, 2026, 100) == 100%
-
-
-test "school staffing reductions, D.Lgs. 165 art. 35 c. 4, and L. 207 c. 832":
-    assert school_docenti_reduction(2025) == 5_660
-    assert school_ata_reduction(2026) == 2_174
-    assert hiring_authorization_validity_years() == 3
-    assert not pending_dpcm_age_retirement_replacement_allowed(2026)
-    assert turnover_savings_accessory_fund_increment(€1_000_000, €150_000) == €100_000
-    assert turnover_savings_accessory_fund_increment(€1_000_000, €60_000) == €60_000
-
-
-test "L. 448/1998 art. 24 baseline scope and technical incentives / lawyer fees":
-    assert art24_c1_annual_adjustment_covered(NonContractualCategory.DOCENTI_RICERCATORI)
-    assert art24_c1_annual_adjustment_covered(NonContractualCategory.PREFETTIZIA)
-    assert art24_c1_annual_adjustment_covered(NonContractualCategory.DIPLOMATICA)
-    assert not art24_c1_annual_adjustment_covered(NonContractualCategory.MAGISTRATI_AVVOCATURA)
-    assert not art24_excludes_arrears_and_weights_by_headcount()
-
-    assert technical_incentives_max_fund(€1_000_000) == €20_000
-    assert technical_incentives_staff_share(€20_000) == €16_000
-    assert not technical_incentives_irap_included_in_fund()
-    assert public_lawyer_distributable_fees(€10_000, €2_400, €850) == €10_000
-    assert avvocatura_stato_share(€10_000) == €7_500

@@ -3,8 +3,7 @@ Titolo XII (Arts. 135-137), and Allegati 5, 6, and 7.
 """
 
 from std.law.it.enti_finanza.finanza_pubblica import (
-    BudgetTransferProposal,
-    CompartmentComplianceCheck,
+    CompartmentResults,
     ContributionMethod,
     DebtInstrument,
     LepEnforcementMode,
@@ -35,18 +34,18 @@ from titolo11_12_enti_spesa.enti_territoriali import (
     ExcessDeficitRepaymentPlan,
     MinorAssistanceMunicipality,
     PppOperationFacts,
-    PresumedFreeSurplusProfile,
     PublicPppEntity,
     RegionMacroArea,
     RegionalAllocationCriterion,
     TavoloC795Task,
+    TerritorialEntitySurplus,
     art123_disbursement_status,
     art123_distress_fund_endowment,
-    art123_entity_eligible,
+    art123_fund_recipient,
     art123_max_contribution_cap,
     art124_annual_payment_deadline,
+    art124_c1_debt_cancelled,
     art124_cancellation_effective,
-    art124_debt_cancellation_eligible,
     art124_fal_provision_exempt_from_2026,
     art124_max_applicable_surplus_2027_2051,
     art124_surplus_breach_repayment,
@@ -55,9 +54,9 @@ from titolo11_12_enti_spesa.enti_territoriali import (
     art126_max_presumed_free_surplus_applicable,
     art129_ppp_counts_as_debt,
     art129_rgs_mandatory_opinion_required,
-    asili_nido_2027_surplus_eligible,
-    minor_assistance_fund_eligible,
+    asili_nido_2027_surplus_share_due,
     minor_assistance_fund_endowment,
+    minor_assistance_fund_recipient,
     regional_irpef_extra_allocation_basis,
     regional_irpef_fund_ceiling_art119,
     regional_irpef_fund_increment_art119,
@@ -71,16 +70,17 @@ from titolo11_12_enti_spesa.lep import (
     LepCorrectiveAction,
     LepDomainTrack,
     LepMonitoringContext,
+    LepHypothesisContent,
     LepShortfallCase,
-    LepTechnicalHypothesis,
     LocalLepFundingSource,
     MonitoredEntityKind,
     art131_disability_registry_access_allowed,
     art131_regional_local_lep_funding_required,
+    art132_c1_ctfs_involvement_duty,
+    art132_c2_hypothesis_content_duty,
     art132_c4_hiring_authorized,
     art132_c4_mef_office_authorized_spending,
     art132_c5_contingent_lep_support_active,
-    art132_technical_hypothesis_complete,
     art133_monitoring_data_duty_applies,
     art134_corrective_step,
     lep_enforcement_by_domain_2027,
@@ -101,11 +101,11 @@ from titolo11_12_enti_spesa.allegati_5_6_7 import (
     art135_c2_total_current_savings,
 )
 from titolo11_12_enti_spesa.revisione_spesa import (
-    Art135RemodulationRequest,
-    FugInsolvencyAccountCase,
+    Art135Remodulation,
+    InsolvencyAccount,
     InsolvencyAccountKind,
     LegalAidApplication,
-    art135_c6_ccii_withdrawal_allowed,
+    art135_c6_withdrawal_permitted,
     art135_c8_lawyer_roster_training_sufficient,
     art135_c8_legal_aid_admitted,
     art135_c9_isee_table_emolument,
@@ -136,24 +136,27 @@ test "Arts. 120-122: minor assistance fund, asili nido surplus, and tavolo c. 79
     assert minor_assistance_fund_endowment(2026) == €100_000_000
     assert minor_assistance_fund_endowment(2027) == €300_000_000
     assert minor_assistance_fund_endowment(2028) == €0
-    # 3% of €10,000,000 = €300,000 -> €300,000 is NOT eligible, €300,001 IS eligible
+    # 3% of €10,000,000 = €300,000 -> €300,000 gets no share, €300,001 does
     m_border = MinorAssistanceMunicipality(
         area=RegionMacroArea.SICILIA_OR_SARDEGNA,
         minor_removal_social_spending=€300_000,
         updated_ctfs_social_standard_need=€10_000_000,
     )
-    assert not minor_assistance_fund_eligible(m_border)
-    assert minor_assistance_fund_eligible(replace(m_border, minor_removal_social_spending=€300_001))
-    assert not minor_assistance_fund_eligible(
+    assert not minor_assistance_fund_recipient(m_border)
+    assert minor_assistance_fund_recipient(replace(m_border, minor_removal_social_spending=€300_001))
+    assert not minor_assistance_fund_recipient(
         replace(m_border, area=RegionMacroArea.OTHER_SPECIAL_AUTONOMY, minor_removal_social_spending=€500_000)
     )
+    assert "A.C. 3174-bis, art. 120, c. 2 (L. 207/2024, art. 1, c. 761)" in cites(minor_assistance_fund_recipient(
+        replace(m_border, area=RegionMacroArea.OTHER_SPECIAL_AUTONOMY, minor_removal_social_spending=€500_000)
+    ))
     # Art. 121: municipality already at 40% (> 33%) still participates in 2027 surplus
     nido = AsiliNidoMunicipality(
         pop_age_3_to_36_months=500,
         current_coverage_pct=40%,
         new_building_places_since_2022=60,
     )
-    assert asili_nido_2027_surplus_eligible(nido)
+    assert asili_nido_2027_surplus_share_due(nido)
     # Art. 122: 4 tasks and €0 emolument
     assert tavolo_c795_task_in_mandate(TavoloC795Task.FINANCIAL_ACCOUNTING_PROCESSES)
     assert not tavolo_c795_task_in_mandate(TavoloC795Task.INDIVIDUAL_TAX_ASSESSMENT)
@@ -174,14 +177,18 @@ test "Arts. 123-125: FAL distress fund, liquidity-advance debt cancellation, and
         fal_driven_deficit_2025=€4_000_000,
         outstanding_liquidity_advances_dec2025=€6_500_000,
     )
-    assert art123_entity_eligible(e)
+    assert art123_fund_recipient(e)
+    assert not art123_fund_recipient(replace(e, has_dl35_or_dl34_liquidity_advances=False))
+    assert not art123_fund_recipient(replace(e, in_riequilibrio_art243bis_jan2027=False))
+    assert art123_disbursement_status(replace(e, in_riequilibrio_art243bis_jan2027=False)) == Art123DisbursementStatus.INELIGIBLE
     assert art123_max_contribution_cap(e) == €4_000_000
     assert art123_disbursement_status(e) == Art123DisbursementStatus.ELIGIBLE_AND_DISBURSABLE
     e_late = replace(e, rendiconto_2025_in_bdap_by_may31_2027=False, rendiconto_2025_in_bdap_now=False)
     assert art123_max_contribution_cap(e_late) == €6_500_000
     assert art123_disbursement_status(e_late) == Art123DisbursementStatus.ALLOCATED_BUT_DISBURSEMENT_SUSPENDED
+    assert art123_disbursement_status(replace(e_late, rendiconto_2025_in_bdap_now=True)) == Art123DisbursementStatus.ELIGIBLE_AND_DISBURSABLE
 
-    # Art. 124: population > 20,000 cliff vs L. 199/2025 c. 645 (> 10,000)
+    # Art. 124: population > 20,000 on top of the L. 199/2025 c. 645 conditions (> 10,000)
     fal_25k = MunicipalityFalProfile(
         population=25_000,
         deficit_2025=€10_000_000,
@@ -198,7 +205,7 @@ test "Arts. 123-125: FAL distress fund, liquidity-advance debt cancellation, and
         fcde_2025=€3_000_000,
         l145_c897_limit_2025=€1_500_000,
     )
-    assert art124_debt_cancellation_eligible(c124)
+    assert art124_c1_debt_cancelled(c124)
     assert art124_cancellation_effective(c124)
     assert art124_max_applicable_surplus_2027_2051(c124) == €1_500_000
     assert art124_surplus_breach_repayment(c124, €1_800_000) == €300_000
@@ -209,7 +216,9 @@ test "Arts. 123-125: FAL distress fund, liquidity-advance debt cancellation, and
     assert art124_max_applicable_surplus_2027_2051(replace(c124, letter_e_2025=€0)) == €8_000_000
     # 18,000 inhabitants excluded by Art. 124 even though c. 645 (> 10,000) holds
     c124_18k = replace(c124, fal_profile=replace(fal_25k, population=18_000))
-    assert not art124_debt_cancellation_eligible(c124_18k)
+    assert not art124_c1_debt_cancelled(c124_18k)
+    assert "A.C. 3174-bis, art. 124, c. 1 (popolazione)" in cites(art124_c1_debt_cancelled(c124_18k))
+    assert not art124_cancellation_effective(c124_18k)
 
     # Art. 125: excess own resources carry-forward
     plan = ExcessDeficitRepaymentPlan(
@@ -226,7 +235,7 @@ test "Arts. 126-130: avanzo libero, c. 792 split, L. 213 method, PPP debt, and F
     assert not art126_free_surplus_current_expense_allowed(CurrentExpenseCategory.UTILITIES)
     assert art126_free_surplus_current_expense_allowed(CurrentExpenseCategory.OTHER_CURRENT_EXPENSE)
     # min(10M - 3M, 6M) = 6M; sanctioned -> €0
-    surplus = PresumedFreeSurplusProfile(
+    surplus = TerritorialEntitySurplus(
         is_region=False,
         last_3yr_actual_e_ge_presumed_e=True,
         sanctioned_tuel_161_or_dl113_9=False,
@@ -240,7 +249,7 @@ test "Arts. 126-130: avanzo libero, c. 792 split, L. 213 method, PPP debt, and F
     # Art. 127: compartment balance = +€50M, compartment missed provision = €5M -> leg b triggers!
     # Entity with -€2M balance and FULL provision -> NOT identified under leg a or b -> €0 penalty.
     # Identical entity short by €1 -> identified under leg b -> €2,000,001 penalty (cross-leg cliff!).
-    chk_full = CompartmentComplianceCheck(
+    chk_full = CompartmentResults(
         compartment_balance_c785=€50_000_000,
         compartment_missed_provision_c789=€5_000_000,
         entity_balance_c785=-€2_000_000,
@@ -292,15 +301,9 @@ test "Arts. 131-134: LEP enforcement, CTFS office, monitoring, and 3-stage escal
     assert not art131_disability_registry_access_allowed(DisabilityRegistryAccessor.UNLISTED_THIRD_PARTY)
 
     # Art. 132
-    hyp = LepTechnicalHypothesis(
-        has_functions_and_rights_inventory=True,
-        has_indicators_standards_thresholds=True,
-        has_standard_needs_and_costs_method=True,
-        has_data_quality_interoperability_check=True,
-        ctfs_involved_from_start=True,
-    )
-    assert art132_technical_hypothesis_complete(hyp)
-    assert not art132_technical_hypothesis_complete(replace(hyp, ctfs_involved_from_start=False))
+    assert art132_c1_ctfs_involvement_duty() == must("amministrazione di settore", "avvalersi della Commissione tecnica per i fabbisogni standard dalla fase di avvio del procedimento sui LEP")
+    assert art132_c2_hypothesis_content_duty(LepHypothesisContent.STANDARD_NEEDS_AND_COSTS_METHOD) == must("Commissione tecnica per i fabbisogni standard", "includere nelle ipotesi tecniche i criteri di stima dei fabbisogni e dei costi standard")
+    assert "A.C. 3174-bis, art. 132, c. 2, lett. d)" in cites(art132_c2_hypothesis_content_duty(LepHypothesisContent.DATA_QUALITY_INTEROPERABILITY_CHECK))
     assert art132_c4_mef_office_authorized_spending(2027) == €176_045
     assert art132_c4_mef_office_authorized_spending(2028) == €186_432
     assert art132_c4_hiring_authorized(2027, True)
@@ -312,10 +315,10 @@ test "Arts. 131-134: LEP enforcement, CTFS office, monitoring, and 3-stage escal
     ctx_rss = LepMonitoringContext(
         entity=MonitoredEntityKind.SPECIAL_STATUTE_REGION_OR_PA,
         compatible_with_special_statute_and_l42_art27=False,
-        ctfs_mef_guidelines_followed=True,
     )
     assert not art133_monitoring_data_duty_applies(ctx_rss)
     assert art133_monitoring_data_duty_applies(replace(ctx_rss, compatible_with_special_statute_and_l42_art27=True))
+    assert art133_monitoring_data_duty_applies(replace(ctx_rss, entity=MonitoredEntityKind.LOCAL_ENTITY))
 
     # Art. 134: escalation + dual-track preservation of L. 213/2023 cc. 498-501
     case = LepShortfallCase(
@@ -332,6 +335,10 @@ test "Arts. 131-134: LEP enforcement, CTFS office, monitoring, and 3-stage escal
     assert art134_corrective_step(case) == LepCorrectiveAction.AGREE_FURTHER_MEASURES_STAGE2
     assert art134_corrective_step(replace(case, persistent_lep_shortfall=True)) == LepCorrectiveAction.ISSUE_DIFFIDA_BEFORE_ART120
     assert art134_corrective_step(replace(case, persistent_lep_shortfall=True, diffida_with_congruous_deadline_expired=True)) == LepCorrectiveAction.PROMOTE_ART120_SUBSTITUTIVE_POWER
+    # Diffida expired but no constitutional prerequisites: c. 3 promotes nothing
+    assert art134_corrective_step(replace(case, persistent_lep_shortfall=True, diffida_with_congruous_deadline_expired=True, constitutional_art120_prerequisites_met=False)) == LepCorrectiveAction.NO_ACTION_REQUIRED
+    assert art134_corrective_step(replace(case, dialogue_started=False)) == LepCorrectiveAction.OPEN_DIALOGUE_AND_CRONOPROGRAMMA
+    assert art134_corrective_step(replace(case, targets_sufficiently_met=True)) == LepCorrectiveAction.NO_ACTION_REQUIRED
     assert lep_enforcement_by_domain_2027(2027, LepDomainTrack.ATS_SOCIAL_LEP_L199_C703) == LepEnforcementMode.CONSTITUTIONAL_ART120_L131_ART8
     assert lep_enforcement_by_domain_2027(2027, LepDomainTrack.MUNICIPAL_SERVICES_LEP_L213_C496) == LepEnforcementMode.SOSE_AND_INTERIOR_COMMISSIONER_L213
 
@@ -357,38 +364,35 @@ test "Arts. 135-137 and Allegati 5-7: spending review, FUG, legal aid, and funds
     assert art135_c2_total_current_savings(2027) == €294_103_896
 
     # Art. 135 cc. 1-4: remodulation, ENIT, ADI cap -€100M
-    ok_flex = BudgetTransferProposal(
-        net_balance_effect=€0,
-        from_capital_to_current=False,
-        touches_legislative_factor=False,
-        respects_mandatory_obligations=True,
-    )
-    req = Art135RemodulationRequest(
+    req = Art135Remodulation(
         same_ministry=True,
         preserves_required_savings=True,
+        net_balance_effect=€0,
         proposed_by_competent_minister=True,
         approved_by_mef_decree=True,
-        base_flexibility=ok_flex,
     )
     assert art135_remodulation_allowed(req)
     assert not art135_remodulation_allowed(replace(req, same_ministry=False))
+    assert not art135_remodulation_allowed(replace(req, net_balance_effect=-€1))
+    assert "A.C. 3174-bis, art. 135, cc. 1-2 (invarianza dei saldi)" in cites(art135_remodulation_allowed(replace(req, net_balance_effect=-€1)))
     assert enit_treasury_transfer_art135_c3(2027) == €30_000_000
     assert enit_treasury_transfer_art135_c3(2028) == €0
     assert adi_benefit_spending_cap_dl48_2023(2027) == €5_675_200_000
     assert adi_benefit_spending_cap_dl48_2023(2033) == €6_043_300_000
 
     # Art. 135 cc. 5-9: FUG CCII accounts & legal aid
-    ccii_acc = FugInsolvencyAccountCase(
+    ccii_acc = InsolvencyAccount(
         kind=InsolvencyAccountKind.JUDICIAL_LIQUIDATION_CCII_ART131,
-        opened_before_2027=True,
         ongoing_business_art104_or_ccii211=False,
         final_asset_distribution_completed=False,
         procedure_organs_requested_fug=False,
     )
     assert art135_cc5_7_fug_scope_applies(ccii_acc)
     assert not art135_cc5_7_fug_scope_applies(replace(ccii_acc, ongoing_business_art104_or_ccii211=True))
-    assert art135_c6_ccii_withdrawal_allowed(True, True, True)
-    assert not art135_c6_ccii_withdrawal_allowed(True, True, False)
+    assert art135_c6_withdrawal_permitted(True, True, True)
+    assert not art135_c6_withdrawal_permitted(True, True, False)
+    assert art135_c6_withdrawal_permitted(True, False, False)
+    assert not art135_c6_withdrawal_permitted(False, False, True)
 
     aid = LegalAidApplication(
         signed_by_applicant=True,
@@ -405,7 +409,9 @@ test "Arts. 135-137 and Allegati 5-7: spending review, FUG, legal aid, and funds
     # New art. 78 c. 2 restricts DPR 445/2000 art. 38 authentication to pro-se cases
     assert not art135_c8_legal_aid_admitted(replace(aid, authenticated_by_counsel=False, self_representation_allowed=False, authenticated_via_dpr445_art38=True))
     assert art135_c8_legal_aid_admitted(replace(aid, authenticated_by_counsel=False, self_representation_allowed=True, authenticated_via_dpr445_art38=True))
+    assert "A.C. 3174-bis, art. 135, c. 8, lett. a) (D.P.R. 115/2002, art. 78, c. 2, sottoscrizione)" in cites(art135_c8_legal_aid_admitted(replace(aid, signed_by_applicant=False)))
     assert art135_c8_lawyer_roster_training_sufficient(True, True)
+    assert not art135_c8_lawyer_roster_training_sufficient(False, True)
     assert art135_c9_isee_table_emolument(True) == €0
 
     # Art. 136 & Art. 137
@@ -447,3 +453,122 @@ test "Art. 124 cc. 2, 3, 6: deadline inversion and June 2027 suspension gap":
     )
     assert art124_cancellation_effective(base_124)
     assert not art124_cancellation_effective(replace(base_124, council_resolution_sent_date=date(2027, 3, 2)))
+
+
+# ---------------------------------------------------------------------------
+# Properties over all inputs
+# ---------------------------------------------------------------------------
+
+test tavolo_c795bis_always_free(is_member: Bool, is_guest: Bool):
+    """Art. 122 c. 1 lett. b): L. 207/2024 c. 795-bis strictly forbids any emolument."""
+    assert tavolo_c795bis_payable_emolument(is_member, is_guest) == €0
+
+
+test art120_spending_at_exactly_3_pct_gets_no_share(m: MinorAssistanceMunicipality):
+    """L. 207/2024 c. 760 + Art. 120 c. 2: spending equal to exactly 3% of standard need is excluded."""
+    assume m.updated_ctfs_social_standard_need > €0
+    assume m.minor_removal_social_spending == 3% * m.updated_ctfs_social_standard_need
+    assert not minor_assistance_fund_recipient(m)
+
+
+test art121_surplus_open_above_33_pct(m: AsiliNidoMunicipality):
+    """Art. 121 c. 1: municipalities already above 33% coverage keep a share of the 2027 surplus."""
+    assume m.pop_age_3_to_36_months > 0 and m.current_coverage_pct >= 33%
+    assert asili_nido_2027_surplus_share_due(m)
+
+
+test art126_presumed_surplus_bounded_and_nonneg(p: TerritorialEntitySurplus):
+    """Art. 126: presumed free surplus is always >= €0 and never exceeds presumed E when >= €0."""
+    cap = art126_max_presumed_free_surplus_applicable(p)
+    assert cap >= €0
+    if p.presumed_e_current_budget >= €0:
+        assert cap <= p.presumed_e_current_budget
+
+
+test art128_switches_2027_2028_non_special_to_mission20(year: Int, tier: TerritorialTier):
+    """Art. 128: every non-special tier uses Mission-20 fund rules in 2027-2028."""
+    assume 2027 <= year <= 2028 and tier != TerritorialTier.SPECIAL_AUTONOMY
+    assert l213_2023_contribution_method(year, tier) == ContributionMethod.MISSION20_FUND_L207
+
+
+test art129_eurostat_off_balance_clears_ppp_debt(p: PppOperationFacts):
+    """Art. 129 cc. 1-6: Eurostat off-balance decision on RGS portal removes PPP from debt."""
+    assume p.eurostat_off_balance_decision_on_rgs_portal
+    assert not art129_ppp_counts_as_debt(p)
+
+
+@expect("check-failed", "L. 207/2024 c. 792-bis (Art. 127 c. 1 lett. b)) sets the fund increment for every entity identified under c. 792 lett. a) or b) at the sum, in absolute value, of its negative c. 785 balance and its missed c. 789 provision. When the compartment meets the c. 785 equilibrium, lett. a) identifies no entity, yet an entity identified only under lett. b) for a €1 missed provision also pays its whole negative c. 785 balance.")
+test art127_entity_identified_only_under_b_pays_only_missed_provision(c: CompartmentResults):
+    assume c.compartment_balance_c785 >= €0
+    assume c.compartment_missed_provision_c789 > €0
+    assert fund_increment_penalty_c792(c) <= c.entity_required_contribution - c.entity_provisioned_c789
+
+
+test art131_switches_c703_to_art120(year: Int):
+    """Art. 131 c. 1 lett. a): every year >= 2027 uses Art. 120 Cost. for L. 199/2025 c. 703."""
+    assume year >= 2027
+    assert lep_enforcement_mechanism_l199_c703(year) == LepEnforcementMode.CONSTITUTIONAL_ART120_L131_ART8
+
+
+test art134_never_substitutes_without_diffida(s: LepShortfallCase):
+    """Art. 134 c. 3: Art. 120 substitutive powers can never be promoted without expired diffida."""
+    assume not s.diffida_with_congruous_deadline_expired
+    assert art134_corrective_step(s) != LepCorrectiveAction.PROMOTE_ART120_SUBSTITUTIVE_POWER
+
+
+test art135_ongoing_business_excluded_from_fug(c: InsolvencyAccount):
+    """Art. 135 c. 5(b)(1): bankruptcy/judicial-liquidation ongoing business stays outside FUG."""
+    assume c.kind in [
+        InsolvencyAccountKind.BANKRUPTCY_RD267_ART34,
+        InsolvencyAccountKind.JUDICIAL_LIQUIDATION_CCII_ART131,
+    ]
+    assume c.ongoing_business_art104_or_ccii211
+    assert not art135_cc5_7_fug_scope_applies(c)
+
+
+test art135_c8_missed_deadline_blocks_legal_aid(a: LegalAidApplication):
+    """Art. 135 c. 8 (new D.P.R. 115/2002 art. 126 c. 2): missed statutory deadline bars admission."""
+    assume not a.statutory_procedural_deadlines_respected
+    assert not art135_c8_legal_aid_admitted(a)
+
+
+@expect("check-failed", "Art. 136 extends L. 199/2025 art. 1 cc. 747-749 to 2027 without recalibrating the hard-coded 'entro il 30 giugno 2026' deadline in c. 747, leaving 2027 without an explicit statutory calendar deadline.")
+test art136_every_covered_year_has_statutory_deadline(year: Int):
+    assume year == 2026 or year == 2027
+    assert art136_statutory_calendar_deadline(year) is not None
+
+
+test allegato5_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
+    """Every 'di cui predeterminate per legge' cell in Allegato 5 is in [€0, total]."""
+    assume 2027 <= year <= 2029
+    law = allegato5_capital_cut_by_law(m, year)
+    tot = allegato5_capital_cut(m, year)
+    assert €0 <= law <= tot
+
+
+test allegato6_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
+    """Every 'di cui predeterminati per legge' cell in Allegato 6 is in [€0, total]."""
+    assume 2030 <= year <= 2032
+    law = allegato6_capital_addition_by_law(m, year)
+    tot = allegato6_capital_addition(m, year)
+    assert €0 <= law <= tot
+
+
+test allegato7_di_cui_within_total(m: SpendingReviewMinistry, year: Int):
+    """Every 'di cui predeterminate per legge' cell in Allegato 7 is in [€0, total]."""
+    assume 2027 <= year <= 2030
+    law = allegato7_current_cut_by_law(m, year)
+    tot = allegato7_current_cut(m, year)
+    assert €0 <= law <= tot
+
+
+@expect("check-failed", "Art. 135 c. 1 reduces the capital appropriations for 2027-2029 and increases them for 2030-2032 'per gli importi indicati, rispettivamente, negli allegati 5 e 6', to improve the programming of capital spending. Allegato 6 does not mirror Allegato 5: MIMIT Programma 1.3 is cut by €181,542,964 and restored by €0 (-€67,180,988 in 2030, -€57,180,988 in 2031, -€57,180,988 in 2032), while MEF Programma 19.4 is restored by €610,248 in 2030 after a €401,729 cut in 2027.")
+test allegato5_fully_symmetric_with_allegato6(m: SpendingReviewMinistry, year: Int):
+    assume 2027 <= year <= 2029
+    assert allegato5_capital_cut(m, year) == allegato6_capital_addition(m, year + 3)
+
+
+@expect("check-failed", "In Allegato 6 (printed p. 269 / PDF p. 273), MEF Missione 19 Programma 19.4 (giustizia tributaria) is restored by €610,248 in 2030 although Allegato 5 (printed p. 254 / PDF p. 258) cuts it by only €401,729 in 2027: the restoration exceeds the cut by €208,519, which neither Art. 135 c. 1 nor the annexes explain.")
+test allegato6_restoration_never_exceeds_allegato5_cut(m: SpendingReviewMinistry, year: Int):
+    assume 2027 <= year <= 2029
+    assert allegato6_capital_addition(m, year + 3) <= allegato5_capital_cut(m, year)

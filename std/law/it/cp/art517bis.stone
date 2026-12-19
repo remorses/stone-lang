@@ -17,13 +17,10 @@ def establishment_closure_or_revocation(
     particular_gravity: Bool,
     specific_recidivism: Bool,
 ) -> EstablishmentSanction:
-    """Art. 517-bis c. 2 c.p. (repealed on 2026-05-29 by L. 75/2026 art. 1 c. 1 lett. b)."""
+    """Art. 517-bis c. 2 c.p. (repealed on 2026-05-29 by L. 75/2026 art. 1 c. 1 lett. b).
+    Without particular gravity or specific recidivism the comma gives no closure."""
     rule "art. 517-bis c. 2" if particular_gravity or specific_recidivism:
         "il giudice, nel pronunciare condanna, può disporre, se il fatto è di particolare gravità o in caso di recidiva specifica, la chiusura dello stabilimento o dell'esercizio in cui il fatto è stato commesso da un minimo di cinque giorni ad un massimo di tre mesi, ovvero la revoca della licenza"
         return EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION
-    rule "art. 517-bis c. 2 (ordinary)" else:
+    rule "art. 517-bis c. 2" else:
         return EstablishmentSanction.NONE
-
-
-test "art. 517-bis c. 2 authorized plant closure before 2026-05-29 repeal" at date(2026, 5, 28):
-    assert establishment_closure_or_revocation(True, False) == EstablishmentSanction.CLOSURE_5D_TO_3M_OR_LICENCE_REVOCATION

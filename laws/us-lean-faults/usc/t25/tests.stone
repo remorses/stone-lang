@@ -1,28 +1,29 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of 25 U.S.C. 3803(e)(3), run with `stone test`."""
 
 from usc.t25.s3803 import Dam, risk_hazard, risk_hazard_exclusive
 
 
-test "s3803.six-lives risk_hazard":
+test "(e)(3)(A) and (B): six lives at risk are High and Significant":
     d = Dam(lives_at_risk=6, damage=LIMITED)
     assert fails(risk_hazard(d), "conflict")
 
 
-test "s3803.six-lives risk_hazard_exclusive":
+test "(e)(3)(A): read as exclusive, six lives are only High":
     d = Dam(lives_at_risk=6, damage=LIMITED)
     assert risk_hazard_exclusive(d) == HIGH
 
 
-test "s3803.one-life risk_hazard":
+test "(e)(3)(B): one life at risk is Significant":
     d = Dam(lives_at_risk=1, damage=LIMITED)
     assert risk_hazard(d) == SIGNIFICANT
+    assert "(e)(3)(B)" in cites(risk_hazard(d))
 
 
-test "s3803.one-life risk_hazard_exclusive":
+test "(e)(3): read as exclusive, one life at risk with limited damage has no class":
     d = Dam(lives_at_risk=1, damage=LIMITED)
     assert fails(risk_hazard_exclusive(d), "gap")
 
 
-test "s3803.town risk_hazard":
+test "(e)(3)(A): a dam above a town with extensive damage is High":
     d = Dam(lives_at_risk=10, damage=EXTENSIVE)
     assert risk_hazard(d) == HIGH

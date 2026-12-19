@@ -143,10 +143,6 @@ def max_security(s: Security, l: Landlord) -> Money:
     return deposit_cap(s, l) + waterbed_increase(s)
 
 
-def lawful(s: Security, l: Landlord) -> Bool:
-    return s.total <= max_security(s, l)
-
-
 def excess_security(s: Security, l: Landlord) -> Money:
     """Security demanded beyond the cap: the tenant can recover it at once."""
     return max(s.total - max_security(s, l), $0)
@@ -222,38 +218,3 @@ def photos_at_move_out(returned: Date) -> Bool:
         return True
     rule "§1950.5(g)(2)" else:
         return False
-
-
-test never_above_three_months(s: Security, l: Landlord):
-    """Without an advance payment or a waterbed, no version ever allowed more than 3 months."""
-    assume not advance_payment(s) and not s.waterbed
-    assert deposit_cap(s, l) <= s.monthly_rent * 3
-
-
-test ab12_never_above_two_months(s: Security, l: Landlord):
-    assume today() >= AB12_OPERATIVE
-    assume not advance_payment(s)
-    assert deposit_cap(s, l) <= s.monthly_rent * 2
-
-
-@expect("check-failed", "Before AB 12 the cap was two or three months' rent, so one month fails when the witness date is before 1 July 2024.")
-test one_month_for_large_landlords(s: Security, l: Landlord):
-    """Fails without a date: before AB 12 the cap was higher. The witness shows `today()`."""
-    assume not small_landlord(l) and not advance_payment(s)
-    assert deposit_cap(s, l) <= s.monthly_rent
-
-
-test one_month_for_large_landlords_after_ab12(s: Security, l: Landlord):
-    """The same property once AB 12 is operative: it holds."""
-    assume today() >= AB12_OPERATIVE
-    assume not small_landlord(l) and not advance_payment(s)
-    assert deposit_cap(s, l) <= s.monthly_rent
-
-
-test wear_and_tear_never_kept(d: Deduction, allows: Bool):
-    assume d.kind == WEAR_AND_TEAR
-    assert allowed_deduction(d, allows) == $0
-
-
-test never_keeps_more_than_claimed(d: Deduction, allows: Bool):
-    assert $0 <= allowed_deduction(d, allows) <= d.amount

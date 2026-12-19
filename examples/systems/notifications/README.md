@@ -52,8 +52,8 @@ stone run examples/systems/notifications/fixed.stone step --replay \
 
 The final JSON state shows `"db_status": "SENT"`, `"provider_seen": true`, and `"deliveries": 1` (while `buggy.stone` produces `"deliveries": 2`).
 
-Run the `test` blocks in both files:
+Run the traces of both versions in `tests.stone`:
 
 ```bash
-stone test examples/systems/notifications/buggy.stone examples/systems/notifications/fixed.stone --root examples
+stone test examples/systems/notifications/tests.stone --root examples
 ```

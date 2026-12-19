@@ -1,18 +1,19 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of 10 U.S.C. 4864(k)(2), run with `stone test`."""
 
 from usc.t10.s4864 import Contract, icebreaker_is_auxiliary_ship
 
 
-test "s4864.contract-2025 icebreaker_is_auxiliary_ship":
+test "(k)(2)(A) and (B): a 2025 contract without certification is excluded and included":
     c = Contract(entered=date(2025, 3, 1), navy_certified=False)
     assert fails(icebreaker_is_auxiliary_ship(c), "conflict")
 
 
-test "s4864.certified-2025 icebreaker_is_auxiliary_ship":
+test "(k)(2)(B): with the Navy certification a 2025 contract is not an auxiliary ship":
     c = Contract(entered=date(2025, 3, 1), navy_certified=True)
     assert not icebreaker_is_auxiliary_ship(c)
+    assert "(k)(2)(A)" in cites(icebreaker_is_auxiliary_ship(c))
 
 
-test "s4864.contract-2022 icebreaker_is_auxiliary_ship":
+test "(k)(2)(A): a 2022 contract does not include an icebreaker":
     c = Contract(entered=date(2022, 6, 1), navy_certified=False)
     assert not icebreaker_is_auxiliary_ship(c)

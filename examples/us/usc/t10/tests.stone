@@ -1,37 +1,27 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of 10 U.S.C. 1370(f) and 1370a(g), run with `stone test`."""
 
 from us.usc.t10.s1370 import Determination
 from us.usc.t10.s1370a import may_reopen
 
+FINAL = Determination(
+    conditional=False,
+    fraud=False,
+    new_evidence=False,
+    mistake=False,
+    good_cause=False,
+)
 
-test "s1370.fraud may_reopen":
-    d = Determination(
-        conditional=False,
-        fraud=True,
-        new_evidence=False,
-        mistake=False,
-        good_cause=False,
-    )
+
+test "1370(f)(2)(A): a grade procured by fraud may be reopened":
+    d = replace(FINAL, fraud=True)
     assert us.usc.t10.s1370.may_reopen(d)
+    assert "(f)(2)" in cites(us.usc.t10.s1370.may_reopen(d))
 
 
-test "s1370a.fraud may_reopen":
-    d = Determination(
-        conditional=False,
-        fraud=True,
-        new_evidence=False,
-        mistake=False,
-        good_cause=False,
-    )
-    assert fails(may_reopen(d), "conflict")
+test "1370a(g)(1) and (g)(2): a grade procured by fraud is final and may be reopened":
+    assert fails(may_reopen(replace(FINAL, fraud=True)), "conflict")
 
 
-test "s1370a.final may_reopen":
-    d = Determination(
-        conditional=False,
-        fraud=False,
-        new_evidence=False,
-        mistake=False,
-        good_cause=False,
-    )
-    assert not may_reopen(d)
+test "1370a(g)(1): without a 1370(f)(2) ground the grade is final":
+    assert not may_reopen(FINAL)
+    assert "(g)(1)" in cites(may_reopen(FINAL))

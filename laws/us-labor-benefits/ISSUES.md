@@ -102,6 +102,8 @@ AWI = {1977: $9_779.44, 2023: $66_621.80}
 
 Workaround: an `if`/`elif` chain in `wage_index(year)` with a precondition listing the years. Proposal: allow `{k: v, ...}` constants of type `dict[K, V]`; the checker already reports missing keys.
 
+**Resolved:** dict literals exist (spec section 6). `s415.stone` uses the constant `WAGE_INDEX`.
+
 ## 6. Nonlinear queries time out where each part alone is proved
 
 `one_more_hour_never_pays_less` in `usc/t29/s207.stone` (more hours, same rate and bonus, never less pay) stays `unknown` even with `--timeout 60000`. The same formula with a fixed minimum wage is proved in 0.01 s, and with a date-dependent minimum wage in 1.3 s; only the full combination (regular rate = pay / hours, 778.107 rule group, five-rule `exempt`, two calls of `wages_due`) times out. Proposal: say "nonlinear arithmetic" in the note when the query has a product of two symbolic values, and share common subterms between the two calls instead of encoding `wages_due` twice. I also had to split `waiting_never_lowers_the_benefit` at retirement age: as one query it took 4-5 s, which is fragile under the 10 s default when tests run in parallel.
@@ -127,6 +129,8 @@ def counts(s: Service) -> Bool:
 
 And `arrived != None and on >= arrived + 365` is a type error (`cannot add Optional[Date] and Int`). Both force a helper function per optional field (`realistic_service`, `real_day`, `child_entitlement_expired`). Proposal: narrow `x` to `T` on the right of `x != None and ...` (as Python type checkers do), and allow `assume` at the start of a `case` block.
 
+**Resolved for narrowing:** `x is not None and ...` narrows `x` (spec section 3, Optional narrowing), and record invariants replace the helpers that stated a domain.
+
 ## 8. No membership test for enums
 
 "Leave under subparagraph (A) or (B) of subsection (a)(1) [...] or to care for a sick parent" is three variants.
@@ -140,6 +144,8 @@ rule "(f)(1)" if r.reason in [BIRTH, PLACEMENT, CARE_PARENT]:
 ```
 
 Workaround: `(r.reason == BIRTH or r.reason == PLACEMENT or r.reason == CARE_PARENT)`. Proposal: `x in [A, B]` for list literals of enum variants (or of any equality type).
+
+**Resolved:** `x in [A, B]` exists (spec section 3).
 
 ## 9. No remainder operator
 
@@ -234,8 +240,7 @@ The [Lean employer summary](https://github.com/lexifina/lean-us-law/blob/main/Us
 | `plausible`, `in_scope`, `realistic`, `real_day` preconditions | every module with dates | 1, 7 |
 | rule group on the year, date step in a wrapper | `s416.retirement_age_for` | 3 |
 | check restricted to cohorts from 2005 or 2022 | `s402` checks | 4, 6 |
-| `if` chain with a precondition instead of a table | `s415.wage_index` | 5 |
-| `floor(y / 2) * 2 != y` | `s402.odd` | 9 |
+| `floor(y / 2) * 2 != y` | `s402.drc_rate` | 9 |
 | `or` chains of enum comparisons | `s2612.spouse_left`, `weeks_available` | 8 |
 | ages in months as `Int` constants (`EARLY_AGE = 744`) | `s416`, `s402` | 12 |
 | old rate as a dated rule citing the amendment note; vacated rule as a comment | `s206.standard_rate`, `p541` docstring | 13 |

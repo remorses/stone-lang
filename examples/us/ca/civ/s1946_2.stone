@@ -166,19 +166,3 @@ def relocation(p: Property, t: Termination) -> Optional[Norm]:
         return must(t.landlord, "waive in writing the rent of the final month, before it is due", by=final_rent_due(t), else_="the notice of termination is void (§1946.2(d)(4))")
     rule "§1946.2(d)" else:
         return None
-
-
-@expect("check-failed", "12 months of occupancy are not enough: exemptions of (e) remain, for example (e)(7) for a certificate of occupancy in the last 15 years.")
-test every_long_tenancy_needs_cause(p: Property, t: Termination):
-    """Expected to fail: 12 months of occupancy are not enough; the exemptions of (e) remain."""
-    assume AB1482_OPERATIVE <= today() < SUNSET and today() < t.tenancy_ends
-    assume twelve_months(t)
-    assume not p.dormitory and not p.affordable and not p.owner_occupied_duplex and not p.stricter_local_control
-    assert just_cause_required(p, t)
-
-
-test no_cause_notice_needs_exemption(p: Property, t: Termination):
-    """A notice without just cause is valid only when just cause is not required."""
-    assume AB1482_OPERATIVE <= today() < SUNSET
-    assume t.cause == NO_CAUSE
-    assert termination_notice_valid(p, t) == (not just_cause_required(p, t))

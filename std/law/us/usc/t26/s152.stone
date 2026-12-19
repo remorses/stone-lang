@@ -38,50 +38,68 @@ def priority(a_nights: Int, b_nights: Int, a_agi: Int, b_agi: Int) -> Parent:
         return Parent.TIED
 
 
-class Claims:
-    child_tax_credit: Parent
-    earned_income_credit: Parent
-
-
-def claims(days: Int, a_nights: Int, b_nights: Int, a_agi: Int, b_agi: Int, signed: Bool, attached: Bool) -> Claims:
-    """Signed means an otherwise valid release by the identified custodial parent."""
+class Custody:
+    """The year of one child with two parents."""
+    days: Int                       # days in the taxable year
+    a_nights: Int
+    b_nights: Int
+    a_agi: Int
+    b_agi: Int
+    signed: Bool                    # an otherwise valid release by the identified custodial parent
+    attached: Bool                  # the noncustodial parent attaches it to the return
     assume days in [365, 366]
     assume 0 <= a_nights <= days and 0 <= b_nights <= days
     assume (a_nights == days and b_nights == days) or a_nights + b_nights == days
     assume not signed or (a_nights + b_nights == days and (a_nights != b_nights or a_agi != b_agi))
-    parent = priority(a_nights, b_nights, a_agi, b_agi)
-    resident = parent if 2 * max(a_nights, b_nights) > days else Parent.NEITHER
-    rule "§§24(c)(1), 152(e)(1)-(2), 32(c)(3)(A)" if signed and attached:
-        "the noncustodial parent attaches such written declaration [...] determined without regard to paragraph (1)(D) thereof and section 152(e)"
-        return Claims(child_tax_credit=Parent.B if parent == Parent.A else Parent.A, earned_income_credit=resident)
-    rule "§§24(c)(1), 32(c)(3)(A), 152(c)(1)(B)" else:
+
+
+def resident_parent(c: Custody) -> Parent:
+    """§152(c)(1)(B): the parent with more than half the year, ranked by (c)(4)(B)."""
+    rule "§152(c)(1)(B)":
         "who has the same principal place of abode as the taxpayer for more than one-half of such taxable year"
-        return Claims(child_tax_credit=resident, earned_income_credit=resident)
+        return priority(c.a_nights, c.b_nights, c.a_agi, c.b_agi) if 2 * max(c.a_nights, c.b_nights) > c.days else Parent.NEITHER
+
+
+def child_tax_credit_parent(c: Custody) -> Parent:
+    """§24(c)(1): who claims the child for the child tax credit."""
+    rule "§§24(c)(1), 152(c)(1)(B)":
+        "a qualifying child (as defined in section 152(c))"
+        return resident_parent(c)
+    rule "§§24(c)(1), 152(e)(1)-(2)" if c.signed and c.attached, beats "§§24(c)(1), 152(c)(1)(B)":
+        "the noncustodial parent attaches such written declaration"
+        return Parent.B if priority(c.a_nights, c.b_nights, c.a_agi, c.b_agi) == Parent.A else Parent.A
+
+
+def earned_income_credit_parent(c: Custody) -> Parent:
+    """§32(c)(3)(A): the release of §152(e) does not move the earned income credit."""
+    rule "§32(c)(3)(A), 152(c)(1)(B)":
+        "determined without regard to paragraph (1)(D) thereof and section 152(e)"
+        return resident_parent(c)
 
 
 @expect("check-failed", "§152(c)(4)(B)(ii) has no further discriminator when both parents have the same residence time and AGI.")
 test competing_claims_have_one_winner(a_agi: Int, b_agi: Int):
     assume 20000 <= a_agi <= 35000 and 20000 <= b_agi <= 35000
-    result = claims(366, 366, 366, a_agi, b_agi, False, False)
-    assert result.child_tax_credit in [Parent.A, Parent.B]
+    c = Custody(days=366, a_nights=366, b_nights=366, a_agi=a_agi, b_agi=b_agi, signed=False, attached=False)
+    assert child_tax_credit_parent(c) in [Parent.A, Parent.B]
 
 
 test "26 CFR §1.152-4(g) example 1: B releases to C, here A to B; EITC ignores the release":
-    released = claims(365, 210, 155, 25000, 30000, True, True)
-    assert released.child_tax_credit == Parent.B and released.earned_income_credit == Parent.A
-    missing = claims(365, 210, 155, 25000, 30000, True, False)
-    assert missing.child_tax_credit == Parent.A and missing.earned_income_credit == Parent.A
+    released = Custody(days=365, a_nights=210, b_nights=155, a_agi=25000, b_agi=30000, signed=True, attached=True)
+    assert child_tax_credit_parent(released) == Parent.B and earned_income_credit_parent(released) == Parent.A
+    missing = replace(released, attached=False)
+    assert child_tax_credit_parent(missing) == Parent.A and earned_income_credit_parent(missing) == Parent.A
 
 
 test "183 nights each identifies custody by AGI but neither has more than half the year":
-    split = claims(366, 183, 183, 25000, 30000, False, False)
-    assert split.child_tax_credit == Parent.NEITHER and split.earned_income_credit == Parent.NEITHER
-    released = claims(366, 183, 183, 25000, 30000, True, True)
-    assert released.child_tax_credit == Parent.A and released.earned_income_credit == Parent.NEITHER
+    split = Custody(days=366, a_nights=183, b_nights=183, a_agi=25000, b_agi=30000, signed=False, attached=False)
+    assert child_tax_credit_parent(split) == Parent.NEITHER and earned_income_credit_parent(split) == Parent.NEITHER
+    released = replace(split, signed=True, attached=True)
+    assert child_tax_credit_parent(released) == Parent.A and earned_income_credit_parent(released) == Parent.NEITHER
 
 
 test "cohabiting parents both meet residency; one dollar can break the tie":
-    tied = claims(366, 366, 366, 25000, 25000, False, False)
-    assert tied.child_tax_credit == Parent.TIED and tied.earned_income_credit == Parent.TIED
-    higher = claims(366, 366, 366, 25001, 25000, False, False)
-    assert higher.child_tax_credit == Parent.A and higher.earned_income_credit == Parent.A
+    tied = Custody(days=366, a_nights=366, b_nights=366, a_agi=25000, b_agi=25000, signed=False, attached=False)
+    assert child_tax_credit_parent(tied) == Parent.TIED and earned_income_credit_parent(tied) == Parent.TIED
+    higher = replace(tied, a_agi=25001)
+    assert child_tax_credit_parent(higher) == Parent.A and earned_income_credit_parent(higher) == Parent.A

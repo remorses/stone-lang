@@ -30,10 +30,8 @@ class Worker:
     claims_911: Bool                # (c)(1)(C)
     nonresident_alien: Bool         # (c)(1)(D), without a 6013(g) or (h) election
     lived_apart_from_spouse: Bool   # (d)(2)(B)(iii)(I): last 6 months of the year
-
-
-def plausible(w: Worker) -> Bool:
-    return 0 <= w.children <= 20 and 0 <= w.age <= 130 and w.earned_income >= $0 and w.disqualified_income >= $0
+    assume 0 <= children <= 20 and 0 <= age <= 130
+    assume earned_income >= $0 and disqualified_income >= $0
 
 
 def in_age_range(age: Int) -> Bool:
@@ -41,19 +39,12 @@ def in_age_range(age: Int) -> Bool:
     return 25 <= age < 65
 
 
-def spouse_in_age_range(w: Worker) -> Bool:
-    match w.spouse_age:
-        case None:
-            return False
-        case age:
-            return w.filing == JOINT and in_age_range(age)
-
-
 def eligible(w: Worker) -> Bool:
     """(c)(1): eligible individual."""
     with_child = w.children >= 1                                        # (A)(i)
+    spouse_in_range = w.filing == JOINT and w.spouse_age is not None and in_age_range(w.spouse_age)
     without_child = (w.us_abode_half_year                               # (A)(ii)(I)
-        and (in_age_range(w.age) or spouse_in_age_range(w))             # (A)(ii)(II)
+        and (in_age_range(w.age) or spouse_in_range)                    # (A)(ii)(II)
         and not w.dependent_of_another)                                 # (A)(ii)(III)
     return ((with_child or without_child)
         and not w.qualifying_child_of_another and not w.claims_911 and not w.nonresident_alien)
@@ -102,7 +93,6 @@ def earned_income_amount(children: Int) -> Money:
 
 def phaseout_amount(w: Worker) -> Money:
     """(b)(2)(A) and, for joint returns, (b)(2)(B), indexed: Rev. Proc. 2024-40 section 3.06(1)."""
-    assume w.children >= 0
     joint = w.filing == JOINT
     rule "(b)(2)(A)" if not joint and w.children == 0:
         return $10_620
@@ -115,26 +105,17 @@ def phaseout_amount(w: Worker) -> Money:
         return $30_470
 
 
-def formula(w: Worker) -> Money:
-    """(a)(1) limited by (a)(2)."""
-    assume plausible(w)
-    pct = credit_percentage(w.children)
-    eia = earned_income_amount(w.children)
-    phased_on = max(w.agi, w.earned_income)
-    # (a)(1): "the credit percentage of so much of the taxpayer's earned income ... as does not exceed the earned income amount"
-    phase_in = pct * min(w.earned_income, eia)
-    # (a)(2): "the credit percentage of the earned income amount, over the phaseout percentage of so much of the
-    # adjusted gross income (or, if greater, the earned income) ... as exceeds the phaseout amount"
-    limit = max(pct * eia - phaseout_percentage(w.children) * max(phased_on - phaseout_amount(w), $0), $0)
-    return min(phase_in, limit)
-
-
 def eitc(w: Worker) -> Money:
     """The earned income credit for taxable year 2025."""
-    assume plausible(w)
     rule "(a)(1)":
         "there shall be allowed as a credit ... an amount equal to the credit percentage of so much of the taxpayer's earned income for the taxable year as does not exceed the earned income amount"
-        return formula(w)
+        pct = credit_percentage(w.children)
+        eia = earned_income_amount(w.children)
+        phase_in = pct * min(w.earned_income, eia)
+        # (a)(2): "the credit percentage of the earned income amount, over the phaseout percentage of so much of the
+        # adjusted gross income (or, if greater, the earned income) ... as exceeds the phaseout amount"
+        excess = max(max(w.agi, w.earned_income) - phaseout_amount(w), $0)
+        return min(phase_in, max(pct * eia - phaseout_percentage(w.children) * excess, $0))
     rule "(c)(1)" if not eligible(w), beats "(a)(1)":
         "In the case of an eligible individual"
         return $0
@@ -144,34 +125,3 @@ def eitc(w: Worker) -> Money:
     rule "(i)(1)" if w.disqualified_income > $11_950, beats "(a)(1)":
         "No credit shall be allowed under subsection (a) for the taxable year if the aggregate amount of disqualified income of the taxpayer for the taxable year exceeds $10,000"
         return $0          # $11,950 for 2025: Rev. Proc. 2024-40 section 3.06(2)
-
-
-def completed_phaseout_amount(w: Worker) -> Money:
-    """Rev. Proc. 2024-40 section 3.06(1): "the amount of adjusted gross income (or, if greater,
-    earned income) at or above which no credit is allowed"."""
-    joint = w.filing == JOINT
-    match w.children:
-        case 0: return $26_214 if joint else $19_104
-        case 1: return $57_554 if joint else $50_434
-        case 2: return $64_430 if joint else $57_310
-        case _: return $68_675 if joint else $61_555
-
-
-def earn_more(w: Worker, earned: Money, investment: Money) -> Worker:
-    """The same worker with more wages and more disqualified income, both part of AGI."""
-    return Worker(filing=w.filing, children=w.children, earned_income=w.earned_income + earned,
-        agi=w.agi + earned + investment, disqualified_income=w.disqualified_income + investment,
-        age=w.age, spouse_age=w.spouse_age, us_abode_half_year=w.us_abode_half_year,
-        dependent_of_another=w.dependent_of_another, qualifying_child_of_another=w.qualifying_child_of_another,
-        claims_911=w.claims_911, nonresident_alien=w.nonresident_alien, lived_apart_from_spouse=w.lived_apart_from_spouse)
-
-
-test never_above_maximum(w: Worker):
-    assume plausible(w)
-    assert eitc(w) <= credit_percentage(w.children) * earned_income_amount(w.children)
-
-
-test one_more_dollar_earned_costs_at_most_21_06_cents(w: Worker, d: Money):
-    """Phase-out never takes more than the highest phaseout percentage of a raise."""
-    assume plausible(w) and d > $0
-    assert eitc(w) - eitc(earn_more(w, d, $0)) <= 21.06% * d

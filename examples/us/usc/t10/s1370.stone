@@ -21,8 +21,8 @@ def reopening_ground(d: Determination) -> Bool:
 
 def may_reopen(d: Determination) -> Bool:
     rule "(d)" if d.conditional:
-        # A conditional determination is not final; (d) and (e) decide the final grade.
-        return True
+        "Except for a conditional determination authorized by subsection (d)"
+        return True             # not final: (d) and (e) decide the final grade
     rule "(f)(1)" if not d.conditional:
         "is administratively final on the day the officer is retired, and may not be reopened, except as provided in paragraph (2)"
         return False

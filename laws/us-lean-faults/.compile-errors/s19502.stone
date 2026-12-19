@@ -5,7 +5,6 @@ from usc.t42.s19502 import Landlord
 
 def eligible_landlord(l: Landlord) -> Bool:
     """(4), as written: calls (5)."""
-    assume 0 <= l.candidate_properties <= l.total_units
     rule "(a)(4)":
         "who owns [...] fewer than 10 eligible rental properties, with a majority of affordable units and not more than 25 total units [...]; and (B) who agrees to the provisions described in subsection (b)(3)"
         return l.individual and eligible_rental_properties(l) < 10 and l.majority_affordable_units and l.total_units <= 25 and l.majority_owned and l.agrees_to_b3
@@ -13,7 +12,6 @@ def eligible_landlord(l: Landlord) -> Bool:
 
 def eligible_rental_properties(l: Landlord) -> Int:
     """(5), as written: a candidate property counts only if its owner is an eligible landlord."""
-    assume 0 <= l.candidate_properties <= l.total_units
     rule "(a)(5)":
         "is leased, or offered exclusively for lease, as a primary residence by an eligible landlord; and (B) includes affordable units"
         return l.candidate_properties if eligible_landlord(l) else 0

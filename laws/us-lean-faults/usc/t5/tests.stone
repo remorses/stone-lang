@@ -1,18 +1,27 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases and properties of 5 U.S.C. 5343(f): run them with `stone test`, prove them with `stone check`."""
 
-from usc.t5.s5343 import Shift, hourly_pay
+from usc.t5.s5343 import Shift, evening_minutes, night_minutes, hourly_pay
 
 
-test "s5343.evening-to-night hourly_pay":
+test "(f)(1) and (f)(2): a shift from 19:30 to 03:30 has a majority in both windows":
     s = Shift(start=450, minutes=480)
     assert fails(hourly_pay($30, s), "conflict")
 
 
-test "s5343.swing hourly_pay":
+test "(f)(1): a swing shift from 16:00 to 24:00 is paid 7.5% more":
     s = Shift(start=240, minutes=480)
     assert hourly_pay($30, s) == $32.25
+    assert "(f)(1)" in cites(hourly_pay($30, s))
 
 
-test "s5343.graveyard hourly_pay":
+test "(f)(2): a graveyard shift from 00:00 to 08:00 is paid 10% more":
     s = Shift(start=720, minutes=480)
     assert hourly_pay($30, s) == $33
+    assert "(f)(2)" in cites(hourly_pay($30, s))
+
+
+@expect("check-failed", "The 3 p.m. to midnight and 11 p.m. to 8 a.m. windows overlap, so even an 8 hour shift can have a majority in both under 5343(f)")
+test eight_hour_shifts_have_one_rate(s: Shift):
+    """A standard 8-hour shift never has a majority in both windows."""
+    assume s.minutes == 480
+    assert not (2 * evening_minutes(s) > s.minutes and 2 * night_minutes(s) > s.minutes)

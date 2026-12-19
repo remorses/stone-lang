@@ -1,11 +1,11 @@
 """Z3 property checks for 26 U.S.C. § 36B (premium tax credit) and § 21 (dependent care credit)."""
 
 from std.law.us.usc.t26.s21 import credit
-from std.law.us.usc.t26.s36b import poverty, reconcile
+from std.law.us.usc.t26.s36b import excess_advance_payments, net_premium_tax_credit, poverty, premium_tax_credit
 
 
 def in_window(year: Int, income: Int, advance: Money) -> Bool:
-    """Matches the model scope of std.law.us.usc.t26.s36b.reconcile."""
+    """Matches the model scope of std.law.us.usc.t26.s36b."""
     return (
         year in [2025, 2026]
         and 399 * poverty(year) <= 100 * income <= 401 * poverty(year)
@@ -17,14 +17,14 @@ test repayment_capped_below_400_in_2025(income: Int, advance: Money):
     """26 U.S.C. § 36B(f)(2)(B): repayment is capped at $1,625 below 400% of poverty in 2025."""
     assume in_window(2025, income, advance)
     assume income < 4 * poverty(2025)
-    assert reconcile(2025, income, advance).repayment <= $1625
+    assert excess_advance_payments(2025, income, advance) <= $1625
 
 
 test full_reconciliation_2026(income: Int, advance: Money):
     """Pub. L. 119-21 § 71305: from 2026, advance plus net settlement equals the credit."""
     assume in_window(2026, income, advance)
-    s = reconcile(2026, income, advance)
-    assert advance + s.additional_credit - s.repayment == s.credit
+    paid = advance + net_premium_tax_credit(2026, income, advance) - excess_advance_payments(2026, income, advance)
+    assert paid == premium_tax_credit(2026, income)
 
 
 @expect(
@@ -35,9 +35,9 @@ test credit_drop_bounded_by_raise_2026(income: Int, advance: Money):
     """Policy check (not a statutory requirement): a $1 raise does not cut the credit by more than $1."""
     assume in_window(2026, income, advance)
     assume in_window(2026, income + 1, advance)
-    before = reconcile(2026, income, advance)
-    after = reconcile(2026, income + 1, advance)
-    assert after.credit >= before.credit - $1
+    before = premium_tax_credit(2026, income)
+    after = premium_tax_credit(2026, income + 1)
+    assert after >= before - $1
 
 
 test care_credit_nonincreasing_2025(a: Money, b: Money):

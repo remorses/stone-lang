@@ -38,7 +38,7 @@ def last_numbered_paragraph(year: Int) -> Int:
 
 @expect("check-failed", "Neither §411(a)(11) nor the editor's (15) immediately precedes the unnumbered text since 2007. SSA SI 00820.210 still excludes the optional methods.")
 test optional_method_locator(year: Int):
-    """Structural check only, separate from the employee payment calculation."""
+    """Where the unnumbered block of §411(a) sits; the payment below does not depend on it."""
     assume 2006 <= year <= 2026
     anchor = last_numbered_paragraph(year)
     assert anchor == 11 or anchor == 15

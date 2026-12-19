@@ -6,7 +6,7 @@ Commissioner publishes each October, not law: the values below are SSA's publish
 I know them (1977 $9,779.44; 2021 $60,575.07; 2022 $63,795.13; 2023 $66,621.80; 2024
 $69,846.57). The ssa.gov tables refused automated access on 2026-12-13, so they were not
 re-read; the bend points they give match SSA's published ones for 2023-2026 ($1,115/$6,721,
-$1,174/$7,078, $1,226/$7,391, $1,286/$7,749), which `bend_points_match_ssa` checks.
+$1,174/$7,078, $1,226/$7,391, $1,286/$7,749), which a test in `tests.stone` checks.
 
 The PIA here is the amount for the year of eligibility, before the cost-of-living increases
 of 415(i). The minimum PIA of (a)(1)(C) (special minimum for long low-wage careers) and the
@@ -20,19 +20,13 @@ class BendPoints:
     second: Money
 
 
-def wage_index(year: Int) -> Money:
-    """National average wage index (42 U.S.C. 409(k)(1)), as published by SSA."""
-    assume year == 1977 or 2021 <= year <= 2024
-    if year == 1977:
-        return $9_779.44
-    elif year == 2021:
-        return $60_575.07
-    elif year == 2022:
-        return $63_795.13
-    elif year == 2023:
-        return $66_621.80
-    else:
-        return $69_846.57
+WAGE_INDEX = {
+    1977: $9_779.44,
+    2021: $60_575.07,
+    2022: $63_795.13,
+    2023: $66_621.80,
+    2024: $69_846.57,
+}                                   # national average wage index (42 U.S.C. 409(k)(1)), as published by SSA
 
 
 def scaled(amount_1979: Money, year: Int) -> Money:
@@ -42,7 +36,7 @@ def scaled(amount_1979: Money, year: Int) -> Money:
     assume 2023 <= year <= 2026
     rule "(a)(1)(B)(ii)":
         "the national average wage index [...] for the second calendar year preceding the calendar year for which the determination is made, by [...] the national average wage index [...] for 1977"
-        return round(amount_1979 * (wage_index(year - 2) / wage_index(1977)), 0)
+        return round(amount_1979 * (WAGE_INDEX[year - 2] / WAGE_INDEX[1977]), 0)
 
 
 def bend_points(year: Int) -> BendPoints:
@@ -51,10 +45,6 @@ def bend_points(year: Int) -> BendPoints:
     rule "(a)(1)(B)(i)":
         "the amount established for purposes of clause (i) and (ii) of subparagraph (A) shall be $180 and $1,085, respectively"
         return BendPoints(first=scaled($180, year), second=scaled($1_085, year))
-
-
-def to_dime_below(x: Money) -> Money:
-    return floor(x * 10) / 10
 
 
 def pia_formula(aime: Money, b: BendPoints) -> Money:
@@ -70,25 +60,5 @@ def pia(aime: Money, year: Int) -> Money:
     rule "(a)(1)(A)":
         "rounded, if not a multiple of $0.10, to the next lower multiple of $0.10"
         # (e)(2): "it shall be reduced to the next lower multiple of $1"
-        return to_dime_below(pia_formula(floor(aime), bend_points(year)))
+        return floor(pia_formula(floor(aime), bend_points(year)), 1)
 
-
-test bend_points_match_ssa(year: Int):
-    """The formula gives the bend points SSA published."""
-    assume 2023 <= year <= 2026
-    b = bend_points(year)
-    assert b.first == ($1_115 if year == 2023 else $1_174 if year == 2024 else $1_226 if year == 2025 else $1_286)
-    assert b.second == ($6_721 if year == 2023 else $7_078 if year == 2024 else $7_391 if year == 2025 else $7_749)
-
-
-test pia_monotone_in_aime(a: Money, b: Money, year: Int):
-    """More earnings never give a smaller PIA."""
-    assume 2023 <= year <= 2026
-    assume $0 <= a <= b
-    assert pia(a, year) <= pia(b, year)
-
-
-test pia_never_above_aime(aime: Money, year: Int):
-    assume 2023 <= year <= 2026
-    assume aime >= $0
-    assert pia(aime, year) <= aime

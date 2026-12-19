@@ -76,24 +76,26 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 ### Social Security
 
+Cases in `usc/t42/tests.stone`, named for the provision they show.
+
 | File | Function | Case | Expected | Why |
 | --- | --- | --- | --- | --- |
-| `s415` | `pia` | `first-bend-2025` | `1103.4` | 90% × 1,226 |
-| `s415` | `pia` | `above-second-2025` | `3317.5` | 1,103.40 + 32% × 6,165 + 15% × 1,609 = 3,317.55, down to a dime |
-| `s415` | `pia` | `cents-2026` | `2665.8` | AIME 6,000.99 → 6,000; 2026 bend points 1,286 and 7,749 |
-| `s415` | `bend_points` | `bends-2025` / `bends-2022` | `1226`, `7391` / error `assume` | 180 × 66,621.80 / 9,779.44 = 1,226.24 |
-| `s416` | `retirement_age` | `born-1960-01-01` / `born-1960-01-02` / `born-1943-01-01` | `802` / `804` / `790` | months; born 1 January counts with the year before |
-| `s402` | `monthly_benefit` | `fra-2025` | `2631` | PIA 2,631.00, claimed at 67 |
-| `s402` | `monthly_benefit` | `early-2025` | `1852` | 59 months early: 36 × 5/9 + 23 × 5/12 = 29.58%; reduction 778.3375 → 778.40 (up to a dime, (q)(8)); 1,852.60 → 1,852 |
-| `s402` | `monthly_benefit` | `at-70-2025` | `3262` | 36 months × 2/3% = 24%; 2,631 × 1.24 = 3,262.44 |
-| `s402` | `monthly_benefit` | `high-earner-69` | `3848` | 3,317.50 × 1.16 = 3,848.30 |
-| `s402` | `monthly_benefit` | `born-jan-1` / `born-jan-2` | `2600` / `2631` | one day of birth moves the worker to the 2024 bend points |
-| `s402` | `monthly_benefit` | `no-bend-points` | error `assume` | attains 62 in 2022: no wage index encoded for 2020 |
-| `s402` | `drc_rate` | `drc-2004` / `drc-1988` / `drc-2025` | `0.625%` / `7/24%` / `2/3%` | (w)(6)(C) by recursion; 7.5% a year for 2004 matches SSA |
+| `s415` | `pia` | AIME at the first 2025 bend point | `1103.4` | 90% × 1,226 |
+| `s415` | `pia` | AIME above the second 2025 bend point | `3317.5` | 1,103.40 + 32% × 6,165 + 15% × 1,609 = 3,317.55, down to a dime |
+| `s415` | `pia` | AIME with cents, 2026 | `2665.8` | AIME 6,000.99 → 6,000; 2026 bend points 1,286 and 7,749 |
+| `s415` | `bend_points` | 2025 / 2022 | `1226`, `7391` / error `assume` | 180 × 66,621.80 / 9,779.44 = 1,226.24 |
+| `s416` | `retirement_age` | born 1960-01-01 / 1960-01-02 / 1943-01-01 | `802` / `804` / `790` | months; born 1 January counts with the year before |
+| `s402` | `monthly_benefit` | claimed at retirement age | `2631` | PIA 2,631.00, claimed at 67 |
+| `s402` | `monthly_benefit` | 59 months early | `1852` | 36 × 5/9 + 23 × 5/12 = 29.58%; reduction 778.3375 → 778.40 (up to a dime, (q)(8)); 1,852.60 → 1,852 |
+| `s402` | `monthly_benefit` | claimed at 70 | `3262` | 36 months × 2/3% = 24%; 2,631 × 1.24 = 3,262.44 |
+| `s402` | `monthly_benefit` | high earner at 69 | `3848` | 3,317.50 × 1.16 = 3,848.30 |
+| `s402` | `monthly_benefit` | born 1963-01-01 / 1963-01-02 | `2600` / `2631` | one day of birth moves the worker to the 2024 bend points |
+| `s402` | `monthly_benefit` | attains 62 in 2022 | error `assume` | no wage index encoded for 2020 |
+| `s402` | `drc_rate` | 2004 / 1988 / 2025 | `0.625%` / `7/24%` / `2/3%` | (w)(6)(C) by recursion; 7.5% a year for 2004 matches SSA |
 
 ## Checking (the drafter)
 
-`stone check .` proves all 69 queries in this pack. The six Title 29 modules listed above are checked separately from the repository root (139 queries proved).
+`stone check .` proves all 65 queries in this pack (the named tests of `usc/t42/tests.stone`). The six Title 29 modules listed above are checked separately from the repository root (139 queries proved).
 
 | File | Proved |
 | --- | --- |
@@ -103,7 +105,7 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 | `p825` | `short_break_always_counts` |
 | `s2611` | `worksite_count_is_redundant`, `public_agency_is_always_covered`; no gap and no conflict in `eligible` (written without `else`) |
 | `s2612` | `never_more_than_26_weeks`, `ordinary_leave_never_more_than_12`, `fresh_caregiver_gets_26` |
-| `s415` | `bend_points_match_ssa`, `pia_monotone_in_aime`, `pia_never_above_aime` |
+| `s415` | `bend_points_are_the_published_amounts`, `pia_monotone_in_aime`, `pia_never_above_aime` |
 | `s416` | `retirement_age_between_65_and_67`, `later_cohort_never_retires_earlier`, `younger_never_retire_earlier` |
 | `s402` | `benefit_at_70_at_least_at_62`, `waiting_never_lowers_the_benefit`, `waiting_past_retirement_age_never_lowers_the_benefit`, `reduction_at_most_30_percent` |
 
@@ -111,7 +113,7 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 
 - **FMLA service.** 29 CFR 825.110(b)(1) says “seven years or more” and (b)(2) says “more than seven years.” The tests distinguish those dates. The model omits separate USERRA protections, so it cannot establish a loss of rights.
 - **2611(2)(B)(ii)** tests the worksite count and the 75-mile count; 29 CFR 825.110(a)(3) uses only the 75-mile count. They agree because a worksite is within 75 miles of itself (`worksite_count_is_redundant`, with that assumption).
-- **The bend-point formula** of 415(a)(1)(B) with SSA's wage index gives exactly the published bend points for 2023 to 2026 (`bend_points_match_ssa`).
+- **The bend-point formula** of 415(a)(1)(B) with SSA's wage index gives exactly the published bend points for 2023 to 2026 (`bend_points_are_the_published_amounts`).
 
 ### Preconditions
 
@@ -122,7 +124,7 @@ Not encoded (each module docstring lists its own limits): state minimum wages, t
 | `p825` | `EarlierService` invariant: left ≤ returned | a return before leaving is not a break |
 | `s2612` | `Request` invariants: weeks used ≥ 0, request from 1993 | the Act is from 5 February 1993 |
 | `s415` | `2023 ≤ year ≤ 2026`, `aime ≥ 0` | wage index encoded for 2021-2024 only |
-| `s416`, `s402` | birth up to 2100; `y ≥ 2005` or `y ≥ 2022` in some checks | recursion bound and solver time, see `ISSUES.md` |
+| `s416`, `s402` | class invariants: birth up to 2100, AIME and claim month ≥ 0; `y ≥ 2005` or `y ≥ 2022` in some checks | recursion bound and solver time, see `ISSUES.md` |
 
 ## Sources
 

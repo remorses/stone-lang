@@ -12,6 +12,9 @@ the solver proved a tight bound on the effective marginal rate of a whole return
 
 ## 1. No way to copy a record with one field changed
 
+**Resolved:** `replace(w, earned_income=w.earned_income + d)` (spec section 6). The pack uses it in
+every check; `earn_more` and `with_more` are gone.
+
 Every "one more dollar" property needs "the same taxpayer, but". Records have 8-14 fields.
 
 ```python
@@ -35,6 +38,9 @@ Expected: `w with earned_income=w.earned_income + d` (or `replace(w, ...)`, like
 Cost here: `earn_more`, `with_more`, and three adapter functions in `return2025.stone`.
 
 ## 2. No invariants on facts: the same `assume plausible(x)` in every function
+
+**Resolved:** record invariants (`assume` in a class body, spec section 3). `Worker`, `Family`,
+`Filer` and `Household` carry them; the `plausible` helpers are gone.
 
 A count of children is never negative, an age is 0-130, wages are not negative. Stone only
 has preconditions per function, so every function that touches the record repeats it
@@ -114,6 +120,11 @@ smallest witness.
 
 ## 5. Versions in time: an amendment that wins for the whole domain is reported as a dead rule
 
+**Partly resolved:** a rule that an `@amends` rule beats whenever it applies is now the finding
+`void`, and its note names the beating rule (`why: rule "Pub. L. 119-21, 70102(b)(2)" beats it`).
+The `year` parameter stays: the taxable year is a fact of the return, not the date of
+application that `@in_force` uses.
+
 Pub. L. 119-21 (enacted 4 July 2025) replaced the 2025 standard deduction retroactively
 ("shall apply to taxable years beginning after December 31, 2024"). Modelled as the examples
 do (`it/l208_2015/art1.stone`), with the old law and the amending law in separate files:
@@ -176,6 +187,8 @@ quote that contains double quotes", or accept `'''...'''` / raw quotes. Workarou
 quotes outside (`'by substituting "$2,200" for "$1,000"'`), used 6 times here.
 
 ## 7. No membership test for enums
+
+**Resolved:** `filing in [JOINT, SURVIVING_SPOUSE]` (spec section 3), used in `s1` and `s63`.
 
 ```python
 def joint_like(f: Filing) -> Bool:
@@ -266,10 +279,7 @@ source.
 
 | Issue | Workaround | Where |
 | --- | --- | --- |
-| 1 | helpers that copy every field; `assume g.x == f.x` per field | `s32.earn_more`, `return2025.with_more`, `s24` checks |
-| 2 | `plausible(x)` function, `assume plausible(x)` in each function | all modules |
 | 3 | none in the pack (witnesses kept as found); `cents()` tested | ISSUES only |
-| 4 | prove the bound, then edit to a slightly lower one and see it fail | `return2025.stone` |
-| 5 | `year` parameter with `assume year == 2025`; dead rules listed as expected in `checks.json` | `s63.stone`, `pl119_21/s70102.stone` |
+| 4 | prove the bound, then edit to a slightly lower one and see it fail | `tests.stone` |
+| 5 | `year` parameter with `assume year == 2025` | `s63.stone`, `pl119_21/s70102.stone` |
 | 6 | single-quoted quotes | `s63.stone`, `s24.stone`, `s70102.stone` |
-| 7 | `==` chains with `or` | `s1`, `s63`, `s24` |

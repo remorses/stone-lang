@@ -1,15 +1,15 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""Cases of 20 U.S.C. 6335(c)(1)(C), run with `stone test`."""
 
 from us.usc.t20.s6335 import weighted_count
 
 
-test "s6335.county weighted_count":
+test "(c)(1)(C): a county with 100,000 children":
     assert weighted_count(100000) == 236_021.5
 
 
-test "s6335.child-93810 weighted_count":
+test "(c)(1)(C)(iv): the 93,810th child weighs 2.5":
     assert weighted_count(93810) == 217_454.5
 
 
-test "s6335.child-93811 weighted_count":
+test "(c)(1)(C)(iv)-(v): the 93,811th child weighs nothing":
     assert weighted_count(93811) == 217_454.5

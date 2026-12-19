@@ -24,15 +24,15 @@ test gap_on_c_one(b: Number):
     assert 1 - lhs(1 / b, b, 1) == (b - 1) ** 2
 
 
-# Runs converted from runs.json.
+# Cases.
 
-test "imo2000-p2.equality lhs":
+test "Equality at a = b = c = 1":
     assert lhs(1, 1, 1) == 1
 
 
-test "imo2000-p2.strict lhs":
+test "Strict inequality at (2, 1/2, 1)":
     assert lhs(2, 0.5, 1) == 0.75
 
 
-test "imo2000-p2.witness lhs":
+test "Without abc = 1 the left side at (3, 2, 3) is 70/9":
     assert lhs(3, 2, 3) == 70 / 9

@@ -211,14 +211,3 @@ def overcharge_damages(cap: Optional[Money], charged: Money) -> Money:
     rule "§1947.12(k)(1)(B)":
         "Damages in the amount by which any payment demanded, accepted, received, or retained exceeds the maximum allowable rent."
         return max(charged - limit(cap, charged), $0)
-
-
-test cap_at_most_ten_percent(lowest: Money, change: Number):
-    assume lowest >= $0
-    assert increase_cap(lowest, change) <= lowest * 10%
-
-
-test cap_at_least_five_percent_when_prices_rise(lowest: Money, change: Number):
-    """When the CPI does not fall, the owner may always raise by 5%."""
-    assume lowest >= $0 and change >= 0
-    assert increase_cap(lowest, change) >= lowest * 5%

@@ -1,6 +1,6 @@
 """D.Lgs. 26 marzo 2001, n. 151 (Testo unico maternita' e paternita'), arts. 32 e 34:
 congedo parentale as in force on 2026-12-16, after L. 207/2024 art. 1 cc. 217-218
-and L. 199/2025 extension of the child age limit to 14 years (before A.C. 3174-bis Art. 59).
+and L. 199/2025 extension of the child age limit to 14 years.
 
 Official Normattiva sources (vigente al 2026-12-16):
 - D.Lgs. 26 marzo 2001, n. 151, arts. 32 e 34:
@@ -18,9 +18,6 @@ Legal reading notes:
   - 1 additional month ("per la durata massima di un ulteriore mese") for parents finishing
     maternity/paternity leave after 31 December 2024 (L. 207/2024 cc. 217-218), for a total
     of 3 months at 80%.
-- `extra_months_at_80pct` isolates that exact clause ("dlgs151.34.1.80pct_extra") so
-  downstream amendments (e.g. A.C. 3174-bis Art. 59) can cleanly override it by child order
-  and maternity/paternity end date.
 - Art. 34 c. 3 pays the remaining months beyond 9 (10th/11th) at 30% up to age 14 only if
   individual income is strictly below 2.5 times the INPS minimum pension.
 """
@@ -28,7 +25,6 @@ Legal reading notes:
 
 class ParentalLeaveClaim:
     child_age_years: Int
-    child_order: Int
     maternity_or_paternity_end_date: Date
     sole_parent: Bool
     mother_months: Int
@@ -37,7 +33,6 @@ class ParentalLeaveClaim:
     individual_annual_income: Money
     inps_minimum_pension_annual: Money
     assume child_age_years >= 0
-    assume child_order >= 1
     assume mother_months >= 0
     assume father_months >= 0
     assume 0 <= months_taken_within_age_6 <= mother_months + father_months
@@ -79,9 +74,8 @@ def base_months_at_80pct(maternity_or_paternity_end_date: Date) -> Int:
         return 2
 
 
-def extra_months_at_80pct(child_order: Int, maternity_or_paternity_end_date: Date) -> Int:
+def extra_months_at_80pct(maternity_or_paternity_end_date: Date) -> Int:
     """Additional 80%-indemnified month under D.Lgs. 151/2001 art. 34 c. 1 (L. 207/2024 cc. 217-218)."""
-    assume child_order >= 1
     rule "dlgs151.34.1.80pct_extra" if maternity_or_paternity_end_date > date(2024, 12, 31):
         "e, per la durata massima di un ulteriore mese fino al sesto anno di vita del bambino, all'80 per cento della retribuzione"
         return 1
@@ -90,10 +84,9 @@ def extra_months_at_80pct(child_order: Int, maternity_or_paternity_end_date: Dat
         return 0
 
 
-def max_months_at_80pct(child_order: Int, maternity_or_paternity_end_date: Date) -> Int:
+def max_months_at_80pct(maternity_or_paternity_end_date: Date) -> Int:
     """Total months eligible for 80% indemnity within child's first 6 years (3 months from 2025)."""
-    assume child_order >= 1
-    return base_months_at_80pct(maternity_or_paternity_end_date) + extra_months_at_80pct(child_order, maternity_or_paternity_end_date)
+    return base_months_at_80pct(maternity_or_paternity_end_date) + extra_months_at_80pct(maternity_or_paternity_end_date)
 
 
 def paid_months_at_80pct(c: ParentalLeaveClaim) -> Int:
@@ -103,7 +96,7 @@ def paid_months_at_80pct(c: ParentalLeaveClaim) -> Int:
     cap_total = max_total_leave_months(c.sole_parent, c.father_months)
     eligible_total = min(c.mother_months + c.father_months, cap_total)
     within_6 = min(c.months_taken_within_age_6, eligible_total)
-    return min(within_6, max_months_at_80pct(c.child_order, c.maternity_or_paternity_end_date))
+    return min(within_6, max_months_at_80pct(c.maternity_or_paternity_end_date))
 
 
 def paid_months_at_30pct(c: ParentalLeaveClaim) -> Int:
@@ -122,98 +115,3 @@ def paid_months_at_30pct(c: ParentalLeaveClaim) -> Int:
     rule "dlgs151.34.1.standard_9m" if not over_age and not low_income:
         "a ciascun genitore lavoratore spetta per tre mesi, non trasferibili, un'indennita' pari al 30 per cento della retribuzione [...] I genitori hanno altresi' diritto, in alternativa tra loro, ad un ulteriore periodo di congedo della durata complessiva di tre mesi"
         return max(0, min(eligible_total, 9) - m80)
-
-
-def total_indemnity_months_equivalent(c: ParentalLeaveClaim) -> Number:
-    """Total wage-replacement value expressed in full-salary month equivalents (e.g., 3*0.8 + 6*0.3 = 4.2)."""
-    return paid_months_at_80pct(c) * 80% + paid_months_at_30pct(c) * 30%
-
-
-def total_indemnity_amount(c: ParentalLeaveClaim, monthly_salary: Money) -> Money:
-    """Total parental leave indemnity in euro for a given reference monthly salary."""
-    assume monthly_salary >= €0
-    return (80% * monthly_salary) * paid_months_at_80pct(c) + (30% * monthly_salary) * paid_months_at_30pct(c)
-
-
-test months_at_80_never_exceed_3_under_enacted_law(order: Int, d: Date):
-    assume order >= 1
-    m = max_months_at_80pct(order, d)
-    assert 0 <= m <= 3
-
-
-test paid_months_never_exceed_leave_cap(c: ParentalLeaveClaim):
-    m80 = paid_months_at_80pct(c)
-    m30 = paid_months_at_30pct(c)
-    assert m80 >= 0 and m30 >= 0
-    assert m80 + m30 <= max_total_leave_months(c.sole_parent, c.father_months)
-
-
-test couple_cap_is_11_iff_father_takes_at_least_3(f: Int):
-    assume f >= 0
-    assert (max_total_leave_months(False, f) == 11) == (f >= 3)
-
-
-@expect("check-failed", "Under D.Lgs. 151/2001 art. 34 c. 3, earning €1 above 2.5 times the INPS minimum pension removes the 30% indemnity on the 10th and 11th months of parental leave (an all-or-nothing income cliff).")
-test art34_c3_income_cliff(inc1: Money, inc2: Money):
-    assume €0 <= inc1 <= inc2 <= inc1 + €1
-    c1 = ParentalLeaveClaim(
-        child_age_years=3,
-        child_order=1,
-        maternity_or_paternity_end_date=date(2025, 6, 1),
-        sole_parent=False,
-        mother_months=6,
-        father_months=5,
-        months_taken_within_age_6=11,
-        individual_annual_income=inc1,
-        inps_minimum_pension_annual=€7_800,
-    )
-    c2 = replace(c1, individual_annual_income=inc2)
-    assert paid_months_at_30pct(c1) == paid_months_at_30pct(c2)
-
-
-test "enacted 2025-2026 parental leave 3 months at 80% and 6 months at 30%":
-    c = ParentalLeaveClaim(
-        child_age_years=2,
-        child_order=2,
-        maternity_or_paternity_end_date=date(2025, 3, 15),
-        sole_parent=False,
-        mother_months=6,
-        father_months=3,
-        months_taken_within_age_6=9,
-        individual_annual_income=€30_000,
-        inps_minimum_pension_annual=€7_800,
-    )
-    assert max_months_at_80pct(2, date(2025, 3, 15)) == 3
-    assert paid_months_at_80pct(c) == 3
-    assert paid_months_at_30pct(c) == 6
-    assert total_indemnity_months_equivalent(c) == 4.2
-    assert total_indemnity_amount(c, €2_000) == €8_400
-
-
-test "low-income 10th and 11th month indemnity under art. 34 c. 3":
-    # 2.5 * €7,800 = €19,500
-    low = ParentalLeaveClaim(
-        child_age_years=5,
-        child_order=1,
-        maternity_or_paternity_end_date=date(2026, 2, 1),
-        sole_parent=False,
-        mother_months=6,
-        father_months=5,
-        months_taken_within_age_6=11,
-        individual_annual_income=€19_499,
-        inps_minimum_pension_annual=€7_800,
-    )
-    assert paid_months_at_80pct(low) == 3
-    assert paid_months_at_30pct(low) == 8
-    high = replace(low, individual_annual_income=€19_500)
-    assert paid_months_at_30pct(high) == 6
-
-
-test "pre-2025 maternity end dates and sole parent 11m cap":
-    assert max_months_at_80pct(1, date(2022, 12, 31)) == 0
-    assert max_months_at_80pct(1, date(2023, 6, 1)) == 1
-    assert max_months_at_80pct(1, date(2024, 6, 1)) == 2
-    assert max_months_at_80pct(1, date(2025, 1, 1)) == 3
-    assert max_total_leave_months(True, 0) == 11
-    assert max_total_leave_months(False, 2) == 10
-    assert max_total_leave_months(False, 3) == 11

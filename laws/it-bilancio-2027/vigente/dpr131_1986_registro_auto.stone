@@ -1,7 +1,6 @@
-"""Draft-pack overlay of `std.law.it.dpr131_1986.registro_auto` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dpr131_1986.registro_auto`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dpr131_1986.registro_auto import (
@@ -12,9 +11,11 @@ from std.law.it.dpr131_1986.registro_auto import (
     prima_casa_prior_sale_deadline_months,
 )
 
+
 def prima_casa_residence_deadline_months(d: Date) -> Int:
     """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 1, lett. a):
-    18 months from purchase to establish residence (amended to 24 months by Art. 41 c. 1 lett. a)).
+    18 months from purchase to establish residence.
+    A.C. 3174-bis art. 41 c. 1 lett. a) reads `d`.
     """
     assume d >= date(2025, 1, 1)
     rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 1, lett. a)":
@@ -24,8 +25,8 @@ def prima_casa_residence_deadline_months(d: Date) -> Int:
 
 def prima_casa_repurchase_deadline_months(d: Date) -> Int:
     """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 4, quarto periodo:
-    12 months (1 year) to buy another principal home after selling within 5 years without forfeiture
-    (amended to 24 months by Art. 41 c. 1 lett. b)).
+    12 months (1 year) to buy another principal home after selling within 5 years without forfeiture.
+    A.C. 3174-bis art. 41 c. 1 lett. b) reads `d`.
     """
     assume d >= date(2025, 1, 1)
     rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 4":
@@ -35,8 +36,8 @@ def prima_casa_repurchase_deadline_months(d: Date) -> Int:
 
 def prima_casa_credit_repurchase_months(d: Date) -> Int:
     """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 7, primo periodo:
-    12 months (1 year) from sale to acquire a new home and claim the prima casa tax credit
-    (amended to 24 months by Art. 41 c. 1 lett. c) n. 1).
+    12 months (1 year) from sale to acquire a new home and claim the prima casa tax credit.
+    A.C. 3174-bis art. 41 c. 1 lett. c) n. 1 reads `d`.
     """
     assume d >= date(2025, 1, 1)
     rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7":
@@ -44,14 +45,13 @@ def prima_casa_credit_repurchase_months(d: Date) -> Int:
         return 12
 
 
-def prima_casa_credit_after_purchase_allowed(d: Date) -> Bool:
-    """D.Lgs. 123/2025, All. 1, Tariffa Parte I, art. 1, Nota I, c. 7:
-    explicit statutory text before Art. 41 c. 1 lett. c) n. 2 covers only repurchase after sale,
-    not sale occurring after the new purchase within the c. 5 two-year window.
+def prima_casa_credit_on_later_sale(d: Date) -> Bool:
+    """D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7: whether the tax credit is due when the
+    prior home is sold after the new purchase. The law in force on 2026-12-16 has no such
+    provision, so it returns False. A.C. 3174-bis art. 41 c. 1 lett. c) n. 2 reads `d`.
     """
     assume d >= date(2025, 1, 1)
-    rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7 (alienazione successiva non codificata)":
-        "Ai contribuenti che provvedono ad acquisire, a qualsiasi titolo, entro un anno dall'alienazione dell'immobile"
+    rule "D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7" else:
         return False
 
 
@@ -62,13 +62,17 @@ def prima_casa_repurchase_tax_credit(
     sold_after_new_purchase: Bool,
     d: Date,
 ) -> Money:
-    """D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7: tax credit capped at min(prior_tax_paid, new_tax_due)."""
+    """D.Lgs. 123/2025, All. 1, art. 1, Nota I, c. 7: tax credit capped at min(prior_tax_paid, new_tax_due).
+    C. 7 gives the credit only for a home acquired within one year after the sale, so a sale
+    after the new purchase gives no credit. A.C. 3174-bis art. 41 c. 1 lett. c) reads `d`
+    through `prima_casa_credit_on_later_sale` and `prima_casa_credit_repurchase_months`.
+    """
     assume d >= date(2025, 1, 1)
     assume prior_tax_paid >= €0
     assume new_tax_due >= €0
     assume months_between >= 0
     if sold_after_new_purchase:
-        if prima_casa_credit_after_purchase_allowed(d) and months_between <= prima_casa_prior_sale_deadline_months():
+        if prima_casa_credit_on_later_sale(d) and months_between <= prima_casa_prior_sale_deadline_months():
             return min(prior_tax_paid, new_tax_due)
         return €0
     if months_between <= prima_casa_credit_repurchase_months(d):
@@ -76,17 +80,17 @@ def prima_casa_repurchase_tax_credit(
     return €0
 
 
-def reorg_fixed_taxes_applicable(entity: EntityReorgKind, year: Int) -> Bool:
-    """D.Lgs. 123/2025, All. 1 art. 4 lett. b)-c), All. 2 art. 5, art. 79 c. 2:
-    fixed €200 registration, mortgage, and cadastral taxes on mergers, demergers, and conversions.
-    Enacted baseline covers companies; CONI/CIP recognized sports entities are added by Art. 112.
+def reorg_taxed_at_fixed_measure(entity: EntityReorgKind, year: Int) -> Bool:
+    """D.Lgs. 123/2025, All. 1 art. 4 lett. b)-c), All. 2 art. 5, art. 79 c. 2: whether mergers,
+    demergers, and conversions pay the fixed €200 registration, mortgage, and cadastral taxes.
+    Art. 4 covers companies only, so other entities return False.
+    A.C. 3174-bis art. 112 c. 1 reads `year`.
     """
     assume year >= 2025
-    rule "D.Lgs. 123/2025, All. 1 art. 4, All. 2 art. 5, art. 79 c. 2 (societa')" if entity == EntityReorgKind.CompanyOrCommercialEntity:
+    rule "D.Lgs. 123/2025, All. 1 art. 4, All. 2 art. 5, art. 79 c. 2" if entity == EntityReorgKind.CompanyOrCommercialEntity:
         "fusione tra societa', scissione delle stesse [...] altre modifiche statutarie, comprese le trasformazioni [...] euro 200,00"
         return True
-    rule "D.Lgs. 123/2025, All. 1 art. 4 (enti non commerciali esclusi)" else:
-        "Per gli atti propri delle societa' ed enti diversi da quelli indicati nel presente articolo si applica l'articolo 9 della tabella"
+    rule "D.Lgs. 123/2025, All. 1 art. 4" else:
         return False
 
 
@@ -99,8 +103,8 @@ def dl162_2026_bollo_exempt(
     kw: Int,
     owns_eligible_car: Bool,
 ) -> Bool:
-    """D.L. 17 settembre 2026, n. 162, art. 2, cc. 1-3: enacted 2027-only bollo exemption
-    for one insured vehicle per natural person (repealed and made permanent by A.C. 3174-bis Art. 3).
+    """D.L. 17 settembre 2026, n. 162, art. 2, cc. 1-3: 2027 bollo exemption for one insured
+    vehicle per natural person. Vehicles outside cc. 2-3 are not exempt.
     """
     assume year >= 2026
     assume kw >= 0
@@ -112,17 +116,15 @@ def dl162_2026_bollo_exempt(
     rule "D.L. 162/2026, art. 2, c. 3 (motociclo/ciclomotore benzina)" if year == 2027 and is_natural_person and insured and category in [VehicleCategory.Motorcycle, VehicleCategory.Moped] and fuel == FuelKind.PetrolOrHybrid and not owns_eligible_car:
         "Per i motocicli ed i ciclomotori l'esenzione spetta alle persone fisiche [...] relativamente a uno o piu' motocicli o ciclomotori alimentati, anche in combinazione con altra fonte di propulsione, a benzina, a condizione che non risultino soggetti passivi della tassa automobilistica relativamente ad alcuna autovettura con potenza pari o inferiore a 80 kW."
         return True
-    rule "D.L. 162/2026, art. 2 (non esente)" else:
-        "Per l'anno 2027, le persone fisiche in possesso dei requisiti di cui ai commi 2 e 3 sono esentate dal pagamento della tassa automobilistica relativa a un solo veicolo regolarmente assicurato."
+    rule "D.L. 162/2026, art. 2, c. 1" else:
         return False
 
 
 def personalized_plate_statutory_fee(d: Date, is_legal_entity: Bool) -> Money:
-    """D.Lgs. 285/1992 (Codice della strada), art. 100, c. 8:
-    enacted baseline has no statutory surcharge beyond IPZS/MIT decree production costs
-    (A.C. 3174-bis Art. 38 c. 5 introduces €10,000/€5,000 for entities and €1,000/€500 for individuals from 1 Mar 2027).
+    """D.Lgs. 285/1992 (Codice della strada), art. 100, c. 8: statutory fee for a personalized plate.
+    The law in force on 2026-12-16 sets no fee beyond the production costs of the art. 101 decree,
+    so it returns €0. A.C. 3174-bis art. 38 c. 5 reads `d` and `is_legal_entity`.
     """
     assume d >= date(2025, 1, 1)
-    rule "D.Lgs. 285/1992, art. 100, c. 8":
-        "Ferma restando la sequenza alfanumerica fissata dal regolamento, l'intestatario della carta di circolazione puo' chiedere, per le targhe di cui ai commi 1 e 2, ai costi fissati con il decreto di cui all'articolo 101, comma 1 [...] una specifica combinazione alfanumerica."
+    rule "D.Lgs. 285/1992, art. 100, c. 8" else:
         return €0

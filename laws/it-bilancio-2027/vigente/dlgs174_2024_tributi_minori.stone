@@ -1,16 +1,24 @@
-"""Draft-pack overlay of `std.law.it.dlgs174_2024.tributi_minori` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dlgs174_2024.tributi_minori`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dlgs174_2024.tributi_minori import (
-    AmusementDeviceKind,
     HFT_MIN_CANCEL_RATIO,
     MarketVenue,
     SMALL_CAP_EXEMPTION_THRESHOLD,
-    amusement_isi_rate,
 )
+
+
+class AmusementDeviceKind(Enum):
+    """TULPS art. 110 c. 7 device kinds. A.C. 3174-bis art. 25 adds the lett. c-quater) devices."""
+    Comma7A
+    Comma7C
+    Comma7CBisOrCTer
+    OtherCoinOperated
+    Comma7CQuaterStandard
+    Comma7CQuaterLargeSimulator
+
 
 def tobin_tax_base_rate(year: Int) -> Percent:
     """Art. 42, c. 1, primo periodo: full OTC equity transfer tax rate (as doubled from 2026 by L. 199/2025)."""
@@ -87,8 +95,8 @@ def hft_tax_due(year: Int, excess_cancelled_value: Money, cancel_ratio: Percent)
 
 def amusement_flat_taxable_base(kind: AmusementDeviceKind, year: Int) -> Optional[Money]:
     """Art. 28-ter, c. 2: annual flat taxable base for TULPS art. 110 c. 7 amusement devices.
-    Returns None for devices without a statutory flat base in enacted law (c-bis/c-ter fixed by
-    ADM directorial decree under c. 4; c-quater LAN devices do not exist before A.C. 3174-bis Art. 25).
+    Returns None for devices without a flat base in the statute (c. 4 leaves it to an ADM decree).
+    A.C. 3174-bis art. 25 c. 2 reads `year`.
     """
     assume year >= 2024
     rule "D.Lgs. 174/2024, art. 28-ter, c. 2, lett. a)" if kind == AmusementDeviceKind.Comma7A:
@@ -97,9 +105,19 @@ def amusement_flat_taxable_base(kind: AmusementDeviceKind, year: Int) -> Optiona
     rule "D.Lgs. 174/2024, art. 28-ter, c. 2, lett. b)" if kind == AmusementDeviceKind.Comma7C:
         "1.800 euro, per gli apparecchi di cui alla lettera c) del predetto articolo 110, comma 7, del testo unico di pubblica sicurezza."
         return €1_800
-    rule "D.Lgs. 174/2024, art. 28-ter, c. 4 (nessun forfettario di legge)" else:
+    rule "D.Lgs. 174/2024, art. 28-ter, c. 4" else:
         "Con provvedimento del direttore dell'Agenzia delle dogane e dei monopoli [...] puo' essere [...] stabilita forfetariamente la base imponibile per gli apparecchi meccanici o elettromeccanici"
         return None
+
+
+def amusement_isi_rate(kind: AmusementDeviceKind) -> Percent:
+    """Allegato 2, Punto 2 & Nota 3: entertainment tax (ISI) rate on amusement devices."""
+    rule "D.Lgs. 174/2024, All. 2, Nota 3" if kind in [AmusementDeviceKind.Comma7A, AmusementDeviceKind.Comma7C, AmusementDeviceKind.Comma7CBisOrCTer]:
+        "Per l'utilizzazione degli apparecchi da divertimento e intrattenimento di cui all'articolo 28-ter, comma 1, del presente testo unico l'aliquota e' fissata al 6 per cento."
+        return 6%
+    rule "D.Lgs. 174/2024, All. 2, Punto 2" else:
+        "Utilizzazione dei bigliardi, degli elettrogrammofoni, dei bigliardini e di qualsiasi tipo di apparecchio e congegno a gettone, a moneta o a scheda, da divertimento o trattenimento [...] 8 per cento"
+        return 8%
 
 
 def amusement_annual_isi_due(kind: AmusementDeviceKind, year: Int) -> Optional[Money]:
@@ -108,4 +126,4 @@ def amusement_annual_isi_due(kind: AmusementDeviceKind, year: Int) -> Optional[M
     base = amusement_flat_taxable_base(kind, year)
     if base is None:
         return None
-    return amusement_isi_rate(kind, year) * base
+    return amusement_isi_rate(kind) * base

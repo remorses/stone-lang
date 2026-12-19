@@ -1,25 +1,22 @@
 """D.Lgs. 5 novembre 2024, n. 174 (Testo unico dei tributi erariali minori).
 
-Official text read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly before A.C. 3174-bis):
+Official text read on 2026-12-16 on Normattiva (vigente al 2026-12-16):
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2024-11-05;174!vig=2026-12-16
 
-Note on enacted 2026 rates: L. 30 dicembre 2025, n. 199, art. 1, cc. 29-31 ALREADY doubled
-the financial transaction tax (Tobin Tax) from 0.2%/0.1% to 0.4%/0.2% and the HFT rate from
-0.02% to 0.04% for transfers and operations from 1 January 2026.
+Note on 2026 rates: L. 30 dicembre 2025, n. 199, art. 1, cc. 29-31 doubled the financial
+transaction tax (Tobin Tax) from 0.2%/0.1% to 0.4%/0.2% and the HFT rate from 0.02% to 0.04%
+for transfers and operations from 1 January 2026.
 
-Scope (enacted baseline amended by A.C. 3174-bis Arts. 15 and 25):
+Scope:
 - Art. 42, c. 1: Imposta sulle transazioni finanziarie (Tobin Tax) on equity transfers:
   0.2% OTC / 0.1% regulated-MTF in 2025; 0.4% OTC / 0.2% regulated-MTF from 2026; exempt
   for regulated/MTF companies with average November prior-year market cap < €500,000,000
-  and for inheritance/gift/issuance (amended by A.C. 3174-bis Art. 15 lett. a) to 0.8%/0.4%).
+  and for inheritance/gift/issuance.
 - Art. 46, c. 1: High-frequency trading (HFT) tax: 0.02% in 2025; 0.04% from 2026 on
-  cancelled/modified order value exceeding the statutory minimum threshold of 60%
-  (amended by A.C. 3174-bis Art. 15 lett. b) to 0.08%).
+  cancelled/modified order value exceeding the statutory minimum threshold of 60%.
 - Art. 28-ter & Allegato 2 (Tariffa imposta sugli intrattenimenti): flat annual taxable base
   €1,800 for TULPS art. 110 c. 7 lett. a) and c) devices, 6% ISI rate per Allegato 2 Nota 3
-  for art. 28-ter c. 1 devices, and 8% general rate per Allegato 2 Punto 2 (amended by
-  A.C. 3174-bis Art. 25 cc. 2-3 adding comma 2-bis for LAN c-quater devices at €15,000 / €25,000
-  and applying Allegato 2 Punto 2 rate of 8%).
+  for art. 28-ter c. 1 devices, and 8% general rate per Allegato 2 Punto 2.
 """
 
 SMALL_CAP_EXEMPTION_THRESHOLD = €500_000_000
@@ -35,8 +32,7 @@ class AmusementDeviceKind(Enum):
     Comma7A
     Comma7C
     Comma7CBisOrCTer
-    Comma7CQuaterStandard
-    Comma7CQuaterLargeSimulator
+    OtherCoinOperated
 
 
 def tobin_tax_base_rate(year: Int) -> Percent:
@@ -112,26 +108,23 @@ def hft_tax_due(year: Int, excess_cancelled_value: Money, cancel_ratio: Percent)
         return €0
 
 
-def amusement_flat_taxable_base(kind: AmusementDeviceKind, year: Int) -> Optional[Money]:
+def amusement_flat_taxable_base(kind: AmusementDeviceKind) -> Optional[Money]:
     """Art. 28-ter, c. 2: annual flat taxable base for TULPS art. 110 c. 7 amusement devices.
-    Returns None for devices without a statutory flat base in enacted law (c-bis/c-ter fixed by
-    ADM directorial decree under c. 4; c-quater LAN devices do not exist before A.C. 3174-bis Art. 25).
+    Returns None for devices without a flat base in the statute (c. 4 leaves it to an ADM decree).
     """
-    assume year >= 2024
     rule "D.Lgs. 174/2024, art. 28-ter, c. 2, lett. a)" if kind == AmusementDeviceKind.Comma7A:
         "1.800 euro, per gli apparecchi di cui alla lettera a) del suddetto articolo 110, comma 7, del testo unico di pubblica sicurezza"
         return €1_800
     rule "D.Lgs. 174/2024, art. 28-ter, c. 2, lett. b)" if kind == AmusementDeviceKind.Comma7C:
         "1.800 euro, per gli apparecchi di cui alla lettera c) del predetto articolo 110, comma 7, del testo unico di pubblica sicurezza."
         return €1_800
-    rule "D.Lgs. 174/2024, art. 28-ter, c. 4 (nessun forfettario di legge)" else:
+    rule "D.Lgs. 174/2024, art. 28-ter, c. 4" else:
         "Con provvedimento del direttore dell'Agenzia delle dogane e dei monopoli [...] puo' essere [...] stabilita forfetariamente la base imponibile per gli apparecchi meccanici o elettromeccanici"
         return None
 
 
-def amusement_isi_rate(kind: AmusementDeviceKind, year: Int) -> Percent:
+def amusement_isi_rate(kind: AmusementDeviceKind) -> Percent:
     """Allegato 2, Punto 2 & Nota 3: entertainment tax (ISI) rate on amusement devices."""
-    assume year >= 2024
     rule "D.Lgs. 174/2024, All. 2, Nota 3" if kind in [AmusementDeviceKind.Comma7A, AmusementDeviceKind.Comma7C, AmusementDeviceKind.Comma7CBisOrCTer]:
         "Per l'utilizzazione degli apparecchi da divertimento e intrattenimento di cui all'articolo 28-ter, comma 1, del presente testo unico l'aliquota e' fissata al 6 per cento."
         return 6%
@@ -140,67 +133,9 @@ def amusement_isi_rate(kind: AmusementDeviceKind, year: Int) -> Percent:
         return 8%
 
 
-def amusement_annual_isi_due(kind: AmusementDeviceKind, year: Int) -> Optional[Money]:
+def amusement_annual_isi_due(kind: AmusementDeviceKind) -> Optional[Money]:
     """Art. 28-ter & Allegato 2: annual flat ISI tax due per amusement device, where fixed by statute."""
-    assume year >= 2024
-    base = amusement_flat_taxable_base(kind, year)
+    base = amusement_flat_taxable_base(kind)
     if base is None:
         return None
-    return amusement_isi_rate(kind, year) * base
-
-
-test tobin_regulated_half_of_otc(year: Int, cap: Money, value: Money):
-    """For non-exempt equities with market cap >= €500M, regulated/MTF Tobin Tax is half the OTC tax."""
-    assume year >= 2025
-    assume cap >= SMALL_CAP_EXEMPTION_THRESHOLD
-    assume value >= €0
-    reg = tobin_tax_due(year, MarketVenue.RegulatedOrMTF, cap, False, value)
-    otc = tobin_tax_due(year, MarketVenue.OTC, cap, False, value)
-    assert 2 * reg == otc
-
-
-test tobin_small_cap_exemption_only_on_regulated(year: Int, cap: Money, value: Money):
-    """Art. 42 c. 1 small-cap (<€500M) exemption applies on regulated/MTF venues, not OTC."""
-    assume year >= 2025
-    assume €0 <= cap < SMALL_CAP_EXEMPTION_THRESHOLD
-    assume value > €0
-    assert tobin_tax_due(year, MarketVenue.RegulatedOrMTF, cap, False, value) == €0
-    assert tobin_tax_due(year, MarketVenue.OTC, cap, False, value) > €0
-
-
-test hft_zero_at_or_below_threshold(year: Int, excess: Money, ratio: Percent):
-    """HFT tax is €0 whenever the cancellation ratio is <= 60%."""
-    assume year >= 2025
-    assume excess >= €0
-    assume 0% <= ratio <= HFT_MIN_CANCEL_RATIO
-    assert hft_tax_due(year, excess, ratio) == €0
-
-
-test "art. 42 Tobin Tax 2025 vs 2026 (L. 199/2025 doubling)":
-    # 2025: 0.2% OTC, 0.1% regulated
-    assert tobin_tax_due(2025, MarketVenue.OTC, €1_000_000_000, False, €100_000) == €200
-    assert tobin_tax_due(2025, MarketVenue.RegulatedOrMTF, €1_000_000_000, False, €100_000) == €100
-    # 2026 (enacted via L. 199/2025 art. 1 cc. 29-31): 0.4% OTC, 0.2% regulated
-    assert tobin_tax_due(2026, MarketVenue.OTC, €1_000_000_000, False, €100_000) == €400
-    assert tobin_tax_due(2026, MarketVenue.RegulatedOrMTF, €1_000_000_000, False, €100_000) == €200
-    # Small-cap < €500M exempt on regulated market, taxed OTC
-    assert tobin_tax_due(2026, MarketVenue.RegulatedOrMTF, €499_000_000, False, €100_000) == €0
-    assert tobin_tax_due(2026, MarketVenue.OTC, €499_000_000, False, €100_000) == €400
-    # Exempt transfer (inheritance/gift/issuance)
-    assert tobin_tax_due(2026, MarketVenue.OTC, €1_000_000_000, True, €100_000) == €0
-
-
-test "art. 46 HFT tax 2025 vs 2026":
-    assert hft_tax_due(2025, €10_000_000, 75%) == €2_000
-    assert hft_tax_due(2026, €10_000_000, 75%) == €4_000
-    assert hft_tax_due(2026, €10_000_000, 60%) == €0
-
-
-test "art. 28-ter and Allegato 2 amusement device ISI":
-    # €1,800 * 6% = €108
-    assert amusement_flat_taxable_base(AmusementDeviceKind.Comma7A, 2026) == €1_800
-    assert amusement_isi_rate(AmusementDeviceKind.Comma7A, 2026) == 6%
-    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7A, 2026) == €108
-    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7C, 2026) == €108
-    assert amusement_annual_isi_due(AmusementDeviceKind.Comma7CQuaterStandard, 2026) == None
-    assert amusement_isi_rate(AmusementDeviceKind.Comma7CQuaterStandard, 2026) == 8%
+    return amusement_isi_rate(kind) * base

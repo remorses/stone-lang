@@ -1,0 +1,90 @@
+from std.law.it.dpr131_1986.registro_auto import (
+    EntityReorgKind,
+    EuroClass,
+    FuelKind,
+    VehicleCategory,
+    bollo_auto_rate_over_100kw,
+    bollo_auto_rate_up_to_100kw,
+    bollo_auto_standard_tax,
+    dl162_2026_bollo_exempt,
+    fixed_indirect_tax,
+    prima_casa_credit_repurchase_months,
+    prima_casa_prior_sale_deadline_months,
+    prima_casa_registration_tax,
+    prima_casa_repurchase_deadline_months,
+    prima_casa_repurchase_tax_credit,
+    prima_casa_residence_deadline_months,
+    rca_insurance_duty,
+    reorg_taxed_at_fixed_measure,
+)
+
+
+test prima_casa_tax_never_exceeds_ordinary_and_at_least_1000(v: Money, lux: Bool):
+    """Prima casa registration tax is always >= €1,000 and never exceeds the ordinary 9% tax."""
+    assume v >= €0
+    pc = prima_casa_registration_tax(v, lux, True)
+    ord_tax = prima_casa_registration_tax(v, lux, False)
+    assert pc >= €1_000
+    assert pc <= ord_tax
+
+
+test bollo_monotone_in_power_and_over_100_is_150_percent_of_base(euro: EuroClass, k1: Int, k2: Int):
+    """Bollo auto is weakly increasing in kW, and the >100 kW rate is exactly 1.5x the <=100 kW rate."""
+    assume 0 <= k1 <= k2
+    assert bollo_auto_standard_tax(euro, k1) <= bollo_auto_standard_tax(euro, k2)
+    assert 2 * bollo_auto_rate_over_100kw(euro) == 3 * bollo_auto_rate_up_to_100kw(euro)
+
+
+test dl162_exemption_only_2027_and_requires_insurance(
+    year: Int,
+    nat: Bool,
+    ins: Bool,
+    cat: VehicleCategory,
+    fuel: FuelKind,
+    kw: Int,
+    owns_car: Bool,
+):
+    """D.L. 162/2026 art. 2 exemption applies only in 2027 and requires both a natural person and active insurance."""
+    assume year >= 2026
+    assume kw >= 0
+    if year != 2027 or not nat or not ins:
+        assert not dl162_2026_bollo_exempt(year, nat, ins, cat, fuel, kw, owns_car)
+
+
+test "D.Lgs. 123/2025 prima casa deadlines, tax and fixed €200 reorg taxes":
+    assert prima_casa_residence_deadline_months() == 18
+    assert prima_casa_repurchase_deadline_months() == 12
+    assert prima_casa_prior_sale_deadline_months() == 24
+    assert prima_casa_credit_repurchase_months() == 12
+    # €200,000 non-luxury home: 2% = €4,000 vs 9% = €18,000; €30,000 -> min €1,000
+    assert prima_casa_registration_tax(€200_000, False, True) == €4_000
+    assert prima_casa_registration_tax(€200_000, False, False) == €18_000
+    assert prima_casa_registration_tax(€30_000, False, True) == €1_000
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 10, False) == €3_500
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 15, False) == €0
+    assert prima_casa_repurchase_tax_credit(€4_000, €3_500, 10, True) == €0
+    assert fixed_indirect_tax() == €200
+    # Registration, mortgage and cadastral taxes: 3 * €200 = €600
+    assert 3 * fixed_indirect_tax() == €600
+    assert reorg_taxed_at_fixed_measure(EntityReorgKind.CompanyOrCommercialEntity)
+    assert not reorg_taxed_at_fixed_measure(EntityReorgKind.SportsEntityConiCip)
+
+
+test "bollo auto Tabella 2 tariffs, D.L. 162/2026 exemption and RCA duty":
+    # 80 kW Euro 4+: 80 * €2.58 = €206.40
+    assert bollo_auto_standard_tax(EuroClass.Euro4OrHigher, 80) == €206.40
+    # 133 kW Euro 4+: 100 * €2.58 + 33 * €3.87 = €258.00 + €127.71 = €385.71
+    assert bollo_auto_standard_tax(EuroClass.Euro4OrHigher, 133) == €385.71
+    # D.L. 162/2026 2027 exemption
+    assert dl162_2026_bollo_exempt(2027, True, True, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 80, False)
+    assert not dl162_2026_bollo_exempt(2028, True, True, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 80, False)
+    assert not dl162_2026_bollo_exempt(2027, True, False, VehicleCategory.Car, FuelKind.PetrolOrHybrid, 80, False)
+    assert dl162_2026_bollo_exempt(2027, True, True, VehicleCategory.Motorcycle, FuelKind.PetrolOrHybrid, 50, False)
+    assert not dl162_2026_bollo_exempt(2027, True, True, VehicleCategory.Motorcycle, FuelKind.PetrolOrHybrid, 50, True)
+    # RCA mandatory insurance & suspension limits (10 months ordinary, 11 months historic)
+    assert rca_insurance_duty(True, False, 0, False) == must("vehicle owner", "insure the vehicle for third-party civil liability (RCA)")
+    assert rca_insurance_duty(True, False, 10, False).kind == "may"
+    assert rca_insurance_duty(True, False, 11, False).kind == "must"
+    assert rca_insurance_duty(True, False, 11, True).kind == "may"
+    assert rca_insurance_duty(True, True, 0, False) == may("vehicle owner", "keep the vehicle without RCA insurance")
+    assert "D.Lgs. 209/2005, art. 122-bis, c. 2" in cites(rca_insurance_duty(True, True, 0, False))

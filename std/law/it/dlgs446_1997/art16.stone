@@ -2,13 +2,13 @@
 (financial sector IRAP surcharge 2026-2028), and D.L. 20 febbraio 2026, n. 21 conv.
 L. 10 aprile 2026, n. 49, art. 3 (energy-sector IRAP surcharge 2026-2027).
 
-Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly before A.C. 3174-bis):
+Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16):
 - D.Lgs. 15 dicembre 1997, n. 446, art. 16:
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1997-12-15;446~art16!vig=2026-12-16
   Note on restored statutory base rates: D.L. 66/2014 art. 2 c. 1 had lowered the art. 16 cc. 1
   and 1-bis rates to 3.50% / 3.80% / 4.20% / 5.30%, but L. 23 dicembre 2014, n. 190, art. 1,
   c. 22 repealed D.L. 66/2014 art. 2 c. 1 retroactively from tax year 2014 (Normattiva footnote 47),
-  restoring the enacted rates 3.90% (ordinary), 4.20% (concessionaires), 4.65% (banks/financial),
+  restoring the rates 3.90% (ordinary), 4.20% (concessionaires), 4.65% (banks/financial),
   and 5.90% (insurance), alongside 8.50% (public bodies non-commercial, c. 2) and regional
   variation up to +/-0.92 percentage points (c. 3).
 - L. 30 dicembre 2025, n. 199, art. 1, c. 74:
@@ -18,7 +18,7 @@ Official texts read on 2026-12-16 on Normattiva (vigente al 2026-12-16, strictly
 - D.L. 20 febbraio 2026, n. 21, conv. L. 10 aprile 2026, n. 49, art. 3:
   https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2026-02-20;21~art3!vig=2026-12-16
   Adds +2 percentage points on art. 16 cc. 1 and 1-bis for energy-sector ATECO taxpayers for
-  2026 and 2027 (amended/superseded for 2027-2029 by A.C. 3174-bis Art. 21).
+  2026 and 2027.
 """
 
 REGIONAL_VARIATION_MAX = 0.92%
@@ -54,37 +54,38 @@ def irap_base_rate(kind: IrapTaxpayerKind) -> Percent:
 
 
 def irap_financial_surcharge(year: Int, kind: IrapTaxpayerKind) -> Percent:
-    """L. 199/2025, art. 1, c. 74: temporary +2 pp IRAP surcharge on banks and insurers (2026-2028)."""
+    """L. 199/2025, art. 1, c. 74: temporary +2 pp IRAP surcharge on banks and insurers (2026-2028).
+    Other years and other taxpayers get no surcharge.
+    """
     assume year >= 2025
     rule "L. 199/2025, art. 1, c. 74 (maggiorazione banche/assicurazioni)" if 2026 <= year <= 2028 and kind in [IrapTaxpayerKind.BankOrFinancial, IrapTaxpayerKind.Insurance]:
         "Per il periodo d'imposta successivo a quello in corso al 31 dicembre 2025 e per i due successivi, le aliquote di cui all'articolo 16, comma 1-bis, lettere b) e c), del decreto legislativo 15 dicembre 1997, n. 446, sono incrementate di 2 punti percentuali per i soggetti diversi da quelli indicati nell'articolo 6, commi 2, 3, 4 e 9"
         return 2%
-    rule "L. 199/2025, art. 1, c. 74 (fuori ambito)" else:
-        "per i soggetti diversi da quelli indicati nell'articolo 6, commi 2, 3, 4 e 9"
+    rule "L. 199/2025, art. 1, c. 74" else:
         return 0%
 
 
 def irap_financial_detraction_cap(year: Int, kind: IrapTaxpayerKind) -> Money:
-    """L. 199/2025, art. 1, c. 74, secondo periodo: €90,000 detraction for 2027 and 2028."""
+    """L. 199/2025, art. 1, c. 74, secondo periodo: €90,000 detraction for 2027 and 2028.
+    Other years and other taxpayers get no detraction.
+    """
     assume year >= 2025
     rule "L. 199/2025, art. 1, c. 74 (detrazione 90.000 euro)" if 2027 <= year <= 2028 and kind in [IrapTaxpayerKind.BankOrFinancial, IrapTaxpayerKind.Insurance]:
         "Fino a concorrenza della differenza tra l'imposta derivante dall'applicazione delle disposizioni di cui al primo periodo e quella che si sarebbe determinata in assenza delle predette disposizioni, per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026 e per il successivo spetta una detrazione pari a euro 90.000."
         return FINANCIAL_DETRACTION_CAP
-    rule "L. 199/2025, art. 1, c. 74 (nessuna detrazione)" else:
-        "per il periodo d'imposta successivo a quello in corso al 31 dicembre 2026 e per il successivo spetta una detrazione pari a euro 90.000."
+    rule "L. 199/2025, art. 1, c. 74" else:
         return €0
 
 
 def irap_energy_surcharge(year: Int, is_energy_ateco: Bool, kind: IrapTaxpayerKind) -> Percent:
-    """D.L. 21/2026 conv. L. 49/2026, art. 3, c. 1: enacted +2 pp energy-sector IRAP surcharge
-    for 2026 and 2027 (superseded for 2027-2029 by A.C. 3174-bis Art. 21).
+    """D.L. 21/2026 conv. L. 49/2026, art. 3, c. 1: +2 pp energy-sector IRAP surcharge for 2026 and 2027.
+    Other years, other sectors and public bodies get no surcharge.
     """
     assume year >= 2025
     rule "D.L. 21/2026, art. 3, c. 1" if is_energy_ateco and (year == 2026 or year == 2027) and kind != IrapTaxpayerKind.PublicBodyNonCommercial:
         "Per il periodo d'imposta successivo a quello in corso al 31 dicembre 2025 e per quello successivo, l'aliquota di cui all'articolo 16, commi 1 e 1-bis, del decreto legislativo 15 dicembre 1997, n. 446, e' aumentata di due punti percentuali per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO di cui alla tabella 1 allegata al presente decreto."
         return 2%
-    rule "D.L. 21/2026, art. 3, c. 1 (fuori ambito)" else:
-        "per i soggetti esercenti, in via prevalente, le attivita' economiche individuate dai codici ATECO di cui alla tabella 1 allegata al presente decreto."
+    rule "D.L. 21/2026, art. 3, c. 1" else:
         return 0%
 
 
@@ -94,7 +95,7 @@ def irap_total_rate(
     is_energy_ateco: Bool,
     regional_variation: Percent,
 ) -> Percent:
-    """Art. 16, cc. 1, 1-bis, 2, 3 plus enacted sector surcharges."""
+    """Art. 16, cc. 1, 1-bis, 2, 3 plus the sector surcharges in force."""
     assume year >= 2025
     assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
     reg = 0% if kind == IrapTaxpayerKind.PublicBodyNonCommercial else regional_variation
@@ -121,72 +122,3 @@ def irap_tax_due(
     surcharge_diff = irap_financial_surcharge(year, kind) * production_value
     detraction = min(irap_financial_detraction_cap(year, kind), surcharge_diff)
     return max(gross - detraction, €0)
-
-
-test irap_non_negative_and_monotone(
-    year: Int,
-    kind: IrapTaxpayerKind,
-    is_energy_ateco: Bool,
-    regional_variation: Percent,
-    x: Money,
-    y: Money,
-):
-    """IRAP due is non-negative and weakly increasing in net production value."""
-    assume year >= 2025
-    assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
-    assume €0 <= x <= y
-    tx = irap_tax_due(year, kind, is_energy_ateco, regional_variation, x)
-    ty = irap_tax_due(year, kind, is_energy_ateco, regional_variation, y)
-    assert tx >= €0
-    assert tx <= ty
-
-
-test irap_energy_surcharge_adds_exactly_two_points_in_2026_2027(
-    year: Int,
-    kind: IrapTaxpayerKind,
-    regional_variation: Percent,
-):
-    """D.L. 21/2026 art. 3 c. 1 adds +2 pp in 2026-2027 for commercial taxpayers and 0 pp in 2028+."""
-    assume year >= 2025
-    assume kind != IrapTaxpayerKind.PublicBodyNonCommercial
-    assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
-    diff = (
-        irap_total_rate(year, kind, True, regional_variation)
-        - irap_total_rate(year, kind, False, regional_variation)
-    )
-    if year == 2026 or year == 2027:
-        assert diff == 2%
-    else:
-        assert diff == 0%
-
-
-test "art. 16 IRAP base rates and regional variation":
-    assert irap_base_rate(IrapTaxpayerKind.Ordinary) == 3.90%
-    assert irap_base_rate(IrapTaxpayerKind.ConcessionaireNonHighway) == 4.20%
-    assert irap_base_rate(IrapTaxpayerKind.BankOrFinancial) == 4.65%
-    assert irap_base_rate(IrapTaxpayerKind.Insurance) == 5.90%
-    assert irap_base_rate(IrapTaxpayerKind.PublicBodyNonCommercial) == 8.50%
-    assert irap_total_rate(2025, IrapTaxpayerKind.Ordinary, False, 0.92%) == 4.82%
-
-
-test "D.L. 21/2026 energy-sector IRAP surcharge baseline":
-    # Ordinary energy company in 2026 & 2027: 3.90% + 2.00% = 5.90%
-    assert irap_total_rate(2026, IrapTaxpayerKind.Ordinary, True, 0%) == 5.90%
-    assert irap_total_rate(2027, IrapTaxpayerKind.Ordinary, True, 0%) == 5.90%
-    # Reverts to 3.90% in 2028 under enacted law (before A.C. 3174-bis Art. 21)
-    assert irap_total_rate(2028, IrapTaxpayerKind.Ordinary, True, 0%) == 3.90%
-    assert irap_tax_due(2026, IrapTaxpayerKind.Ordinary, True, 0%, €10_000_000) == €590_000
-
-
-test "L. 199/2025 financial-sector IRAP surcharge and 2027-2028 €90,000 detraction":
-    # Bank in 2026: 4.65% + 2.00% = 6.65%, no detraction yet
-    assert irap_total_rate(2026, IrapTaxpayerKind.BankOrFinancial, False, 0%) == 6.65%
-    assert irap_tax_due(2026, IrapTaxpayerKind.BankOrFinancial, False, 0%, €10_000_000) == €665_000
-    # Bank in 2027: €665,000 - €90,000 = €575,000
-    assert irap_tax_due(2027, IrapTaxpayerKind.BankOrFinancial, False, 0%, €10_000_000) == €575_000
-    # Small bank (€2,000,000 VPN): surcharge diff = 2% * €2M = €40,000 < €90,000 cap -> pays 4.65% = €93,000
-    assert irap_tax_due(2027, IrapTaxpayerKind.BankOrFinancial, False, 0%, €2_000_000) == €93_000
-    # Insurer in 2026: 5.90% + 2.00% = 7.90%
-    assert irap_total_rate(2026, IrapTaxpayerKind.Insurance, False, 0%) == 7.90%
-    # Art. 6 excluded entity: no surcharge
-    assert irap_total_rate(2026, IrapTaxpayerKind.BankArt6Excluded, False, 0%) == 4.65%

@@ -1,14 +1,26 @@
-"""Draft-pack overlay of `std.law.it.dlgs148_2015.ammortizzatori` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dlgs148_2015.ammortizzatori`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dlgs148_2015.ammortizzatori import (
     ArtisanCategory,
-    ArtisanFirm,
     artisan_within_headcount,
 )
+
+
+class ArtisanFirm:
+    """L. 443/1985 art. 4 facts. A.C. 3174-bis art. 48 c. 1 reads `years_enrolled_albo` and `year`."""
+    category: ArtisanCategory
+    total_employees: Int
+    apprentices: Int
+    years_enrolled_albo: Int
+    year: Int
+    assume total_employees >= 0
+    assume 0 <= apprentices <= total_employees
+    assume years_enrolled_albo >= 0
+    assume year >= 1985
+
 
 def additional_contribution_rate(
     weeks_in_quinquennium: Int,
@@ -33,19 +45,20 @@ def additional_contribution_rate(
         return 0%
 
 
-def strategic_enterprise_cigs_extra_eligible(
+def strategic_enterprise_cigs_extension_granted(
     year: Int,
     employees: Int,
     ongoing_reorg_plan: Bool,
 ) -> Bool:
-    """Exceptional CIGS extension for enterprises of national strategic interest (>= 1,000 workers)."""
+    """Exceptional CIGS extension for enterprises of national strategic interest (>= 1,000 workers).
+    Outside L. 199/2025 c. 171 no further period beyond the art. 4 and art. 22 limits is granted.
+    """
     assume year >= 2015
     assume employees >= 0
     rule "l199_2025.1.171" if year == 2026 and employees >= 1000 and ongoing_reorg_plan:
         "Per le imprese di interesse strategico nazionale con un numero di lavoratori dipendenti non inferiore a mille, che hanno in corso piani di riorganizzazione aziendale non ancora completati [...] un ulteriore periodo di cassa integrazione salariale straordinaria fino al 31 dicembre 2026"
         return True
-    rule "dlgs148.4_22.no_derogation" else:
-        "Per ciascuna unita' produttiva, il trattamento ordinario e quello straordinario di integrazione salariale non possono superare la durata massima complessiva di 24 mesi in un quinquennio mobile"
+    rule "dlgs148.4.1" else:
         return False
 
 
@@ -54,13 +67,14 @@ def cessation_cigs_extra_months(
     ceased_or_ceasing: Bool,
     transfer_reabsorption_prospects: Bool,
 ) -> Int:
-    """Further 6-month CIGS for ceased enterprises with transfer prospects (D.L. 109/2018 art. 44 c. 1-ter, L. 199/2025 c. 172)."""
+    """Further 6-month CIGS for ceased enterprises with transfer prospects (D.L. 109/2018 art. 44 c. 1-ter, L. 199/2025 c. 172).
+    L. 199/2025 c. 172 extends c. 1-ter only to 2026, so other years and other enterprises get no further months.
+    """
     assume year >= 2018
     rule "dl109_2018.44.1ter" if (year == 2025 or year == 2026) and ceased_or_ceasing and transfer_reabsorption_prospects:
         "puo' essere autorizzato [...] un ulteriore intervento di integrazione salariale straordinaria per un massimo di sei mesi, non ulteriormente prorogabili, qualora l'azienda abbia cessato o cessi l'attivita' produttiva e sussistano concrete prospettive di un significativo riassorbimento occupazionale"
         return 6
-    rule "dl109_2018.44.1ter.expired" else:
-        "Per l'anno 2026 sono prorogate le misure di cui all'articolo 44, commi 1-ter, 1-quater e 1-quinquies"
+    rule "dl109_2018.44.1ter" else:
         return 0
 
 
@@ -81,17 +95,18 @@ def port_agency_max_months_sardegna() -> Int:
 
 
 def lsu_conventions_extended(d: Date) -> Bool:
-    """Extension of socially useful workers conventions (L. 160/2019 art. 1 c. 162 as amended by L. 199/2025 c. 169)."""
+    """Extension of socially useful workers conventions (L. 160/2019 art. 1 c. 162 as amended by L. 199/2025 c. 169).
+    The conventions are extended only to 31 December 2026, so later dates return False.
+    """
     rule "l160_2019.1.162" if d <= date(2026, 12, 31):
         "Le convenzioni stipulate ai sensi dell'articolo 78, comma 2, della legge 23 dicembre 2000, n. 388 [...] sono prorogate al 31 dicembre 2026"
         return True
-    rule "l160_2019.1.162.expired" else:
-        "sono prorogate al 31 dicembre 2026 nei limiti della spesa gia' sostenuta"
+    rule "l160_2019.1.162" else:
         return False
 
 
-def qualifies_as_artisan(f: ArtisanFirm) -> Bool:
-    """Artisan enterprise headcount eligibility under L. 8 agosto 1985, n. 443, art. 4, primo comma."""
+def artisan_headcount_permitted(f: ArtisanFirm) -> Bool:
+    """Whether the staff of an artisan enterprise stays within L. 8 agosto 1985, n. 443, art. 4, primo comma."""
     rule "l443_1985.4.1.a" if f.category == ArtisanCategory.NON_IN_SERIE:
         "per l'impresa che non lavora in serie: un massimo di 18 dipendenti, compresi gli apprendisti in numero non superiore a 9; il numero massimo dei dipendenti puo' essere elevato fino a 22 a condizione che le unita' aggiuntive siano apprendisti"
         return artisan_within_headcount(f.total_employees, f.apprentices, 18, 9, 22)

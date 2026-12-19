@@ -1,0 +1,76 @@
+from std.law.it.dlgs446_1997.art16 import (
+    IrapTaxpayerKind,
+    REGIONAL_VARIATION_MAX,
+    irap_base_rate,
+    irap_tax_due,
+    irap_total_rate,
+)
+
+
+test irap_non_negative_and_monotone(
+    year: Int,
+    kind: IrapTaxpayerKind,
+    is_energy_ateco: Bool,
+    regional_variation: Percent,
+    x: Money,
+    y: Money,
+):
+    """IRAP due is non-negative and weakly increasing in net production value."""
+    assume year >= 2025
+    assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
+    assume €0 <= x <= y
+    tx = irap_tax_due(year, kind, is_energy_ateco, regional_variation, x)
+    ty = irap_tax_due(year, kind, is_energy_ateco, regional_variation, y)
+    assert tx >= €0
+    assert tx <= ty
+
+
+test irap_energy_surcharge_adds_exactly_two_points_in_2026_2027(
+    year: Int,
+    kind: IrapTaxpayerKind,
+    regional_variation: Percent,
+):
+    """D.L. 21/2026 art. 3 c. 1 adds +2 pp in 2026-2027 for commercial taxpayers and 0 pp in 2028+."""
+    assume year >= 2025
+    assume kind != IrapTaxpayerKind.PublicBodyNonCommercial
+    assume -REGIONAL_VARIATION_MAX <= regional_variation <= REGIONAL_VARIATION_MAX
+    diff = (
+        irap_total_rate(year, kind, True, regional_variation)
+        - irap_total_rate(year, kind, False, regional_variation)
+    )
+    if year == 2026 or year == 2027:
+        assert diff == 2%
+    else:
+        assert diff == 0%
+
+
+test "art. 16 IRAP base rates and regional variation":
+    assert irap_base_rate(IrapTaxpayerKind.Ordinary) == 3.90%
+    assert irap_base_rate(IrapTaxpayerKind.ConcessionaireNonHighway) == 4.20%
+    assert irap_base_rate(IrapTaxpayerKind.BankOrFinancial) == 4.65%
+    assert irap_base_rate(IrapTaxpayerKind.Insurance) == 5.90%
+    assert irap_base_rate(IrapTaxpayerKind.PublicBodyNonCommercial) == 8.50%
+    assert irap_total_rate(2025, IrapTaxpayerKind.Ordinary, False, 0.92%) == 4.82%
+
+
+test "D.L. 21/2026 energy-sector IRAP surcharge in 2026 and 2027":
+    # Ordinary energy company in 2026 & 2027: 3.90% + 2.00% = 5.90%
+    assert irap_total_rate(2026, IrapTaxpayerKind.Ordinary, True, 0%) == 5.90%
+    assert irap_total_rate(2027, IrapTaxpayerKind.Ordinary, True, 0%) == 5.90%
+    # Reverts to 3.90% in 2028
+    assert irap_total_rate(2028, IrapTaxpayerKind.Ordinary, True, 0%) == 3.90%
+    assert irap_tax_due(2026, IrapTaxpayerKind.Ordinary, True, 0%, €10_000_000) == €590_000
+
+
+test "L. 199/2025 financial-sector IRAP surcharge and 2027-2028 €90,000 detraction":
+    # Bank in 2026: 4.65% + 2.00% = 6.65%, no detraction yet
+    assert irap_total_rate(2026, IrapTaxpayerKind.BankOrFinancial, False, 0%) == 6.65%
+    assert irap_tax_due(2026, IrapTaxpayerKind.BankOrFinancial, False, 0%, €10_000_000) == €665_000
+    # Bank in 2027: €665,000 - €90,000 = €575,000
+    assert irap_tax_due(2027, IrapTaxpayerKind.BankOrFinancial, False, 0%, €10_000_000) == €575_000
+    # Small bank (€2,000,000 VPN): surcharge diff = 2% * €2M = €40,000 < €90,000 cap -> pays 4.65% = €93,000
+    assert irap_tax_due(2027, IrapTaxpayerKind.BankOrFinancial, False, 0%, €2_000_000) == €93_000
+    # Insurer in 2026: 5.90% + 2.00% = 7.90%
+    assert irap_total_rate(2026, IrapTaxpayerKind.Insurance, False, 0%) == 7.90%
+    # Art. 6 excluded entity: no surcharge
+    assert irap_total_rate(2026, IrapTaxpayerKind.BankArt6Excluded, False, 0%) == 4.65%

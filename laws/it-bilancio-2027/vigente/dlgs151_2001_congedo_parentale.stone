@@ -1,18 +1,39 @@
-"""Draft-pack overlay of `std.law.it.dlgs151_2001.congedo_parentale` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dlgs151_2001.congedo_parentale`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dlgs151_2001.congedo_parentale import (
-    ParentalLeaveClaim,
     base_months_at_80pct,
     max_child_age_for_leave,
     max_total_leave_months,
 )
 
+
+class ParentalLeaveClaim:
+    """Facts of a parental leave claim. A.C. 3174-bis art. 59 c. 1 reads `child_order`."""
+    child_age_years: Int
+    child_order: Int
+    maternity_or_paternity_end_date: Date
+    sole_parent: Bool
+    mother_months: Int
+    father_months: Int
+    months_taken_within_age_6: Int
+    individual_annual_income: Money
+    inps_minimum_pension_annual: Money
+    assume child_age_years >= 0
+    assume child_order >= 1
+    assume mother_months >= 0
+    assume father_months >= 0
+    assume 0 <= months_taken_within_age_6 <= mother_months + father_months
+    assume individual_annual_income >= €0
+    assume inps_minimum_pension_annual > €0
+
+
 def extra_months_at_80pct(child_order: Int, maternity_or_paternity_end_date: Date) -> Int:
-    """Additional 80%-indemnified month under D.Lgs. 151/2001 art. 34 c. 1 (L. 207/2024 cc. 217-218)."""
+    """Additional 80%-indemnified month under D.Lgs. 151/2001 art. 34 c. 1 (L. 207/2024 cc. 217-218).
+    A.C. 3174-bis art. 59 c. 1 reads `child_order`.
+    """
     assume child_order >= 1
     rule "dlgs151.34.1.80pct_extra" if maternity_or_paternity_end_date > date(2024, 12, 31):
         "e, per la durata massima di un ulteriore mese fino al sesto anno di vita del bambino, all'80 per cento della retribuzione"
@@ -54,14 +75,3 @@ def paid_months_at_30pct(c: ParentalLeaveClaim) -> Int:
     rule "dlgs151.34.1.standard_9m" if not over_age and not low_income:
         "a ciascun genitore lavoratore spetta per tre mesi, non trasferibili, un'indennita' pari al 30 per cento della retribuzione [...] I genitori hanno altresi' diritto, in alternativa tra loro, ad un ulteriore periodo di congedo della durata complessiva di tre mesi"
         return max(0, min(eligible_total, 9) - m80)
-
-
-def total_indemnity_months_equivalent(c: ParentalLeaveClaim) -> Number:
-    """Total wage-replacement value expressed in full-salary month equivalents (e.g., 3*0.8 + 6*0.3 = 4.2)."""
-    return paid_months_at_80pct(c) * 80% + paid_months_at_30pct(c) * 30%
-
-
-def total_indemnity_amount(c: ParentalLeaveClaim, monthly_salary: Money) -> Money:
-    """Total parental leave indemnity in euro for a given reference monthly salary."""
-    assume monthly_salary >= €0
-    return (80% * monthly_salary) * paid_months_at_80pct(c) + (30% * monthly_salary) * paid_months_at_30pct(c)

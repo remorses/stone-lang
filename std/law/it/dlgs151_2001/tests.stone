@@ -1,0 +1,89 @@
+from std.law.it.dlgs151_2001.congedo_parentale import (
+    ParentalLeaveClaim,
+    max_months_at_80pct,
+    max_total_leave_months,
+    paid_months_at_30pct,
+    paid_months_at_80pct,
+)
+
+
+test months_at_80_never_exceed_3(d: Date):
+    m = max_months_at_80pct(d)
+    assert 0 <= m <= 3
+
+
+test paid_months_never_exceed_leave_cap(c: ParentalLeaveClaim):
+    m80 = paid_months_at_80pct(c)
+    m30 = paid_months_at_30pct(c)
+    assert m80 >= 0 and m30 >= 0
+    assert m80 + m30 <= max_total_leave_months(c.sole_parent, c.father_months)
+
+
+test couple_cap_is_11_iff_father_takes_at_least_3(f: Int):
+    assume f >= 0
+    assert (max_total_leave_months(False, f) == 11) == (f >= 3)
+
+
+test "art. 34 c. 3: 10th and 11th months at 30% only below 2.5 times the minimum pension":
+    # 2.5 * €7,800 = €19,500; the income must be lower than that
+    below = ParentalLeaveClaim(
+        child_age_years=3,
+        maternity_or_paternity_end_date=date(2025, 6, 1),
+        sole_parent=False,
+        mother_months=6,
+        father_months=5,
+        months_taken_within_age_6=11,
+        individual_annual_income=€19_499.99,
+        inps_minimum_pension_annual=€7_800,
+    )
+    at_threshold = replace(below, individual_annual_income=€19_500)
+    assert paid_months_at_30pct(below) == 8
+    assert paid_months_at_30pct(at_threshold) == 6
+    assert "dlgs151.34.3.low_income" in cites(paid_months_at_30pct(below))
+
+
+test "art. 34 c. 1: 3 months at 80% and 6 months at 30% from 2025":
+    c = ParentalLeaveClaim(
+        child_age_years=2,
+        maternity_or_paternity_end_date=date(2025, 3, 15),
+        sole_parent=False,
+        mother_months=6,
+        father_months=3,
+        months_taken_within_age_6=9,
+        individual_annual_income=€30_000,
+        inps_minimum_pension_annual=€7_800,
+    )
+    assert max_months_at_80pct(date(2025, 3, 15)) == 3
+    assert paid_months_at_80pct(c) == 3
+    assert paid_months_at_30pct(c) == 6
+    # 3 * 80% + 6 * 30% = 4.2 months of salary; on €2,000 a month, €8,400
+    assert paid_months_at_80pct(c) * 80% + paid_months_at_30pct(c) * 30% == 4.2
+    assert (80% * €2_000) * paid_months_at_80pct(c) + (30% * €2_000) * paid_months_at_30pct(c) == €8_400
+
+
+test "low-income 10th and 11th month indemnity under art. 34 c. 3":
+    # 2.5 * €7,800 = €19,500
+    low = ParentalLeaveClaim(
+        child_age_years=5,
+        maternity_or_paternity_end_date=date(2026, 2, 1),
+        sole_parent=False,
+        mother_months=6,
+        father_months=5,
+        months_taken_within_age_6=11,
+        individual_annual_income=€19_499,
+        inps_minimum_pension_annual=€7_800,
+    )
+    assert paid_months_at_80pct(low) == 3
+    assert paid_months_at_30pct(low) == 8
+    high = replace(low, individual_annual_income=€19_500)
+    assert paid_months_at_30pct(high) == 6
+
+
+test "pre-2025 maternity end dates and sole parent 11m cap":
+    assert max_months_at_80pct(date(2022, 12, 31)) == 0
+    assert max_months_at_80pct(date(2023, 6, 1)) == 1
+    assert max_months_at_80pct(date(2024, 6, 1)) == 2
+    assert max_months_at_80pct(date(2025, 1, 1)) == 3
+    assert max_total_leave_months(True, 0) == 11
+    assert max_total_leave_months(False, 2) == 10
+    assert max_total_leave_months(False, 3) == 11

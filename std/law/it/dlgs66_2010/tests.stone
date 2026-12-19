@@ -1,0 +1,112 @@
+from std.law.it.dlgs66_2010.ordinamento_militare import (
+    CarabinieriApplicant,
+    ConvalescenceCase,
+    EducationLevel,
+    OfficerRole,
+    PoliceBody,
+    StradeSicureDeployment,
+    TemporaryServiceCategory,
+    carabinieri_enlistment_admitted,
+    carabinieri_environmental_min_share,
+    carabinieri_initial_ferma_years,
+    convalescence_pay_ratio,
+    initial_career_vfp_reserve_share,
+    max_convalescence_months,
+    officer_annual_intake_cap,
+    ordinary_leave_days,
+    strade_sicure_judicial_police_functions,
+    strade_sicure_public_security_functions,
+    temporary_service_pay_ratio,
+)
+
+
+test carabinieri_enlistment_refused_over_25(a: CarabinieriApplicant):
+    """No applicant older than 25 qualifies for Carabinieri effettivi under arts. 703/707."""
+    assume a.age > 25
+    assert not carabinieri_enlistment_admitted(a)
+
+
+test ordinary_leave_six_day_exceeds_five_day_by_four(cat: TemporaryServiceCategory):
+    """Under COM art. 1502, a 6-day workweek always gives 4 more leave days than a 5-day week
+    for every covered VFP category.
+    """
+    assume cat in [
+        TemporaryServiceCategory.VFP_INITIAL,
+        TemporaryServiceCategory.VFP_ANNUAL_RAFFERMA,
+        TemporaryServiceCategory.VFP_TRIENNIAL,
+    ]
+    assert ordinary_leave_days(cat, 6) == ordinary_leave_days(cat, 5) + 4
+
+
+test convalescence_pay_monotone_nonincreasing(c: ConvalescenceCase, m2: Int):
+    """Convalescence pay percentage never increases as months of non-service-connected
+    convalescence advance.
+    """
+    assume c.month_of_convalescence <= m2 <= 24
+    later = replace(c, month_of_convalescence=m2)
+    assert convalescence_pay_ratio(later) <= convalescence_pay_ratio(c)
+
+
+test strade_sicure_non_carabinieri_never_hold_pg(d: StradeSicureDeployment):
+    """Non-Carabinieri Armed Forces personnel on Strade Sicure never exercise judicial police powers."""
+    assume not d.is_carabinieri
+    assert not strade_sicure_judicial_police_functions(d)
+
+
+test "COM recruitment, ferma, and officer caps":
+    civ = CarabinieriApplicant(
+        age=23,
+        italian_citizen=True,
+        general_requirements_art635=True,
+        education=EducationLevel.UPPER_SECONDARY,
+        sports_group_applicant=False,
+        vfp_eligible_art703=False,
+        months_vfp_service=0,
+    )
+    assert carabinieri_enlistment_admitted(civ)
+    # Age 25 requires VFP art. 703 with >= 12 months
+    civ25 = replace(civ, age=25)
+    assert not carabinieri_enlistment_admitted(civ25)
+    assert "COM, art. 707, c. 1, lett. a)" in cites(carabinieri_enlistment_admitted(civ25))
+    vfp25 = replace(civ25, vfp_eligible_art703=True, months_vfp_service=12)
+    assert carabinieri_enlistment_admitted(vfp25)
+    # Sports group may enter with lower-secondary diploma (art. 707 c. 1-bis)
+    athlete = replace(civ, education=EducationLevel.LOWER_SECONDARY, sports_group_applicant=True)
+    assert carabinieri_enlistment_admitted(athlete)
+    assert not carabinieri_enlistment_admitted(replace(athlete, sports_group_applicant=False))
+    assert carabinieri_initial_ferma_years(TemporaryServiceCategory.ALLIEVO_CARABINIERE) == 4
+    assert officer_annual_intake_cap(OfficerRole.NORMAL, 130) == 10
+    assert officer_annual_intake_cap(OfficerRole.TECHNICAL, 230) == 10
+    assert officer_annual_intake_cap(OfficerRole.FORESTRY, 90) == 10
+
+
+test "COM reserves, leave, convalescence, and pay ratios":
+    assert initial_career_vfp_reserve_share(PoliceBody.CARABINIERI) == 70%
+    assert carabinieri_environmental_min_share() == 4%
+    assert initial_career_vfp_reserve_share(PoliceBody.POLIZIA_DI_STATO) == 45%
+    assert initial_career_vfp_reserve_share(PoliceBody.POLIZIA_PENITENZIARIA) == 60%
+    assert ordinary_leave_days(TemporaryServiceCategory.VFP_INITIAL, 6) == 28
+    assert ordinary_leave_days(TemporaryServiceCategory.VFP_TRIENNIAL, 5) == 26
+    assert max_convalescence_months(TemporaryServiceCategory.VFP_INITIAL) == 4
+    assert max_convalescence_months(TemporaryServiceCategory.VFP_TRIENNIAL) == 12
+    assert temporary_service_pay_ratio(TemporaryServiceCategory.VFP_INITIAL) == 81.50%
+    assert temporary_service_pay_ratio(TemporaryServiceCategory.VFP_TRIENNIAL) == 80%
+    assert temporary_service_pay_ratio(TemporaryServiceCategory.ALLIEVO_CARABINIERE) == 74%
+    c3 = ConvalescenceCase(
+        category=TemporaryServiceCategory.VFP_INITIAL,
+        service_connected=False,
+        hospitalized=False,
+        month_of_convalescence=3,
+    )
+    assert convalescence_pay_ratio(c3) == 50%
+    assert convalescence_pay_ratio(replace(c3, month_of_convalescence=4)) == 0%
+    assert convalescence_pay_ratio(replace(c3, service_connected=True)) == 100%
+
+
+test "Strade Sicure public security vs judicial police functions":
+    army = StradeSicureDeployment(contingent_size=500, is_carabinieri=False, on_authorized_plan=True)
+    assert strade_sicure_public_security_functions(army)
+    assert not strade_sicure_judicial_police_functions(army)
+    cc = replace(army, is_carabinieri=True)
+    assert strade_sicure_public_security_functions(cc)
+    assert strade_sicure_judicial_police_functions(cc)

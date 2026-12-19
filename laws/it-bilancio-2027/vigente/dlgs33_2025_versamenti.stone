@@ -1,13 +1,13 @@
-"""Draft-pack overlay of `std.law.it.dlgs33_2025.versamenti` (enacted baseline prior to A.C. 3174-bis).
-Generated from `std/law/it/` so that A.C. 3174-bis `@amends(...)` rules apply strictly
-inside `laws/it-bilancio-2027/` without mutating `std/` during `stone check std --root .`.
-Types, constants, and unamended functions are reused directly from `std.law.it.*`.
+"""Draft-pack copy of `std.law.it.dlgs33_2025.versamenti`, the law in force on 2026-12-16.
+A.C. 3174-bis `@amends(...)` rules apply to these copies inside `laws/it-bilancio-2027/`
+without changing `std/`. Types, constants, and unamended functions are imported from `std.law.it.*`.
 """
 
 from std.law.it.dlgs33_2025.versamenti import (
     f24_annual_compensation_cap,
     life_reserves_tax_rate,
 )
+
 
 def life_reserves_credit_cap_rate(year: Int) -> Percent:
     """Art. 52, c. 1, terzo periodo: cap on cumulative uncompensated credit plus current tax."""
@@ -77,20 +77,25 @@ def b2b_withholding_due(
 
 
 def overdue_tax_roles_ban_threshold(year: Int) -> Money:
-    """Art. 5, c. 7: overdue tax-roll threshold above which F24 horizontal compensation is banned."""
+    """Art. 5, c. 7: overdue tax-roll threshold above which F24 horizontal compensation is banned.
+    A.C. 3174-bis art. 36 c. 1 reads `year`.
+    """
     assume year >= 2025
     rule "D.Lgs. 33/2025, art. 5, c. 7":
         "per i contribuenti che abbiano iscrizioni a ruolo per imposte erariali e relativi accessori [...] per importi complessivamente superiori a euro 50.000, per i quali i termini di pagamento siano scaduti e non siano in essere provvedimenti di sospensione, e' esclusa la facolta' di avvalersi della compensazione di cui all'articolo 3"
         return €50_000
 
 
-def f24_compensation_blocked_by_roles(
+def compensation_excluded_for_overdue_roles(
     year: Int,
     overdue_roles: Money,
     suspended_or_active_installment: Bool,
     is_inps_inail_credit: Bool,
 ) -> Bool:
-    """Art. 5, c. 7: whether F24 compensation is excluded due to overdue tax rolls."""
+    """Art. 5, c. 7: whether F24 compensation is excluded due to overdue tax rolls.
+    At or below the threshold the art. 3 compensation stays available.
+    A.C. 3174-bis art. 36 c. 1 reads `year` through `overdue_tax_roles_ban_threshold`.
+    """
     assume year >= 2025
     assume overdue_roles >= €0
     threshold = overdue_tax_roles_ban_threshold(year)
@@ -103,8 +108,7 @@ def f24_compensation_blocked_by_roles(
     rule "D.Lgs. 33/2025, art. 5, c. 7 (divieto)" if overdue_roles > threshold:
         "per importi complessivamente superiori a euro 50.000, per i quali i termini di pagamento siano scaduti e non siano in essere provvedimenti di sospensione, e' esclusa la facolta' di avvalersi della compensazione di cui all'articolo 3"
         return True
-    rule "D.Lgs. 33/2025, art. 5, c. 7 (ammesso)" else:
-        "I contribuenti eseguono versamenti unitari delle imposte [...] con eventuale compensazione dei crediti"
+    rule "D.Lgs. 33/2025, art. 5, c. 7" else:
         return False
 
 
@@ -113,8 +117,9 @@ def commercial_diesel_credit_compensable(
     credit_claimed: Money,
     adm_communicated_available: Money,
 ) -> Bool:
-    """D.Lgs. 504/1995 art. 24-ter c. 5 & D.Lgs. 33/2025 art. 3: baseline F24 compensability
-    before A.C. 3174-bis Art. 37 c. 2 adds art. 3-bis ADM automated cap control.
+    """D.Lgs. 504/1995 art. 24-ter c. 5 & D.Lgs. 33/2025 art. 3: F24 compensability of the
+    commercial diesel excise credit within the annual compensation ceiling.
+    A.C. 3174-bis art. 37 c. 2 reads `year` and `adm_communicated_available`.
     """
     assume year >= 2025
     assume credit_claimed >= €0
@@ -129,7 +134,8 @@ def commercial_diesel_credit_compensable(
 
 def superbonus_2023_credit_installments(year: Int, dl176_10yr_option: Bool) -> Int:
     """D.L. 34/2020 art. 121 c. 3 & D.L. 176/2022 art. 9 c. 4: annual installments for 2023
-    Superbonus transfer/discount tax credits (baseline before A.C. 3174-bis Art. 37 c. 1).
+    Superbonus transfer/discount tax credits.
+    A.C. 3174-bis art. 37 c. 1 reads `year`.
     """
     assume year >= 2024
     rule "D.L. 176/2022, art. 9, c. 4 (opzione 10 rate)" if dl176_10yr_option:

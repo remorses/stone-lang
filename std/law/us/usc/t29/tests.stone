@@ -1,0 +1,184 @@
+"""Tests of std.law.us.usc.t29: FLSA §§206, 207 and the §6(a) cross-references, FMLA §§2611, 2612, WARN §2102."""
+from std.law.us.cfr.t29.p541 import WhiteCollar, exempt
+from std.law.us.usc.t29.s206 import RATES_FROM, YOUTH_AGE_MONTHS, Employee, standard_rate, minimum_wage
+from std.law.us.usc.t29.s207 import MAX_HOURS, Workweek, straight_time_pay, nonexempt_wages_due, overtime_premium, wages_due
+from std.law.us.usc.t29.wage_references import Subject, wage_subject, small_farm_exception, certified_student_floor
+from std.law.us.usc.t29.s2102 import TwoGroups, aggregated_mass_layoff
+from std.law.us.usc.t29.s2611 import Employer, Worker, covered_employer, small_worksite
+from std.law.us.usc.t29.s2612 import Reason, Request, weeks_available
+
+
+# §206: minimum wage
+
+test youth_wage_never_above_standard(e: Employee, on: Date):
+    """(g) only ever lowers the floor."""
+    assume on >= RATES_FROM
+    assert minimum_wage(e, on) <= standard_rate(on)
+
+
+test rate_never_falls(a: Date, b: Date):
+    """The federal minimum wage only goes up over time."""
+    assume a >= RATES_FROM and b >= RATES_FROM
+    assume a <= b
+    assert standard_rate(a) <= standard_rate(b)
+
+
+test adult_gets_standard_rate(e: Employee, on: Date):
+    """Nobody aged 20 or more is paid the youth wage."""
+    assume on >= RATES_FROM
+    assume on >= add_months(e.birth, YOUTH_AGE_MONTHS)
+    assert minimum_wage(e, on) == standard_rate(on)
+
+
+# §207: overtime
+
+test nonexempt_wages_due_matches_wages_due(e: Employee, job: WhiteCollar, w: Workweek):
+    assume w.starts >= RATES_FROM
+    assume w.hours > 0
+    assume not exempt(job)
+    assert nonexempt_wages_due(w, minimum_wage(e, w.starts)) == wages_due(e, job, w)
+
+
+test overtime_never_below_regular_pay(e: Employee, job: WhiteCollar, w: Workweek):
+    """The pay for a week is never less than straight time."""
+    assume w.starts >= RATES_FROM
+    assume w.hours > 0
+    assert wages_due(e, job, w) >= straight_time_pay(w)
+
+
+test overtime_rate_at_least_time_and_a_half(e: Employee, job: WhiteCollar, w: Workweek):
+    """For a non-exempt employee every hour over 40 is paid at 1.5 times the hourly rate or
+    more (the bonus only raises the regular rate)."""
+    assume w.starts >= RATES_FROM
+    assume w.hours > MAX_HOURS
+    assume not exempt(job)
+    assert straight_time_pay(w) + overtime_premium(e, job, w) >= w.hourly_rate * MAX_HOURS + 150% * w.hourly_rate * (w.hours - MAX_HOURS)
+
+
+test one_more_hour_never_pays_less(e: Employee, job: WhiteCollar, a: Workweek, b: Workweek):
+    """Same rate and bonus, more hours: never less pay."""
+    assume a.starts >= RATES_FROM
+    assume b.starts == a.starts and b.hourly_rate == a.hourly_rate and b.bonus == a.bonus
+    assume 0 < a.hours <= b.hours
+    assert wages_due(e, job, a) <= wages_due(e, job, b)
+
+
+test overtime_at_least_one_and_a_half_minimum_wage(e: Employee, job: WhiteCollar, w: Workweek):
+    """778.107: "The regular rate of pay at which the employee is employed may in no event be
+    less than the statutory minimum", so 40 hours plus the overtime hours at 1.5 times the
+    minimum wage is the least a non-exempt employee can be owed."""
+    assume w.starts >= RATES_FROM
+    assume w.hours > MAX_HOURS
+    assume not exempt(job)
+    m = minimum_wage(e, w.starts)
+    assert wages_due(e, job, w) >= m * MAX_HOURS + 150% * m * (w.hours - MAX_HOURS)
+
+
+# §6(a) cross-references after Pub. L. 110-28 §8103(c)
+
+@expect("check-failed", "§206(b) still excludes employees under (a)(5). Agriculture moved to (a)(4); both rates have tracked (a)(1) since 1978.")
+test extended_coverage_exclusion(on: Date):
+    """§206(b): "other than an employee to whom subsection (a)(5) applies"."""
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    assert wage_subject(on, 5) == Subject.AGRICULTURE
+
+
+@expect("check-failed", "§213(c)(1)(A)(ii) tests a farm wage under §206(a)(5), now absent.")
+test small_farm_wage_reference(age: Int, peak_quarter_days: Int):
+    assume 10 <= age <= 13 and 500 <= peak_quarter_days <= 501
+    if small_farm_exception(age, peak_quarter_days, True):
+        assert wage_subject(date(2024, 1, 1), 5) == Subject.AGRICULTURE
+
+
+@expect("check-failed", "§214(b)(2) still cites §206(a)(5), redesignated (a)(4). 29 CFR §519.6(b) uses 85% of the applicable §6 minimum.")
+test certificate_base_exists(on: Date):
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    if certified_student_floor(on) > $1.30:
+        assert wage_subject(on, 5) != Subject.ABSENT
+
+
+@expect("check-failed", "Both §213(e) references now point to seamen. Congress removed the American Samoa committee mechanism, not just its number.")
+test overtime_delegation(on: Date):
+    """§213(e): "authorized to establish minimum wage rates as provided in
+    section 206(a)(3)" and "the factors set forth in section 206(a)(3)".
+    Check the subject only, not whether the old text listed those factors.
+    """
+    assume date(2006, 1, 1) <= on <= date(2024, 12, 31)
+    assert wage_subject(on, 3) == Subject.SAMOA
+
+
+@expect("check-failed", "§216(d)(3) names a historical rate-setting regime. Today's §206(a)(3) names no possession. This does not establish a defense for any work.")
+test historical_possession(lookup: Date):
+    """§216(d)(3): "work performed in a possession named in section 206(a)(3)
+    [...] prior to the establishment by the Secretary, as provided therein,
+    of a minimum wage rate applicable to such work". No work date inferred.
+    """
+    assume date(2006, 1, 1) <= lookup <= date(2024, 12, 31)
+    assert wage_subject(lookup, 3) == wage_subject(date(2006, 1, 1), 3)
+
+
+test "Pub. L. 110-28 §8103(c): the same amendment removes one target and silently repurposes another":
+    before = date(2007, 7, 23)
+    after = date(2007, 7, 24)
+    assert wage_subject(before, 3) == Subject.SAMOA
+    assert wage_subject(after, 3) == Subject.SEAMEN
+    assert wage_subject(before, 5) == wage_subject(after, 4)
+    assert wage_subject(after, 5) == Subject.ABSENT
+
+
+test "§§213(c)(1)(A)(ii), 214(b)(2): farm screens with the agricultural rate followed across the renumbering":
+    assert small_farm_exception(11, 500, True)
+    assert not small_farm_exception(11, 501, True)
+    assert not small_farm_exception(11, 500, False)
+    assert not small_farm_exception(12, 500, True)
+    assert 400 * certified_student_floor(date(2024, 1, 1)) == $2465
+
+
+# §2102: WARN notice and aggregation over 90 days
+
+test "29 USC §2102(d): ordinary 30 days, then aggregation through day 90 inclusive":
+    ordinary = TwoGroups(site=100, first=25, second=25, days_apart=29, separate_causes=True, no_evasion=True)
+    assert aggregated_mass_layoff(ordinary)
+    assert "29 USC §2101(a)(3)" in cites(aggregated_mass_layoff(ordinary))
+    assert fails(aggregated_mass_layoff(replace(ordinary, days_apart=30, separate_causes=False)), "conflict")
+    last = replace(ordinary, second=26, days_apart=89, separate_causes=False)
+    assert aggregated_mass_layoff(last)
+    assert not aggregated_mass_layoff(replace(last, days_apart=90))
+
+
+test "29 USC §2102(d), unless: distinct causes without proof of non-evasion do not suffice":
+    incomplete = TwoGroups(site=150, first=25, second=26, days_apart=60, separate_causes=True, no_evasion=False)
+    assert aggregated_mass_layoff(incomplete)
+    assert not aggregated_mass_layoff(replace(incomplete, no_evasion=True))
+
+
+# §2611: FMLA eligibility and coverage
+
+test worksite_count_is_redundant(w: Worker):
+    """29 CFR 825.110(a)(3) states the test with the 75-mile count alone. They agree because the
+    worksite is within 75 miles of itself; without that assumption a worksite of 60 with 40
+    employees within 75 miles is a witness."""
+    assume w.employees_within_75_miles >= w.employees_at_worksite
+    assert small_worksite(w) == (w.employees_within_75_miles < 50)
+
+
+test public_agency_is_always_covered(r: Employer):
+    assume r.public_agency
+    assert covered_employer(r)
+
+
+# §2612: remaining weeks of FMLA leave
+
+test never_more_than_26_weeks(r: Request):
+    assert 0 <= weeks_available(r) <= 26
+
+
+test ordinary_leave_never_more_than_12(r: Request):
+    assume r.reason != SERVICEMEMBER_CARE
+    assert weeks_available(r) <= 12
+
+
+test fresh_caregiver_gets_26(r: Request):
+    assume r.reason == SERVICEMEMBER_CARE and r.caregiver_period_start == None
+    assume r.used_a1 == 0 and r.used_a3 == 0
+    assert weeks_available(r) == 26

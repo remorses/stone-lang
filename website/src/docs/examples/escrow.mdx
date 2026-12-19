@@ -2,43 +2,44 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Escrow sale contract as a state machine"
 sidebarTitle: Escrow contract
-description: "Walk through Stone's escrow contract: state enum, event fold via recursion, payment and delivery deadlines, and four Z3-proved safety invariants."
+description: "Walk through Stone's escrow contract: state enum, a step function folded over events with reduce, payment and delivery duties with their lifecycle, and Z3-proved safety invariants."
 icon: "lucide:lock"
 prompt: |
-  Write the Escrow contract walkthrough from @/examples/contracts/escrow.stone and @/examples/README.md.
-  Show the code, running happy/refund/early-refund scenarios with --trace, and the 14/14 proved stone check output.
+  Write the Escrow contract walkthrough from @/examples/contracts/escrow.stone,
+  @/examples/contracts/tests.stone and @/examples/README.md.
+  Show the code, running the happy path with --trace, the edge cases, and the stone check output.
 ---
 
-`examples/contracts/escrow.stone` models a **safe remote-purchase escrow** inspired by Solidity escrow contracts. Every clause is a pure rule in `next_state`, events fold via `n - 1` recursion, and **all 14 verification queries pass with zero unknowns**.
+`examples/contracts/escrow.stone` models a **safe remote-purchase escrow** inspired by Solidity escrow contracts. Every clause is a rule of `step`, cited `"§N"`. `replay` folds a list of events through `step` with `reduce`. The payment and delivery duties are `Norm`s that the clauses fulfill, breach or excuse. The cases and the safety invariants are in `examples/contracts/tests.stone`, and `stone check` proves every one of them.
 
 ```diagram
-  AWAITING_PAYMENT ──DEPOSIT (exact price, <= pay_by)──► AWAITING_DELIVERY
-                                                             │         │
-                                      CONFIRM_DELIVERY ──────┘         └──► REFUND_REQUEST
-                                              │                            (> deliver_by)
-                                              ▼                                   │
-                                          COMPLETE                                ▼
-                                                                              REFUNDED
+  AWAITING_PAYMENT ──DEPOSIT (§1)──► AWAITING_DELIVERY
+         │                             │
+         │ any event after pay_by (§6) ├──CONFIRM_DELIVERY (§2)─────────────────► COMPLETE
+         ▼                             │
+      EXPIRED                          └──REFUND_REQUEST after deliver_by (§3)──► REFUNDED
 ```
 
-## The Stone contract (`examples/contracts/escrow.stone`)
+## The clauses: `escrow.stone`
 
-```stone title="examples/contracts/escrow.stone"
+```stone title="examples/contracts/escrow.stone (excerpt)"
 class State(Enum):
     AWAITING_PAYMENT
     AWAITING_DELIVERY
-    COMPLETE
-    REFUNDED
+    COMPLETE                        # money released to the seller
+    REFUNDED                        # money returned to the buyer
+    EXPIRED                         # payment deadline passed without deposit
 
 class EventKind(Enum):
-    DEPOSIT
-    CONFIRM_DELIVERY
-    REFUND_REQUEST
+    DEPOSIT                         # buyer pays into escrow
+    CONFIRM_DELIVERY                # buyer confirms the goods arrived
+    REFUND_REQUEST                  # buyer asks for the money back
+    TICK                            # time advances with no party action
 
 class Event:
     kind: EventKind
     on: Date
-    amount: Money
+    amount: Money                   # only DEPOSIT carries money; 0 otherwise
 
 class Escrow:
     buyer: Text
@@ -46,59 +47,104 @@ class Escrow:
     price: Money
     pay_by: Date
     deliver_by: Date
+    assume price > €0, "escrow price must be positive"
+    assume pay_by <= deliver_by, "payment deadline cannot be after delivery deadline"
 
-class Payout:
-    to_seller: Money
-    to_buyer: Money
+ALICE_BOB_SALE = Escrow(buyer="Alice", seller="Bob", price=€1_200, pay_by=date(2026, 5, 10), deliver_by=date(2026, 5, 31))
 
-def next_state(e: Escrow, s: State, ev: Event) -> State:
-    rule "§1" if s == AWAITING_PAYMENT and ev.kind == DEPOSIT and ev.amount == e.price and ev.on <= e.pay_by:
-        "The buyer pays the exact price into escrow on or before the payment deadline."
-        return AWAITING_DELIVERY
-    rule "§2" if s == AWAITING_DELIVERY and ev.kind == CONFIRM_DELIVERY:
-        "When the buyer confirms delivery, the escrow releases the price to the seller."
-        return COMPLETE
-    rule "§3" if s == AWAITING_DELIVERY and ev.kind == REFUND_REQUEST and ev.on > e.deliver_by:
-        "If the goods are not delivered by the delivery deadline, the buyer may ask for the price back."
-        return REFUNDED
-    rule "§4" else:
-        "Any other event has no effect."
+class EscrowState:
+    status: State
+    last_on: Optional[Date]
+    paid_to_seller: Money
+    paid_to_buyer: Money
+    payment: Norm                   # buyer's duty to deposit the price by `pay_by`
+    delivery: Norm                  # seller's duty to deliver the goods by `deliver_by`
+
+def init(e: Escrow) -> EscrowState:
+    return EscrowState(
+        status=AWAITING_PAYMENT,
+        last_on=None,
+        paid_to_seller=€0,
+        paid_to_buyer=€0,
+        payment=must(e.buyer, "deposit price", by=e.pay_by),
+        delivery=must(e.seller, "deliver goods", by=e.deliver_by, else_=e.price),
+    )
+
+def step(e: Escrow, s: EscrowState, ev: Event) -> EscrowState:
+    rule "§5" if s.last_on is not None and ev.on < s.last_on, beats "§1", "§2", "§3", "§6", "§7":
+        "An event dated before the last processed event is out of order and has no effect."
         return s
+    rule "§1" if s.status == AWAITING_PAYMENT and ev.kind == DEPOSIT and ev.amount == e.price and ev.on <= e.pay_by:
+        "The buyer pays the exact price into escrow on or before the payment deadline."
+        return replace(s, status=AWAITING_DELIVERY, last_on=ev.on, payment=fulfill(s.payment))
+    rule "§2" if s.status == AWAITING_DELIVERY and ev.kind == CONFIRM_DELIVERY:
+        "When the buyer confirms delivery, the escrow releases the price to the seller."
+        return replace(s, status=COMPLETE, last_on=ev.on, paid_to_seller=e.price, delivery=fulfill(s.delivery))
+    rule "§3" if s.status == AWAITING_DELIVERY and ev.kind == REFUND_REQUEST and ev.on > e.deliver_by:
+        "If the goods are not delivered by the delivery deadline, the buyer may ask for the price back."
+        return replace(s, status=REFUNDED, last_on=ev.on, paid_to_buyer=e.price, delivery=breach(s.delivery))
+    rule "§6" if s.status == AWAITING_PAYMENT and ev.on > e.pay_by:
+        "If the payment deadline passes without deposit, the payment duty is breached, delivery is excused, and the escrow expires."
+        return replace(s, status=EXPIRED, last_on=ev.on, payment=breach(s.payment), delivery=excuse(s.delivery))
+    rule "§7" if s.status == AWAITING_DELIVERY and ev.kind != CONFIRM_DELIVERY and ev.kind != REFUND_REQUEST and ev.on > e.deliver_by:
+        "Once the delivery deadline passes without delivery, the delivery duty is breached while the buyer may still request a refund."
+        return replace(s, last_on=ev.on, delivery=breach(s.delivery))
+    rule "§4" else:
+        "Any other event leaves the escrow state unchanged except advancing the clock."
+        return replace(s, last_on=ev.on)
 
-def payout(e: Escrow, s: State, ev: Event) -> Payout:
-    after = next_state(e, s, ev)
-    if s == AWAITING_DELIVERY and after == COMPLETE:
-        return Payout(to_seller=e.price, to_buyer=€0)
-    elif s == AWAITING_DELIVERY and after == REFUNDED:
-        return Payout(to_seller=€0, to_buyer=e.price)
-    else:
-        return Payout(to_seller=€0, to_buyer=€0)
-
-def state_after(e: Escrow, events: list[Event], n: Int) -> State:
-    assume 0 <= n <= len(events)
-    if n == 0:
-        return AWAITING_PAYMENT
-    else:
-        return next_state(e, state_after(e, events, n - 1), events[n - 1])
+def replay(e: Escrow, events: list[Event]) -> EscrowState:
+    """Run a list of events from `init(e)` through `step`."""
+    return reduce(lambda s, ev: step(e, s, ev), events, init(e))
 
 def final_state(e: Escrow, events: list[Event]) -> State:
-    return state_after(e, events, len(events))
+    return replay(e, events).status
+```
 
-test never_both_released_and_refunded(e: Escrow, s: State, ev: Event):
-    p = payout(e, s, ev)
-    assert p.to_seller == €0 or p.to_buyer == €0
+§5 beats every clause that moves the state, so an event dated before the last one has no effect. §4 is the `else`: it applies only when no other clause does.
 
-test complete_stays_complete(e: Escrow, ev: Event):
-    assert next_state(e, COMPLETE, ev) == COMPLETE
-    assert payout(e, COMPLETE, ev).to_buyer == €0
+## The invariants: `tests.stone`
 
-test refunded_stays_refunded(e: Escrow, ev: Event):
-    assert next_state(e, REFUNDED, ev) == REFUNDED
-    assert payout(e, REFUNDED, ev).to_seller == €0
+`@invariant(init=init, step=step)` checks a property of every state reachable from `init` through `step`, for any escrow and any events:
 
-test no_refund_before_deadline(e: Escrow, s: State, ev: Event):
-    assume ev.on <= e.deliver_by
-    assert next_state(e, s, ev) != REFUNDED or s == REFUNDED
+```stone title="examples/contracts/tests.stone (excerpt)"
+@invariant(init=init, step=step)
+def never_both_released_and_refunded(e: Escrow, s: EscrowState):
+    """Money is never paid to both parties, and payouts only happen when entering COMPLETE or REFUNDED."""
+    assert s.paid_to_seller == €0 or s.paid_to_buyer == €0
+    assert s.status == COMPLETE or s.paid_to_seller == €0
+    assert s.status == REFUNDED or s.paid_to_buyer == €0
+    assert s.status != COMPLETE or s.paid_to_seller == e.price
+    assert s.status != REFUNDED or s.paid_to_buyer == e.price
+
+@invariant(init=init, step=step)
+def duties_resolved_by_deadline(e: Escrow, s: EscrowState):
+    """Every duty is fulfilled, breached, or excused once time passes its `by` deadline."""
+    assert s.payment.by == e.pay_by and s.delivery.by == e.deliver_by
+    assert s.status == AWAITING_PAYMENT or not is_pending(s.payment)
+    assert s.status in [AWAITING_PAYMENT, AWAITING_DELIVERY] or not is_pending(s.delivery)
+    if s.last_on is not None:
+        assert not is_overdue(s.payment, s.last_on), "payment duty cannot stay pending past pay_by"
+        assert not is_overdue(s.delivery, s.last_on), "delivery duty cannot stay pending past deliver_by"
+
+@invariant(init=init, step=step)
+def no_refund_before_deadline(e: Escrow, s: EscrowState):
+    """The seller keeps the chance to deliver until the delivery deadline."""
+    if s.last_on is None or s.last_on <= e.deliver_by:
+        assert s.status != REFUNDED
+        assert s.paid_to_buyer == €0
+
+test complete_stays_complete(e: Escrow, s: EscrowState, ev: Event):
+    assume s.status == COMPLETE
+    after = step(e, s, ev)
+    assert after.status == COMPLETE
+    assert after.paid_to_buyer == s.paid_to_buyer
+
+test refunded_stays_refunded(e: Escrow, s: EscrowState, ev: Event):
+    assume s.status == REFUNDED
+    after = step(e, s, ev)
+    assert after.status == REFUNDED
+    assert after.paid_to_seller == s.paid_to_seller
 ```
 
 ## Running the happy path with `--trace`
@@ -120,26 +166,39 @@ contracts.escrow.step(e=Escrow(buyer="Alice", seller="Bob", price=1200, pay_by=2
 "COMPLETE"
 ```
 
-Other bundled fixtures demonstrate the edge cases:
+The edge cases are `test` blocks in `tests.stone`, on Alice and Bob's sale (`ALICE_BOB_SALE`, price €1,200, pay by 10 May, deliver by 31 May):
 
-- `escrow.refund` — Refund requested on June 2 (after the May 31 deadline) → `"REFUNDED"`.
-- `escrow.early-refund` — Refund requested before the deadline falls through to `"§4"` → `"AWAITING_DELIVERY"`.
-- `escrow.wrong-amount` — Deposit of €1,000 when price is €1,200 has no effect → `"AWAITING_PAYMENT"`.
+| Test | Events | Result |
+| --- | --- | --- |
+| `"§3: a refund asked after the delivery deadline returns the price"` | deposit 05-08, refund asked 06-02 | `REFUNDED` |
+| `"§4: a refund asked before the delivery deadline has no effect"` | deposit 05-08, refund asked 05-20 | `AWAITING_DELIVERY` |
+| `"§1, §6: a deposit of the wrong amount does not count, so the escrow expires"` | €1,000 deposited 05-08, delivery confirmed 05-20 | `EXPIRED` |
+| `"§6: a missed payment deadline breaches payment and excuses delivery"` | a `TICK` on 05-11 | `EXPIRED`, payment breached, delivery excused |
+
+```bash
+stone test contracts/tests.stone
+```
 
 ## Checking all invariants with Z3
 
+`escrow.stone` holds the clauses and `tests.stone` the properties, so check both. `tests.stone` also holds the two properties of the [residential lease](/docs/examples/lease):
+
 ```bash
-stone check contracts/escrow.stone
+stone check contracts/escrow.stone contracts/tests.stone
 ```
 
 ```text
+proved: late_fee_within_cap
+proved: on_time_costs_nothing
 proved: complete_stays_complete
 proved: refunded_stays_refunded
 proved: never_both_released_and_refunded
 proved: duties_resolved_by_deadline
 proved: no_refund_before_deadline
-14 queries: 14 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
+16 queries: 16 proved, 0 failed, 0 unknown; 0 expected, 0 unexpected
 ```
+
+The other queries check the rules of `step` and `init` for conflicts and gaps: none, because §5 beats the clauses it overlaps and §4 is the `else`.
 
 <Aside>
 <Info>

@@ -1,0 +1,76 @@
+"""Tests of std.law.us.usc.t42: SSI under §1382 and the Exchange references of §18031."""
+from std.law.us.usc.t42.s1382 import last_numbered_paragraph, federal_rate, payment
+from std.law.us.usc.t42.s18031 import OFFERINGS, PHSA_2705, PHSA, treated_as_qualified_health_plan, monthly_premium
+
+
+# §1382: federal SSI in 2026
+
+@expect("check-failed", "Neither §411(a)(11) nor the editor's (15) immediately precedes the unnumbered text since 2007. SSA SI 00820.210 still excludes the optional methods.")
+test optional_method_locator(year: Int):
+    """Where the unnumbered block of §411(a) sits; the SSI payment does not depend on it."""
+    assume 2006 <= year <= 2026
+    anchor = last_numbered_paragraph(year)
+    assert anchor == 11 or anchor == 15
+
+
+test gradual_offset(wages: Money, extra: Money, cash: Money, home: Money):
+    assume wages >= $0 and extra >= $0 and cash >= $0 and home >= $0
+    loss = federal_rate(wages, cash, home) - federal_rate(wages + extra, cash, home)
+    assert $0 <= loss <= extra / 2
+
+
+test "§1382b(a)(1): a home does not use up the savings limit":
+    assert payment($85, $2_000, $500_000) == $994
+    assert payment($285.01, $2_000, $500_000) == $894
+    assert payment($85, $2_001, $500_000) == $0
+
+
+test "20 CFR §416.503: the minimum raises a positive amount, not zero":
+    assert federal_rate($2_072.99, $0, $0) == $0.01 / 2
+    assert payment($2_072.99, $0, $0) == $1
+    assert payment($2_073, $0, $0) == $0
+    assert payment($2_074, $0, $0) == $0
+
+
+# §18031: Exchange references
+
+@expect("check-failed", "§18022(b)(4)(F) cites §18031(b)(2)(B)(ii). The merger paragraph has no (B); the dental clause is under (d).")
+test offered_plan_resolves(offered: Bool, only_missing_benefit: Bool):
+    if treated_as_qualified_health_plan(offered, only_missing_benefit):
+        assert "b(2)(B)(ii)" in OFFERINGS
+
+
+@expect("check-failed", "§36B(b)(3)(E) appends (I) to the undivided dental clause. 26 CFR §1.36B-3(k) includes the allocable pediatric premium.")
+test purchased_plan_resolves(enrolled: Bool, pediatric_share: Money):
+    assume pediatric_share >= $0
+    if monthly_premium($400, enrolled, pediatric_share) > $400:
+        assert "d(2)(B)(ii)(I)" in OFFERINGS
+
+
+@expect("check-failed", "§36B(b)(3)(C) and 26 CFR §1.36B-3(e) cite PHSA §2705(d), on genetic information. The demonstration is in (l).")
+test wellness_discount_reference(participating_state: Bool, rebate: Money):
+    """§36B(b)(3)(C): "wellness discount demonstration project under section
+    2705(d) [...] without regard to any premium discount or rebate under such
+    project". Hypothetical participation only.
+    """
+    assume $0 <= rebate <= $400
+    if participating_state and rebate > $0:
+        assert PHSA_2705["d"] == PHSA_2705["l"]
+
+
+@expect("check-failed", "§18031(c)(5) cites PHSA §2716 on discrimination. §18031(d)(4)(E) and 45 CFR §155.205(b)(1)(ii) use §2715 for the summary.")
+test portal_has_document_source(qualified_plans: Int):
+    """§18031(c)(5): "access to the uniform outline of coverage the plan is
+    required to provide under section 2716 of the Public Health Service Act".
+    """
+    assume qualified_plans >= 0
+    if qualified_plans > 0:
+        assert PHSA[2716] == PHSA[2715]
+
+
+test "§18022(b)(4)(F), §36B(b)(3)(E): offer alone protects the medical plan; enrollment changes the premium":
+    assert treated_as_qualified_health_plan(True, True)
+    assert not treated_as_qualified_health_plan(True, False)
+    # 26 CFR §1.36B-3(k)(3): $620 in premiums, not the $605 credit.
+    assert monthly_premium($600, False, $20) == $600
+    assert monthly_premium($600, True, $20) == $620

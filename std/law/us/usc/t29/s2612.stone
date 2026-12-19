@@ -91,18 +91,3 @@ def weeks_available(r: Request) -> Number:
     rule "(a)(3)" if r.reason == SERVICEMEMBER_CARE and not in_caregiver_period(r):
         "The leave described in this paragraph shall only be available during a single 12-month period."
         return 0
-
-
-test never_more_than_26_weeks(r: Request):
-    assert 0 <= weeks_available(r) <= 26
-
-
-test ordinary_leave_never_more_than_12(r: Request):
-    assume r.reason != SERVICEMEMBER_CARE
-    assert weeks_available(r) <= 12
-
-
-test fresh_caregiver_gets_26(r: Request):
-    assume r.reason == SERVICEMEMBER_CARE and r.caregiver_period_start == None
-    assume r.used_a1 == 0 and r.used_a3 == 0
-    assert weeks_available(r) == 26

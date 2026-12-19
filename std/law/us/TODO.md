@@ -91,7 +91,7 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 - [x] Business and Professions Code §§16600-16601 and mandatory arbitration under *Armendariz*. `std/law/us/ca/bpc/s16600.stone`, `std/law/us/ca/cases/armendariz.stone`, `examples/contracts/noncompete/clause.stone`
 - [x] Offer, vesting and manager scenarios. `laws/contracts-work/us/contracts/offer_letter.stone`, `laws/contracts-work/us/contracts/stock_grant.stone`, `examples/contracts/employment/manager.stone`
 - [x] Civil Code §§1671, 1946.2, 1947.12, 1950.5 and waterbed exception. `examples/us/ca/civ/s1671.stone`, `examples/us/ca/civ/s1946_2.stone`, `examples/us/ca/civ/s1947_12.stone`, `examples/us/ca/civ/s1950_5.stone`
-- [x] Lease overrides and move-out accounting. `examples/contracts/ca_lease/lease.stone`, `examples/contracts/ca_lease/california.stone`, `examples/contracts/ca_lease/move_out.stone`
+- [x] Lease overrides and move-out accounting. `examples/contracts/ca_lease/lease.stone`, `examples/contracts/ca_lease/california.stone`, `examples/contracts/ca_lease/tests.stone`
 - [x] IWC Wage Order 4 §§2(D)-(E), 3(L), 10(C). Refusal above 72 hours and the 2022 single-room limit compared with MW-2022. `std/law/us/ca/iwc/order4.stone`
 - [ ] **P1 · L** Labor Code §§510(a), 511 and IWC Wage Order 4 §3. Price one nonexempt workweek. Check daily, weekly and seventh-day overtime without counting an hour twice. Compare federal §207.
 - [ ] M Labor Code §§512(a), 226.7 and Wage Order 4 §§11-12. Check meal waivers and rest periods for one shift against *Brinker* and *Donohue*.

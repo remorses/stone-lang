@@ -1,0 +1,26 @@
+"""Tests of std.law.us.ca.iwc: Wage Order 4-2001 §§3(L) and 10(C)."""
+from std.law.us.ca.iwc.order4 import Definition, definition, refusal_protected, printed_room_cap_2022, room_cap_2022
+
+
+# §3(L): refusal to work more than 72 hours
+
+@expect("check-failed", "§3(L) points to Division in §2(D), not Emergency in §2(E).")
+test refusal_exception_resolves(requested_hours: Int):
+    assume 0 <= requested_hours <= 168
+    if requested_hours > 72:
+        assert definition("D") == Definition.EMERGENCY
+
+
+test "§3(L), reading §2(E): at hour 73 the named emergency requires immediate action, not just a surprise":
+    assert not refusal_protected(72, False, False, False)
+    assert refusal_protected(73, True, True, False)
+    assert not refusal_protected(73, True, True, True)
+
+
+# §10(C): lodging caps in 2022
+
+test "§10(C), MW-2022: the contemporaneous minimum wage order resolves the 26-worker overlap":
+    assert printed_room_cap_2022(25) == room_cap_2022(25)
+    assert fails(printed_room_cap_2022(26), "conflict")
+    assert room_cap_2022(26) == $70.53
+    assert printed_room_cap_2022(27) == room_cap_2022(27)

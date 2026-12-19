@@ -6,7 +6,8 @@ description: "Walk through Italian IRES tax rate amendments (art. 77 TUIR + L. 2
 icon: "lucide:building-2"
 prompt: |
   Write the Italian IRES example walkthrough from @/examples/it/tuir/art77.stone,
-  @/examples/it/l208_2015/art1.stone, @/examples/it/tuir/art84.stone, and @/examples/README.md.
+  @/examples/it/l208_2015/art1.stone, @/examples/it/l208_2015/tests.stone,
+  @/examples/it/tuir/art84.stone, @/examples/it/tuir/tests.stone, and @/examples/README.md.
   Show the code, real stone run --trace outputs, and real stone check findings.
 ---
 
@@ -44,11 +45,19 @@ def comma_65(c: Company) -> Percent:
     rule "L. 208/2015, art. 1, c. 65" if c.credit_or_financial and c.period >= 2017, beats "77.1":
         "per gli enti creditizi e finanziari [...] e per la Banca d'Italia, l'aliquota dell'imposta sul reddito delle società è applicata con una maggiorazione di 3,5 punti percentuali"
         return IRES_RATE + 3.5%
+```
+
+The properties of the amendment live next to it, in `examples/it/l208_2015/tests.stone`:
+
+```stone title="examples/it/l208_2015/tests.stone"
+from it.tuir.art77 import Company, ires_rate
 
 test rate_is_bounded(c: Company):
+    """No company pays more than the old 27.5% rate."""
     assert ires_rate(c) <= 27.5%
 
 test banks_pay_more(bank: Company, other: Company):
+    """From 2017 a bank never pays a lower rate than an ordinary company."""
     assume bank.credit_or_financial and bank.period >= 2017
     assume not other.credit_or_financial
     assert ires_rate(bank) >= ires_rate(other)
@@ -72,9 +81,11 @@ it.tuir.art77.ires_rate(c=Company(name="Banca Esempio S.p.A.", period=2025, net_
 
 ### Checking art. 77 and art. 1
 
+`stone check` on `art77.stone` checks its rules. The properties of comma 65 are in `tests.stone`:
+
 ```bash
 stone check it/tuir/art77.stone
-stone check it/l208_2015/art1.stone
+stone check it/l208_2015/tests.stone
 ```
 
 ```text
@@ -88,20 +99,29 @@ proved: banks_pay_more
 
 **Art. 84 TUIR** (`examples/it/tuir/art84.stone`) governs carrying corporate tax losses forward: ordinary losses offset up to 80% of income (comma 1), start-up losses from the first three periods offset 100% (comma 2), a change of control plus activity blocks carry-forward (comma 3), and a vitality test rescues losses when revenue and staff costs exceed 40% of the prior two-year average (comma 3-bis).
 
-Look at two excerpts from `examples/it/tuir/art84.stone`:
+Look at three excerpts from `examples/it/tuir/art84.stone`. The `Company` record states the domain of a real case as class invariants, so every function that takes a company assumes them:
 
 ```stone title="examples/it/tuir/art84.stone (excerpt)"
+class Company:
+    founded: Int                    # first tax period
+    period: Int                     # tax period being assessed
+    # ... income, losses, sale, revenue, staff costs
+    assume 1900 <= founded <= period <= 2200
+    assume sale is None or founded <= sale.year <= period, "a sale after the period assessed cannot change a return already due"
+
+@expect("missing-key", "§3-bis reads revenue and staff costs of the two periods before the sale, and the facts may have no entry for them: a gap in the facts.")
 def alive(c: Company, s: Sale) -> Bool:
-    assume plausible(c)
+    """§3-bis: revenue and staff costs above 40% of the average of the two periods before."""
     assume c.founded <= s.year <= c.period
     r = reference_year(s)
     revenue_ok = c.revenue[r] > 40% * ((c.revenue[r - 1] + c.revenue[r - 2]) / 2)
     staff_ok = c.staff_costs[r] > 40% * ((c.staff_costs[r - 1] + c.staff_costs[r - 2]) / 2)
     return revenue_ok and staff_ok
 
+@expect("conflict", "Comma 3 disapplies comma 1 only and 84.3 beats only 84.1, so a start-up loss hit by a sale is both carried (84.2) and blocked (84.3).")
 def carried(c: Company, l: Loss) -> Bool:
-    assume plausible(c)
-    assume c.founded <= l.year < c.period
+    """May this loss reduce the income of later periods at all?"""
+    assume c.founded <= l.year < c.period      # a loss of an earlier period of this company
     rule "84.1" if origin(c, l) == ORDINARY:
         "può essere computata in diminuzione del reddito dei periodi d'imposta successivi"
         return True
@@ -131,18 +151,33 @@ stone run it/tuir/art84.stone deduction --input it/tuir/art84.sale-alive.json
 
 ### What `stone check` finds in art. 84
 
-Running `stone check it/tuir/art84.stone` reports **two findings in this model** while proving `losses_never_exceed_income`. The file accepts both with an `@expect` (with the reason), so they print as `expected`:
+The property `losses_never_exceed_income` lives in `examples/it/tuir/tests.stone`, next to the worked cases:
 
-1. **`[conflict]` in `carried`** — Because comma 3 literally says *"Le disposizioni del comma 1 non si applicano"* (`beats "84.1"` only), a **start-up loss** (`"84.2"` → `True`) hit by a sale without vitality (`"84.3"` → `False`) causes both rules to survive and disagree!
-2. **`[missing-key]` in `alive`** — A company sold in its first or second year has no `revenue[r - 2]` or `staff_costs[r - 2]` entry for the 2-year average test.
+```stone title="examples/it/tuir/tests.stone (excerpt)"
+test losses_never_exceed_income(income: Money, startup: Money, ordinary: Money):
+    """The losses used in a period never exceed that period's taxable income."""
+    assume income >= €0 and startup >= €0 and ordinary >= €0
+    u = use_losses(income, startup, ordinary)
+    assert u.startup + u.ordinary <= income
+    assert u.ordinary <= 80% * income
+```
+
+Checking the article with its tests reports **two findings in this model** and proves `losses_never_exceed_income`. The article accepts both findings with an `@expect` (with the reason), so they print as `expected`:
+
+1. **`[conflict]` in `carried`**: comma 3 says *"Le disposizioni del comma 1 non si applicano"* (`beats "84.1"` only), so a **start-up loss** (`"84.2"` gives `True`) hit by a sale without vitality (`"84.3"` gives `False`) has two rules that apply and disagree.
+2. **`[missing-key]` in `alive`**: a company sold in its first or second year has no `revenue[r - 2]` or `staff_costs[r - 2]` entry for the 2-year average test.
+
+```bash
+stone check it/tuir/art84.stone it/tuir/tests.stone
+```
 
 ```text
-expected missing-key in `alive` (it/tuir/art84.stone:89, 6 findings): §3-bis reads revenue and staff costs of the two periods before the sale, and the facts may have no entry for them: a gap in the facts.
+expected missing-key in `alive` (it/tuir/art84.stone:79, 6 findings): §3-bis reads revenue and staff costs of the two periods before the sale, and the facts may have no entry for them: a gap in the facts.
   witness: c = Company(founded=1900, period=1900, income=€0, losses=[], sale=None, activity_changes=[], revenue={1899: missing, 1898: missing, 1897: missing}, staff_costs={1899: missing, 1898: missing, 1897: missing}, appraisal=None, book_equity=€0, contributions_24m=€0), s = Sale(year=1900, second_half=False)
-expected conflict in `carried` (it/tuir/art84.stone:108): Comma 3 disapplies comma 1 only and 84.3 beats only 84.1, so a start-up loss hit by a sale is both carried (84.2) and blocked (84.3).
-  witness: c = Company(founded=1900, period=1901, income=€0, losses=[], sale=Sale(year=1900, second_half=True), activity_changes=[1900], revenue={1900: €0, 1899: €0, 1898: €0}, staff_costs={1900: €0, 1899: €0, 1898: €0}, appraisal=None, book_equity=€0, contributions_24m=€0), l = Loss(year=1900, remaining=€0, new_activity=True)
+expected conflict in `carried` (it/tuir/art84.stone:92): Comma 3 disapplies comma 1 only and 84.3 beats only 84.1, so a start-up loss hit by a sale is both carried (84.2) and blocked (84.3).
+  witness: c = Company(founded=1900, period=1901, income=€0, losses=[], sale=Sale(year=1900, second_half=True), activity_changes=[1898], revenue={1900: €0, 1899: €0, 1898: €0}, staff_costs={1900: €0, 1899: €0, 1898: €0}, appraisal=None, book_equity=€0, contributions_24m=€0), l = Loss(year=1900, remaining=€0, new_activity=True)
 proved: losses_never_exceed_income
-29 queries: 22 proved, 7 failed, 0 unknown; 7 expected, 0 unexpected
+22 queries: 15 proved, 7 failed, 0 unknown; 7 expected, 0 unexpected
 ```
 
 <Aside>

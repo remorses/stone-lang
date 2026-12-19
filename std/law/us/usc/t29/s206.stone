@@ -73,23 +73,3 @@ def pay_duty(e: Employee, employer: Text, on: Date, hours: Number, paid: Money) 
         "shall be liable to the employee or employees affected in the amount of their unpaid minimum wages, or their unpaid overtime compensation, as the case may be, and in an additional equal amount as liquidated damages."
         return must(employer, "pay at least the minimum wage for every hour worked in the workweek",
                     else_=2 * shortfall(e, on, hours, paid))
-
-
-test youth_wage_never_above_standard(e: Employee, on: Date):
-    """(g) only ever lowers the floor."""
-    assume on >= RATES_FROM
-    assert minimum_wage(e, on) <= standard_rate(on)
-
-
-test rate_never_falls(a: Date, b: Date):
-    """The federal minimum wage only goes up over time."""
-    assume a >= RATES_FROM and b >= RATES_FROM
-    assume a <= b
-    assert standard_rate(a) <= standard_rate(b)
-
-
-test adult_gets_standard_rate(e: Employee, on: Date):
-    """Nobody aged 20 or more is paid the youth wage."""
-    assume on >= RATES_FROM
-    assume on >= add_months(e.birth, YOUTH_AGE_MONTHS)
-    assert minimum_wage(e, on) == standard_rate(on)

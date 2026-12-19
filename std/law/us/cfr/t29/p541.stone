@@ -79,20 +79,3 @@ def exempt(w: WhiteCollar) -> Bool:
     rule "541.600(d)" if w.duties == COMPUTER and (w.hourly_rate >= COMPUTER_HOURLY_THRESHOLD or salary_test(w)):
         "In the case of computer employees, the compensation requirement also may be met by compensation on an hourly basis at a rate not less than $27.63 an hour"
         return True
-
-
-test low_salary_never_exempt_by_salary(w: WhiteCollar):
-    """Below $455 a week (the lowest level outside American Samoa) and with no bonus, an employee
-    with ordinary exempt duties is never exempt."""
-    assume w.duties == EXEMPT
-    assume w.location != AMERICAN_SAMOA
-    assume w.weekly_bonus <= $0
-    assume w.weekly_salary < TERRITORY_WEEKLY_SALARY
-    assert not exempt(w)
-
-
-test no_duties_no_exemption(w: WhiteCollar):
-    """However high the pay, without exempt duties there is no exemption (541.2: "A job title
-    alone is insufficient")."""
-    assume w.duties == NONE
-    assert not exempt(w)

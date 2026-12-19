@@ -36,14 +36,6 @@ def last_numbered_paragraph(year: Int) -> Int:
         return 16 if year >= 2007 else 15
 
 
-@expect("check-failed", "Neither §411(a)(11) nor the editor's (15) immediately precedes the unnumbered text since 2007. SSA SI 00820.210 still excludes the optional methods.")
-test optional_method_locator(year: Int):
-    """Where the unnumbered block of §411(a) sits; the payment below does not depend on it."""
-    assume 2006 <= year <= 2026
-    anchor = last_numbered_paragraph(year)
-    assert anchor == 11 or anchor == 15
-
-
 def countable_wages(wages: Money) -> Money:
     assume wages >= $0
     rule "42 USC §1382a(b)(2)(A), (4)(C)":
@@ -71,22 +63,3 @@ def payment(wages: Money, cash: Money, home: Money) -> Money:
     rule "SSA POMS SI 02001.010 A.1" else:
         "If a payment includes a fraction of a cent, raise it to the next higher cent."
         return ceil(rate, 2)
-
-
-test gradual_offset(wages: Money, extra: Money, cash: Money, home: Money):
-    assume wages >= $0 and extra >= $0 and cash >= $0 and home >= $0
-    loss = federal_rate(wages, cash, home) - federal_rate(wages + extra, cash, home)
-    assert $0 <= loss <= extra / 2
-
-
-test "a home does not use up the savings limit":
-    assert payment($85, $2_000, $500_000) == $994
-    assert payment($285.01, $2_000, $500_000) == $894
-    assert payment($85, $2_001, $500_000) == $0
-
-
-test "the minimum raises a positive amount, not zero":
-    assert federal_rate($2_072.99, $0, $0) == $0.01 / 2
-    assert payment($2_072.99, $0, $0) == $1
-    assert payment($2_073, $0, $0) == $0
-    assert payment($2_074, $0, $0) == $0

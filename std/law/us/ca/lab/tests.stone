@@ -1,0 +1,25 @@
+"""Tests of std.law.us.ca.lab: Labor Code §§201-203, 227.3 and 515."""
+from std.law.us.ca.lab.s201 import MAX_PENALTY_DAYS, waiting_time_penalty
+from std.law.us.ca.lab.s227_3 import vacation_shortfall
+from std.law.us.ca.lab.s515 import CA_WAGE_YEARS, exempt_salary_floor
+
+
+# §203: waiting time penalty
+
+test penalty_at_most_30_days(rate: Money, due: Date, paid: Date, willful: Bool):
+    assume rate >= $0
+    assert waiting_time_penalty(rate, due, paid, willful) <= rate * MAX_PENALTY_DAYS
+
+
+# §227.3: vacation pay
+
+test lost_pay_before_anniversary(annual_hours: Number, served: Number, rate: Money):
+    assume 0 < served < 1 and annual_hours > 0 and rate > $0
+    assert vacation_shortfall(True, annual_hours, served, rate) > $0
+
+
+# §515: executive salary floor
+
+test exempt_floor_rises(a: Int, b: Int):
+    assume a in CA_WAGE_YEARS and b in CA_WAGE_YEARS and a <= b
+    assert exempt_salary_floor(a) <= exempt_salary_floor(b)

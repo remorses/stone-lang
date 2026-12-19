@@ -75,31 +75,3 @@ def earned_income_credit_parent(c: Custody) -> Parent:
     rule "§32(c)(3)(A), 152(c)(1)(B)":
         "determined without regard to paragraph (1)(D) thereof and section 152(e)"
         return resident_parent(c)
-
-
-@expect("check-failed", "§152(c)(4)(B)(ii) has no further discriminator when both parents have the same residence time and AGI.")
-test competing_claims_have_one_winner(a_agi: Int, b_agi: Int):
-    assume 20000 <= a_agi <= 35000 and 20000 <= b_agi <= 35000
-    c = Custody(days=366, a_nights=366, b_nights=366, a_agi=a_agi, b_agi=b_agi, signed=False, attached=False)
-    assert child_tax_credit_parent(c) in [Parent.A, Parent.B]
-
-
-test "26 CFR §1.152-4(g) example 1: B releases to C, here A to B; EITC ignores the release":
-    released = Custody(days=365, a_nights=210, b_nights=155, a_agi=25000, b_agi=30000, signed=True, attached=True)
-    assert child_tax_credit_parent(released) == Parent.B and earned_income_credit_parent(released) == Parent.A
-    missing = replace(released, attached=False)
-    assert child_tax_credit_parent(missing) == Parent.A and earned_income_credit_parent(missing) == Parent.A
-
-
-test "183 nights each identifies custody by AGI but neither has more than half the year":
-    split = Custody(days=366, a_nights=183, b_nights=183, a_agi=25000, b_agi=30000, signed=False, attached=False)
-    assert child_tax_credit_parent(split) == Parent.NEITHER and earned_income_credit_parent(split) == Parent.NEITHER
-    released = replace(split, signed=True, attached=True)
-    assert child_tax_credit_parent(released) == Parent.A and earned_income_credit_parent(released) == Parent.NEITHER
-
-
-test "cohabiting parents both meet residency; one dollar can break the tie":
-    tied = Custody(days=366, a_nights=366, b_nights=366, a_agi=25000, b_agi=25000, signed=False, attached=False)
-    assert child_tax_credit_parent(tied) == Parent.TIED and earned_income_credit_parent(tied) == Parent.TIED
-    higher = replace(tied, a_agi=25001)
-    assert child_tax_credit_parent(higher) == Parent.A and earned_income_credit_parent(higher) == Parent.A

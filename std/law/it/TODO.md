@@ -89,10 +89,10 @@ Before checking a box, add the path, cite the dated text, run boundary cases and
 ## Contracts, credit, housing and consumers
 
 - [x] Codice civile art. 1284 and dated MEF legal interest rates. `laws/it-civil/cc/art1284.stone`, `laws/it-civil/mef/saggio_legale.stone`
-- [x] D.Lgs. 231/2002 arts. 2, 4-7, commercial late payments and freelance claims. `laws/contracts-commercial/late_payments.stone`, `laws/contracts-commercial/freelance.stone`, `laws/contracts-commercial/freelance_claims.stone`
-- [x] L. 108/1996 art. 2 c. 4, default interest under Cass. SU 19597/2020 and loan overrides under arts. 1815, 1224 c.c. and art. 120 TUB. `laws/contracts-commercial/usury.stone`, `laws/contracts-commercial/consumer_loan.stone`
-- [x] NDA penalty under arts. 1382, 1384 c.c. and SaaS renewal under art. 1341 c. 2 c.c. `laws/contracts-commercial/nda.stone`, `laws/contracts-commercial/saas.stone`, `laws/contracts-commercial/saas_sla.stone`
-- [x] Residential 4+4 lease, withdrawal, unpaid rent and deposit cap under L. 431/1998 arts. 2-3 and L. 392/1978 arts. 5, 11. `examples/contracts/lease.stone`
+- [x] D.Lgs. 231/2002 arts. 2, 4-7, commercial late payments and freelance claims. `laws/contracts-commercial/late_payments.stone`, `laws/contracts-commercial/freelance/freelance.stone`, `laws/contracts-commercial/freelance/italy.stone`
+- [x] L. 108/1996 art. 2 c. 4, default interest under Cass. SU 19597/2020 and loan overrides under arts. 1815, 1224 c.c. and art. 120 TUB. `laws/contracts-commercial/usury.stone`, `laws/contracts-commercial/consumer_loan/loan.stone`, `laws/contracts-commercial/consumer_loan/italy.stone`
+- [x] NDA penalty under arts. 1382, 1384 c.c. and SaaS renewal under art. 1341 c. 2 c.c. `laws/contracts-commercial/nda/nda.stone`, `laws/contracts-commercial/nda/italy.stone`, `laws/contracts-commercial/saas/saas.stone`, `laws/contracts-commercial/saas/sla.stone`, `laws/contracts-commercial/saas/italy.stone`
+- [x] Residential 4+4 lease, withdrawal, unpaid rent and deposit cap under L. 431/1998 arts. 2-3 and L. 392/1978 arts. 5, 11. `examples/contracts/lease.stone`, `examples/contracts/italy.stone`
 - [ ] **P1 · L** D.Lgs. 385/1993 (TUB) art. 125-sexies and D.L. 73/2021 art. 11-octies c. 2. Compute one early payoff across the 2021 transition. Test upfront fees against CJEU C-383/18 *Lexitor* and Corte cost. 263/2022.
 - [ ] M TUB art. 125-bis cc. 6-9. Distinguish an omitted charge from a missing essential term. Compare replacement interest with nullity of the whole loan.
 - [ ] M Art. 644 cc. 3-4 c.p., art. 1815 c. 2 c.c. and D.L. 394/2000 art. 1. Replace the loan's TAEG proxy with a fee-inclusive usury test for one loan class. Replay Cass. SU 24675/2017 on later rate changes.

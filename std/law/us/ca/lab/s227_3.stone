@@ -22,8 +22,3 @@ def forfeits_vacation(anniversary_required: Bool, served: Number) -> Bool:
 def vacation_shortfall(anniversary_required: Bool, annual_hours: Number, served: Number, rate: Money) -> Money:
     assume 0 <= served <= 1 and annual_hours >= 0 and rate >= $0
     return vacation_payout(annual_hours * served, rate) if forfeits_vacation(anniversary_required, served) else $0
-
-
-test lost_pay_before_anniversary(annual_hours: Number, served: Number, rate: Money):
-    assume 0 < served < 1 and annual_hours > 0 and rate > $0
-    assert vacation_shortfall(True, annual_hours, served, rate) > $0

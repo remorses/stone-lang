@@ -27,8 +27,3 @@ def exempt_salary_floor(y: Int) -> Money:
     rule "Lab. Code §515(a), (c)":
         "earns a monthly salary equivalent to no less than two times the state minimum wage for full-time employment [...] employment in which an employee is employed for 40 hours per week"
         return 2 * minimum_wage(y) * 40 * 52
-
-
-test exempt_floor_rises(a: Int, b: Int):
-    assume a in CA_WAGE_YEARS and b in CA_WAGE_YEARS and a <= b
-    assert exempt_salary_floor(a) <= exempt_salary_floor(b)

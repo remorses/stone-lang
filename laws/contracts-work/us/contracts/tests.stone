@@ -1,337 +1,178 @@
-"""Runs of the laws in this folder: facts in, expected outcome out (`stone test`)."""
+"""The offer letter and the stock grant, run on facts (`stone test`) and checked (`stone check`).
 
-from us.contracts.offer_letter import Offer, PtoUse, Separation, bonus, duties_on_separation, exempt, late_final_pay_penalty, noncompete_enforceable, pto_payout, settlement
-from us.contracts.stock_grant import Grant, vested
+Alex Kim starts on 15 January 2026 at $150,000 with 48,000 shares (`OFFER`). PTO used: 16
+hours in month 3 and 40 in month 10.
+"""
 
+from std.law.us.ca.lab.s515 import ca_wage_year_in_scope, exempt_salary_floor
+from us.contracts.offer_letter import OFFER, Offer, PtoUse, Separation, bonus, exempt, noncompete_duties, noncompete_enforceable, pto_payout, pto_step, severance
+from us.contracts.california import final_pay_duty, late_final_pay_penalty
+from us.contracts.stock_grant import Grant, Termination, months_elapsed, vested, vested_at_termination, vested_by_months
 
-test "stock_grant.day-before-cliff vested":
-    g = Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15))
-    assert vested(g, date(2027, 1, 14)) == 0
-
-
-test "stock_grant.cliff vested":
-    g = Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15))
-    assert vested(g, date(2027, 1, 15)) == 12000
-
-
-test "stock_grant.leap-cliff vested":
-    g = Grant(holder="Alex Kim", shares=48000, vesting_start=date(2024, 2, 29))
-    assert vested(g, date(2025, 2, 28)) == 12000
+USES = [PtoUse(month=3, hours=16), PtoUse(month=10, hours=40)]
+FIRED_IN_MONTH_20 = Separation(last_day=date(2027, 9, 30), how=DISCHARGE, for_cause=False, notice_hours=0, release_effective=True)
+QUIT_IN_MONTH_36 = Separation(last_day=date(2029, 1, 31), how=QUIT, for_cause=False, notice_hours=24, release_effective=False)
+SELLER = replace(OFFER, sold_business_to_company=True, noncompete_within_area_of_business=True)
 
 
-test "stock_grant.fully-vested vested":
-    g = Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15))
-    assert vested(g, date(2031, 6, 1)) == 48000
+test "Grant §2(a): nothing vests the day before the first anniversary":
+    assert vested(OFFER.grant, date(2027, 1, 14)) == 0
 
 
-test "offer_letter.fired-month20 settlement":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    uses = [PtoUse(month=3, hours=16), PtoUse(month=10, hours=40)]
-    s = Separation(
-        last_day=date(2027, 9, 30),
-        how=DISCHARGE,
-        for_cause=False,
-        notice_hours=0,
-        release_signed=True,
-    )
-    result = settlement(o, uses, s)
-    assert result.wages_due_by == date(2027, 9, 30)
-    assert result.pto_payout == $10_384.62
-    assert result.severance == $23_076.92
-    assert result.shares_kept == 26000
-    assert not result.noncompete_binding
+test "Grant §2(b): 25% vests on the first anniversary":
+    assert vested(OFFER.grant, date(2027, 1, 15)) == 12000
 
 
-test "offer_letter.quit-at-cap settlement":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    s = Separation(
-        last_day=date(2029, 1, 31),
-        how=QUIT,
-        for_cause=False,
-        notice_hours=24,
-        release_signed=False,
-    )
-    result = settlement(o, [], s)
-    assert result.wages_due_by == date(2029, 2, 3)
-    assert result.pto_payout == $12_980.77
-    assert result.severance == $0
-    assert result.shares_kept == 36000
-    assert not result.noncompete_binding
+test "Grant §2(b): a grant of 29 February 2024 reaches its first anniversary on 28 February 2025":
+    assert vested(replace(OFFER.grant, vesting_start=date(2024, 2, 29)), date(2025, 2, 28)) == 12000
 
 
-test "offer_letter.fired-month8 settlement":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    uses = [PtoUse(month=3, hours=16), PtoUse(month=10, hours=40)]
-    s = Separation(
-        last_day=date(2026, 9, 30),
-        how=DISCHARGE,
-        for_cause=False,
-        notice_hours=0,
-        release_signed=True,
-    )
-    assert fails(settlement(o, uses, s), "conflict")
+test "Grant §2(b): every share is vested after 48 months":
+    assert vested(OFFER.grant, date(2031, 6, 1)) == 48000
 
 
-test "offer_letter.fired-month20 pto_payout":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    uses = [PtoUse(month=3, hours=16), PtoUse(month=10, hours=40)]
-    s = Separation(
-        last_day=date(2027, 9, 30),
-        how=DISCHARGE,
-        for_cause=False,
-        notice_hours=0,
-        release_signed=True,
-    )
-    assert pto_payout(o, uses, s) == $10_384.62
+test "Offer §6(c) beats Grant §2(b): fired without cause after 20 months, 26 months vest":
+    t = Termination(on=FIRED_IN_MONTH_20.last_day, without_cause=True)
+    assert vested_at_termination(OFFER.grant, t) == 26000
+    assert "Offer §6(c)" in cites(vested_at_termination(OFFER.grant, t))
 
 
-test "offer_letter.late-pay late_final_pay_penalty":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    s = Separation(
-        last_day=date(2027, 9, 30),
-        how=DISCHARGE,
-        for_cause=False,
-        notice_hours=0,
-        release_signed=True,
-    )
-    assert late_final_pay_penalty(o, s, date(2027, 11, 15)) == $17_307.69
+test "Grant §2(b): an employee who quits after 36 months keeps 36,000 shares":
+    t = Termination(on=QUIT_IN_MONTH_36.last_day, without_cause=False)
+    assert vested_at_termination(OFFER.grant, t) == 36000
 
 
-test "offer_letter.exempt-2026 exempt":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    assert exempt(o, date(2026, 6, 1))
+test "Offer §6(c) against Grant §2(a): fired without cause after 8 months, the cliff and the acceleration conflict":
+    t = Termination(on=date(2026, 9, 30), without_cause=True)
+    assert fails(vested_at_termination(OFFER.grant, t), "conflict")
 
 
-test "offer_letter.exempt-low-2026 exempt":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$65_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    assert not exempt(o, date(2026, 6, 1))
+test "Lab. Code §227.3 beats Offer §4(c): 144 unused hours are paid at the final rate":
+    assert pto_payout(OFFER, USES, FIRED_IN_MONTH_20) == $10_384.62
+    assert "Lab. Code §227.3" in cites(pto_payout(OFFER, USES, FIRED_IN_MONTH_20))
 
 
-test "offer_letter.exempt-71k-2027 exempt":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$71_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    assert not exempt(o, date(2027, 3, 1))
+test "Offer §4(b): PTO stops accruing at the 180-hour cap":
+    assert pto_payout(OFFER, [], QUIT_IN_MONTH_36) == $12_980.77
 
 
-test "offer_letter.employee noncompete_enforceable":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    assert not noncompete_enforceable(o)
-    assert not noncompete_enforceable(replace(o, noncompete_months=0))
+test "Offer §6(a), (b): fired without cause with an effective release, 8 weeks of salary":
+    assert severance(OFFER, FIRED_IN_MONTH_20) == $23_076.92
 
 
-test "offer_letter.seller noncompete_enforceable":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=True,
-        noncompete_within_area_of_business=True,
-    )
-    assert noncompete_enforceable(o)
+test "Offer §6(a): no severance for an employee who quits":
+    assert severance(OFFER, QUIT_IN_MONTH_36) == $0
 
 
-test "offer_letter.bonus-paid bonus":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    assert bonus(o, 120%, True) == $18_000
-
-
-test "offer_letter.bonus-left bonus":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    assert bonus(o, 120%, False) == $0
-
-
-test "offer_letter.fired-month20 duties_on_separation":
-    o = Offer(
-        company="Example Labs, Inc.",
-        employee="Alex Kim",
-        start=date(2026, 1, 15),
-        salary=$150_000,
-        bonus_target=10%,
-        pto_hours_per_month=10,
-        pto_cap_hours=180,
-        grant=Grant(holder="Alex Kim", shares=48000, vesting_start=date(2026, 1, 15)),
-        severance_weeks=8,
-        noncompete_months=12,
-        sold_business_to_company=False,
-        noncompete_within_area_of_business=False,
-    )
-    uses = [PtoUse(month=3, hours=16), PtoUse(month=10, hours=40)]
-    s = Separation(
-        last_day=date(2027, 9, 30),
-        how=DISCHARGE,
-        for_cause=False,
-        notice_hours=0,
-        release_signed=True,
-    )
-    result = duties_on_separation(o, uses, s)
-    assert len(result) == 4
-    assert result[0] == must(
+test "Lab. Code §201(a): wages are due on the day of discharge":
+    assert final_pay_duty(OFFER, FIRED_IN_MONTH_20) == must(
         "Example Labs, Inc.",
         "pay all earned wages and the PTO payout (Lab. Code §§201, 202, 227.3)",
         by=date(2027, 9, 30),
         else_=$17_307.69,
     )
-    assert result[1] == must(
-        "Example Labs, Inc.",
-        "pay the severance lump sum (Offer §6), no later than 60 days after the last day",
-        by=date(2027, 11, 29),
-        else_=$23_076.92,
-    )
-    assert result[2] == must_not(
+
+
+test "Lab. Code §202(a): quit with 24 hours' notice, wages are due 72 hours later":
+    assert final_pay_duty(OFFER, QUIT_IN_MONTH_36).by == date(2029, 2, 3)
+
+
+test "Lab. Code §203: paid 46 days late, 30 days of wages":
+    assert late_final_pay_penalty(OFFER, FIRED_IN_MONTH_20, date(2027, 11, 15), True) == $17_307.69
+
+
+test "Offer §2 applies in 2026: $150,000 is above the salary floor":
+    assert exempt(OFFER, date(2026, 6, 1))
+
+
+test "Lab. Code §515(a) beats Offer §2: $65,000 is below the 2026 floor of $70,304":
+    assert not exempt(replace(OFFER, salary=$65_000), date(2026, 6, 1))
+    assert "Lab. Code §515(a)" in cites(exempt(replace(OFFER, salary=$65_000), date(2026, 6, 1)))
+
+
+test "Lab. Code §515(a) beats Offer §2: $71,000 is below the 2027 floor of $72,384":
+    assert not exempt(replace(OFFER, salary=$71_000), date(2027, 3, 1))
+
+
+test "B&P Code §16600.5(a) beats Offer §8: the employee may compete at once":
+    assert not noncompete_enforceable(OFFER)
+    assert "B&P Code §16600.5(a)" in cites(noncompete_enforceable(OFFER))
+    duties = noncompete_duties(OFFER)
+    assert len(duties) == 2
+    assert duties[0] == must_not(
         "Example Labs, Inc.",
         "include or attempt to enforce the noncompete clause, wherever the contract was signed",
         else_="civil violation: injunction, actual damages, attorney's fees and costs (§16600.5(d), (e))",
     )
-    assert result[3] == may(
-        "Alex Kim",
-        "work for a competitor at once (§16600)",
-    )
+    assert duties[1] == may("Alex Kim", "work for a competitor at once (§16600)")
+
+
+test "Offer §8 without months restrains nothing":
+    assert not noncompete_enforceable(replace(OFFER, noncompete_months=0))
+    assert len(noncompete_duties(replace(OFFER, noncompete_months=0))) == 0
+
+
+test "B&P Code §16601: the employee who sold the Company the business is bound by Offer §8":
+    assert noncompete_enforceable(SELLER)
+    duties = noncompete_duties(SELLER)
+    assert len(duties) == 1
+    assert duties[0] == must_not("Alex Kim", "work for or advise a business that competes with the Company, anywhere in the United States")
+
+
+test "Offer §3: 120% of the target bonus":
+    assert bonus(OFFER, 120%, True) == $18_000
+
+
+test "Offer §3: no bonus when not employed on the payment date":
+    assert bonus(OFFER, 120%, False) == $0
+
+
+test vested_never_above_grant(shares: Int, m: Int):
+    assume shares >= 0 and m >= 0
+    assert 0 <= vested_by_months(shares, m) <= shares
+
+
+test vesting_grows_with_months(shares: Int, a: Int, b: Int):
+    assume shares >= 0 and 0 <= a <= b
+    assert vested_by_months(shares, a) <= vested_by_months(shares, b)
+
+
+test months_grow_with_time(start: Date, a: Date, b: Date):
+    assume a <= b
+    assert months_elapsed(start, a) <= months_elapsed(start, b)
+
+
+test vesting_grows_with_time(g: Grant, a: Date, b: Date):
+    """With the two checks above, the composition: later never vests fewer shares."""
+    assume a <= b
+    assert vested(g, a) <= vested(g, b)
+
+
+test every_share_vested_after_four_years(g: Grant, on: Date):
+    assume on >= add_months(g.vesting_start, 48)
+    assert vested(g, on) == g.shares
+
+
+test noncompete_void_for_an_employee_who_sold_nothing(o: Offer):
+    """B&P Code §16600: for an employee who did not sell a business to the Company, §8 never binds."""
+    assume not o.sold_business_to_company
+    assert not noncompete_enforceable(o)
+
+
+@expect("check-failed", "B&P Code §16601 keeps a non-compete given by a seller of the business, so §8 can bind an employee who sold the Company the business")
+test noncompete_void_for_every_employee(o: Offer):
+    """Expected to fail: §16601 keeps a non-compete given by a seller of the business."""
+    assert not noncompete_enforceable(o)
+
+
+test pto_balance_within_cap(o: Offer, before: Number, used: Number):
+    """Offer §4(b): one month never takes the balance above the cap or below zero (induction step)."""
+    assume 0 <= before <= o.pto_cap_hours
+    assume 0 <= used <= min(before + o.pto_hours_per_month, o.pto_cap_hours)
+    assert 0 <= pto_step(o, before, used) <= o.pto_cap_hours
+
+
+test exempt_only_above_salary_floor(o: Offer, on: Date):
+    """Lab. Code §515(a): an exempt position always pays at least the floor."""
+    assume ca_wage_year_in_scope(year(on))
+    assert not exempt(o, on) or o.salary >= exempt_salary_floor(year(on))

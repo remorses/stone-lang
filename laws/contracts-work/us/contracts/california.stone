@@ -1,0 +1,70 @@
+"""California law applied to the offer letter: each statute rule that overrides a clause.
+
+`offer_letter.stone` never mentions these rules. Each `@amends` below adds one statute rule
+to the rule group of a clause and `beats` it, the way a court reads a void clause out of the
+offer. Every caller of `exempt`, `pto_payout`, `noncompete_enforceable` gets the law. The
+last two functions are what the statutes add on separation: the final pay duty and the
+waiting time penalty of Lab. Code §203.
+"""
+
+from std.law.us.ca.lab.s201 import MAX_PENALTY_DAYS, final_wages_due, waiting_time_penalty
+from std.law.us.ca.lab.s227_3 import vacation_payout
+from std.law.us.ca.lab.s515 import exempt_salary_floor
+from std.law.us.ca.bpc.s16600 import Restraint, void, employer_duty
+from us.contracts.offer_letter import Offer, PtoUse, Separation, exempt, pto_balance, pto_payout, noncompete_enforceable, noncompete_duties
+from us.contracts.stock_grant import months_elapsed
+
+FULL_TIME_HOURS = 2080              # 40 hours x 52 weeks: the final hourly rate is salary / 2080
+WORKING_DAYS = 260                  # 5 days x 52 weeks: §203's daily rate is salary / 260 (assumption)
+
+
+def restraint(o: Offer) -> Restraint:
+    """Offer §8 as a restraint of trade. Assumption: the Company carries on the business it bought."""
+    return Restraint(restrains_trade=o.noncompete_months > 0, sale_of_business=o.sold_business_to_company,
+                     within_area_of_business=o.noncompete_within_area_of_business, buyer_carries_on=True)
+
+
+@amends(exempt)
+def salary_floor(o: Offer, on: Date) -> Bool:
+    rule "Lab. Code §515(a)" if o.salary < exempt_salary_floor(year(on)), beats "Offer §2":
+        "earns a monthly salary equivalent to no less than two times the state minimum wage for full-time employment"
+        return False
+
+
+@amends(pto_payout)
+def no_forfeiture(o: Offer, uses: list[PtoUse], s: Separation) -> Money:
+    rule "Lab. Code §227.3", beats "Offer §4(c)":
+        "an employment contract or employer policy shall not provide for forfeiture of vested vacation time upon termination"
+        return round(vacation_payout(pto_balance(o, uses, months_elapsed(o.start, s.last_day)), o.salary / FULL_TIME_HOURS), 2)
+
+
+@amends(noncompete_enforceable)
+def noncompete_void(o: Offer) -> Bool:
+    rule "B&P Code §16600.5(a)" if void(restraint(o)), beats "Offer §8":
+        "Any contract that is void under this chapter is unenforceable regardless of where and when the contract was signed."
+        return False
+
+
+@amends(noncompete_duties)
+def free_to_compete(o: Offer) -> list[Norm]:
+    rule "B&P Code §16600.5(a)" if void(restraint(o)), beats "Offer §8":
+        "Any contract that is void under this chapter is unenforceable regardless of where and when the contract was signed."
+        match employer_duty(o.company, restraint(o)):
+            case None:
+                return [may(o.employee, "work for a competitor at once (§16600)")]
+            case enforce:
+                return [enforce, may(o.employee, "work for a competitor at once (§16600)")]
+
+
+def final_pay_duty(o: Offer, s: Separation) -> Norm:
+    """Lab. Code §§201, 202: the wages earned, the PTO payout included, are due on separation.
+    The sanction is the most §203 can add: 30 days' wages at salary / 260 a day."""
+    return must(o.company, "pay all earned wages and the PTO payout (Lab. Code §§201, 202, 227.3)",
+                by=final_wages_due(s.how, s.last_day, s.notice_hours),
+                else_=round(o.salary / WORKING_DAYS * MAX_PENALTY_DAYS, 2))
+
+
+def late_final_pay_penalty(o: Offer, s: Separation, paid: Date, willful: Bool) -> Money:
+    """§203 at "the same rate": the daily rate is salary / 260 working days (assumption).
+    `willful` is the court's finding on the failure to pay."""
+    return round(waiting_time_penalty(o.salary / WORKING_DAYS, final_wages_due(s.how, s.last_day, s.notice_hours), paid, willful), 2)

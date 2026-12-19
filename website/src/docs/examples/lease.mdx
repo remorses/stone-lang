@@ -2,80 +2,105 @@
 $schema: https://holocron.so/frontmatter.json
 title: "Italian 4+4 residential lease contract"
 sidebarTitle: Residential lease
-description: "Walk through an Italian residential lease in Stone: month-end date clamping, arrears and late fees, active duties via must/may/must_not, and Z3 checks."
+description: "Walk through an Italian residential lease in Stone: clauses in one file, the statutes that override them in another, month-end date clamping, late fees, duties via must/may/must_not, and Z3 checks."
 icon: "lucide:home"
 prompt: |
-  Write the Residential lease walkthrough from @/examples/contracts/lease.stone and @/examples/README.md.
+  Write the Residential lease walkthrough from @/examples/contracts/lease.stone,
+  @/examples/contracts/italy.stone, @/examples/contracts/tests.stone and @/examples/README.md.
   Show the contract code, running amount_owed and duties on lease.march30.json, and stone check output.
 ---
 
-`examples/contracts/lease.stone` models an Italian **"4+4" free-rent residential lease** (L. 431/1998, L. 392/1978, and the Codice civile). It combines **month arithmetic** (`add_months`), **late-fee calculations**, **structured duties** (`must`, `may`, `must_not`), and **`test` invariants**.
+`examples/contracts/lease.stone` models an Italian **"4+4" free-rent residential lease** (L. 431/1998). It holds only the clauses, each cited `"Contract §N"` and quoted. `examples/contracts/italy.stone` adds the statutes that override them (L. 392/1978, L. 431/1998, Codice civile) with `@amends`. The cases and properties are in `examples/contracts/tests.stone`.
 
-## Key clauses in `examples/contracts/lease.stone`
+| File | Holds |
+| --- | --- |
+| `lease.stone` | the `Lease` terms, the tenant's `Payment`s, one function per clause, `LUCA_LEASE` (the signed lease) |
+| `italy.stone` | art. 11 L. 392/1978 caps the deposit (§5); art. 5 L. 392/1978 and art. 1453 c.c. beat §2 after twenty days of unpaid rent; the sublet ban (art. 2) and the withdrawal date (art. 3 c. 6 L. 431/1998) |
+| `tests.stone` | the cases of Luca's lease, with `cites()` for the provision that decided, and the properties `stone check` proves |
+
+## The clauses: `lease.stone`
+
+The lease terms are one record. Its invariants state the domain of a real lease. The payments are the facts of a dispute, so they are a parameter next to the lease, not a field of it:
 
 ```stone title="examples/contracts/lease.stone (excerpt)"
-class Payment:
-    installment: Int
-    paid_on: Date
-
 class Lease:
     landlord: Text
     tenant: Text
     start: Date
-    term_months: Int
-    monthly_rent: Money
-    first_due: Date
-    grace_days: Int
-    late_fee_per_day: Money
-    late_fee_cap: Money
-    deposit: Money
-    payments: list[Payment]
+    term_months: Int                # §2
+    monthly_rent: Money             # §3
+    first_due: Date                 # §3: due date of the first installment; later ones fall monthly
+    grace_days: Int                 # §4
+    late_fee_per_day: Money         # §4
+    late_fee_cap: Money             # §4: per installment
+    deposit: Money                  # §5
+    assume 1 <= term_months <= 360, "a lease longer than thirty years is cut to thirty (art. 1573 c.c.)"
+    assume monthly_rent > €0 and deposit >= €0
+    assume grace_days >= 0 and late_fee_per_day >= €0 and late_fee_cap >= €0
+
+class Payment:
+    """One rent payment the tenant made."""
+    installment: Int                # 0 = rent of the first month
+    paid_on: Date
+
+def early_termination(l: Lease, payments: list[Payment], on: Date) -> Norm:
+    rule "Contract §2":
+        "Prima della scadenza il locatore non può porre fine alla locazione."
+        return must_not(l.landlord, "end the lease before the end of the term", else_="damages to the tenant")
 
 def due_date(l: Lease, k: Int) -> Date:
-    assume realistic(l)
-    assume 0 <= k <= l.term_months
+    assume 0 <= k <= l.term_months      # installments exist only during the term
     rule "Contract §3":
         "Il canone è pagato in rate mensili anticipate; ogni rata scade lo stesso giorno del mese della prima."
         return add_months(l.first_due, k)
 
-def fee_for(l: Lease, late: Int) -> Money:
-    rule "Contract §4" if late > l.grace_days:
+def late_fee(l: Lease, days_late: Int) -> Money:
+    """The late charge of one installment paid `days_late` days after it fell due."""
+    rule "Contract §4" if days_late > l.grace_days:
         "Per ogni giorno di ritardo oltre il periodo di tolleranza è dovuta una penale giornaliera, entro il massimo indicato per ciascuna rata."
-        return min(l.late_fee_per_day * (late - l.grace_days), l.late_fee_cap)
+        return min(l.late_fee_per_day * (days_late - l.grace_days), l.late_fee_cap)
     rule "Contract §4" else:
         return €0
 
-def landlord_position(l: Lease, on: Date) -> Norm:
-    assume realistic(l)
-    rule "art. 5 L. 392/1978" if in_default(l, on):
-        "il mancato pagamento del canone decorsi venti giorni dalla scadenza prevista [...] costituisce motivo di risoluzione, ai sensi dell'articolo 1455 del codice civile"
-        return may(l.landlord, "ask the court to terminate the lease for non-payment")
-    rule "Contract §2" else:
-        return must_not(l.landlord, "end the lease before the end of the term", else_="damages to the tenant (art. 1218 c.c.)")
+def deposit_due(l: Lease) -> Money:
+    rule "Contract §5":
+        "Alla firma il conduttore versa al locatore un deposito cauzionale dell'importo indicato."
+        return l.deposit
 
-def duties(l: Lease, on: Date) -> list[Norm]:
-    assume realistic(l)
-    return [
-        must(l.tenant, "pay the next monthly rent", by=due_date(l, installments_due(l, on)), else_=l.late_fee_cap),
-        must(l.tenant, "pay the arrears and late fees", by=on, else_=amount_owed(l, on)),
-        must_not(l.tenant, "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)", else_="termination for breach (art. 1453 c.c.)"),
-        may(l.tenant, "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)"),
-        landlord_position(l, on),
-        must(l.landlord, "return the deposit with legal interest (Contract §6)", by=lease_end(l) + 30),
-    ]
+def deposit_return(l: Lease) -> Norm:
+    rule "Contract §6":
+        "Il locatore restituisce il deposito con gli interessi legali entro trenta giorni dalla scadenza della locazione."
+        return must(l.landlord, "return the deposit with legal interest", by=lease_end(l) + DEPOSIT_RETURN_DAYS)
 
-test late_fee_within_cap(l: Lease, late: Int):
-    assume l.late_fee_cap >= €0
-    assert fee_for(l, late) <= l.late_fee_cap
-
-test on_time_costs_nothing(l: Lease):
-    assume l.grace_days >= 0
-    assert fee_for(l, 0) == €0
+def duties(l: Lease, payments: list[Payment], on: Date) -> list[Norm]:
+    """The norms of §2, §3 and §6 on `on`, each with the statutes that amend it."""
+    assume installments_due(l, on) < l.term_months, "an installment of the term is still to fall due"
+    return [rent_duty(l, on), early_termination(l, payments, on), deposit_return(l)]
 ```
+
+## The statutes: `italy.stone`
+
+The lease never mentions the law. Each `@amends` rule cites and quotes the statute and `beats` the clause it overrides:
+
+```stone title="examples/contracts/italy.stone (excerpt)"
+@amends(deposit_due)
+def deposit_cap(l: Lease) -> Money:
+    rule "art. 11 L. 392/1978" if prior > DEPOSIT_MONTHS * l.monthly_rent, beats "Contract §5":
+        "Il deposito cauzionale non può essere superiore a tre mensilità del canone."
+        return DEPOSIT_MONTHS * l.monthly_rent
+
+@amends(early_termination)
+def termination_for_default(l: Lease, payments: list[Payment], on: Date) -> Norm:
+    rule "art. 5 L. 392/1978, art. 1453 c.c." if rent_default(l, payments, on), beats "Contract §2":
+        "Nei contratti con prestazioni corrispettive, quando uno dei contraenti non adempie le sue obbligazioni, l'altro può a sua scelta chiedere l'adempimento o la risoluzione del contratto, salvo, in ogni caso, il risarcimento del danno."
+        return may(l.landlord, "ask the court to terminate the lease for non-payment")
+```
+
+`rent_default` is art. 5 L. 392/1978: an installment still unpaid more than 20 days after its due date. `stone run contracts/lease.stone` loads every amendment of the functions it runs, so a run gives the result a court would reach.
 
 ## Running `amount_owed` and `duties`
 
-On `2026-03-30` (`examples/contracts/lease.march30.json`), March rent (€900) is 25 days overdue (capped at €150 late fee) and February carried a €40 late fee:
+On `2026-03-30` (`examples/contracts/lease.march30.json`), Luca has paid January early and February 7 days late; March rent (€900, due 5 March) is 25 days overdue. February carries a €40 late fee, March hits the €150 cap:
 
 ```bash
 cd examples
@@ -86,7 +111,7 @@ stone run contracts/lease.stone amount_owed --input contracts/lease.march30.json
 "1090"
 ```
 
-Because March rent is more than **20 days overdue** (art. 5 L. 392/1978), `duties` flips the landlord's position from `must_not("end the lease...")` to `may("ask the court to terminate the lease for non-payment")`:
+Because March rent is more than **20 days overdue** (art. 5 L. 392/1978), the amendment beats Contract §2: the landlord's `must_not("end the lease...")` becomes `may("ask the court to terminate the lease for non-payment")`. `duties` lists the three clause norms, each with the statutes that amend it:
 
 ```bash
 stone run contracts/lease.stone duties --input contracts/lease.march30.json
@@ -102,27 +127,6 @@ stone run contracts/lease.stone duties --input contracts/lease.march30.json
     "who": "Luca Bianchi"
   },
   {
-    "action": "pay the arrears and late fees",
-    "by": "2026-03-30",
-    "else": "1090",
-    "kind": "must",
-    "who": "Luca Bianchi"
-  },
-  {
-    "action": "sublet the whole flat or assign the lease without the landlord's consent (art. 2 L. 392/1978)",
-    "by": null,
-    "else": "termination for breach (art. 1453 c.c.)",
-    "kind": "must_not",
-    "who": "Luca Bianchi"
-  },
-  {
-    "action": "withdraw for serious reasons with six months' notice (art. 3 c. 6 L. 431/1998)",
-    "by": null,
-    "else": null,
-    "kind": "may",
-    "who": "Luca Bianchi"
-  },
-  {
     "action": "ask the court to terminate the lease for non-payment",
     "by": null,
     "else": null,
@@ -130,7 +134,7 @@ stone run contracts/lease.stone duties --input contracts/lease.march30.json
     "who": "Maria Rossi"
   },
   {
-    "action": "return the deposit with legal interest (Contract §6)",
+    "action": "return the deposit with legal interest",
     "by": "2030-01-31",
     "else": null,
     "kind": "must",
@@ -139,32 +143,70 @@ stone run contracts/lease.stone duties --input contracts/lease.march30.json
 ]
 ```
 
+The deposit is due 30 days after the lease ends: 48 months from 1 January 2026, then 30 days.
+
+## The cases: `tests.stone`
+
+Each case is named in the words of the contract and the law, and `cites()` names the provision that decided it:
+
+```stone title="examples/contracts/tests.stone (excerpt)"
+test "art. 5 L. 392/1978: rent unpaid for more than twenty days lets the landlord ask for termination":
+    position = early_termination(LUCA_LEASE, PAYMENTS, date(2026, 3, 30))
+    assert position == may("Maria Rossi", "ask the court to terminate the lease for non-payment")
+    assert "art. 5 L. 392/1978, art. 1453 c.c." in cites(early_termination(LUCA_LEASE, PAYMENTS, date(2026, 3, 30)))
+
+test "art. 11 L. 392/1978: a deposit of three months' rent stands, four months are cut to three":
+    assert deposit_due(LUCA_LEASE) == €2_700
+    assert "art. 11 L. 392/1978" not in cites(deposit_due(LUCA_LEASE))
+    four_months = replace(LUCA_LEASE, deposit=€3_600)
+    assert deposit_due(four_months) == €2_700
+    assert "art. 11 L. 392/1978" in cites(deposit_due(four_months))
+
+test "art. 3 c. 6 L. 431/1998: notice received on 31 August takes effect on 28 February (art. 2963 c.c.)":
+    assert withdrawal_date(date(2026, 8, 31)) == date(2027, 2, 28)
+
+test late_fee_within_cap(l: Lease, days_late: Int):
+    """The late charge of one installment never exceeds the cap of Contract §4."""
+    assert late_fee(l, days_late) <= l.late_fee_cap
+
+test on_time_costs_nothing(l: Lease):
+    """Paying on the due date never costs a late charge."""
+    assert late_fee(l, 0) == €0
+```
+
+`withdrawal_date` uses the builtin `add_months`: 31 August plus six months is 28 February, because February has no 31st (**art. 2963 c. 4 c.c.**, last day of a shorter month).
+
+```bash
+stone test contracts/tests.stone
+```
+
 ## Checking with Z3
 
 ```bash
-stone check contracts/lease.stone
+stone check contracts/lease.stone contracts/italy.stone contracts/tests.stone
 ```
 
 ```text
-expected unknown in `installments_due` (contracts/lease.stone:54): The checker cannot prove that k in the range stays within 0..term_months for due_date: a witness may need lists longer than 3 items (ISSUES.md issue 1).
+expected unknown in `rent_duty` (contracts/lease.stone:85): The checker cannot prove that the next installment index stays within the term for due_date: a witness may need lists longer than 3 items (issue 1).
   unknown: a witness may need lists longer than 3 items
-expected unknown in `days_late` (contracts/lease.stone:67): The checker cannot prove that the min over the payments of one installment is never empty: a witness may need lists longer than 3 items.
+expected unknown in `installments_due` (contracts/lease.stone:112): The checker cannot prove that k in the range stays within 0..term_months for due_date: a witness may need lists longer than 3 items (ISSUES.md issue 1).
   unknown: a witness may need lists longer than 3 items
-expected unknown in `amount_owed` (contracts/lease.stone:93, 2 findings): The range over installments can be 360 items long, and the checker cannot prove its bounds and the late_fee precondition: lists longer than 3 items (issue 1).
+expected unknown in `days_late` (contracts/lease.stone:125): The checker cannot prove that the min over the payments of one installment is never empty: a witness may need lists longer than 3 items.
   unknown: a witness may need lists longer than 3 items
-expected unknown in `in_default` (contracts/lease.stone:102, 2 findings): The range over installments can be 360 items long, and the checker cannot prove its bounds and the due_date precondition: lists longer than 3 items (issue 1).
+expected unknown in `amount_owed` (contracts/lease.stone:136, 2 findings): The range over installments can be 360 items long, and the checker cannot prove its bounds and the days_late precondition: lists longer than 3 items (issue 1).
   unknown: a witness may need lists longer than 3 items
-expected unknown in `duties` (contracts/lease.stone:131): The checker cannot prove that the next installment index stays within the term for due_date: a witness may need lists longer than 3 items (issue 1).
+expected unknown in `duties` (contracts/lease.stone:145): The checker cannot prove the precondition of rent_duty, which counts the installments due: a witness may need lists longer than 3 items (issue 1).
+  unknown: a witness may need lists longer than 3 items
+expected unknown in `rent_default` (contracts/italy.stone:38, 2 findings): The range over installments can be 360 items long, and the checker cannot prove its bounds and the due_date precondition: lists longer than 3 items (examples/ISSUES.md issue 1).
   unknown: a witness may need lists longer than 3 items
 proved: late_fee_within_cap
 proved: on_time_costs_nothing
-51 queries: 44 proved, 0 failed, 7 unknown; 7 expected, 0 unexpected
+proved: complete_stays_complete
+proved: refunded_stays_refunded
+proved: never_both_released_and_refunded
+proved: duties_resolved_by_deadline
+proved: no_refund_before_deadline
+58 queries: 50 proved, 0 failed, 8 unknown; 8 expected, 0 unexpected
 ```
 
-Both `test` invariants (`late_fee_within_cap` and `on_time_costs_nothing`) and all rule conflict/gap checks are **proved** with **zero failures**. The 7 `unknown` findings come from `range(0, l.term_months)` and `min` over `l.payments` (exceeding the 3-item symbolic list bound), and from calls that depend on them.
-
-<Aside>
-<Note>
-Notice `withdrawal_date` on `2026-08-31` (`lease.withdraw`): `add_months(date(2026, 8, 31), 6)` returns `"2027-02-28"`, matching **art. 2963 c. 4 c.c.** (last day of a shorter month).
-</Note>
-</Aside>
+Both lease properties (`late_fee_within_cap` and `on_time_costs_nothing`) and every rule conflict and gap check are **proved**, with **no failures**. `tests.stone` also holds the [escrow](/docs/examples/escrow) properties, so they are proved in the same run. The 8 `unknown` findings come from `range(0, l.term_months)` and `min` over the payments, which exceed the 3-item bound of symbolic lists, and from calls that depend on them. Each is accepted with `@expect("unknown", reason)`.

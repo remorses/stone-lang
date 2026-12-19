@@ -5,7 +5,7 @@ An example residential lease and the real California statutes that govern it, wr
 ```bash
 cd examples
 stone run contracts/ca_lease/lease.stone security_due --input contracts/ca_lease/lease.signing.json --at 2024-08-15 --trace
-stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone contracts/ca_lease/lease.stone
+stone check us/ca/civ contracts/ca_lease
 ```
 
 This is the acceptance example of `docs/plan-v0.2.md`: it uses every v0.1 and v0.2 feature. The map is at the end.
@@ -39,6 +39,7 @@ Laws change. `--at` sets the day the law is applied: `today()` in the code, and 
   us/ca/civ/s1947_12.stone  rent cap: CPI by region and year, two CPI rules in time, exemptions, sunset
   us/ca/civ/s1946_2.stone   just cause: a rule table of causes, relocation of one month's rent
   us/ca/civ/s1671.stone     liquidated damages: the late fee test of Orozco v. Casimiro
+  us/ca/civ/tests.stone     the statute cases and the properties of the four sections
           ▲   ▲   ▲   ▲
           │   │   │   └──────────────── imports: records, enums, statute functions
           │   │   │
@@ -643,11 +644,10 @@ Repairs and cleaning exceed $125, so receipts are due with the statement, and ph
 ## Checking (the drafter)
 
 ```bash
-stone check us/ca/civ/s1950_5.stone us/ca/civ/s1947_12.stone us/ca/civ/s1946_2.stone us/ca/civ/s1671.stone \
-  contracts/ca_lease/lease.stone contracts/ca_lease/california.stone contracts/ca_lease/tests.stone
+stone check us/ca/civ contracts/ca_lease
 ```
 
-Without `--at`, every date of application from 1900 to 2199 is checked, and a witness shows the day it needs as `today() = ...`. Every finding below is a real problem of the text, so each has an `@expect(kind, reason)` in the code: `stone check` prints it as one `expected` line with its reason and witness, and exits with 0.
+The two folders hold 8 files: the four statutes and their `tests.stone`, the lease, `california.stone` and the lease's `tests.stone`. Without `--at`, every date of application from 1900 to 2199 is checked, and a witness shows the day it needs as `today() = ...`. Every finding below is a real problem of the text, so each has an `@expect(kind, reason)` in the code: `stone check` prints it as one `expected` line with its reason and witness, and exits with 0.
 
 ```
 245 queries: 226 proved, 18 failed, 1 unknown; 19 expected, 0 unexpected
@@ -699,18 +699,18 @@ The non-refundable fees and the 30-day return are void for every possible tenanc
 
 | Check | Witness | Meaning |
 | --- | --- | --- |
-| `clause_6_within_rent_cap` (tests.stone) | `lowest = $0.01, change = 0` | Lease §6 (10%) is lawful only when the CPI rose 5% or more |
-| `every_long_tenancy_needs_cause` (s1946_2.stone) | certificate of occupancy 2008-02-01, notice `today() = 2020-01-01` | 12 months are not enough: a building less than 15 years old is exempt, (e)(7) |
-| `one_month_for_large_landlords` (s1950_5.stone) | a furnished unit, `today() = 1900-01-01` | before AB 12 the cap was higher; `one_month_for_large_landlords_after_ab12` proves it from 2024-07-01 |
+| `clause_6_within_rent_cap` (contracts/ca_lease/tests.stone) | `lowest = $0.01, change = 0` | Lease §6 (10%) is lawful only when the CPI rose 5% or more |
+| `every_long_tenancy_needs_cause` (us/ca/civ/tests.stone, §1946.2) | certificate of occupancy 2008-02-01, notice `today() = 2020-01-01` | 12 months are not enough: a building less than 15 years old is exempt, (e)(7) |
+| `one_month_for_large_landlords` (us/ca/civ/tests.stone, §1950.5) | a furnished unit, `today() = 1900-01-01` | before AB 12 the cap was higher; `one_month_for_large_landlords_after_ab12` proves it from 2024-07-01 |
 
 ### Proved
 
-| File | Checks |
+| Statute or file | Checks |
 | --- | --- |
-| `s1950_5.stone` | `never_above_three_months`, `ab12_never_above_two_months` (both without advance payments), `one_month_for_large_landlords_after_ab12`, `wear_and_tear_never_kept`, `never_keeps_more_than_claimed` |
-| `s1947_12.stone` | `cap_at_most_ten_percent`, `cap_at_least_five_percent_when_prices_rise` |
-| `s1946_2.stone` | `no_cause_notice_needs_exemption` |
-| `s1671.stone` | `dwelling_fee_needs_impracticability`, `commercial_fee_valid_unless_unreasonable` |
+| §1950.5 (us/ca/civ/tests.stone) | `never_above_three_months`, `ab12_never_above_two_months` (both without advance payments), `one_month_for_large_landlords_after_ab12`, `wear_and_tear_never_kept`, `never_keeps_more_than_claimed` |
+| §1947.12 (us/ca/civ/tests.stone) | `cap_at_most_ten_percent`, `cap_at_least_five_percent_when_prices_rise` |
+| §1946.2 (us/ca/civ/tests.stone) | `no_cause_notice_needs_exemption` |
+| §1671 (us/ca/civ/tests.stone) | `dwelling_fee_needs_impracticability`, `commercial_fee_valid_unless_unreasonable` |
 | `contracts/ca_lease/tests.stone` | `law_never_raises_security`, `nothing_kept_as_nonrefundable`, `late_fee_within_cap`, `late_fee_void_without_proof`, `deduction_never_above_claim` |
 
 `law_never_raises_security` holds for every lease, the advance payment conflict included: the conflict is an expected flaw of `deposit_cap` (its `@expect`), so the check prints it as `expected` instead of failing (docs/spec.md section 9).

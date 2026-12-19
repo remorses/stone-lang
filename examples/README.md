@@ -16,7 +16,7 @@ stone check us/usc/t26/s164.stone
 
 Run these commands from `examples/`, the module root. The path `us/usc/t26/s164.stone` maps to `us.usc.t26.s164`. Stone loads the named file, its imports and applicable amendments. The input files sit next to the `.stone` file (spec section 8).
 
-The tables below are tested. Each run is a `test` block in the `tests.stone` of its folder, named `<case> <function>` (`stone test`), and each `stone check` finding has an `@expect(kind, reason)` in the code (`stone check .` exits 0). `tests/examples_parse.rs` parses every `.stone` file here.
+The tables below are tested. Each run is a `test` block in the `tests.stone` of its folder, named in the words of the law (`stone test`); the Case column is a short label for it, and the name of the JSON input when the docs show one. The properties `stone check` proves live in the same `tests.stone` files, and each finding has an `@expect(kind, reason)` in the code (`stone check .` exits 0). `tests/examples_parse.rs` parses every `.stone` file here.
 
 | File | Law | Shows |
 | --- | --- | --- |
@@ -28,8 +28,8 @@ The tables below are tested. Each run is a `test` block in the `tests.stone` of 
 | `it/tuir/art77.stone` | Art. 77 TUIR, IRES 24% | constants, one rule |
 | `it/l208_2015/art1.stone` | L. 208/2015 art. 1 c. 65, +3.5 points for banks | `@amends` from another law |
 | `it/tuir/art84.stone` | Art. 84 TUIR, loss carry-forward | `beats`, `Optional`, `dict`, aggregates, conflict, missing key |
-| `contracts/lease.stone` | Italian 4+4 residential lease | `must`, `may`, `must_not`, month arithmetic (art. 2963 c.c.) |
-| `contracts/escrow.stone` | Escrow sale, after Solidity escrow contracts | state machine, fold by recursion, invariants |
+| `contracts/lease.stone` + `contracts/italy.stone` | Italian 4+4 residential lease; L. 392/1978 arts. 2, 5, 11 and L. 431/1998 art. 3 c. 6 override its clauses | `@amends` with `prior`, `must`, `may`, `must_not`, month arithmetic (art. 2963 c.c.) |
+| `contracts/escrow.stone` | Escrow sale, after Solidity escrow contracts | state machine, fold with `reduce`, norm lifecycle, `@invariant` |
 | `it/cp/art624.stone` | Codice penale art. 624-625, theft | sentence range, failing `test` |
 | `eu/gdpr/art33.stone` | GDPR art. 33 and 83(4) | `Optional[Norm]`, deadlines, fines |
 | `us/ca/civ/s1950_5.stone` | Cal. Civ. Code 1950.5, deposit cap (AB 12 from 2024-07-01), deductions, 21 days | two versions with `@in_force`, `today()`, runs and checks `--at` a date |
@@ -109,13 +109,16 @@ ordinary used   min(50,000, 80% x 100,000, 100,000) = 50,000
 | --- | --- | --- | --- |
 | `contracts/lease.stone` | `amount_owed` | `lease.march20` | `1060`: March rent 900 unpaid + February fee (7 − 3 grace) × 10 = 40 + March fee (15 − 3) × 10 = 120 |
 | `contracts/lease.stone` | `amount_owed` | `lease.march30` | `1090`: 900 + 40 + min((25 − 3) × 10, 150) = 150 |
-| `contracts/lease.stone` | `duties` | `lease.march30` | 6 norms, see below |
-| `contracts/lease.stone` | `withdrawal_date` | `lease.withdraw` | `"2027-02-28"`: 31 August + 6 months; February has no 31st (art. 2963 c.c.) |
-| `contracts/lease.stone` | `deposit_lawful` | `lease.deposit` | `true`: 2,700 ≤ 3 × 900 |
+| `contracts/lease.stone` | `duties` | `lease.march30` | 3 norms, see below |
+| `contracts/lease.stone` | `early_termination` | `lease.march30` | `may("Maria Rossi", "ask the court to terminate the lease for non-payment")`: March unpaid for 25 > 20 days, "art. 5 L. 392/1978, art. 1453 c.c." (`italy.stone`) beats "Contract §2" |
+| `contracts/italy.stone` | `withdrawal_date` | `lease.withdraw` | `"2027-02-28"`: 31 August + 6 months; February has no 31st (art. 2963 c.c.) |
+| `contracts/lease.stone` | `deposit_due` | `lease.deposit` | `2700`: Contract §5, within 3 × 900 |
+| `contracts/lease.stone` | `deposit_due` | `lease.deposit-four-months` | `2700`: 3,600 agreed, "art. 11 L. 392/1978" (`italy.stone`) beats "Contract §5" |
 | `contracts/escrow.stone` | `final_state` | `escrow.happy` | `"COMPLETE"`: §1 then §2 |
-| `contracts/escrow.stone` | `final_state` | `escrow.refund` | `"REFUNDED"`: refund asked on 06-02, after the 05-31 deadline |
+| `contracts/escrow.stone` | `final_state` | `escrow.refund` | `"REFUNDED"`: refund asked on 06-02, after the 05-31 deadline (§3) |
 | `contracts/escrow.stone` | `final_state` | `escrow.early-refund` | `"AWAITING_DELIVERY"`: refund asked before the deadline has no effect (§4) |
-| `contracts/escrow.stone` | `final_state` | `escrow.wrong-amount` | `"AWAITING_PAYMENT"`: 1,000 paid, price 1,200 (§4) |
+| `contracts/escrow.stone` | `final_state` | `escrow.wrong-amount` | `"EXPIRED"`: 1,000 paid, price 1,200, so no deposit (§1); the next event, on 05-20, is after the 05-10 payment deadline (§6) |
+| `contracts/escrow.stone` | `replay` | `escrow.missed-payment` | status `EXPIRED`, payment breached, delivery excused: a `TICK` on 05-11 (§6) |
 | `it/cp/art624.stone` | `sentence` | `art624.simple` | `{"min_months": 6, "max_months": 36, "min_fine": 154, "max_fine": 516}` (624 c. 1) |
 | `it/cp/art624.stone` | `sentence` | `art624.one` | `{"min_months": 24, "max_months": 72, "min_fine": 927, "max_fine": 1500}` (625 c. 1, destrezza) |
 | `it/cp/art624.stone` | `sentence` | `art624.two` | `{"min_months": 36, "max_months": 120, "min_fine": 206, "max_fine": 1549}` (625 c. 2, destrezza + public transport) |
@@ -145,18 +148,17 @@ Lease `duties` on 2026-03-30 (rent due on the 5th, March unpaid for 25 days):
 
 | Kind | Who | Action | By | Else |
 | --- | --- | --- | --- | --- |
-| must | Luca Bianchi | pay the next monthly rent | 2026-04-05 | 150 |
-| must | Luca Bianchi | pay the arrears and late fees | 2026-03-30 | 1090 |
-| must_not | Luca Bianchi | sublet the whole flat or assign the lease without consent | | termination for breach |
-| may | Luca Bianchi | withdraw for serious reasons with six months' notice | | |
-| may | Maria Rossi | ask the court to terminate the lease for non-payment (25 > 20 days, art. 5 L. 392/1978) | | |
-| must | Maria Rossi | return the deposit with legal interest | 2030-01-31 (end 2030-01-01 + 30 days) | |
+| must | Luca Bianchi | pay the next monthly rent (Contract §3) | 2026-04-05 | 150 |
+| may | Maria Rossi | ask the court to terminate the lease for non-payment (25 > 20 days: art. 5 L. 392/1978 beats Contract §2) | | |
+| must | Maria Rossi | return the deposit with legal interest (Contract §6) | 2030-01-31 (end 2030-01-01 + 30 days) | |
+
+The statutes that give norms with no clause behind them are functions of `italy.stone`: `sublet_ban` (art. 2 L. 392/1978, a `must_not` for the tenant) and `withdrawal_date` (art. 3 c. 6 L. 431/1998).
 
 ## Checking (the drafter)
 
-`stone check <file>`. Expected findings:
+`stone check <file>...`. Name the law module and the `tests.stone` next to it: the module holds the rules, `tests.stone` the properties. Expected findings:
 
-| File | Expected report |
+| Files | Expected report |
 | --- | --- |
 | `us/usc/t26/s164.stone` | The model omits the pre-2025 version. The filing-status comparison tests an assumption, not a statutory requirement. |
 | | `cap_floor` proved |
@@ -166,32 +168,32 @@ Lease `duties` on 2026-03-30 (rent due on the 5th, March unpaid for 25 days):
 | `us/usc/t10/s1370.stone` | nothing to report: "(f)(2)" beats "(f)(1)"; "(d)" and "(f)(2)" agree |
 | `us/usc/t10/s1370a.stone` | **conflict** in `may_reopen`: "(g)(1)" `False`, "(g)(2)" `True`. Witness: not conditional, any 1370(f)(2) ground (for example fraud) |
 | `it/tuir/art77.stone` | nothing to report |
-| `it/l208_2015/art1.stone` | `rate_is_bounded` proved, `banks_pay_more` proved; `ires_rate` lists 1 incoming amendment |
-| `it/tuir/art84.stone` | **conflict** in `carried`: "84.2" (`True`) and "84.3" (`False`), because "84.3" beats only "84.1". Witness: a loss of a new activity in the first 3 periods, control sold and main activity changed within 2 periods, loss year ≤ reference year, revenue or staff costs not above 40% of the 2-year average |
+| `it/l208_2015/art1.stone`, `it/l208_2015/tests.stone` | `rate_is_bounded` proved, `banks_pay_more` proved |
+| `it/tuir/art84.stone`, `it/tuir/tests.stone` | **conflict** in `carried`: "84.2" (`True`) and "84.3" (`False`), because "84.3" beats only "84.1". Witness: a loss of a new activity in the first 3 periods, control sold and main activity changed within 2 periods, loss year ≤ reference year, revenue or staff costs not above 40% of the 2-year average |
 | | **missing key** in `alive`: `c.revenue[r - 2]` (and `r - 1`, and the same for `c.staff_costs`). Witness: a company whose revenue has no entry for the reference year minus 2, such as one founded in the year before the reference year |
 | | `losses_never_exceed_income` proved |
-| `contracts/lease.stone` | `late_fee_within_cap` proved, `on_time_costs_nothing` proved |
-| `contracts/escrow.stone` | `never_both_released_and_refunded`, `complete_stays_complete`, `refunded_stays_refunded`, `no_refund_before_deadline` proved |
-| `it/cp/art624.stone` | `more_circumstances_never_lower_prison` proved |
+| `contracts/lease.stone`, `contracts/italy.stone`, `contracts/tests.stone` | `late_fee_within_cap` proved, `on_time_costs_nothing` proved |
+| `contracts/escrow.stone`, `contracts/tests.stone` | `never_both_released_and_refunded`, `duties_resolved_by_deadline`, `no_refund_before_deadline` (`@invariant`), `complete_stays_complete`, `refunded_stays_refunded` proved |
+| `it/cp/art624.stone`, `it/cp/tests.stone` | `more_circumstances_never_lower_prison` proved |
 | | `more_circumstances_never_lower_fine` **failed**. Witness: `a` with one circumstance (min fine €927, 625 c. 1), `b` with two (min fine €206, 625 c. 2). L. 103/2017 raised the fines of 625 c. 1 only |
-| `eu/gdpr/art33.stone` | `on_time_never_infringes`, `fine_cap_at_least_ten_million`, `fine_cap_at_least_two_percent` proved |
-| `us/ca/civ/s1950_5.stone` | `never_above_three_months`, `ab12_never_above_two_months` proved (without advance payments); `one_month_for_large_landlords` **failed**: witness `today() = 1900-01-01`, any day before AB 12 |
+| `eu/gdpr/art33.stone`, `eu/gdpr/tests.stone` | `on_time_never_infringes`, `fine_cap_at_least_ten_million`, `fine_cap_at_least_two_percent` proved |
+| `us/ca/civ/s1950_5.stone`, `us/ca/civ/tests.stone` | `never_above_three_months`, `ab12_never_above_two_months` proved (without advance payments); `one_month_for_large_landlords` **failed**: witness `today() = 1900-01-01`, any day before AB 12 |
 | | **conflict** in `deposit_cap`, both versions: an advance payment of 6 months' rent (c)(2) against the small landlord cap (c)(5)(A), or the old service member cap |
 | | with `--at 2025-01-01`: all three proved, the conflict stays |
-| `us/ca/civ/s1947_12.stone`, `s1946_2.stone`, `s1671.stone`, `contracts/ca_lease/*.stone` | see `contracts/ca_lease/README.md` |
+| `us/ca/civ/`, `contracts/ca_lease/` | see `contracts/ca_lease/README.md` |
 
-Each failed finding has an `@expect` with its reason, and `tests/checks.rs` runs `stone check` on the folder. Unknown results need `@expect("unknown", reason)` too: `lease.stone` and `s1947_12.stone` have a few (lists longer than 3 items).
+Each failed finding has an `@expect` with its reason, and `tests/checks.rs` runs `stone check` on the whole folder. Unknown results need `@expect("unknown", reason)` too: `lease.stone`, `italy.stone` and `s1947_12.stone` have a few (lists longer than 3 items).
 
 ### Preconditions
 
-Some functions start with `assume`: the domain a real case lives in. Input dates need none: every input date and `today()` lies in 1900-01-01 to 2199-12-31 (docs/spec.md section 3, Dates). Each assume cites why the limit is real:
+A record states the domain of a real case as class invariants (`assume` in the class body), and a function adds its own with `assume`. Input dates need none: every input date and `today()` lies in 1900-01-01 to 2199-12-31 (docs/spec.md section 3, Dates). Each assume cites why the limit is real:
 
 | File | Precondition | Why |
 | --- | --- | --- |
-| `it/tuir/art84.stone` | `plausible(c)`: periods 1900-2200, founded ≤ sale ≤ period assessed; a loss is from an earlier period of the company | a sale after the period assessed cannot change a return already due |
+| `it/tuir/art84.stone` | `Company`: periods 1900-2200, founded ≤ sale ≤ period assessed; `carried`: a loss is from an earlier period of the company | a sale after the period assessed cannot change a return already due |
 | `us/usc/t26/s164.stone` | `year >= 2018` | (6): "a taxable year beginning after December 31, 2017" |
-| `contracts/lease.stone` | `realistic(l)`: term ≤ 360 months; `0 <= k <= l.term_months` | art. 1573 c.c. cuts a lease to 30 years; installments exist only during the term |
-| `eu/gdpr/art33.stone` | `in_scope(b)`: aware on or after 2018-05-25 | art. 99(2): the GDPR applies from 25 May 2018 |
+| `contracts/lease.stone` | `Lease`: term 1-360 months; `due_date`: `0 <= k <= l.term_months` | art. 1573 c.c. cuts a lease to 30 years; installments exist only during the term |
+| `eu/gdpr/art33.stone` | `Breach`: aware on or after 2018-05-25 | art. 99(2): the GDPR applies from 25 May 2018 |
 
 Preconditions never hide a finding of the law itself: the art. 84 conflict and missing key, the s164 gap and failed check stay. Known checker issues are in `ISSUES.md`.
 

@@ -161,37 +161,16 @@ def max_emissione_titoli_pubblici(year: Int) -> Money:
     assume 2027 <= year <= 2029, "Art. 139 c. 2 covers 2027-2029"
 
     rule "art139.c2.2027" if year == 2027:
-        "L'importo massimo di emissione di titoli pubblici, al netto di quelli da rimborsare e di quelli per regolazioni debitorie, è stabilito in 130.000 milioni di euro per l'anno 2027."
+        "L'importo massimo di emissione di titoli pubblici, in Italia e all'estero, al netto di quelli da rimborsare e di quelli per regolazioni debitorie, è stabilito in 130.000 milioni di euro per l'anno 2027"
         return 130_000 * MLN
 
     rule "art139.c2.2028" if year == 2028:
-        "L'importo massimo di emissione di titoli pubblici è stabilito in 95.000 milioni di euro per l'anno 2028."
+        "in 95.000 milioni di euro per l'anno 2028"
         return 95_000 * MLN
 
     rule "art139.c2.2029" if year == 2029:
-        "L'importo massimo di emissione di titoli pubblici è stabilito in 60.000 milioni di euro per l'anno 2029."
+        "e in 60.000 milioni di euro per l'anno 2029"
         return 60_000 * MLN
-
-
-def emissione_titoli_ammessa(
-    year: Int,
-    gross_issuance: Money,
-    redemptions: Money,
-    debt_settlements: Money,
-) -> Bool:
-    """Art. 139 c. 2: checks net public bond issuance against the annual cap."""
-    assume 2027 <= year <= 2029, "Art. 139 c. 2 covers 2027-2029"
-    assume gross_issuance >= €0 and redemptions >= €0 and debt_settlements >= €0, "non-negative amounts"
-    net_issuance = gross_issuance - redemptions - debt_settlements
-    cap = max_emissione_titoli_pubblici(year)
-
-    rule "art139.c2.ok" if net_issuance <= cap:
-        "Emissione di titoli pubblici al netto di quelli da rimborsare e per regolazioni debitorie entro il limite massimo."
-        return True
-
-    rule "art139.c2.over" else:
-        "Emissione netta di titoli pubblici superiore al limite massimo di cui all'articolo 139, comma 2."
-        return False
 
 
 class SaceDuration(Enum):
@@ -211,11 +190,11 @@ DL96_2025_ART9TER_CAP_2027 = 700 * MLN         # Art. 139 c. 24
 def sace_limit_2027(duration: SaceDuration) -> Money:
     """Art. 139 c. 3: SACE Spa commitment limits for FY 2027."""
     rule "art139.c3.short" if duration == UP_TO_24_MONTHS:
-        "7.000 milioni di euro per le garanzie di durata sino a ventiquattro mesi."
+        "in 7.000 milioni di euro per le garanzie di durata sino a ventiquattro mesi"
         return 7_000 * MLN
 
     rule "art139.c3.long" if duration == OVER_24_MONTHS:
-        "73.000 milioni di euro per le garanzie di durata superiore a ventiquattro mesi."
+        "e in 73.000 milioni di euro per le garanzie di durata superiore a ventiquattro mesi"
         return 73_000 * MLN
 
 
@@ -224,107 +203,8 @@ def sace_dl35_subcap_2027(duration: SaceDuration) -> Money:
     art. 11-quinquies c. 4 guarantees/insurance.
     """
     rule "art139.c4" if True:
-        "Entro una quota massima del 30 per cento di ciascuno dei limiti indicati al comma 3."
+        "entro una quota massima del 30 per cento di ciascuno dei limiti indicati al comma 3 del presente articolo"
         return SACE_DL35_QUOTA * sace_limit_2027(duration)
-
-
-def sace_guarantees_within_caps_2027(
-    short_total: Money,
-    short_dl35: Money,
-    long_total: Money,
-    long_dl35: Money,
-    cumulated_sace_mef: Money,
-) -> Bool:
-    """Art. 139 cc. 3–5: checks annual short/long SACE limits, 30% DL 35/2005
-    sub-quotas, and the €260B cumulated SACE+MEF state commitment cap.
-    """
-    assume short_total >= €0 and long_total >= €0 and cumulated_sace_mef >= €0
-    assume €0 <= short_dl35 <= short_total and €0 <= long_dl35 <= long_total
-
-    rule "art139.c3_5.ok" if (
-        short_total <= sace_limit_2027(UP_TO_24_MONTHS)
-        and long_total <= sace_limit_2027(OVER_24_MONTHS)
-        and short_dl35 <= sace_dl35_subcap_2027(UP_TO_24_MONTHS)
-        and long_dl35 <= sace_dl35_subcap_2027(OVER_24_MONTHS)
-        and cumulated_sace_mef <= SACE_CUMULATED_CAP_2027
-    ):
-        "Impegni SACE Spa e limite cumulato SACE/MEF entro i limiti di cui all'articolo 139, commi 3, 4 e 5."
-        return True
-
-    rule "art139.c3_5.over" else:
-        "Superamento dei limiti SACE o del limite cumulato SACE/MEF per l'esercizio 2027."
-        return False
-
-
-def l213_c267_within_cap_2027(commitments: Money) -> Bool:
-    """Art. 139 c. 6: €11B limit under art. 1 c. 267 L. 213/2023 for FY 2027."""
-    assume commitments >= €0
-
-    rule "art139.c6.ok" if commitments <= L213_2023_C267_CAP_2027:
-        "Il limite di cui all'articolo 1, comma 267, della legge 30 dicembre 2023, n. 213, è fissato, per l'anno 2027, in 11.000 milioni di euro."
-        return True
-
-    rule "art139.c6.over" else:
-        "Impegni eccedenti il limite di 11.000 milioni di euro di cui all'articolo 139, comma 6."
-        return False
-
-
-def fondo_pmi_within_cap_2027(exposure_2026_12_31: Money, new_guarantees_2027: Money) -> Bool:
-    """Art. 139 c. 7: SME Guarantee Fund €120B cap covers both existing exposure
-    at 31 Dec 2026 and new guarantees granted during 2027.
-    """
-    assume exposure_2026_12_31 >= €0 and new_guarantees_2027 >= €0
-
-    rule "art139.c7.ok" if exposure_2026_12_31 + new_guarantees_2027 <= FONDO_PMI_CAP_2027:
-        "Il limite massimo di impegni del Fondo di garanzia per le PMI è fissato in 120.000 milioni di euro, riferibili all'esposizione al 31 dicembre 2026 e alle nuove garanzie 2027."
-        return True
-
-    rule "art139.c7.over" else:
-        "Esposizione complessiva del Fondo di garanzia PMI eccedente 120.000 milioni di euro."
-        return False
-
-
-def fondo_prima_casa_within_cap_2027(cumulated_commitments: Money) -> Bool:
-    """Art. 139 c. 8: €45B cumulated commitment limit for the First-Home
-    Guarantee Fund (art. 1 c. 48 lett. c L. 147/2013) in FY 2027.
-    """
-    assume cumulated_commitments >= €0
-
-    rule "art139.c8.ok" if cumulated_commitments <= FONDO_PRIMA_CASA_CAP_2027:
-        "Per l'anno 2027, il Fondo di cui all'articolo 1, comma 48, lettera c), della legge n. 147 del 2013 opera nel rispetto del limite massimo cumulativo di 45.000 milioni di euro."
-        return True
-
-    rule "art139.c8.over" else:
-        "Impegni cumulativi eccedenti 45.000 milioni di euro (art. 139, comma 8)."
-        return False
-
-
-def gdf_aux_officers_within_cap_2027(officers: Int) -> Bool:
-    """Art. 139 c. 16: at most 70 Guardia di Finanza auxiliary officers (art.
-    937 c. 1 lett. c COM) maintained in service in 2027.
-    """
-    assume officers >= 0
-
-    rule "art139.c16.ok" if officers <= GDF_UFFICIALI_AUSILIARI_MAX_2027:
-        "Il numero massimo degli ufficiali ausiliari del Corpo della guardia di finanza da mantenere in servizio nell'anno 2027 è stabilito in 70 unità."
-        return True
-
-    rule "art139.c16.over" else:
-        "Numero di ufficiali ausiliari della Guardia di finanza eccedente 70 unità."
-        return False
-
-
-def dl96_2025_art9ter_within_cap_2027(amount: Money) -> Bool:
-    """Art. 139 c. 24: €700M cap under art. 9-ter c. 9 DL 96/2025 for FY 2027."""
-    assume amount >= €0
-
-    rule "art139.c24.ok" if amount <= DL96_2025_ART9TER_CAP_2027:
-        "Il limite di cui all'articolo 9-ter, comma 9, del decreto-legge 30 giugno 2025, n. 96, è fissato, per l'anno 2027, in 700 milioni di euro."
-        return True
-
-    rule "art139.c24.over" else:
-        "Importo eccedente il limite di 700 milioni di euro (art. 139, comma 24)."
-        return False
 
 
 class FondoRiserva196(Enum):
@@ -394,7 +274,8 @@ def mef_action_authority(
     origin_year: Int,
 ) -> Authority:
     """Art. 139 cc. 10–15 and 17–25: authorized decreeing organ and statutory
-    preconditions for MEF budgetary variations and reassignments.
+    preconditions for MEF budgetary variations and reassignments. An action outside
+    the year or the conditions these commi set has no authorized organ (NOT_AUTHORIZED).
     """
     rule "art139.c25.8xmille" if action == OTTO_PER_MILLE_DIPENDENZE_C25 and year >= 2027:
         "A decorrere dall'anno 2027, le risorse residue dell'otto per mille a diretta gestione statale possono essere riassegnate per prevenzione e recupero dalle dipendenze."
@@ -429,8 +310,7 @@ def mef_action_authority(
         "Il Ragioniere generale dello Stato è autorizzato a provvedere con propri decreti per l'anno finanziario 2027 (commi 12, 15, 17, 18, 20 e 22)."
         return RAGIONIERE_GENERALE
 
-    rule "art139.not_authorized" else:
-        "Condizioni temporali o sostanziali dell'articolo 139 non soddisfatte."
+    rule "art139" else:
         return NOT_AUTHORIZED
 
 
@@ -477,7 +357,8 @@ class SectorAction(Enum):
 
 def sector_action_authority(action: SectorAction, year: Int, has_required_proposal_or_assent: Bool) -> Authority:
     """Arts. 140–151: authorized organ for FY 2027 ministerial reassignments,
-    transfers and compensatory variations.
+    transfers and compensatory variations. Without the proposal, intesa or assenso the
+    comma requires there is no authorized organ (NOT_AUTHORIZED).
     """
     rule "sezione2.wrong_year" if year != 2027:
         "Le autorizzazioni di cui agli articoli 140–152 si applicano all'anno finanziario 2027."
@@ -543,8 +424,7 @@ def sector_action_authority(action: SectorAction, year: Int, has_required_propos
         "Il Ministro della difesa, sentito il Ministro dell'economia e delle finanze, ripartisce le somme per le associazioni combattentistiche (art. 149, comma 11)."
         return MINISTRO_SETTORE_SENTITO_MEF
 
-    rule "sezione2.missing_assent" else:
-        "Manca la proposta del Ministro competente, la previa intesa o il previo assenso MEF-RGS richiesto dalla norma."
+    rule "sezione2" else:
         return NOT_AUTHORIZED
 
 
@@ -553,26 +433,33 @@ def maeci_nonconvertible_op_allowed(
     requested_countervalue: Money,
     available_valuta_tesoro: Money,
     has_mef_agreement: Bool,
-    currency_inconvertible_or_nontransferable: Bool,
+    currency_inconvertible_and_nontransferable: Bool,
 ) -> Bool:
-    """Art. 143 c. 2: MAECI foreign-currency operations in non-convertible or
-    non-transferable currencies require prior MEF agreement and cannot exceed
-    the available balance in valuta Tesoro accounts.
+    """Art. 143 c. 2: MAECI may operate in non-convertible foreign currency held in the
+    valuta Tesoro accounts that local rules make non-transferable, with prior MEF agreement
+    and up to those balances. One rule per condition the operation does not meet.
     """
     assume requested_countervalue >= €0 and available_valuta_tesoro >= €0
 
-    rule "art143.c2.allowed" if (
-        year == 2027
-        and has_mef_agreement
-        and currency_inconvertible_or_nontransferable
-        and requested_countervalue <= available_valuta_tesoro
-    ):
-        "Il MAECI è autorizzato ad effettuare, previe intese con il MEF, operazioni in valuta estera non convertibile o intrasferibile pari alle disponibilità esistenti nei conti correnti valuta Tesoro."
-        return True
-
-    rule "art143.c2.denied" else:
-        "Operazione in valuta estera non autorizzata ai sensi dell'articolo 143, comma 2."
+    rule "art143.c2" if year != 2027:
+        "nei pertinenti programmi dello stato di previsione del medesimo Ministero per l'anno finanziario 2027"
         return False
+
+    rule "art143.c2" if not has_mef_agreement:
+        "previe intese con il Ministero dell'economia e delle finanze"
+        return False
+
+    rule "art143.c2" if not currency_inconvertible_and_nontransferable:
+        "operazioni in valuta estera non convertibile [...] e che risultino intrasferibili per effetto di norme o disposizioni locali"
+        return False
+
+    rule "art143.c2" if requested_countervalue > available_valuta_tesoro:
+        "pari alle disponibilità esistenti nei conti correnti valuta Tesoro costituiti presso le rappresentanze diplomatiche e gli uffici consolari"
+        return False
+
+    rule "art143.c2" else:
+        "è autorizzato ad effettuare, previe intese con il Ministero dell'economia e delle finanze, operazioni in valuta estera non convertibile pari alle disponibilità esistenti nei conti correnti valuta Tesoro"
+        return True
 
 
 def interno_civil_overtime_cap_2027(
@@ -585,13 +472,12 @@ def interno_civil_overtime_cap_2027(
     """
     assume cap_2026 >= €0 and cap_2027 >= €0
 
-    rule "art145.c9.adopted" if decree_2027_adopted:
-        "Perfezionato il decreto del Ministro dell'interno per l'anno 2027 ai sensi dell'articolo 43, tredicesimo comma, della legge n. 121 del 1981."
-        return cap_2027
-
-    rule "art145.c9.interim" else:
-        "Nelle more del perfezionamento del decreto si applicano al personale dell'Amministrazione civile dell'interno i limiti massimi stabiliti per l'anno 2026."
+    rule "art145.c9" if not decree_2027_adopted:
+        "Nelle more del perfezionamento del decreto [...] è autorizzata l'erogazione dei predetti compensi nei limiti stabiliti dal decreto adottato ai sensi del medesimo articolo 43, tredicesimo comma, per l'anno 2026."
         return cap_2026
+
+    rule "art145.c9" else:
+        return cap_2027
 
 
 # ---------------------------------------------------------------------------
@@ -636,14 +522,14 @@ def mit_capitanerie_account_and_defense_regime(
 ) -> Bool:
     """Art. 147 cc. 5–6: Coast Guard units may deposit funds of any origin in
     unit postal/bank accounts (DM 181/2022) and apply Defense asset/fund rules
-    insofar as compatible.
+    insofar as compatible. Outside the Coast Guard, or where the Defense rules are not
+    compatible, the regime does not apply (False).
     """
-    rule "art147.c5_6.applicable" if is_coast_guard_unit and compatible_with_coast_guard:
+    rule "art147.c5_6" if is_coast_guard_unit and compatible_with_coast_guard:
         "I fondi di qualsiasi provenienza possono essere versati in conto corrente intestato all'ente/reparto (c. 5); si applicano in quanto compatibili le disposizioni del Ministero della difesa (c. 6)."
         return True
 
-    rule "art147.c5_6.not_applicable" else:
-        "Regime speciale delle Capitanerie di porto non applicabile."
+    rule "art147.c5_6" else:
         return False
 
 
@@ -652,16 +538,16 @@ def mit_concessioni_reassignment_2027(
     outgoing_claims_due: Money,
 ) -> Money:
     """Art. 147 c. 7: RGS reassigns motorway concession tender fees strictly to
-    the extent necessary to settle pending claims with outgoing concessionaires.
+    the extent necessary to settle pending claims with outgoing concessionaires, and
+    never above the fees actually paid in.
     """
     assume tender_fees_paid >= €0 and outgoing_claims_due >= €0
 
-    rule "art147.c7.capped_by_claims" if outgoing_claims_due <= tender_fees_paid:
+    rule "art147.c7" if outgoing_claims_due <= tender_fees_paid:
         "Quota parte dei corrispettivi di concessione offerti in sede di gara nella misura necessaria alla definizione delle eventuali pendenze con i concessionari uscenti."
         return outgoing_claims_due
 
-    rule "art147.c7.capped_by_fees" else:
-        "La riassegnazione non può eccedere i corrispettivi di concessione effettivamente versati al bilancio dello Stato."
+    rule "art147.c7" else:
         return tender_fees_paid
 
 
@@ -802,13 +688,13 @@ def difesa_nato_procurement_applies(
 ) -> Bool:
     """Art. 149 c. 7: NATO negotiation directives apply to NATO multinational
     infrastructure works charged to the three listed Defense programs in FY 2027.
+    Other works follow the ordinary procurement rules (False).
     """
-    rule "art149.c7.nato" if year == 2027 and is_nato_multinational_infra and is_eligible_defense_program:
+    rule "art149.c7" if year == 2027 and is_nato_multinational_infra and is_eligible_defense_program:
         "Alle spese per le infrastrutture multinazionali NATO a carico dei programmi indicati si applicano per il 2027 le direttive sulle procedure di negoziazione ammesse dalla NATO."
         return True
 
-    rule "art149.c7.ordinary" else:
-        "Si applica la disciplina ordinaria degli affidamenti."
+    rule "art149.c7" else:
         return False
 
 
@@ -820,23 +706,30 @@ def difesa_carabinieri_variation_allowed(
 ) -> Bool:
     """Art. 149 c. 15: MEF compensatory variations between Carabinieri forestry/
     environmental and defense/security programs are allowed ONLY within the same
-    economic category, EXCLUDING economic categories I and III.
+    economic category, EXCLUDING economic categories I and III. One rule per condition
+    the variation does not meet.
     """
     assume 1 <= economic_category <= 32, "Italian State budget economic category"
 
-    rule "art149.c15.allowed" if (
-        year == 2027
-        and has_difesa_proposal
-        and same_economic_category
-        and economic_category != 1
-        and economic_category != 3
-    ):
-        "Variazioni compensative nell'ambito della stessa categoria economica di spesa, ad eccezione delle categorie economiche I e III."
-        return True
-
-    rule "art149.c15.denied" else:
-        "Variazione non consentita: fuori dall'anno 2027, senza proposta Difesa, tra categorie diverse o su categoria I o III."
+    rule "art149.c15" if year != 2027:
+        "Il Ministro dell'economia e delle finanze, per l'anno finanziario 2027, è autorizzato ad apportare"
         return False
+
+    rule "art149.c15" if not has_difesa_proposal:
+        "con propri decreti, adottati su proposta del Ministro della difesa"
+        return False
+
+    rule "art149.c15" if not same_economic_category:
+        "nell'ambito della stessa categoria economica di spesa"
+        return False
+
+    rule "art149.c15" if economic_category == 1 or economic_category == 3:
+        "ad eccezione delle categorie economiche I e III"
+        return False
+
+    rule "art149.c15" else:
+        "le variazioni compensative di bilancio, in termini di competenza e di cassa, tra i capitoli di spesa dello stato di previsione del medesimo Ministero"
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -846,17 +739,17 @@ def difesa_carabinieri_variation_allowed(
 def masaf_pesca_variation_allowed(year: Int, from_capital: Bool, to_capital: Bool) -> Bool:
     """Art. 150 c. 2: MEF compensatory variations for the national fisheries &
     aquaculture program must stay within parte corrente or within conto capitale.
+    A variation in another year, or across the two parts, is outside c. 2 (False).
     """
-    rule "art150.c2.allowed" if year == 2027 and from_capital == to_capital:
-        "Nell'ambito della parte corrente e nell'ambito del conto capitale dello stato di previsione del MASAF."
+    rule "art150.c2" if year == 2027 and from_capital == to_capital:
+        "il Ministro dell'economia e delle finanze è autorizzato ad apportare, con propri decreti, nell'ambito della parte corrente e nell'ambito del conto capitale dello stato di previsione del Ministero dell'agricoltura, della sovranità alimentare e delle foreste"
         return True
 
-    rule "art150.c2.denied" else:
-        "Vietato spostamento tra parte corrente e conto capitale o fuori dall'esercizio 2027."
+    rule "art150.c2" else:
         return False
 
 
-def cultura_prelazione_variation_valid(
+def cultura_prelazione_variation_authorized(
     year: Int,
     has_cultura_proposal: Bool,
     notified_parliament: Bool,
@@ -864,20 +757,28 @@ def cultura_prelazione_variation_valid(
 ) -> Bool:
     """Art. 151 c. 3: MEF compensatory variations for cultural acquisitions,
     expropriations and State preemption require Cultura proposal, notice to
-    parliamentary committees, and transmission to Corte dei conti.
+    parliamentary committees, and transmission to Corte dei conti. One rule per
+    requirement the decree does not meet.
     """
-    rule "art151.c3.valid" if (
-        year == 2027
-        and has_cultura_proposal
-        and notified_parliament
-        and sent_corte_conti
-    ):
-        "Decreti del MEF adottati su proposta del Ministro della cultura, comunicati alle competenti Commissioni parlamentari e trasmessi alla Corte dei conti per la registrazione."
-        return True
-
-    rule "art151.c3.invalid" else:
-        "Manca uno dei requisiti procedurali previsti dall'articolo 151, comma 3."
+    rule "art151.c3" if year != 2027:
+        "per l'anno finanziario 2027, il Ministro dell'economia e delle finanze è autorizzato ad apportare"
         return False
+
+    rule "art151.c3" if not has_cultura_proposal:
+        "adottati su proposta del Ministro della cultura"
+        return False
+
+    rule "art151.c3" if not notified_parliament:
+        "comunicati alle competenti Commissioni parlamentari"
+        return False
+
+    rule "art151.c3" if not sent_corte_conti:
+        "e trasmessi alla Corte dei conti per la registrazione"
+        return False
+
+    rule "art151.c3" else:
+        "il Ministro dell'economia e delle finanze è autorizzato ad apportare, con propri decreti, adottati su proposta del Ministro della cultura, comunicati alle competenti Commissioni parlamentari e trasmessi alla Corte dei conti per la registrazione, le occorrenti variazioni compensative di bilancio"
+        return True
 
 
 def salute_ricerca_variation_allowed(
@@ -888,55 +789,21 @@ def salute_ricerca_variation_allowed(
 ) -> Bool:
     """Art. 152 c. 2: MEF compensatory variations within Salute 'Ricerca e
     innovazione' (art. 12 c. 2 D.Lgs. 502/1992) strictly forbid using capital
-    appropriations to finance current expenditure.
+    appropriations to finance current expenditure. One rule per condition the variation
+    does not meet.
     """
-    rule "art152.c2.capital_to_current_ban" if from_capital and not to_capital:
-        "Restando precluso l'utilizzo degli stanziamenti di conto capitale per finanziare spese correnti."
+    rule "art152.c2" if from_capital and not to_capital:
+        "restando precluso l'utilizzo degli stanziamenti di conto capitale per finanziare spese correnti"
         return False
 
-    rule "art152.c2.allowed" if year == 2027 and has_salute_proposal and (not from_capital or to_capital):
-        "Il MEF è autorizzato ad apportare, su proposta del Ministro della salute, variazioni compensative nell'ambito della missione Ricerca e innovazione."
+    rule "art152.c2" if year != 2027:
+        "Per l'anno finanziario 2027"
+        return False
+
+    rule "art152.c2" if not has_salute_proposal:
+        "su proposta del Ministro della salute"
+        return False
+
+    rule "art152.c2" else:
+        "il Ministro dell'economia e delle finanze è autorizzato ad apportare, con propri decreti, su proposta del Ministro della salute, variazioni compensative, in termini di competenza e di cassa"
         return True
-
-    rule "art152.c2.denied" else:
-        "Manca la proposta del Ministro della salute o operazione fuori dall'esercizio 2027."
-        return False
-
-
-# ---------------------------------------------------------------------------
-# Z3 verified properties
-# ---------------------------------------------------------------------------
-
-test art139_bond_cap_below_allegato1_saldo(year: Int):
-    assume 2027 <= year <= 2029
-    cap_comp = allegato1_ceiling(COMPETENZA, year)
-    cap_cassa = allegato1_ceiling(CASSA, year)
-    bonds = max_emissione_titoli_pubblici(year)
-    assert bonds < cap_comp.saldo_max and bonds < cap_cassa.saldo_max, "Net public bond issuance cap sits below both competenza and cassa saldo ceilings"
-
-
-test sace_subcaps_are_30_percent(duration: SaceDuration):
-    assert sace_dl35_subcap_2027(duration) * 10 == sace_limit_2027(duration) * 3, "Art. 139 c. 4 sub-cap is exactly 30% of c. 3 limit"
-
-
-test sace_annual_caps_fit_cumulated_cap():
-    assert sace_limit_2027(UP_TO_24_MONTHS) + sace_limit_2027(OVER_24_MONTHS) < SACE_CUMULATED_CAP_2027, "Annual €80B SACE flow fits inside €260B cumulated SACE+MEF stock cap"
-
-
-test salute_never_uses_capital_for_current(year: Int, has_proposal: Bool):
-    assert not salute_ricerca_variation_allowed(year, has_proposal, True, False), "Art. 152 c. 2 unconditionally bars capital-to-current transfers"
-
-
-test difesa_c15_never_touches_cat1_or_cat3(year: Int, has_proposal: Bool, same_cat: Bool):
-    assert not difesa_carabinieri_variation_allowed(year, has_proposal, same_cat, 1), "Category I is excluded"
-    assert not difesa_carabinieri_variation_allowed(year, has_proposal, same_cat, 3), "Category III is excluded"
-
-
-test stato_previsione_tables_consistent(m: MinistryId):
-    sp = stato_previsione_ministero(m)
-    assert 2 <= sp.tabella <= 16 and sp.articolo == sp.tabella + 137, "Tabella 2..16 maps 1-to-1 to Arts. 139..153"
-    assert sp.comp27 > €0 and sp.cassa27 > €0, "Every ministry has positive 2027 spending"
-
-
-test difesa_caps_non_negative(force: ArmedForce, cat: DefenseCategory):
-    assert difesa_personnel_cap_2027(force, cat) >= 0, "All Defense personnel caps are non-negative"

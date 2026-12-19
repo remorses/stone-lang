@@ -48,13 +48,13 @@ EC_COM_2026_553_DATE = date(2026, 10, 8)
 def art91_under_defense_safeguard_clause(article_number: Int) -> Bool:
     """Art. 91 c. 1: activates the EU national escape clause (Reg. (EU) 2024/1263 art. 26)
     specifically for Arts. 92, 93, 94, and 95 (Capo I — Difesa), NOT Capo II (Arts. 96-103).
+    The comma lists only these four articles, so the others return False.
     """
     assume 91 <= article_number <= 103
-    rule "A.C. 3174-bis, art. 91, c. 1 (interventi autorizzati 92-95)" if 92 <= article_number <= 95:
+    rule "A.C. 3174-bis, art. 91, c. 1" if 92 <= article_number <= 95:
         "Tenuto conto della richiesta di attivazione della clausola di salvaguardia nazionale di cui all'articolo 26 del regolamento (UE) 2024/1263 [...] sono autorizzati gli interventi di cui agli articoli 92, 93, 94 e 95 della presente legge"
         return True
-    rule "A.C. 3174-bis, art. 91, c. 1 (fuori clausola)" else:
-        "articolo non compreso nell'elenco chiuso degli articoli 92, 93, 94 e 95"
+    rule "A.C. 3174-bis, art. 91, c. 1" else:
         return False
 
 
@@ -63,11 +63,10 @@ def art91_under_defense_safeguard_clause(article_number: Int) -> Bool:
 # ---------------------------------------------------------------------------
 
 def art92_reserve_and_capability_fund(year: Int) -> Money:
-    """Art. 92 c. 1, first sentence: fund for Defense Reserve Forces and capability upgrades."""
+    """Art. 92 c. 1, first sentence: fund for Defense Reserve Forces and capability upgrades.
+    The fund starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 92, c. 1 (pre-2027)" if year < 2027:
-        "fondo istituito a decorrere dall'anno 2027"
-        return €0
     rule "A.C. 3174-bis, art. 92, c. 1 (2027)" if year == 2027:
         "euro 26.430.000 per l'anno 2027"
         return €26_430_000
@@ -86,20 +85,23 @@ def art92_reserve_and_capability_fund(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 92, c. 1 (2032+)" if year >= 2032:
         "euro 218.220.000 annui a decorrere dall'anno 2032"
         return €218_220_000
+    rule "A.C. 3174-bis, art. 92, c. 1" else:
+        return €0
 
 
 def art92_operational_valorization(year: Int) -> Money:
-    """Art. 92 c. 1, second sentence: integration for valorization of defense operational services."""
+    """Art. 92 c. 1, second sentence: integration for valorization of defense operational services.
+    The integration starts in 2027, so earlier years return €0.
+    """
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 92, c. 1, secondo periodo (pre-2027)" if year < 2027:
-        "integrazione a decorrere dall'anno 2027"
-        return €0
     rule "A.C. 3174-bis, art. 92, c. 1, secondo periodo (2027-2028)" if 2027 <= year <= 2028:
         "nella misura di euro 206.087.456 per ciascuno degli anni 2027 e 2028"
         return €206_087_456
     rule "A.C. 3174-bis, art. 92, c. 1, secondo periodo (2029+)" if year >= 2029:
         "e di euro 171.087.456 annui a decorrere dall'anno 2029"
         return €171_087_456
+    rule "A.C. 3174-bis, art. 92, c. 1, secondo periodo" else:
+        return €0
 
 
 def art92_total_fund(year: Int) -> Money:
@@ -135,7 +137,9 @@ class InfraProject:
 
 
 def art94_fund(year: Int) -> Money:
-    """Art. 94 c. 1: Armed Forces infrastructure modernization fund (€17M 2027, €87M 2028)."""
+    """Art. 94 c. 1: Armed Forces infrastructure modernization fund (€17M 2027, €87M 2028).
+    The comma funds only 2027 and 2028, so other years return €0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 94, c. 1 (2027)" if year == 2027:
         "dotazione di euro 17.000.000 per l'anno 2027"
@@ -143,38 +147,38 @@ def art94_fund(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 94, c. 1 (2028)" if year == 2028:
         "e di euro 87.000.000 per l'anno 2028"
         return €87_000_000
-    rule "A.C. 3174-bis, art. 94, c. 1 (altri anni)" else:
-        "nessuno stanziamento fuori dal biennio 2027-2028"
+    rule "A.C. 3174-bis, art. 94, c. 1" else:
         return €0
 
 
-def art94_branch_eligible(branch: ArmedForceBranch) -> Bool:
-    """Art. 94 c. 1: strictly covers Esercito, Marina, and Aeronautica — NOT Carabinieri."""
-    rule "A.C. 3174-bis, art. 94, c. 1 (tre Forze armate)" if branch in [
+def art94_fund_covers_branch(branch: ArmedForceBranch) -> Bool:
+    """Art. 94 c. 1: the fund finances the barracks of the Esercito, the Marina and the
+    Aeronautica. The comma does not name the Arma dei carabinieri, so it returns False.
+    """
+    rule "A.C. 3174-bis, art. 94, c. 1" if branch in [
         ArmedForceBranch.ESERCITO,
         ArmedForceBranch.MARINA,
         ArmedForceBranch.AERONAUTICA,
     ]:
         "Per assicurare l'ammodernamento del parco infrastrutturale dell'Esercito italiano, della Marina militare e dell'Aeronautica militare"
         return True
-    rule "A.C. 3174-bis, art. 94, c. 1 (Carabinieri esclusi)" if branch == ArmedForceBranch.CARABINIERI:
-        "l'Arma dei carabinieri non e' inclusa tra le Forze armate beneficiarie dell'articolo 94, comma 1"
+    rule "A.C. 3174-bis, art. 94, c. 1" else:
         return False
 
 
 def art94_preferred_site_mode(mode: InfraSiteMode) -> Bool:
     """Art. 94 c. 2 lett. e): preferred real-estate modes (demolish/rebuild state barracks,
     joint multi-organization barracks, acquisition/barter with State real estate).
+    Other modes are allowed but not preferred, so they return False.
     """
-    rule "A.C. 3174-bis, art. 94, c. 2, lett. e (modalita' preferenziali)" if mode in [
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. e" if mode in [
         InfraSiteMode.DEMOLISH_REBUILD_DEMANIAL,
         InfraSiteMode.JOINT_BARRACKS_MULTI_ORG,
         InfraSiteMode.ACQUISITION_OR_STATE_BARTER,
     ]:
-        "ricorrendo preferibilmente a stabili demaniali che possono essere abbattuti e ricostruiti sullo stesso sedime; all'accasermamento nel medesimo stabile di reparti di diverse organizzazioni funzionali; ad aree o immobili da acquisire anche mediante permuta con aree o fabbricati di proprieta' dello Stato"
+        "gli interventi devono essere realizzati ricorrendo preferibilmente a stabili demaniali che possono essere abbattuti e ricostruiti sullo stesso sedime; all'accasermamento nel medesimo stabile di reparti di diverse organizzazioni funzionali; ad aree o immobili da acquisire anche mediante permuta con aree o fabbricati di proprieta' dello Stato"
         return True
-    rule "A.C. 3174-bis, art. 94, c. 2, lett. e (non preferenziale)" else:
-        "modalita' residuale non compresa tra quelle preferenziali"
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. e" else:
         return False
 
 
@@ -182,13 +186,13 @@ def art94_fast_track_and_public_utility_applies(p: InfraProject) -> Bool:
     """Art. 94 cc. 2-3: eligible branch + included in DM list + approved project + CUP
     activates national-defense works status (COM L. II Tit. VII C. I), D.L. 77/2021 fast-track
     procurement, and declaration of public utility, urgency, and non-deferrability.
+    A project that misses one of these conditions stays under the ordinary rules (False).
     """
-    branch_ok = art94_branch_eligible(p.branch)
-    rule "A.C. 3174-bis, art. 94, cc. 2-3 (regime speciale attivo)" if branch_ok and p.in_approved_list and p.project_approved and p.has_cup:
+    branch_ok = art94_fund_covers_branch(p.branch)
+    rule "A.C. 3174-bis, art. 94, cc. 2-3" if branch_ok and p.in_approved_list and p.project_approved and p.has_cup:
         "opere destinate alla difesa nazionale [...] procedure D.L. 77/2021 [...] dichiarazione di pubblica utilita' nonche' di urgenza e indifferibilita' [...] codice unico di progetto"
         return True
-    rule "A.C. 3174-bis, art. 94, cc. 2-3 (regime non attivato)" else:
-        "presupposti dei commi 2 e 3 non integralmente soddisfatti"
+    rule "A.C. 3174-bis, art. 94, cc. 2-3" else:
         return False
 
 
@@ -199,16 +203,16 @@ def art94_decree_and_parliament_notice_timely(
 ) -> Bool:
     """Art. 94 c. 2 lett. d): DM approving the intervention list must be issued within 6 months
     of entry into force, and communicated to Parliament Committees within 30 days of approval.
+    A decree or notice after either term returns False.
     """
     assume approval_date >= entry_into_force
     assume parliament_notice_date >= approval_date
     dm_deadline = add_months(entry_into_force, 6)
     notice_days = parliament_notice_date - approval_date
-    rule "A.C. 3174-bis, art. 94, c. 2, lett. d (termini rispettati)" if approval_date <= dm_deadline and notice_days <= 30:
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. d" if approval_date <= dm_deadline and notice_days <= 30:
         "e' approvato con decreto [...] entro sei mesi dalla data di entrata in vigore della presente legge ed e' comunicato alle competenti Commissioni parlamentari entro trenta giorni dalla sua approvazione"
         return True
-    rule "A.C. 3174-bis, art. 94, c. 2, lett. d (termine superato)" else:
-        "termine di sei mesi o di trenta giorni superato"
+    rule "A.C. 3174-bis, art. 94, c. 2, lett. d" else:
         return False
 
 
@@ -217,7 +221,9 @@ def art94_decree_and_parliament_notice_timely(
 # ---------------------------------------------------------------------------
 
 def art95_international_missions_increment(year: Int) -> Money:
-    """Art. 95 c. 1: increment to L. 145/2016 art. 4 c. 1 international missions fund."""
+    """Art. 95 c. 1: increment to L. 145/2016 art. 4 c. 1 international missions fund.
+    The comma funds only 2027 and 2028, so other years return €0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 95, c. 1 (2027)" if year == 2027:
         "incrementato nella misura di euro 520.000.000 per l'anno 2027"
@@ -225,13 +231,14 @@ def art95_international_missions_increment(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 95, c. 1 (2028)" if year == 2028:
         "e di euro 803.579.339 per l'anno 2028"
         return €803_579_339
-    rule "A.C. 3174-bis, art. 95, c. 1 (altri anni)" else:
-        "nessun incremento fuori dal biennio 2027-2028"
+    rule "A.C. 3174-bis, art. 95, c. 1" else:
         return €0
 
 
 def art95_gcap_increment(year: Int) -> Money:
-    """Art. 95 c. 2: increment to GCAP Convention resources (L. 184/2024 art. 1)."""
+    """Art. 95 c. 2: increment to GCAP Convention resources (L. 184/2024 art. 1).
+    The comma funds only 2027 and 2028, so other years return €0.
+    """
     assume year >= 2026
     rule "A.C. 3174-bis, art. 95, c. 2 (2027)" if year == 2027:
         "incrementate di euro 32.338.720 per l'anno 2027"
@@ -239,8 +246,7 @@ def art95_gcap_increment(year: Int) -> Money:
     rule "A.C. 3174-bis, art. 95, c. 2 (2028)" if year == 2028:
         "e di euro 15.563.360 per l'anno 2028"
         return €15_563_360
-    rule "A.C. 3174-bis, art. 95, c. 2 (altri anni)" else:
-        "nessun incremento fuori dal biennio 2027-2028"
+    rule "A.C. 3174-bis, art. 95, c. 2" else:
         return €0
 
 
@@ -270,39 +276,38 @@ ART100_SPENDING_2027 = €6_148_924
 
 def art100_contingent_authorized(d: Date, units: Int) -> Bool:
     """Art. 100 c. 1: extends the 500-unit D.L. 190/2026 art. 8 Armed Forces contingent
-    (Milan territorial control) through 31 March 2027.
+    (Milan territorial control) through 31 March 2027. Deployments after that date or above
+    500 units are outside the extension, so they return False.
     """
     assume units >= 0
-    rule "A.C. 3174-bis, art. 100, c. 1 (proroga Q1 2027)" if ART100_START_DATE <= d <= ART100_END_DATE and units <= ART100_CONTINGENT_UNITS:
+    rule "A.C. 3174-bis, art. 100, c. 1" if ART100_START_DATE <= d <= ART100_END_DATE and units <= ART100_CONTINGENT_UNITS:
         "Fino al 31 marzo 2027, anche al fine di assicurare la prosecuzione del rafforzamento del controllo del territorio nella citta' di Milano, e' prorogato l'impiego del contingente di 500 unita' di personale delle Forze armate di cui all'articolo 8 del decreto-legge 22 ottobre 2026, n. 190"
         return True
-    rule "A.C. 3174-bis, art. 100, c. 1 (fuori proroga o oltre contingente)" else:
-        "impiego fuori dal periodo di proroga fino al 31 marzo 2027 o eccedente 500 unita'"
+    rule "A.C. 3174-bis, art. 100, c. 1" else:
         return False
 
 
 def art100_spending(year: Int) -> Money:
-    """Art. 100 c. 1, second sentence: €6,148,924 authorized for 2027."""
+    """Art. 100 c. 1, second sentence: €6,148,924 authorized for 2027; other years get €0."""
     assume year >= 2026
-    rule "A.C. 3174-bis, art. 100, c. 1 (spesa 2027)" if year == 2027:
+    rule "A.C. 3174-bis, art. 100, c. 1" if year == 2027:
         "A tale fine e' autorizzata la spesa di euro 6.148.924 per l'anno 2027"
         return ART100_SPENDING_2027
-    rule "A.C. 3174-bis, art. 100, c. 1 (altri anni)" else:
-        "spesa autorizzata limitatamente all'anno 2027"
+    rule "A.C. 3174-bis, art. 100, c. 1" else:
         return €0
 
 
 def art100_accessory_derogates_caps(d: Date, dep: StradeSicureDeployment) -> Bool:
     """Art. 100 cc. 2-3: during Q1 2027 within the 500-unit authorized plan, accessory
     spending derogates from both L. 231/1990 art. 10 c. 3 (individual overtime hour limits)
-    and D.Lgs. 75/2017 art. 23 c. 2 (2016 accessory-pay ceiling).
+    and D.Lgs. 75/2017 art. 23 c. 2 (2016 accessory-pay ceiling). Outside the extended
+    contingent the derogation does not apply, so it returns False.
     """
     active = art100_contingent_authorized(d, dep.contingent_size) and dep.on_authorized_plan
-    rule "A.C. 3174-bis, art. 100, c. 3 (deroga limiti accessori)" if active:
+    rule "A.C. 3174-bis, art. 100, c. 3" if active:
         "Le spese inerenti al trattamento economico accessorio del personale di cui al comma 1 si intendono in deroga ai limiti orari individuali di cui all'articolo 10, comma 3, della legge 8 agosto 1990, n. 231, e al limite di cui all'articolo 23, comma 2, del decreto legislativo 25 maggio 2017, n. 75"
         return True
-    rule "A.C. 3174-bis, art. 100, c. 3 (nessuna deroga)" else:
-        "deroga non operante fuori dal contingente prorogato"
+    rule "A.C. 3174-bis, art. 100, c. 3" else:
         return False
 
 
@@ -317,7 +322,7 @@ def art100_personnel_has_pg_powers(d: Date, dep: StradeSicureDeployment) -> Bool
 
 
 # ---------------------------------------------------------------------------
-# 6. Module-level assertions & Z3 properties
+# 6. Fixed totals
 # ---------------------------------------------------------------------------
 
 # Art. 92 combined annual totals & exact €35M drop in operational valorization from 2029
@@ -348,39 +353,3 @@ assert art91_safeguard_envelope_total(2032) == €530_749_673
 # Art. 100 contingent equals D.L. 92/2008 emergency add-on cap (500 units)
 assert ART100_CONTINGENT_UNITS == STRADE_SICURE_EMERGENCY_ADDON_CAP
 
-
-test art91_excludes_capo_ii_security_articles(article_number: Int):
-    """Art. 91's EU defense escape clause never covers Capo II articles (Arts. 96-103)."""
-    assume 96 <= article_number <= 103
-    assert not art91_under_defense_safeguard_clause(article_number)
-
-
-test art94_excludes_carabinieri_projects(p: InfraProject):
-    """Art. 94's infrastructure fund and fast-track regime never apply to Carabinieri projects."""
-    assume p.branch == ArmedForceBranch.CARABINIERI
-    assert not art94_fast_track_and_public_utility_applies(p)
-
-
-test art100_non_carabinieri_never_gain_pg_powers(d: Date, dep: StradeSicureDeployment):
-    """Under Art. 100 c. 2 (via D.L. 92/2008 art. 7-bis c. 3), non-Carabinieri Armed Forces
-    never exercise judicial police powers.
-    """
-    assume not dep.is_carabinieri
-    assert not art100_personnel_has_pg_powers(d, dep)
-
-
-test art100_expires_after_march_2027(d: Date, units: Int):
-    """No Strade Sicure Milan extension authorization exists after 31 March 2027."""
-    assume d > date(2027, 3, 31)
-    assume units >= 0
-    assert not art100_contingent_authorized(d, units)
-
-
-test defense_funds_non_negative(year: Int):
-    """Every defense fund and the Art. 91 safeguard envelope are non-negative in every year."""
-    assume year >= 2026
-    assert art92_total_fund(year) >= €0
-    assert art94_fund(year) >= €0
-    assert art95_total(year) >= €0
-    assert art91_safeguard_envelope_total(year) >= €0
-    assert art100_spending(year) >= €0

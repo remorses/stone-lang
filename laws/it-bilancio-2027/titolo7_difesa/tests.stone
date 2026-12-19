@@ -26,6 +26,7 @@ from vigente.dlgs66_2010_ordinamento_militare import (
 )
 from titolo7_difesa.carabinieri_riserva import (
     AppointmentStatus,
+    AuxiliaryCadet,
     AuxCompetitionCandidate,
     AuxPayComponent,
     AuxReserveApplicant,
@@ -33,26 +34,24 @@ from titolo7_difesa.carabinieri_riserva import (
     InjuryOutcome,
     ProscioglimentoGround,
     ServiceConnectionStatus,
-    TrainingOutcome,
     VoluntaryExitMode,
     VoluntaryExitRequest,
-    art1013_civilian_placement_eligible,
+    art1013_employment_incentives_apply,
     art1501_max_permit_hours,
     art1504_study_leave_hours,
     art1505_night_permits_allowed,
     art1799_pay_component_ratio,
-    art709bis_eligible,
+    art709bis_selection_admitted,
     art709quater_leva_non_economic_benefits,
     art709quinquies_max_reserved_seats,
     art709quinquies_reserved_beneficiary,
-    art709sexies_eligible,
+    art709sexies_reserve_beneficiary,
     art709sexies_vfp_residual_share,
     art785bis_cadet_leave_uses_dpr90_art592,
     art785quinquies_appointment_status,
     art785ter_loses_prior_rank,
     art850bis_has_ps_and_pg_powers,
     art93_annual_intake_cap,
-    art93_max_rolling_headcount,
     art93_spending,
     art952bis_rafferma_prolongable,
     art952quater_placed_in_congedo_illimitato,
@@ -78,7 +77,7 @@ from titolo7_difesa.difesa_fondi import (
     art92_operational_valorization,
     art92_reserve_and_capability_fund,
     art92_total_fund,
-    art94_branch_eligible,
+    art94_fund_covers_branch,
     art94_decree_and_parliament_notice_timely,
     art94_fast_track_and_public_utility_applies,
     art94_fund,
@@ -91,6 +90,7 @@ from titolo7_difesa.sicurezza_polizia import (
     Art101Role,
     ElectoralAdvanceRequest,
     LocalPoliceHire,
+    ART99_STATUTORY_TOTAL_2027,
     ViceIspettoreTrack,
     art101_cc_operating_spending,
     art101_cc_personnel_spending,
@@ -154,10 +154,10 @@ test "art94 infrastructure fund, Carabinieri exclusion, deadlines and art95 miss
     assert art94_fund(2027) == €17_000_000
     assert art94_fund(2028) == €87_000_000
     assert art94_fund(2029) == €0
-    assert art94_branch_eligible(ArmedForceBranch.ESERCITO)
-    assert art94_branch_eligible(ArmedForceBranch.MARINA)
-    assert art94_branch_eligible(ArmedForceBranch.AERONAUTICA)
-    assert not art94_branch_eligible(ArmedForceBranch.CARABINIERI)
+    assert art94_fund_covers_branch(ArmedForceBranch.ESERCITO)
+    assert art94_fund_covers_branch(ArmedForceBranch.MARINA)
+    assert art94_fund_covers_branch(ArmedForceBranch.AERONAUTICA)
+    assert not art94_fund_covers_branch(ArmedForceBranch.CARABINIERI)
 
     proj_army = InfraProject(
         branch=ArmedForceBranch.ESERCITO,
@@ -272,9 +272,13 @@ test "art93 COM arts. 627, 631, 709-bis..sexies, 785-bis..quinquies, 850-bis":
         onaomac_assisted=True,
         child_of_fallen_military=False,
     )
-    assert art709bis_eligible(app)
-    assert not art709bis_eligible(replace(app, age=27))
-    assert not art709bis_eligible(replace(app, education=EducationLevel.NONE))
+    assert art709bis_selection_admitted(app)
+    assert "COM, art. 709-bis, c. 1, lett. a)" in cites(art709bis_selection_admitted(replace(app, age=27)))
+    assert "COM, art. 635, c. 1, lett. m)" in cites(art709bis_selection_admitted(replace(app, age=17)))
+    assert "COM, art. 709-bis, c. 1, lett. b)" in cites(art709bis_selection_admitted(replace(app, education=EducationLevel.NONE)))
+    assert "COM, art. 709-bis, c. 1, lett. c)" in cites(art709bis_selection_admitted(replace(app, psycho_physical_fit_aux=False)))
+    assert not art709bis_selection_admitted(replace(app, age=27))
+    assert not art709bis_selection_admitted(replace(app, education=EducationLevel.NONE))
     assert art709quinquies_reserved_beneficiary(app)
     assert art709quinquies_max_reserved_seats(600) == 60
     assert art709quater_leva_non_economic_benefits(12)
@@ -288,14 +292,15 @@ test "art93 COM arts. 627, 631, 709-bis..sexies, 785-bis..quinquies, 850-bis":
         meets_cg_requirements=True,
         in_service_or_congedo=True,
     )
-    assert art709sexies_eligible(cand)
-    assert not art709sexies_eligible(replace(cand, age=33))
-    assert not art709sexies_eligible(replace(cand, without_demerit=False))
+    assert art709sexies_reserve_beneficiary(cand)
+    assert not art709sexies_reserve_beneficiary(replace(cand, age=33))
+    assert not art709sexies_reserve_beneficiary(replace(cand, without_demerit=False))
+    assert not art709sexies_reserve_beneficiary(replace(cand, meets_cg_requirements=False))
 
     # Arts. 785-bis..quinquies & 850-bis
     assert art785bis_cadet_leave_uses_dpr90_art592(True)
     assert art785ter_loses_prior_rank(True)
-    tr = TrainingOutcome(
+    tr = AuxiliaryCadet(
         course_months=3,
         passed_final_exams=True,
         prior_military_or_police=False,
@@ -306,7 +311,11 @@ test "art93 COM arts. 627, 631, 709-bis..sexies, 785-bis..quinquies, 850-bis":
     )
     assert art785quinquies_appointment_status(tr) == AppointmentStatus.APPOINTED
     assert art785quinquies_appointment_status(replace(tr, on_convalescence_leave=True)) == AppointmentStatus.SUSPENDED
+    assert "COM, art. 785-quinquies, c. 1, lett. a)" in cites(art785quinquies_appointment_status(replace(tr, indicted_intentional_crime=True)))
+    assert "COM, art. 785-quinquies, c. 1, lett. b)" in cites(art785quinquies_appointment_status(replace(tr, disciplinary_state_proceeding=True)))
+    assert "COM, art. 785-quinquies, c. 1, lett. c)" in cites(art785quinquies_appointment_status(replace(tr, suspended_from_service=True)))
     assert art785quinquies_appointment_status(replace(tr, course_months=4)) == AppointmentStatus.NOT_APPOINTED
+    assert art785quinquies_appointment_status(replace(tr, passed_final_exams=False, on_convalescence_leave=True)) == AppointmentStatus.NOT_APPOINTED
     assert art850bis_has_ps_and_pg_powers(True)
 
 
@@ -325,7 +334,8 @@ test "art93 COM arts. 952-bis..septies, 988, 1013, 1501-1505, 1799-bis..quater a
     assert art952ter_septies_injury_outcome(inj_cat4) == InjuryOutcome.TRANSITION_PERMANENT_SERVICE_PARTIAL
     assert art952ter_septies_injury_outcome(replace(inj_cat4, tab_a_category=6)) == InjuryOutcome.FURTHER_RAFFERMA_COMPATIBLE_DUTIES
     assert art952ter_septies_injury_outcome(replace(inj_cat4, service_connection=ServiceConnectionStatus.DENIED)) == InjuryOutcome.PROSCIOGLIMENTO_NON_SERVICE
-    assert art952ter_septies_injury_outcome(replace(inj_cat4, service_connection=ServiceConnectionStatus.PENDING, applied_to_remain=False)) == InjuryOutcome.UNSPECIFIED_GAP
+    # Unfit cat. 4-8 member who does not apply: no outcome in arts. 952-ter to 952-septies
+    assert fails(art952ter_septies_injury_outcome(replace(inj_cat4, service_connection=ServiceConnectionStatus.PENDING, applied_to_remain=False)), "gap")
 
     # Arts. 952-quater & 952-quinquies
     assert art952quater_placed_in_congedo_illimitato(True, False, False)
@@ -334,7 +344,7 @@ test "art93 COM arts. 952-bis..septies, 988, 1013, 1501-1505, 1799-bis..quater a
     assert not art952quinquies_triggers_proscioglimento(ProscioglimentoGround.COURSE_RENUNCIATION_OR_FAILURE, True, False)
     assert art952quinquies_triggers_proscioglimento(ProscioglimentoGround.ALCOHOL_DRUGS_POSITIVE, False, False)
 
-    # Art. 952-sexies day-14 dimissioni vs day-16 unmotivated proscioglimento paradox
+    # Art. 952-sexies: c. 5 bars competitions only after the c. 4 dimissioni
     exit_d14 = VoluntaryExitRequest(
         days_since_incorporation=14,
         months_of_service=0,
@@ -353,10 +363,12 @@ test "art93 COM arts. 952-bis..septies, 988, 1013, 1501-1505, 1799-bis..quater a
 
     # Arts. 988, 1013, 1501, 1504, 1505, 1799-bis..quater, cc. 2-3
     assert art988_recalled_status_is_carabiniere_ferma(True)
-    assert art1013_civilian_placement_eligible(True)
+    assert art1013_employment_incentives_apply(True)
+    assert not art1013_employment_incentives_apply(False)
     assert art1501_max_permit_hours(True) == 36
     assert art1504_study_leave_hours(True, True) == 150
-    assert art1505_night_permits_allowed(True, False)
+    assert art1505_night_permits_allowed(True)
+    assert not art1505_night_permits_allowed(False)
     assert art1799_pay_component_ratio(TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA, AuxPayComponent.BASE_STIPEND) == 65%
     assert art1799_pay_component_ratio(TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA, AuxPayComponent.BASE_STIPEND) == 100%
     assert art1799_pay_component_ratio(TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA, AuxPayComponent.OVERTIME) == 100%
@@ -365,10 +377,7 @@ test "art93 COM arts. 952-bis..septies, 988, 1013, 1501-1505, 1799-bis..quater a
 
     assert art93_annual_intake_cap(2027) == 600
     assert art93_annual_intake_cap(2028) == 1_000
-    assert art93_max_rolling_headcount(2027) == 600
-    assert art93_max_rolling_headcount(2028) == 1_600
-    assert art93_max_rolling_headcount(2029) == 2_600
-    assert art93_max_rolling_headcount(2030) == 3_000
+    assert art93_annual_intake_cap(2026) == 0
     assert art93_spending(2027) == €41_777_956
     assert art93_spending(2030) == €156_509_311
     assert art93_spending(2031) == €141_442_217
@@ -472,6 +481,7 @@ test "art102 local police hiring and art103 electoral treasury advances":
     assert not art102_hiring_authorized(replace(hire, hire_cost=€150_001))
     assert not art102_hiring_authorized(replace(hire, permanent_contract=False))
     assert not art102_hiring_authorized(replace(hire, area_istruttori=False))
+    assert not art102_hiring_authorized(replace(hire, year=2026))
 
     # Art. 103 (L. 449/1997 art. 55 c. 8-bis): 50% cap & 31 Dec clawback
     req = ElectoralAdvanceRequest(
@@ -484,7 +494,157 @@ test "art102 local police hiring and art103 electoral treasury advances":
     assert art103_advance_allowed(req)
     assert not art103_advance_allowed(replace(req, requested_amount=€100_000_001))
     assert not art103_advance_allowed(replace(req, annual_decree_adopted=True))
+    assert not art103_advance_allowed(replace(req, requested_by_admin=False))
     assert art103_treasury_clawback(€100_000_000, €82_500_000) == €17_500_000
     assert art103_treasury_clawback(€100_000_000, €100_000_000) == €0
     assert art103_clawback_timely(date(2027, 12, 31), 2027)
     assert not art103_clawback_timely(date(2028, 1, 1), 2027)
+
+
+# ---------------------------------------------------------------------------
+# Properties over all facts
+# ---------------------------------------------------------------------------
+
+test art709sexies_subquota_leaves_at_least_40pct_vfp(year: Int, chosen: Percent):
+    """The 30% auxiliary reserve sub-quota stays inside COM art. 703's 70% Carabinieri VFP
+    reserve, always leaving at least 40% for ordinary VFP volunteers (and 30% open civilian).
+    """
+    assume year >= 2027
+    assume 0% <= chosen <= carabinieri_auxiliary_reserve_subquota(year)
+    residual = art709sexies_vfp_residual_share(year, chosen)
+    assert residual >= 40%
+    assert residual + chosen == initial_career_vfp_reserve_share(PoliceBody.CARABINIERI)
+
+
+test art709bis_admits_only_ages_18_to_26(a: AuxReserveApplicant):
+    """COM art. 635 c. 1 lett. m) and art. 709-bis c. 1 lett. a) bound the age to [18, 26]."""
+    assume a.age < 18 or a.age > 26
+    assert not art709bis_selection_admitted(a)
+
+
+test art709sexies_requires_age_32_and_12_months_without_demerit(c: AuxCompetitionCandidate):
+    """COM art. 709-sexies c. 1: age <= 32 and >= 12 months of service without demerit."""
+    assume c.age > 32 or c.months_served < 12 or not c.without_demerit
+    assert not art709sexies_reserve_beneficiary(c)
+
+
+test art1502_leave_six_day_exceeds_five_day_by_four_aux(cat: TemporaryServiceCategory):
+    """COM art. 1502 keeps a 4-day difference between 6-day and 5-day workweeks
+    for both ferma (28 vs 24) and rafferma (30 vs 26) Carabinieri ausiliari.
+    """
+    assume cat in [
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_RAFFERMA,
+    ]
+    assert ordinary_leave_days(cat, 6) == ordinary_leave_days(cat, 5) + 4
+
+
+test art1799ter_never_pays_fesi_or_discharge_bonus(cat: TemporaryServiceCategory):
+    """COM art. 1799-ter c. 3 excludes FESI and the premio di congedamento for every category."""
+    assert art1799_pay_component_ratio(cat, AuxPayComponent.FESI_ART53) == 0%
+    assert art1799_pay_component_ratio(cat, AuxPayComponent.DISCHARGE_BONUS) == 0%
+
+
+test art952quater_permanent_unfit_never_congedo_illimitato(prosciolto: Bool):
+    """COM art. 952-quater c. 1 lett. b): proscioglimento for permanent unfitness for
+    unconditional military service never places the member in congedo illimitato.
+    """
+    assert not art952quater_placed_in_congedo_illimitato(False, prosciolto, True)
+
+
+@expect(
+    "check-failed",
+    "Art. 93 c. 1 lett. q) n. 2.2 puts the carabinieri ausiliari in ferma into the COM art. 1503 c. 6 lett. b) n. 2 schedule (100% for months 1-6, 50% for months 7-9, nothing from month 10), while n. 1.1 caps their convalescence at 4 months under art. 1503 c. 2 lett. a). The reduced-pay bands of the schedule the bill extends to them can never apply to a member in ferma."
+)
+test ferma_convalescence_cap_reaches_reduced_pay(m: Int):
+    """Does the last month allowed to a member in ferma (month 4) reach a reduced-pay band?"""
+    assume m == max_convalescence_months(TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA)
+    c = ConvalescenceCase(
+        category=TemporaryServiceCategory.CARABINIERE_AUSILIARIO_RISERVA_FERMA,
+        service_connected=False,
+        hospitalized=False,
+        month_of_convalescence=m,
+    )
+    assert convalescence_pay_ratio(c) < 100%
+
+
+test art97_course_plus_tenure_is_conserved(
+    track: ViceIspettoreTrack,
+    standard_m: Int,
+    reduced_m: Int,
+    base_tenure: Int,
+):
+    """D.L. 198/2022 art. 2-bis c. 5-bis (extended by Art. 97) preserves the total time to
+    promotion: reduced course + compensated rank tenure == standard course + base tenure.
+    """
+    assume art97_min_course_months(track) <= reduced_m <= standard_m
+    assume base_tenure >= 0
+    new_tenure = art97_compensated_rank_tenure_months(track, standard_m, reduced_m, base_tenure)
+    assert reduced_m + new_tenure == standard_m + base_tenure
+
+
+test art102_hiring_never_exceeds_assigned_cap(h: LocalPoliceHire):
+    """Art. 102 c. 1: an authorized local police hire is permanent, in the area degli
+    istruttori, from 2027, and within the municipality's assigned resources.
+    """
+    assume art102_hiring_authorized(h)
+    assert h.hire_cost <= h.municipality_assigned_cap
+    assert h.permanent_contract and h.area_istruttori and h.year >= 2027
+
+
+test art103_advance_respects_50pct_cap_and_pending_decree(r: ElectoralAdvanceRequest):
+    """L. 449/1997 art. 55 c. 8-bis: an advance is at most 50% of the c. 8 financing and only
+    before the annual transfer decree.
+    """
+    assume art103_advance_allowed(r)
+    assert not r.annual_decree_adopted
+    assert r.requested_amount <= 50% * r.triennial_max_financing
+
+
+test art103_clawback_conserves_advance_funds(advance: Money, spent: Money):
+    """L. 449/1997 art. 55 c. 8-bis: spent + amount paid back to the Treasury == the advance."""
+    assume €0 <= spent <= advance
+    assert spent + art103_treasury_clawback(advance, spent) == advance
+
+
+test art99_overtime_never_exceeds_50m(year: Int):
+    """Art. 99 c. 1: the overtime allocation is €50M in 2027 and €0 in other years."""
+    assume year >= 2026
+    assert art99_total_overtime(year) <= ART99_STATUTORY_TOTAL_2027
+
+
+test art91_excludes_capo_ii_security_articles(article_number: Int):
+    """Art. 91 c. 1 never covers the Capo II articles (Arts. 96-103)."""
+    assume 96 <= article_number <= 103
+    assert not art91_under_defense_safeguard_clause(article_number)
+
+
+test art94_excludes_carabinieri_projects(p: InfraProject):
+    """Art. 94 cc. 1-3: the fund and its special regime never apply to Carabinieri projects."""
+    assume p.branch == ArmedForceBranch.CARABINIERI
+    assert not art94_fast_track_and_public_utility_applies(p)
+
+
+test art100_non_carabinieri_never_gain_pg_powers(d: Date, dep: StradeSicureDeployment):
+    """Art. 100 c. 2 (via D.L. 92/2008 art. 7-bis c. 3): Armed Forces personnel other than
+    Carabinieri never exercise judicial police powers.
+    """
+    assume not dep.is_carabinieri
+    assert not art100_personnel_has_pg_powers(d, dep)
+
+
+test art100_expires_after_march_2027(d: Date, units: Int):
+    """Art. 100 c. 1: no Strade Sicure Milan extension after 31 March 2027."""
+    assume d > date(2027, 3, 31)
+    assume units >= 0
+    assert not art100_contingent_authorized(d, units)
+
+
+test defense_funds_non_negative(year: Int):
+    """Every defense fund and the Art. 91 safeguard envelope are non-negative in every year."""
+    assume year >= 2026
+    assert art92_total_fund(year) >= €0
+    assert art94_fund(year) >= €0
+    assert art95_total(year) >= €0
+    assert art91_safeguard_envelope_total(year) >= €0
+    assert art100_spending(year) >= €0

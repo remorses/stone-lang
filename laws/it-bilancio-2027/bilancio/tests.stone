@@ -21,12 +21,10 @@ from bilancio.quadro import (
     quadro_integrato,
     ricorso_netto_art1,
     totale_spesa_art154,
-    within_allegato1,
 )
 from bilancio.tabelle_ab import (
     FondoSpecialeKind,
     accantonamento_ministry,
-    can_cover_bill,
     totale_fondi_speciali,
     totale_tabella,
 )
@@ -44,14 +42,8 @@ from bilancio.stati_previsione import (
     difesa_carabinieri_variation_allowed,
     difesa_nato_procurement_applies,
     difesa_personnel_cap_2027,
-    dl96_2025_art9ter_within_cap_2027,
-    emissione_titoli_ammessa,
-    fondo_pmi_within_cap_2027,
-    fondo_prima_casa_within_cap_2027,
     fondo_riserva_l196_2027,
-    gdf_aux_officers_within_cap_2027,
     interno_civil_overtime_cap_2027,
-    l213_c267_within_cap_2027,
     maeci_nonconvertible_op_allowed,
     masaf_pesca_variation_allowed,
     max_emissione_titoli_pubblici,
@@ -60,13 +52,12 @@ from bilancio.stati_previsione import (
     mit_capitanerie_aux_cap_2027,
     mit_concessioni_reassignment_2027,
     sace_dl35_subcap_2027,
-    sace_guarantees_within_caps_2027,
     sace_limit_2027,
     salute_ricerca_variation_allowed,
     sector_action_authority,
     stato_previsione_entrata,
     stato_previsione_ministero,
-    cultura_prelazione_variation_valid,
+    cultura_prelazione_variation_authorized,
 )
 from bilancio.disposizioni_finali import (
     Art156Comma,
@@ -100,9 +91,8 @@ test "art1.allegato1 ceilings and restructuring exclusion":
 
     # Gross borrowing of €440B with €20B early-repayment restructuring => €420B net <= €425B cap.
     assert ricorso_netto_art1(440_000 * MLN, 20_000 * MLN) == 420_000 * MLN
-    assert within_allegato1(COMPETENZA, 2027, 132_000 * MLN, 440_000 * MLN, 20_000 * MLN)
-    assert not within_allegato1(COMPETENZA, 2027, 132_000 * MLN, 440_000 * MLN, €0)
-    assert not within_allegato1(COMPETENZA, 2027, 132_382 * MLN, 420_000 * MLN, €0)
+    assert ricorso_netto_art1(440_000 * MLN, 20_000 * MLN) <= c27.ricorso_max
+    assert ricorso_netto_art1(440_000 * MLN, €0) > c27.ricorso_max
 
 
 test "art154 and art155 quadro totals, Sez II + Sez I, and Cassa 2028 asymmetry":
@@ -153,10 +143,7 @@ test "art137.c3 tabelle A and B totals and MIM 2027 capital zero":
     assert accantonamento_ministry(PARTE_CORRENTE, MEF, 2027) == €148_627_143
     assert accantonamento_ministry(CONTO_CAPITALE, MIM, 2027) == €0
     assert accantonamento_ministry(CONTO_CAPITALE, MIM, 2028) == €15_000_000
-    assert not can_cover_bill(CONTO_CAPITALE, MIM, 2027, €1)
-    assert can_cover_bill(CONTO_CAPITALE, MIM, 2028, €15_000_000)
-    assert can_cover_bill(PARTE_CORRENTE, SALUTE, 2027, €25_382_486)
-    assert not can_cover_bill(PARTE_CORRENTE, SALUTE, 2027, €25_382_487)
+    assert accantonamento_ministry(PARTE_CORRENTE, SALUTE, 2027) == €25_382_486
 
 
 # ---------------------------------------------------------------------------
@@ -182,33 +169,19 @@ test "art139 MEF debt, SACE, guarantee funds, reserve funds and GdF":
     assert max_emissione_titoli_pubblici(2027) == €130_000_000_000
     assert max_emissione_titoli_pubblici(2028) == €95_000_000_000
     assert max_emissione_titoli_pubblici(2029) == €60_000_000_000
-    assert emissione_titoli_ammessa(2027, 430_000 * MLN, 292_000 * MLN, 8_000 * MLN)
-    assert not emissione_titoli_ammessa(2027, 430_001 * MLN, 292_000 * MLN, 8_000 * MLN)
 
     # SACE c. 3, c. 4 (30% DL 35/2005), c. 5 (€260B cumulated).
     assert sace_limit_2027(UP_TO_24_MONTHS) == €7_000_000_000
     assert sace_limit_2027(OVER_24_MONTHS) == €73_000_000_000
     assert sace_dl35_subcap_2027(UP_TO_24_MONTHS) == €2_100_000_000
     assert sace_dl35_subcap_2027(OVER_24_MONTHS) == €21_900_000_000
-    assert sace_guarantees_within_caps_2027(7_000 * MLN, 2_100 * MLN, 73_000 * MLN, 21_900 * MLN, SACE_CUMULATED_CAP_2027)
-    assert not sace_guarantees_within_caps_2027(7_000 * MLN, 2_101 * MLN, 73_000 * MLN, 21_900 * MLN, 250_000 * MLN)
 
-    # cc. 6, 7, 8, 9, 16, 24.
-    assert l213_c267_within_cap_2027(11_000 * MLN)
-    assert not l213_c267_within_cap_2027(11_001 * MLN)
-    assert fondo_pmi_within_cap_2027(80_000 * MLN, 40_000 * MLN)
-    assert not fondo_pmi_within_cap_2027(80_000 * MLN, 40_001 * MLN)
-    assert fondo_prima_casa_within_cap_2027(45_000 * MLN)
-    assert not fondo_prima_casa_within_cap_2027(45_001 * MLN)
+    # c. 9.
     assert fondo_riserva_l196_2027(ART26_SPESE_OBBLIGATORIE) == €1_137_000_000
     assert fondo_riserva_l196_2027(ART27_RESIDUI_PERENTI_CORRENTE) == €1_200_000_000
     assert fondo_riserva_l196_2027(ART27_RESIDUI_PERENTI_CAPITALE) == €1_500_000_000
     assert fondo_riserva_l196_2027(ART28_SPESE_IMPREVISTE) == €900_000_000
     assert fondo_riserva_l196_2027(ART29_AUTORIZZAZIONI_CASSA) == €9_300_000_000
-    assert gdf_aux_officers_within_cap_2027(70)
-    assert not gdf_aux_officers_within_cap_2027(71)
-    assert dl96_2025_art9ter_within_cap_2027(700 * MLN)
-    assert not dl96_2025_art9ter_within_cap_2027(701 * MLN)
 
     # cc. 21, 23, 25 preconditions.
     assert mef_action_authority(MUTUI_VS_TITOLI_C21, 2027, True, 2027) == MINISTRO_MEF
@@ -224,6 +197,7 @@ test "arts140-152 ministerial authorizations, personnel caps and ring-fences":
     assert maeci_nonconvertible_op_allowed(2027, €500_000, €1_000_000, True, True)
     assert not maeci_nonconvertible_op_allowed(2027, €1_200_000, €1_000_000, True, True)
     assert not maeci_nonconvertible_op_allowed(2027, €500_000, €1_000_000, False, True)
+    assert not maeci_nonconvertible_op_allowed(2027, €500_000, €1_000_000, True, False)
 
     # Art. 144 c. 4 & Art. 145 c. 9.
     assert sector_action_authority(MIM_SUPPLENZE_BREVI_A144C4, 2027, True) == MINISTRO_SETTORE_CON_ASSENSO_RGS
@@ -248,17 +222,22 @@ test "arts140-152 ministerial authorizations, personnel caps and ring-fences":
     assert difesa_carabinieri_variation_allowed(2027, True, True, 2)
     assert not difesa_carabinieri_variation_allowed(2027, True, True, 1)
     assert not difesa_carabinieri_variation_allowed(2027, True, True, 3)
+    assert not difesa_carabinieri_variation_allowed(2027, False, True, 2)
+    assert not difesa_carabinieri_variation_allowed(2027, True, False, 2)
 
     # Art. 150 c. 2 MASAF, Art. 151 c. 3 Cultura, Art. 152 c. 2 Salute.
     assert masaf_pesca_variation_allowed(2027, False, False)
     assert masaf_pesca_variation_allowed(2027, True, True)
     assert not masaf_pesca_variation_allowed(2027, True, False)
 
-    assert cultura_prelazione_variation_valid(2027, True, True, True)
-    assert not cultura_prelazione_variation_valid(2027, True, False, True)
+    assert cultura_prelazione_variation_authorized(2027, True, True, True)
+    assert not cultura_prelazione_variation_authorized(2027, True, False, True)
+    assert not cultura_prelazione_variation_authorized(2027, True, True, False)
+    assert not cultura_prelazione_variation_authorized(2027, False, True, True)
 
     assert salute_ricerca_variation_allowed(2027, True, False, True)
     assert not salute_ricerca_variation_allowed(2027, True, True, False)
+    assert not salute_ricerca_variation_allowed(2027, False, False, False)
 
 
 # ---------------------------------------------------------------------------
@@ -284,10 +263,13 @@ test "art156 cross-ministry rules and preconditions":
     assert art156_c23_private_donation_reassignment(2027, €250_000, False) == €0
     assert art156_c26_technical_incentives_reassignment(2027, €400_000, True, True) == €400_000
     assert art156_c26_technical_incentives_reassignment(2027, €400_000, True, False) == €0
+    assert art156_c26_technical_incentives_reassignment(2027, €400_000, False, True) == €0
     assert art156_c27_treasury_advance_allowed(2027, 2027, True)
     assert not art156_c27_treasury_advance_allowed(2027, 2026, True)
+    assert not art156_c27_treasury_advance_allowed(2027, 2027, False)
     assert art156_c28_interadmin_variation_allowed(2027, True, True)
     assert not art156_c28_interadmin_variation_allowed(2027, True, False)
+    assert not art156_c28_interadmin_variation_allowed(2027, False, True)
 
 
 test "art157 entry into force and art67 c2 exception":
@@ -300,3 +282,144 @@ test "art157 entry into force and art67 c2 exception":
     assert not is_in_force_on(False, gu_dec30, date(2026, 12, 31))
     assert is_in_force_on(False, gu_dec30, date(2027, 1, 1))
     assert is_in_force_on(True, gu_dec30, date(2027, 1, 1))
+
+
+# ---------------------------------------------------------------------------
+# Properties over all facts
+# ---------------------------------------------------------------------------
+
+test quadro_satisfies_allegato1(basis: Basis, year: Int):
+    """The integrated Quadro balances stay inside both Allegato 1 ceilings, with headroom."""
+    assume 2027 <= year <= 2029
+    cap = allegato1_ceiling(basis, year)
+    q = quadro_integrato(basis, year)
+    m = allegato1_margins(basis, year)
+    assert -q.saldo <= cap.saldo_max and ricorso_netto_art1(q.prestiti, €0) <= cap.ricorso_max
+    assert m.saldo_margin > €0 and m.ricorso_margin > €0
+
+
+test art154_matches_quadro(basis: Basis, year: Int):
+    """Art. 154 totals equal the Quadro totale complessivo spese, and the Quadro balances."""
+    assume 2027 <= year <= 2029
+    q = quadro_integrato(basis, year)
+    assert totale_spesa_art154(basis, year) == q.totale_spese
+    assert q.totale_entrate == q.totale_spese
+
+
+test cassa_ceilings_exceed_competenza(year: Int):
+    """Allegato 1 sets higher cassa than competenza ceilings in every year."""
+    assume 2027 <= year <= 2029
+    c = allegato1_ceiling(COMPETENZA, year)
+    k = allegato1_ceiling(CASSA, year)
+    assert k.saldo_max > c.saldo_max and k.ricorso_max > c.ricorso_max
+
+
+@expect("check-failed", "Allegato 1 rounds the saldo netto da finanziare and the ricorso al mercato ceilings independently to millions: in 5 of 6 cells (largest gap in Cassa 2028: €1,143,082), cap.saldo_max + rimborsi > cap.ricorso_max, so the ricorso ceiling binds before the saldo ceiling at the printed debt redemptions.")
+test saldo_ceiling_reachable_at_fixed_redemptions(basis: Basis, year: Int):
+    """Can the full saldo ceiling be used at the printed redemptions without breaching ricorso?"""
+    assume 2027 <= year <= 2029
+    cap = allegato1_ceiling(basis, year)
+    q = quadro_integrato(basis, year)
+    assert cap.saldo_max + q.rimborsi <= cap.ricorso_max
+
+
+test all_allocations_non_negative(kind: FondoSpecialeKind, ministry: MinistryId, year: Int):
+    """No Tabella A or B row is negative or above its table total."""
+    assume 2027 <= year <= 2029
+    amt = accantonamento_ministry(kind, ministry, year)
+    assert amt >= €0
+    assert amt <= totale_tabella(kind, year)
+
+
+test allocations_flat_2028_2029(kind: FondoSpecialeKind, ministry: MinistryId):
+    """Tabelle A and B print the same 2028 and 2029 amount for every ministry."""
+    assert accantonamento_ministry(kind, ministry, 2028) == accantonamento_ministry(kind, ministry, 2029)
+
+
+test tabella_a_strictly_positive(ministry: MinistryId, year: Int):
+    """Tabella A gives every ministry a positive amount in 2027-2029."""
+    assume 2027 <= year <= 2029
+    assert accantonamento_ministry(PARTE_CORRENTE, ministry, year) > €0
+
+
+test art139_bond_cap_below_allegato1_saldo(year: Int):
+    """Art. 139 c. 2 net issuance caps sit below both Allegato 1 saldo ceilings."""
+    assume 2027 <= year <= 2029
+    bonds = max_emissione_titoli_pubblici(year)
+    assert bonds < allegato1_ceiling(COMPETENZA, year).saldo_max and bonds < allegato1_ceiling(CASSA, year).saldo_max
+
+
+test sace_subcaps_are_30_percent(duration: SaceDuration):
+    """Art. 139 c. 4: each sub-quota is 30% of the c. 3 limit."""
+    assert sace_dl35_subcap_2027(duration) * 10 == sace_limit_2027(duration) * 3
+
+
+test sace_annual_caps_fit_cumulated_cap():
+    """Art. 139 cc. 3 and 5: the €80B annual SACE limits fit in the €260B cumulated limit."""
+    assert sace_limit_2027(UP_TO_24_MONTHS) + sace_limit_2027(OVER_24_MONTHS) < SACE_CUMULATED_CAP_2027
+
+
+test salute_never_uses_capital_for_current(year: Int, has_proposal: Bool):
+    """Art. 152 c. 2 bars capital-to-current variations in every case."""
+    assert not salute_ricerca_variation_allowed(year, has_proposal, True, False)
+
+
+test difesa_c15_never_touches_cat1_or_cat3(year: Int, has_proposal: Bool, same_cat: Bool):
+    """Art. 149 c. 15 excludes economic categories I and III in every case."""
+    assert not difesa_carabinieri_variation_allowed(year, has_proposal, same_cat, 1)
+    assert not difesa_carabinieri_variation_allowed(year, has_proposal, same_cat, 3)
+
+
+test stato_previsione_tables_consistent(m: MinistryId):
+    """Tabelle 2-16 map one to one to Arts. 139-153, each with positive 2027 spending."""
+    sp = stato_previsione_ministero(m)
+    assert 2 <= sp.tabella <= 16 and sp.articolo == sp.tabella + 137
+    assert sp.comp27 > €0 and sp.cassa27 > €0
+
+
+test difesa_caps_non_negative(force: ArmedForce, cat: DefenseCategory):
+    """Art. 149 cc. 2-6: no personnel cap is negative."""
+    assert difesa_personnel_cap_2027(force, cat) >= 0
+
+
+test art156_commas_in_range(op: Art156Comma):
+    """Every Art. 156 comma is numbered 1..30 and decreed by the MEF or the RGS."""
+    r = art156_rule(op)
+    assert 1 <= r.comma <= 30
+    assert r.authority == MINISTRO_MEF or r.authority == RAGIONIERE_GENERALE
+
+
+test art156_c23_blocks_unidentified_donations(year: Int, amount: Money):
+    """Art. 156 c. 23: donations not 'puntualmente individuate' are never reassigned."""
+    assume amount >= €0
+    assert art156_c23_private_donation_reassignment(year, amount, False) == €0
+
+
+test art156_c26_requires_regulation(year: Int, amount: Money, has_proposal: Bool):
+    """Art. 156 c. 26: no reassignment without the distribution regulation."""
+    assume amount >= €0
+    assert art156_c26_technical_incentives_reassignment(year, amount, has_proposal, False) == €0
+
+
+test art156_c28_requires_fiscal_balance(year: Int, is_reimb: Bool):
+    """Art. 156 c. 28: no variation that breaks the equilibrium of the public-finance balances."""
+    assert not art156_c28_interadmin_variation_allowed(year, is_reimb, False)
+
+
+test art156_c15_advance_is_half(auth26: Money):
+    """Art. 156 c. 15: the share already in the ministries' chapters is 50% of 2026."""
+    assume auth26 >= €0
+    assert art156_c15_advance_share(auth26) * 2 == auth26
+
+
+test art67_enters_earlier_when_published_in_2026(gu_pub: Date):
+    """Art. 67 c. 2: with a 2026 publication, Art. 67 c. 1 is in force before the rest of the law."""
+    assume gu_pub < date(2027, 1, 1)
+    assert entry_into_force_date(True, gu_pub) < entry_into_force_date(False, gu_pub)
+    assert is_in_force_on(True, gu_pub, gu_pub) and not is_in_force_on(False, gu_pub, gu_pub)
+
+
+@expect("check-failed", "Art. 157 c. 1 fixes the entry into force on 1 January 2027 'salvo quanto previsto dall'articolo 67, comma 2', and Art. 67 c. 2 ties Art. 67 c. 1 to the day of publication. If the law is published after 1 January 2027 (for example under esercizio provvisorio), the exception meant to bring Art. 67 c. 1 forward makes it enter into force after the rest of the law.")
+test art67_c1_never_later_than_rest_of_law(gu_pub: Date):
+    """Does Art. 67 c. 1 always enter into force no later than the rest of the law?"""
+    assert entry_into_force_date(True, gu_pub) <= entry_into_force_date(False, gu_pub)
